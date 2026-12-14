@@ -180,7 +180,12 @@ def analyze_fundamental(
             score -= 14
             red_flags.append(f"ROE 偏低（{roe:.1f}%），资本创造回报能力薄弱。")
 
-    if gross_m is not None:
+    is_financial = any(
+        k in f"{quote.industry} {quote.sector}".lower()
+        for k in ("银行", "保险", "证券", "多元金融", "金融", "bank", "insurance")
+    )
+
+    if gross_m is not None and not is_financial:
         if gross_m >= 50:
             score += 10
             strengths.append(f"高毛利率 {gross_m:.1f}%，体现强劲品牌定价权或技术壁垒。")
@@ -235,17 +240,25 @@ def analyze_fundamental(
         elif f_ratio <= 0.40:
             red_flags.append(f"Piotroski 财务质量偏弱（仅 {f_score}/{f_avail} 项达标）。")
 
+    is_financial = any(
+        k in f"{quote.industry} {quote.sector}".lower()
+        for k in ("银行", "保险", "证券", "多元金融", "金融", "bank", "insurance")
+    )
+
     if debt_asset is not None:
-        if debt_asset <= 35:
+        if is_financial:
+            # 银行与保险因吸收存款/提取保险责任准备金，负债率天然 80%-92%，不按制造业红线扣分
+            health_score += 4
+        elif debt_asset <= 35:
             health_score += 12
             strengths.append(f"资产负债率仅 {debt_asset:.1f}%，资产负债表极其稳健。")
         elif debt_asset <= 55:
             health_score += 5
         elif debt_asset >= 75:
             health_score -= 15
-            red_flags.append(f"资产负债率偏高（{debt_asset:.1f}%），需关注偿债压力（银行金融股除外）。")
+            red_flags.append(f"资产负债率偏高（{debt_asset:.1f}%），需关注偿债压力。")
 
-    if curr_ratio is not None:
+    if curr_ratio is not None and not is_financial:
         if curr_ratio >= 2.0:
             health_score += 8
         elif curr_ratio >= 1.2:

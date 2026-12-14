@@ -149,6 +149,8 @@ class DataAggregator:
         if use_cache:
             cached = self._load_cache(ticker)
             if cached is not None:
+                # 即使命中缓存，仍按最新口径规则校准一次 F10 优先级
+                self._backfill_quote_from_financials(cached.quote, cached.financials, cached.ticker.market)
                 cached.sources_used["cache"] = "hit"
                 return cached
 
@@ -162,8 +164,8 @@ class DataAggregator:
         else:
             bundle = self._fetch_global(ticker, history_days, sources, warnings)
 
-        # 用最近一期财报补全 QuoteData 中可能缺失的财务指标
-        self._backfill_quote_from_financials(bundle.quote, bundle.financials)
+        # 用最近一期财报补全 QuoteData 中可能缺失的财务指标（A股优先以东方财富官方F10口径为准）
+        self._backfill_quote_from_financials(bundle.quote, bundle.financials, bundle.ticker.market)
         # 用 K 线补全 52 周高低点
         self._backfill_52w_from_kline(bundle.quote, bundle.kline_records)
 
@@ -352,12 +354,33 @@ class DataAggregator:
         )
 
     @staticmethod
-    def _backfill_quote_from_financials(quote: QuoteData, financials: List[FinancialPeriod]) -> None:
+    def _backfill_quote_from_financials(
+        quote: QuoteData, financials: List[FinancialPeriod], market: str = "A"
+    ) -> None:
         if not financials:
             return
         latest = financials[0]
         # 优先寻找最近一期年报计算完整年度 EPS/现金流
         annual = next((p for p in financials if p.report_type == "annual"), latest)
+
+        # A股强约束：以证监会官方报告口径（东方财富 F10 累计季报/年报）覆盖 Yahoo 单季错配字段
+        if market == "A":
+            if latest.revenue_yoy_pct is not None:
+                quote.revenue_yoy_pct = latest.revenue_yoy_pct
+            if latest.net_profit_yoy_pct is not None:
+                quote.profit_yoy_pct = latest.net_profit_yoy_pct
+            if latest.gross_margin_pct is not None:
+                quote.gross_margin_pct = latest.gross_margin_pct
+            elif quote.gross_margin_pct == 0.0:
+                quote.gross_margin_pct = None
+            if latest.net_margin_pct is not None:
+                quote.net_margin_pct = latest.net_margin_pct
+            if latest.debt_to_asset_pct is not None:
+                quote.debt_to_asset_pct = latest.debt_to_asset_pct
+            if latest.current_ratio is not None:
+                quote.current_ratio = latest.current_ratio
+            if latest.quick_ratio is not None:
+                quote.quick_ratio = latest.quick_ratio
 
         if quote.eps is None and annual.eps is not None:
             quote.eps = annual.eps

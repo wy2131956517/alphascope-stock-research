@@ -79,7 +79,11 @@ def evaluate_masters_committee(
         elif fund.ocf_to_net_profit < 0.6:
             wb -= 10
             wb_reasons.append(f"净现比仅 {fund.ocf_to_net_profit:.2f}x，盈利质量打折")
-    if fund.debt_to_asset_pct is not None:
+    is_financial = any(
+        k in f"{quote.industry} {quote.sector}".lower()
+        for k in ("银行", "保险", "证券", "多元金融", "金融", "bank", "insurance")
+    )
+    if fund.debt_to_asset_pct is not None and not is_financial:
         if fund.debt_to_asset_pct <= 40:
             wb += 6
         elif fund.debt_to_asset_pct >= 70:

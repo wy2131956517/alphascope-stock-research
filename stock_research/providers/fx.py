@@ -16,19 +16,57 @@ DEFAULT_RATES_TO_CNY: Dict[str, float] = {
 
 
 def fetch_fx_rates_to_cny(timeout: int = 6) -> Dict[str, float]:
-    """从东方财富拉取实时 HKD→CNY 与 USD→CNY 汇率。"""
+    """拉取实时 HKD→CNY 与 USD→CNY 汇率（优先腾讯外汇接口，东方财富作备选兜底）。"""
     rates = dict(DEFAULT_RATES_TO_CNY)
+    filled = set()
     headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://gu.qq.com/",
+        "Connection": "close",
+    }
+    # 1. 首选腾讯实时外汇接口（单次请求，稳定极快）
+    try:
+        resp = requests.get(
+            "https://qt.gtimg.cn/q=whHKDCNY,whUSDCNY",
+            headers=headers,
+            timeout=timeout,
+        )
+        if resp.status_code == 200 and resp.text:
+            for line in resp.text.splitlines():
+                if "whHKDCNY=" in line:
+                    parts = line.split("~")
+                    if len(parts) > 3:
+                        val = float(parts[3])
+                        if 0.5 <= val <= 1.5:
+                            rates["HKD"] = round(val, 4)
+                            filled.add("HKD")
+                elif "whUSDCNY=" in line:
+                    parts = line.split("~")
+                    if len(parts) > 3:
+                        val = float(parts[3])
+                        if 4.0 <= val <= 12.0:
+                            rates["USD"] = round(val, 4)
+                            filled.add("USD")
+    except Exception:
+        pass
+
+    if len(filled) == 2:
+        return rates
+
+    # 2. 东方财富离岸人民币汇率兜底
+    em_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Referer": "https://quote.eastmoney.com/",
         "Connection": "close",
     }
     for cur, secid in (("USD", "133.USDCNH"), ("HKD", "133.HKDCNH")):
+        if cur in filled:
+            continue
         try:
             resp = requests.get(
                 "https://push2.eastmoney.com/api/qt/stock/get",
                 params={"secid": secid, "fields": "f57,f43,f59"},
-                headers=headers,
+                headers=em_headers,
                 timeout=timeout,
             )
             data = (resp.json() or {}).get("data") or {}

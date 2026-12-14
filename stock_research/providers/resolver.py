@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import List, Optional, Tuple
 
 import requests
@@ -168,9 +169,39 @@ class TickerResolver:
         return found
 
     def _fetch_eastmoney_linked_sibling(self, ticker: ResolvedTicker) -> Optional[ResolvedTicker]:
-        """读取东方财富 push2 官方 A↔H 关联字段 (f256=关联代码, f257=市场ID, f258=名称)，带重试。"""
+        """读取东方财富官方 A↔H 关联（A股优先 datacenter RPT_F10_ORG_BASICINFO，辅以 push2 f256/f257/f258）。"""
+        # 1. A股优先查询 datacenter 官方基本资料表（不限流、不丢连接，稳定含 STR_CODEH/STR_NAMEH）
+        if ticker.market == "A":
+            try:
+                resp = self.session.get(
+                    "https://datacenter.eastmoney.com/securities/api/data/v1/get",
+                    params={
+                        "reportName": "RPT_F10_ORG_BASICINFO",
+                        "columns": "SECURITY_CODE,SECURITY_NAME_ABBR,STR_CODEH,STR_NAMEH",
+                        "filter": f'(SECURITY_CODE="{ticker.symbol}")',
+                        "pageSize": "1",
+                    },
+                    timeout=self.timeout,
+                )
+                if resp.status_code == 200:
+                    rows = (((resp.json() or {}).get("result") or {}).get("data")) or []
+                    if rows:
+                        row = rows[0]
+                        if row.get("SECURITY_NAME_ABBR") and (not ticker.name or ticker.name == ticker.symbol):
+                            ticker.name = str(row["SECURITY_NAME_ABBR"]).strip()
+                        raw_h = str(row.get("STR_CODEH") or "").strip()
+                        name_h = str(row.get("STR_NAMEH") or "").strip()
+                        if raw_h:
+                            h_code = re.sub(r"\D", "", raw_h.split(".")[0]).zfill(5)
+                            if len(h_code) == 5:
+                                return self._make_hk_ticker(ticker.query, h_code, name_h or ticker.name)
+                        return None
+            except Exception:
+                pass
+
+        # 2. 港股/兜底：东方财富 push2 官方关联字段 (f256=关联代码, f257=市场ID, f258=名称)
         data = None
-        for _ in range(3):
+        for attempt in range(3):
             try:
                 resp = self.session.get(
                     "https://push2.eastmoney.com/api/qt/stock/get",
@@ -178,6 +209,7 @@ class TickerResolver:
                         "secid": ticker.eastmoney_secid,
                         "fields": "f57,f58,f256,f257,f258",
                     },
+                    headers={"Connection": "close"},
                     timeout=self.timeout,
                 )
                 if resp.status_code == 200:
@@ -186,7 +218,9 @@ class TickerResolver:
                         data = d
                         break
             except Exception:
-                continue
+                pass
+            if attempt < 2:
+                time.sleep(0.35)
         if not data:
             return None
         try:
