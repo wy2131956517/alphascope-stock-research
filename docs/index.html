@@ -3,166 +3,264 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AlphaScope · 股票深度投研中心</title>
+<title>AlphaScope · 同花顺风格自选股投研列表</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 <style>
 :root {
-  --bg: #f6f7f9;
+  --bg: #f4f6f9;
   --surface: #ffffff;
-  --surface-alt: #f9fafb;
+  --surface-alt: #f8fafc;
+  --surface-hover: #eff6ff;
+  --th-bg: #f1f5f9;
   --ink: #0f172a;
   --ink-2: #334155;
   --muted: #64748b;
-  --line: #e5e9f0;
+  --line: #e2e8f0;
+  --line-soft: #eef2f6;
   --brand: #1d4ed8;
   --brand-soft: #eff6ff;
-  --green: #047857;
-  --red: #be123c;
-  --shadow: 0 1px 2px rgba(15,23,42,0.04), 0 6px 20px rgba(15,23,42,0.04);
+  --up: #dc2626;      /* A股红涨 */
+  --down: #059669;    /* A股绿跌 */
+  --warn: #d97706;
+  --shadow: 0 1px 2px rgba(15,23,42,0.04), 0 4px 14px rgba(15,23,42,0.04);
+  --tag-bg: #fef3c7;
+  --tag-fg: #b45309;
+}
+body.dark {
+  --bg: #0b0e14;
+  --surface: #111622;
+  --surface-alt: #161c2b;
+  --surface-hover: #1d273b;
+  --th-bg: #182032;
+  --ink: #f1f5f9;
+  --ink-2: #cbd5e1;
+  --muted: #8b9bb4;
+  --line: #232d42;
+  --line-soft: #1b2436;
+  --brand: #3b82f6;
+  --brand-soft: rgba(59,130,246,0.16);
+  --up: #ff4d4f;      /* 同花顺高亮红涨 */
+  --down: #00d26a;    /* 同花顺高亮绿跌 */
+  --warn: #fbbf24;
+  --shadow: 0 4px 18px rgba(0,0,0,0.45);
+  --tag-bg: rgba(250,204,21,0.18);
+  --tag-fg: #facc15;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-  line-height: 1.6; -webkit-font-smoothing: antialiased;
+  font-size: 13.5px; line-height: 1.45; -webkit-font-smoothing: antialiased;
 }
-.num { font-variant-numeric: tabular-nums; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Microsoft YaHei", monospace; }
+.muted { color: var(--muted); }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 0 16px; }
 
-/* 顶部克制浅色门户页头 */
+/* 顶部紧凑导航条 */
 .top-nav {
-  background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 100;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 120;
 }
 .top-nav-in {
-  display: flex; justify-content: space-between; align-items: center; height: 56px; gap: 12px;
+  display: flex; justify-content: space-between; align-items: center; height: 50px; gap: 12px; flex-wrap: wrap;
 }
-.brand {
-  display: inline-flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16.5px; color: var(--ink);
-}
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15.5px; color: var(--ink); }
 .brand-mark {
-  width: 26px; height: 26px; border-radius: 8px; background: var(--brand); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800;
+  width: 24px; height: 24px; border-radius: 7px; background: var(--brand); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 800;
 }
-.nav-meta { font-size: 12.5px; color: var(--muted); }
+.nav-right { display: flex; align-items: center; gap: 10px; }
+.nav-meta { font-size: 12px; color: var(--muted); }
+.theme-btn {
+  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
+  padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.theme-btn:hover { border-color: var(--brand); color: var(--brand); }
 
-.hero { padding: 30px 0 18px; }
-.hero-box {
-  background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--brand);
-  border-radius: 16px; padding: 26px 28px; box-shadow: var(--shadow);
+/* 首屏紧凑统计 + 标签条（让列表直接出现在首屏上方） */
+.header-strip {
+  margin: 12px 0 10px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
 }
-.hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
-.hero-sub { margin: 8px 0 0; color: var(--muted); font-size: 14px; max-width: 720px; }
-.stat-row {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px;
-}
-.stat-tile {
-  background: var(--surface-alt); border: 1px solid var(--line); border-radius: 12px; padding: 13px 16px;
-}
-.stat-k { font-size: 12px; color: var(--muted); font-weight: 600; }
-.stat-v { font-size: 20px; font-weight: 800; color: var(--ink); margin-top: 3px; }
-
-/* 门户三分栏切换条 */
-.main { padding: 6px 0 64px; }
-.portal-tabs {
-  display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 14px; padding: 6px; margin-bottom: 18px; box-shadow: var(--shadow);
-  overflow-x: auto;
-}
+.portal-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .ptab {
   border: none; background: transparent; color: var(--muted); font-family: inherit;
-  font-size: 14px; font-weight: 600; padding: 9px 18px; border-radius: 10px; cursor: pointer;
+  font-size: 13.5px; font-weight: 700; padding: 7px 14px; border-radius: 8px; cursor: pointer;
   white-space: nowrap; transition: all .15s ease;
 }
 .ptab:hover { background: var(--surface-alt); color: var(--ink); }
-.ptab.active { background: var(--ink); color: #fff; }
+.ptab.active { background: var(--brand); color: #fff; }
+
+.kpi-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.kpi-pill {
+  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 999px; cursor: pointer; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; transition: all .12s ease;
+}
+.kpi-pill:hover, .kpi-pill.active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
 .ppanel { display: none; }
 .ppanel.active { display: block; }
 
-/* 搜索筛选栏 */
+/* 筛选工具条 */
 .toolbar {
-  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
-  margin-bottom: 16px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  margin-bottom: 10px; padding: 10px 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
 }
+.tb-left, .tb-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .search-input {
-  flex: 1; min-width: 220px; max-width: 360px; padding: 10px 14px;
-  border-radius: 10px; border: 1px solid #cbd5e1; font-size: 14px; background: #fff; outline: none;
+  width: 230px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line);
+  font-size: 13px; background: var(--surface-alt); color: var(--ink); outline: none;
 }
-.search-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(29,78,216,0.1); }
-.mkt-group { display: flex; gap: 6px; }
-.mkt-btn {
-  border: 1px solid var(--line); background: #fff; color: var(--ink-2);
-  padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
+.search-input:focus { border-color: var(--brand); background: var(--surface); }
+.seg-group { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-alt); }
+.seg-btn {
+  border: none; background: transparent; color: var(--ink-2); padding: 6px 11px;
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
 }
-.mkt-btn.active { background: var(--brand); color: #fff; border-color: var(--brand); }
-.sort-sel {
-  padding: 9px 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 13px; background: #fff;
+.seg-btn + .seg-btn { border-left: 1px solid var(--line); }
+.seg-btn.active { background: var(--brand); color: #fff; }
+.sel-ctrl {
+  padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
+  font-size: 12.5px; background: var(--surface-alt); color: var(--ink); outline: none; cursor: pointer;
 }
+.count-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
 
-/* 清爽研报卡片 */
-.stock-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+/* 同花顺风格高密度行情+策略数据表 */
+.table-shell {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.table-scroll { overflow-x: auto; max-height: 76vh; overflow-y: auto; }
+table.ths-table {
+  width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px;
+}
+table.ths-table thead th {
+  position: sticky; top: 0; z-index: 20; background: var(--th-bg);
+  color: var(--muted); font-weight: 700; font-size: 12px; padding: 9px 10px;
+  border-bottom: 1px solid var(--line); white-space: nowrap; text-align: right;
+  user-select: none;
+}
+table.ths-table thead th.left { text-align: left; }
+table.ths-table thead th.center { text-align: center; }
+table.ths-table thead th.sortable { cursor: pointer; transition: color .12s; }
+table.ths-table thead th.sortable:hover { color: var(--ink); }
+table.ths-table thead th.sort-active { color: var(--brand); }
+.sort-arrow { display: inline-block; margin-left: 3px; font-size: 10px; opacity: 0.75; }
+
+/* 冻结左侧 序号/代码/名称，横向滚动体验如桌面行情软件 */
+.sticky-c1 { position: sticky; left: 0; z-index: 10; background: inherit; width: 40px; min-width: 40px; }
+.sticky-c2 { position: sticky; left: 40px; z-index: 10; background: inherit; width: 88px; min-width: 88px; }
+.sticky-c3 { position: sticky; left: 128px; z-index: 10; background: inherit; width: 126px; min-width: 126px; box-shadow: 2px 0 6px -2px rgba(15,23,42,0.08); }
+table.ths-table thead th.sticky-c1,
+table.ths-table thead th.sticky-c2,
+table.ths-table thead th.sticky-c3 { z-index: 30; background: var(--th-bg); }
+
+table.ths-table tbody tr {
+  background: var(--surface); cursor: pointer; transition: background .1s ease;
+}
+table.ths-table tbody tr:nth-child(even) { background: var(--surface-alt); }
+table.ths-table tbody tr:hover { background: var(--surface-hover); }
+table.ths-table tbody td {
+  padding: 8px 10px; border-bottom: 1px solid var(--line-soft);
+  white-space: nowrap; text-align: right; vertical-align: middle;
+}
+table.ths-table tbody td.left { text-align: left; }
+table.ths-table tbody td.center { text-align: center; }
+
+.code-cell { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ink-2); }
+.btag {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 17px; height: 17px; border-radius: 4px; font-size: 10.5px; font-weight: 800;
+  background: var(--tag-bg); color: var(--tag-fg); flex-shrink: 0;
+}
+.btag-hk { background: rgba(124,58,237,0.14); color: #7c3aed; }
+body.dark .btag-hk { background: rgba(167,139,250,0.2); color: #c4b5fd; }
+.btag-us { background: rgba(29,78,216,0.14); color: #1d4ed8; }
+body.dark .btag-us { background: rgba(96,165,250,0.2); color: #93c5fd; }
+
+.name-wrap { display: inline-flex; align-items: center; gap: 5px; }
+.stock-link { color: var(--ink); text-decoration: none; font-weight: 700; font-size: 13.5px; }
+.stock-link:hover { color: var(--brand); text-decoration: underline; }
+.ah-mini {
+  font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px;
+  background: var(--brand-soft); color: var(--brand); text-decoration: none;
+}
+.ah-mini:hover { background: var(--brand); color: #fff; }
+
+.ind-pill {
+  display: inline-block; max-width: 118px; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; color: var(--ink-2); padding: 2px 7px; border-radius: 6px;
+  background: var(--surface-alt); border: 1px solid var(--line);
+}
+body.dark .ind-pill { background: #1a2234; }
+
+.score-val { font-size: 14px; font-weight: 800; }
+.r-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}
+.up { color: var(--up); font-weight: 700; }
+.down { color: var(--down); font-weight: 700; }
+.flat { color: var(--muted); }
+
+.trend-tag { font-size: 12px; font-weight: 600; }
+.buy-cell { font-size: 12px; color: var(--ink-2); }
+.strat-cell {
+  max-width: 155px; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+}
+.warn-dot {
+  display: inline-block; margin-left: 4px; font-size: 11px; color: var(--warn);
+  title: "短线乖离偏高/有排雷项";
+}
+.open-mini {
+  display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700;
+  background: var(--brand-soft); color: var(--brand); text-decoration: none;
+}
+.open-mini:hover { background: var(--brand); color: #fff; }
+
+/* 备选紧凑卡片视图 */
+.stock-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .stock-card {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-  padding: 20px 22px; display: flex; flex-direction: column; gap: 14px;
-  box-shadow: var(--shadow); transition: transform .15s ease, border-color .15s ease;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  box-shadow: var(--shadow); transition: border-color .15s;
 }
-.stock-card:hover { transform: translateY(-2px); border-color: #93c5fd; }
-.sc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.sc-title { font-size: 18px; font-weight: 800; color: var(--ink); }
-.sc-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.sc-score { text-align: right; }
-.sc-score-num { font-size: 24px; font-weight: 800; line-height: 1.1; }
-.chip {
-  display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px;
-  font-size: 12px; font-weight: 700; white-space: nowrap;
-}
-.chip-blue { background: #eff6ff; color: #1d4ed8; }
-.chip-purple { background: #f3e8ff; color: #6d28d9; }
-.sc-price-row { display: flex; align-items: baseline; gap: 10px; }
-.sc-price { font-size: 22px; font-weight: 800; }
-.sc-metrics {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
-  padding: 11px 12px; background: var(--surface-alt); border-radius: 11px; border: 1px solid #f1f5f9;
-}
-.sm-k { font-size: 11.5px; color: var(--muted); }
-.sm-v { font-size: 14px; font-weight: 700; margin-top: 2px; }
-.sc-summary {
-  margin: 0; font-size: 13.5px; color: var(--ink-2);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.sc-foot {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  padding-top: 12px; border-top: 1px solid #f1f5f9; margin-top: auto;
-}
-.btn-open {
-  text-decoration: none; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600;
-  padding: 8px 16px; border-radius: 10px; transition: background .15s ease;
-}
-.btn-open:hover { background: var(--brand); }
+.stock-card:hover { border-color: var(--brand); }
 
 /* 对比专题卡 */
-.cmp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.cmp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .cmp-card {
   display: block; text-decoration: none; color: inherit;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-  padding: 20px 22px; box-shadow: var(--shadow); transition: transform .15s ease, border-color .15s ease;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px 18px; box-shadow: var(--shadow); transition: transform .12s, border-color .12s;
 }
-.cmp-card:hover { transform: translateY(-2px); border-color: #93c5fd; }
-.cmp-title { font-size: 16.5px; font-weight: 800; margin: 12px 0 8px; color: var(--ink); }
-.cmp-cta { font-size: 13.5px; font-weight: 600; color: var(--brand); }
+.cmp-card:hover { transform: translateY(-2px); border-color: var(--brand); }
+.badge { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.badge-blue { background: var(--brand-soft); color: var(--brand); }
+.badge-purple { background: rgba(124,58,237,0.12); color: #7c3aed; }
+.cmp-title { font-size: 15px; font-weight: 800; margin: 10px 0 6px; color: var(--ink); }
+.cmp-cta { font-size: 12.5px; font-weight: 700; color: var(--brand); }
 
 .panel {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-  padding: 22px 24px; box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 18px 20px; box-shadow: var(--shadow);
 }
-.empty-box { padding: 40px; text-align: center; color: var(--muted); background: var(--surface); border-radius: 14px; border: 1px solid var(--line); }
+.empty-box { padding: 42px; text-align: center; color: var(--muted); }
 .footer {
-  margin-top: 28px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 14px; font-size: 12.5px; color: var(--muted); line-height: 1.8;
+  margin: 14px 0 36px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; font-size: 12px; color: var(--muted); line-height: 1.7;
 }
-@media (max-width: 820px) {
-  .stat-row { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 1024px) {
+  .stock-grid, .cmp-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 680px) {
   .stock-grid, .cmp-grid { grid-template-columns: 1fr; }
+  .search-input { width: 100%; }
 }
 </style>
 </head>
@@ -170,238 +268,401 @@ body {
 
 <nav class="top-nav">
   <div class="wrap top-nav-in">
-    <div class="brand"><span class="brand-mark">A</span>AlphaScope 投研中心</div>
-    <div class="nav-meta num">最近更新：2026-12-14 15:16:30</div>
+    <div class="brand">
+      <span class="brand-mark">A</span>
+      AlphaScope 投研看盘
+      <span class="muted" style="font-size:12px;font-weight:500;">· 共 38 只 · 均分 58.2</span>
+    </div>
+    <div class="nav-right">
+      <span class="nav-meta num">更新：2026-12-14 15:26:19</span>
+      <button id="theme-toggle" class="theme-btn" type="button">🌙 同花顺深黑</button>
+    </div>
   </div>
 </nav>
 
-<section class="hero">
-  <div class="wrap">
-    <div class="hero-box">
-      <h1>跨市场股票深度调研库</h1>
-      <p class="hero-sub">支持 A股 / 港股 / 美股及 A+H 联动分析；点击任意卡片进入五分栏交互研报（结论计划 / 估值情景 / 趋势筹码 / 基本面大师 / 风险体检）。</p>
-      <div class="stat-row">
-        <div class="stat-tile"><div class="stat-k">已调研个股</div><div class="stat-v num">38 只</div></div>
-        <div class="stat-tile"><div class="stat-k">跨市场对比专题</div><div class="stat-v num">8 份</div></div>
-        <div class="stat-tile"><div class="stat-k">组合平均评分</div><div class="stat-v num">58.2 / 100</div></div>
-        <div class="stat-tile"><div class="stat-k">当前评分领先</div><div class="stat-v" style="font-size:17px;">华正新材 · 77.3分</div></div>
-      </div>
+<main class="wrap">
+  <!-- 首屏紧凑标签 + 评级快筛条 -->
+  <div class="header-strip">
+    <div class="portal-tabs" role="tablist">
+      <button class="ptab active" data-ptab="stocks">📊 自选股列表（38）</button>
+      <button class="ptab" data-ptab="compare">⚖️ A+H / 对比专题（8）</button>
+      <button class="ptab" data-ptab="quad">🗺️ 质量×估值四象限</button>
+    </div>
+    <div class="kpi-pills" id="rating-pills">
+      <button class="kpi-pill active" data-rating="ALL">全部 <span class="num">38</span></button>
+      <button class="kpi-pill" data-rating="BUY"><span class="dot" style="background:#16a34a;"></span>买入 <span class="num">11</span></button>
+      <button class="kpi-pill" data-rating="逢低关注"><span class="dot" style="background:#2563eb;"></span>关注 <span class="num">9</span></button>
+      <button class="kpi-pill" data-rating="中性观望"><span class="dot" style="background:#d97706;"></span>观望 <span class="num">13</span></button>
+      <button class="kpi-pill" data-rating="SELL"><span class="dot" style="background:#dc2626;"></span>减持 <span class="num">5</span></button>
     </div>
   </div>
-</section>
 
-<main class="main">
-  <div class="wrap">
-    <div class="portal-tabs" role="tablist">
-      <button class="ptab active" data-ptab="stocks">📚 个股研报库（38）</button>
-      <button class="ptab" data-ptab="compare">⚖️ 跨市场对比专题（8）</button>
-      <button class="ptab" data-ptab="quad">🗺️ 质量 × 估值四象限</button>
-    </div>
-
-    <!-- 面板 1：个股研报库 -->
-    <div id="pp-stocks" class="ppanel active">
-      <div class="toolbar">
-        <input id="search-box" class="search-input" type="search" placeholder="搜索股票名称、代码或行业..." />
-        <div class="mkt-group" id="mkt-tabs">
-          <button class="mkt-btn active" data-mkt="ALL">全部</button>
-          <button class="mkt-btn" data-mkt="A">A股</button>
-          <button class="mkt-btn" data-mkt="HK">港股</button>
-          <button class="mkt-btn" data-mkt="US">美股</button>
+  <!-- 面板 1：同花顺风格自选股列表 -->
+  <div id="pp-stocks" class="ppanel active">
+    <div class="toolbar">
+      <div class="tb-left">
+        <input id="search-box" class="search-input" type="search" placeholder="搜索 股名 / 代码 / 领域 / 策略..." />
+        <div class="seg-group" id="mkt-tabs">
+          <button class="seg-btn active" data-mkt="ALL">全部</button>
+          <button class="seg-btn" data-mkt="A">A股</button>
+          <button class="seg-btn" data-mkt="HK">港股</button>
+          <button class="seg-btn" data-mkt="US">美股</button>
         </div>
-        <select id="sort-sel" class="sort-sel">
-          <option value="score">按综合评分</option>
-          <option value="upside">按估值空间</option>
-          <option value="div">按股息率</option>
-          <option value="roe">按 ROE</option>
+        <select id="ind-sel" class="sel-ctrl"><option value="ALL">全部领域</option><option value="信息技术">信息技术</option><option value="农林牧渔·种植业">农林牧渔·种植业</option><option value="国防军工·航空装备">国防军工·航空装备</option><option value="家用电器·小家电">家用电器·小家电</option><option value="有色金属·金属新材料">有色金属·金属新材料</option><option value="机械设备·工程机械">机械设备·工程机械</option><option value="机械设备·自动化设备">机械设备·自动化设备</option><option value="机械设备·通用设备">机械设备·通用设备</option><option value="煤炭·煤炭开采">煤炭·煤炭开采</option><option value="电力设备·电机">电力设备·电机</option><option value="电子·元件">电子·元件</option><option value="电子·其他电子">电子·其他电子</option><option value="电子·半导体">电子·半导体</option><option value="电子·消费电子">电子·消费电子</option><option value="石油及天然气">石油及天然气</option><option value="石油石化·油气开采">石油石化·油气开采</option><option value="计算机·软件开发">计算机·软件开发</option><option value="软件服务">软件服务</option><option value="非银金融·保险">非银金融·保险</option><option value="食品饮料·休闲食品">食品饮料·休闲食品</option><option value="食品饮料·白酒">食品饮料·白酒</option></select>
+        <select id="preset-sort" class="sel-ctrl">
+          <option value="overall_score:desc">按综合评分 ↓</option>
+          <option value="watchlist_order:asc">按自选原顺序 ↑</option>
+          <option value="change_pct:desc">按今日涨幅 ↓</option>
+          <option value="upside_pct:desc">按估值空间 ↓</option>
+          <option value="dividend_yield_pct:desc">按股息率 ↓</option>
+          <option value="roe_pct:desc">按 ROE ↓</option>
+          <option value="pe_ttm:asc">按低 PE ↑</option>
         </select>
       </div>
-      <div id="stock-grid" class="stock-grid"></div>
+      <div class="tb-right">
+        <span id="count-hint" class="count-hint num">显示 38 只 · 点击任意表头排序，点击行打开研报</span>
+        <div class="seg-group" id="view-tabs">
+          <button class="seg-btn active" data-view="table">📋 列表</button>
+          <button class="seg-btn" data-view="cards">🃏 卡片</button>
+        </div>
+      </div>
     </div>
 
-    <!-- 面板 2：跨市场对比专题 -->
-    <div id="pp-compare" class="ppanel">
-      <div class="cmp-grid"><a class="cmp-card" href="reports/watchlist_top30_20261214_1516.html">
+    <!-- 同花顺风格高密度表格视图（默认） -->
+    <div id="table-view" class="table-shell">
+      <div class="table-scroll">
+        <table class="ths-table">
+          <thead>
+            <tr>
+              <th class="center sticky-c1 sortable" data-col="watchlist_order" title="点击按自选原顺序排序">#</th>
+              <th class="left sticky-c2 sortable" data-col="symbol">代码</th>
+              <th class="left sticky-c3 sortable" data-col="name">名称</th>
+              <th class="left sortable" data-col="industry">领域</th>
+              <th class="sortable" data-col="price">现价</th>
+              <th class="sortable" data-col="change_pct">涨幅</th>
+              <th class="sortable sort-active" data-col="overall_score">综合分<span class="sort-arrow">▼</span></th>
+              <th class="center sortable" data-col="rating">评级</th>
+              <th class="sortable" data-col="pe_ttm">PE-TTM</th>
+              <th class="sortable" data-col="dividend_yield_pct">股息率</th>
+              <th class="sortable" data-col="upside_pct">估值空间</th>
+              <th class="sortable" data-col="roe_pct">ROE</th>
+              <th class="sortable" data-col="profit_yoy_pct">净利同比</th>
+              <th class="center sortable" data-col="trend_status">趋势</th>
+              <th class="left">理想买区</th>
+              <th class="left">操作策略</th>
+              <th class="center">研报</th>
+            </tr>
+          </thead>
+          <tbody id="ths-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 备选卡片视图（默认隐藏） -->
+    <div id="card-view" class="stock-grid" style="display:none;"></div>
+  </div>
+
+  <!-- 面板 2：跨市场对比专题 -->
+  <div id="pp-compare" class="ppanel">
+    <div class="cmp-grid"><a class="cmp-card" href="reports/watchlist_top30_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-purple">多股横向对比看板</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-purple">多股横向对比看板</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">多股横向调研对比看板</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/cross_601601_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-blue">A+H 跨市场联合对比</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-blue">A+H 跨市场联合对比</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">中国太保 · 跨市场多地上市联合调研</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/cross_601318_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-blue">A+H 跨市场联合对比</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-blue">A+H 跨市场联合对比</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">中国平安 · 跨市场多地上市联合调研</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/cross_600188_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-blue">A+H 跨市场联合对比</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-blue">A+H 跨市场联合对比</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">兖矿能源 · 跨市场多地上市联合调研</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/cross_600938_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-blue">A+H 跨市场联合对比</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-blue">A+H 跨市场联合对比</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">中国海油 · 跨市场多地上市联合调研</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/cross_601336_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-blue">A+H 跨市场联合对比</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-blue">A+H 跨市场联合对比</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">新华保险 · 跨市场多地上市联合调研</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/cross_003021_20261214_1516.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-blue">A+H 跨市场联合对比</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:16</span>
+            <span class="badge badge-blue">A+H 跨市场联合对比</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:16</span>
           </div>
           <div class="cmp-title">兆威机电 · 跨市场多地上市联合调研</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a><a class="cmp-card" href="reports/compare_20261214_1502.html">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="chip chip-purple">多股横向对比看板</span>
-            <span style="font-size:12px;color:var(--muted);">2026-12-14 15:02</span>
+            <span class="badge badge-purple">多股横向对比看板</span>
+            <span class="muted num" style="font-size:12px;">2026-12-14 15:02</span>
           </div>
           <div class="cmp-title">多股横向调研对比看板</div>
           <div class="cmp-cta">进入对比看板 →</div>
         </a></div>
-    </div>
-
-    <!-- 面板 3：全景四象限图 -->
-    <div id="pp-quad" class="ppanel">
-      <div class="panel">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
-          <strong style="font-size:16px;">基本面质量 × 估值性价比全景矩阵</strong>
-          <span style="font-size:12.5px;color:var(--muted);">右上角 = 质优价廉“黄金击球区” ｜ 悬停查看指标</span>
-        </div>
-        <div id="portal-quad" style="width:100%;height:420px;"></div>
-      </div>
-    </div>
-
-    <footer class="footer">
-      <strong>数据来源与声明：</strong>全部数据源自公开市场接口（东方财富 / 腾讯财经 / Yahoo Finance / Baostock）确定性计算，仅供投资研究交流参考，不构成任何证券买卖要约或收益承诺。
-    </footer>
   </div>
+
+  <!-- 面板 3：全景四象限图 -->
+  <div id="pp-quad" class="ppanel">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+        <strong style="font-size:15px;">基本面质量 × 估值性价比全景矩阵</strong>
+        <span class="muted" style="font-size:12px;">右上角 = 质优价廉“黄金击球区” ｜ 悬停查看指标，点击气泡直达研报</span>
+      </div>
+      <div id="portal-quad" style="width:100%;height:460px;"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <strong>看盘提示与免责声明：</strong>行情涨跌遵循 A/港股红涨绿跌惯例；⚠️ 表示短线乖离率 BIAS20 ≥ 15%（防追高）或存在 2 项以上财务排雷提示。全部数据源自公开市场接口确定性计算，仅供投研参考，不构成任何投资建议。
+  </footer>
 </main>
 
 <script>
-const STOCKS = [{"symbol": "603186", "name": "华正新材", "market": "A", "currency": "CNY", "industry": "元件", "price": 136.0, "change_pct": 0.55, "overall_score": 77.3, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "132.61 ~ 135.32 CNY", "risk_level": "中高风险", "fund_score": 93.0, "val_score": 95.0, "tech_score": 68.0, "roe_pct": 31.09, "pe_ttm": 19.99, "dividend_yield_pct": 0.1, "upside_pct": 61.8, "trend_status": "震荡偏强", "summary": "估值与评级定位：华正新材当前综合评分 77.3/100（建议买入），PE-TTM 20.0x、股息率 0.10%，估值判定为「明显低估」（较估值中枢空间 +61.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603186_A_20261214.html", "report_href": "reports/603186_A_20261214.html"}, {"symbol": "00883", "name": "中国海洋石油", "market": "HK", "currency": "HKD", "industry": "石油及天然气", "price": 21.18, "change_pct": 0.6653992395437289, "overall_score": 76.2, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "20.64 ~ 21.07 HKD", "risk_level": "中等风险", "fund_score": 86.0, "val_score": 88.0, "tech_score": 36.0, "roe_pct": 17.01, "pe_ttm": 6.5, "dividend_yield_pct": 7.03, "upside_pct": 66.9, "trend_status": "震荡偏弱", "summary": "按 A+H 分部股本加权（A股 29.90 亿股 + H股 445.40 亿股，实时汇率 1 HKD ≈ 0.8536 CNY），公司真实总市值约 8,937 亿元，TTM PE 仅约 6.4x（2026E 约 5.6x）——A股行情软件按全股本×A股价算出的 1.39 万亿存在系统性高估，公司整体确实便宜。", "generated_at": "2026-12-14 15:16:27", "report_file": "00883_HK_20261214.html", "report_href": "reports/00883_HK_20261214.html"}, {"symbol": "601336", "name": "新华保险", "market": "A", "currency": "CNY", "industry": "Insurance - Life", "price": 52.37, "change_pct": 1.37, "overall_score": 73.0, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "51.32 ~ 52.37 CNY", "risk_level": "高风险", "fund_score": 49.0, "val_score": 95.0, "tech_score": 61.0, "roe_pct": 21.48, "pe_ttm": 6.35, "dividend_yield_pct": 5.33, "upside_pct": 63.0, "trend_status": "震荡偏强", "summary": "估值与评级定位：新华保险当前综合评分 73.0/100（建议买入），PE-TTM 6.3x、股息率 5.33%，估值判定为「明显低估」（较估值中枢空间 +63.0%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601336_A_20261214.html", "report_href": "reports/601336_A_20261214.html"}, {"symbol": "600938", "name": "中国海油", "market": "A", "currency": "CNY", "industry": "油气开采Ⅱ", "price": 29.24, "change_pct": 1.46, "overall_score": 72.6, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "28.51 ~ 29.09 CNY", "risk_level": "中高风险", "fund_score": 89.0, "val_score": 88.0, "tech_score": 10.0, "roe_pct": 14.12, "pe_ttm": 8.75, "dividend_yield_pct": 4.41, "upside_pct": 34.6, "trend_status": "空头排列", "summary": "按 A+H 分部股本加权（A股 29.90 亿股 + H股 445.40 亿股，实时汇率 1 HKD ≈ 0.8536 CNY），公司真实总市值约 8,937 亿元，TTM PE 仅约 6.4x（2026E 约 5.6x）——A股行情软件按全股本×A股价算出的 1.39 万亿存在系统性高估，公司整体确实便宜。", "generated_at": "2026-12-14 15:16:27", "report_file": "600938_A_20261214.html", "report_href": "reports/600938_A_20261214.html"}, {"symbol": "600519", "name": "贵州茅台", "market": "A", "currency": "CNY", "industry": "白酒Ⅱ", "price": 1540.2, "change_pct": -0.12, "overall_score": 72.5, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "1504.63 ~ 1535.33 CNY", "risk_level": "中等风险", "fund_score": 82.0, "val_score": 39.0, "tech_score": 95.0, "roe_pct": 24.47, "pe_ttm": 22.4, "dividend_yield_pct": 3.37, "upside_pct": -13.5, "trend_status": "多头排列", "summary": "估值与评级定位：贵州茅台当前综合评分 72.5/100（建议买入），PE-TTM 22.4x、股息率 3.37%，估值判定为「合理偏高」（较估值中枢空间 -13.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600519_A_20261214.html", "report_href": "reports/600519_A_20261214.html"}, {"symbol": "603893", "name": "瑞芯微", "market": "A", "currency": "CNY", "industry": "Semiconductors", "price": 213.37, "change_pct": 0.97, "overall_score": 71.6, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "204.67 ~ 212.30 CNY", "risk_level": "中高风险", "fund_score": 96.0, "val_score": 52.0, "tech_score": 70.0, "roe_pct": 32.81, "pe_ttm": 56.72, "dividend_yield_pct": 0.71, "upside_pct": -14.7, "trend_status": "震荡偏强", "summary": "估值与评级定位：瑞芯微当前综合评分 71.6/100（建议买入），PE-TTM 56.7x、股息率 0.71%，估值判定为「基本合理」（较估值中枢空间 -14.7%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603893_A_20261214.html", "report_href": "reports/603893_A_20261214.html"}, {"symbol": "01336", "name": "新华保险", "market": "HK", "currency": "HKD", "industry": "Insurance - Life", "price": 34.28, "change_pct": -1.0392609699769038, "overall_score": 71.5, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "33.38 ~ 34.11 HKD", "risk_level": "中高风险", "fund_score": 76.0, "val_score": 88.0, "tech_score": 25.0, "roe_pct": 21.48, "pe_ttm": 3.67, "dividend_yield_pct": 9.39, "upside_pct": 114.2, "trend_status": "空头排列", "summary": "估值与评级定位：新华保险当前综合评分 71.5/100（建议买入），PE-TTM 3.7x、股息率 9.39%，估值判定为「明显低估」（较估值中枢空间 +114.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "01336_HK_20261214.html", "report_href": "reports/01336_HK_20261214.html"}, {"symbol": "00700", "name": "腾讯控股", "market": "HK", "currency": "HKD", "industry": "软件服务", "price": 352.8, "change_pct": 1.6129032258064582, "overall_score": 71.3, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "343.85 ~ 350.87 HKD", "risk_level": "中高风险", "fund_score": 86.0, "val_score": 64.0, "tech_score": 50.0, "roe_pct": 18.89, "pe_ttm": 12.42, "dividend_yield_pct": 1.5, "upside_pct": 23.0, "trend_status": "震荡偏强", "summary": "估值与评级定位：腾讯控股当前综合评分 71.3/100（建议买入），PE-TTM 12.4x、股息率 1.50%，估值判定为「合理偏低」（较估值中枢空间 +23.0%）。", "generated_at": "2026-12-14 15:02:03", "report_file": "00700_HK_20261214.html", "report_href": "reports/00700_HK_20261214.html"}, {"symbol": "01171", "name": "兖矿能源", "market": "HK", "currency": "HKD", "industry": "Thermal Coal", "price": 11.88, "change_pct": 2.5906735751295398, "overall_score": 68.8, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "11.24 ~ 11.40 HKD", "risk_level": "中高风险", "fund_score": 76.0, "val_score": 62.0, "tech_score": 79.0, "roe_pct": 11.49, "pe_ttm": 8.49, "dividend_yield_pct": 5.05, "upside_pct": 28.5, "trend_status": "多头排列", "summary": "估值与评级定位：兖矿能源当前综合评分 68.8/100（建议买入），PE-TTM 8.5x、股息率 5.05%，估值判定为「合理偏低」（较估值中枢空间 +28.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "01171_HK_20261214.html", "report_href": "reports/01171_HK_20261214.html"}, {"symbol": "603667", "name": "五洲新春", "market": "A", "currency": "CNY", "industry": "Tools & Accessories", "price": 61.04, "change_pct": 10.0, "overall_score": 67.7, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "53.91 ~ 54.70 CNY", "risk_level": "高风险", "fund_score": 76.0, "val_score": 60.0, "tech_score": 72.0, "roe_pct": 24.41, "pe_ttm": 23.97, "dividend_yield_pct": 0.2, "upside_pct": -12.6, "trend_status": "多头排列", "summary": "估值与评级定位：五洲新春当前综合评分 67.7/100（建议买入），PE-TTM 24.0x、股息率 0.20%，估值判定为「基本合理」（较估值中枢空间 -12.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603667_A_20261214.html", "report_href": "reports/603667_A_20261214.html"}, {"symbol": "603486", "name": "科沃斯", "market": "A", "currency": "CNY", "industry": "Furnishings, Fixtures & Appliances", "price": 59.86, "change_pct": 0.27, "overall_score": 67.2, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "54.35 ~ 55.16 CNY", "risk_level": "高风险", "fund_score": 75.0, "val_score": 71.0, "tech_score": 66.0, "roe_pct": 18.4, "pe_ttm": 20.35, "dividend_yield_pct": 1.54, "upside_pct": 15.8, "trend_status": "多头排列", "summary": "估值与评级定位：科沃斯当前综合评分 67.2/100（建议买入），PE-TTM 20.4x、股息率 1.54%，估值判定为「合理偏低」（较估值中枢空间 +15.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603486_A_20261214.html", "report_href": "reports/603486_A_20261214.html"}, {"symbol": "000858", "name": "五粮液", "market": "A", "currency": "CNY", "industry": "Beverages - Wineries & Distilleries", "price": 78.71, "change_pct": 1.42, "overall_score": 64.6, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "76.30 ~ 77.43 CNY", "risk_level": "中高风险", "fund_score": 78.0, "val_score": 40.0, "tech_score": 84.0, "roe_pct": 9.36, "pe_ttm": 25.06, "dividend_yield_pct": 6.55, "upside_pct": -13.9, "trend_status": "多头排列", "summary": "估值与评级定位：五粮液当前综合评分 64.6/100（逢低关注），PE-TTM 25.1x、股息率 6.55%，估值判定为「合理偏高」（较估值中枢空间 -13.9%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "000858_A_20261214.html", "report_href": "reports/000858_A_20261214.html"}, {"symbol": "002557", "name": "洽洽食品", "market": "A", "currency": "CNY", "industry": "休闲食品", "price": 23.08, "change_pct": 0.48, "overall_score": 63.7, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "21.98 ~ 22.31 CNY", "risk_level": "中高风险", "fund_score": 61.0, "val_score": 61.0, "tech_score": 85.0, "roe_pct": 7.44, "pe_ttm": 22.57, "dividend_yield_pct": 4.33, "upside_pct": -7.5, "trend_status": "多头排列", "summary": "估值与评级定位：洽洽食品当前综合评分 63.7/100（逢低关注），PE-TTM 22.6x、股息率 4.33%，估值判定为「基本合理」（较估值中枢空间 -7.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "002557_A_20261214.html", "report_href": "reports/002557_A_20261214.html"}, {"symbol": "688836", "name": "宇树科技W", "market": "A", "currency": "CNY", "industry": "自动化设备", "price": 726.3, "change_pct": -1.32, "overall_score": 63.5, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "705.52 ~ 722.67 CNY", "risk_level": "中高风险", "fund_score": 94.0, "val_score": 26.0, "tech_score": 64.0, "roe_pct": 11.19, "pe_ttm": 569.76, "dividend_yield_pct": 0.0, "upside_pct": -10.4, "trend_status": "震荡偏强", "summary": "估值与评级定位：宇树科技W当前综合评分 63.5/100（逢低关注），PE-TTM 569.8x，估值判定为「明显高估」（较估值中枢空间 -10.4%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688836_A_20261214.html", "report_href": "reports/688836_A_20261214.html"}, {"symbol": "601601", "name": "中国太保", "market": "A", "currency": "CNY", "industry": "保险Ⅱ", "price": 33.03, "change_pct": -0.09, "overall_score": 63.3, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "31.89 ~ 32.86 CNY", "risk_level": "高风险", "fund_score": 37.0, "val_score": 85.0, "tech_score": 58.0, "roe_pct": 11.4, "pe_ttm": 6.55, "dividend_yield_pct": 4.75, "upside_pct": 19.6, "trend_status": "震荡偏强", "summary": "估值与评级定位：中国太保当前综合评分 63.3/100（逢低关注），PE-TTM 6.5x、股息率 4.75%，估值判定为「明显低估」（较估值中枢空间 +19.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601601_A_20261214.html", "report_href": "reports/601601_A_20261214.html"}, {"symbol": "601100", "name": "恒立液压", "market": "A", "currency": "CNY", "industry": "Specialty Industrial Machinery", "price": 105.18, "change_pct": -0.78, "overall_score": 62.8, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "101.96 ~ 103.46 CNY", "risk_level": "中高风险", "fund_score": 87.0, "val_score": 20.0, "tech_score": 91.0, "roe_pct": 15.88, "pe_ttm": 50.35, "dividend_yield_pct": 0.82, "upside_pct": -28.3, "trend_status": "多头排列", "summary": "估值与评级定位：恒立液压当前综合评分 62.8/100（逢低关注），PE-TTM 50.4x、股息率 0.82%，估值判定为「明显高估」（较估值中枢空间 -28.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601100_A_20261214.html", "report_href": "reports/601100_A_20261214.html"}, {"symbol": "600188", "name": "兖矿能源", "market": "A", "currency": "CNY", "industry": "Thermal Coal", "price": 17.41, "change_pct": 0.93, "overall_score": 61.7, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "16.65 ~ 16.99 CNY", "risk_level": "高风险", "fund_score": 80.0, "val_score": 51.0, "tech_score": 56.0, "roe_pct": 11.49, "pe_ttm": 13.4, "dividend_yield_pct": 2.99, "upside_pct": 23.2, "trend_status": "震荡偏强", "summary": "估值与评级定位：兖矿能源当前综合评分 61.7/100（逢低关注），PE-TTM 13.4x、股息率 2.99%，估值判定为「基本合理」（较估值中枢空间 +23.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600188_A_20261214.html", "report_href": "reports/600188_A_20261214.html"}, {"symbol": "02601", "name": "中国太保", "market": "HK", "currency": "HKD", "industry": "保险", "price": 26.3, "change_pct": -0.904295403165028, "overall_score": 60.9, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "25.65 ~ 26.17 HKD", "risk_level": "中高风险", "fund_score": 42.0, "val_score": 88.0, "tech_score": 36.0, "roe_pct": 13.52, "pe_ttm": 5.38, "dividend_yield_pct": 6.88, "upside_pct": 123.1, "trend_status": "震荡偏弱", "summary": "估值与评级定位：中国太保当前综合评分 60.9/100（逢低关注），PE-TTM 5.4x、股息率 6.88%，估值判定为「明显低估」（较估值中枢空间 +123.1%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "02601_HK_20261214.html", "report_href": "reports/02601_HK_20261214.html"}, {"symbol": "605376", "name": "博迁新材", "market": "A", "currency": "CNY", "industry": "Chemicals", "price": 68.51, "change_pct": -0.87, "overall_score": 57.3, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "59.10 ~ 68.17 CNY", "risk_level": "高风险", "fund_score": 88.0, "val_score": 44.0, "tech_score": 36.0, "roe_pct": 16.55, "pe_ttm": 60.8, "dividend_yield_pct": 0.15, "upside_pct": -14.3, "trend_status": "震荡偏弱", "summary": "估值与评级定位：博迁新材当前综合评分 57.3/100（逢低关注），PE-TTM 60.8x、股息率 0.15%，估值判定为「合理偏高」（较估值中枢空间 -14.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "605376_A_20261214.html", "report_href": "reports/605376_A_20261214.html"}, {"symbol": "688169", "name": "石头科技", "market": "A", "currency": "CNY", "industry": "Specialty Industrial Machinery", "price": 169.49, "change_pct": -1.0, "overall_score": 56.5, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "153.21 ~ 155.48 CNY", "risk_level": "高风险", "fund_score": 81.0, "val_score": 25.0, "tech_score": 78.0, "roe_pct": 12.44, "pe_ttm": 24.56, "dividend_yield_pct": 0.31, "upside_pct": -20.2, "trend_status": "多头排列", "summary": "估值与评级定位：石头科技当前综合评分 56.5/100（逢低关注），PE-TTM 24.6x、股息率 0.31%，估值判定为「明显高估」（较估值中枢空间 -20.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688169_A_20261214.html", "report_href": "reports/688169_A_20261214.html"}, {"symbol": "AAPL", "name": "苹果", "market": "US", "currency": "USD", "industry": "信息技术", "price": 338.65, "change_pct": -0.814222534633755, "overall_score": 55.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "328.26 ~ 336.96 USD", "risk_level": "中低风险", "fund_score": 92.0, "val_score": 20.0, "tech_score": 22.0, "roe_pct": 142.26, "pe_ttm": 37.71, "dividend_yield_pct": 0.32, "upside_pct": -31.2, "trend_status": "空头排列", "summary": "估值与评级定位：苹果当前综合评分 55.0/100（中性观望），PE-TTM 37.7x、股息率 0.32%，估值判定为「明显高估」（较估值中枢空间 -31.2%）。", "generated_at": "2026-12-14 15:02:03", "report_file": "AAPL_US_20261214.html", "report_href": "reports/AAPL_US_20261214.html"}, {"symbol": "688320", "name": "禾川科技", "market": "A", "currency": "CNY", "industry": "自动化设备", "price": 33.21, "change_pct": 3.01, "overall_score": 54.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "31.80 ~ 32.30 CNY", "risk_level": "高风险", "fund_score": 57.0, "val_score": 31.0, "tech_score": 79.0, "roe_pct": 1.89, "pe_ttm": 170.41, "dividend_yield_pct": 0.0, "upside_pct": -30.7, "trend_status": "多头排列", "summary": "估值与评级定位：禾川科技当前综合评分 54.0/100（中性观望），PE-TTM 170.4x，估值判定为「明显高估」（较估值中枢空间 -30.7%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688320_A_20261214.html", "report_href": "reports/688320_A_20261214.html"}, {"symbol": "002859", "name": "洁美科技", "market": "A", "currency": "CNY", "industry": "Specialty Chemicals", "price": 37.72, "change_pct": 1.32, "overall_score": 53.8, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "36.78 ~ 37.53 CNY", "risk_level": "高风险", "fund_score": 75.0, "val_score": 44.0, "tech_score": 56.0, "roe_pct": 7.26, "pe_ttm": 64.04, "dividend_yield_pct": 0.58, "upside_pct": -5.5, "trend_status": "震荡偏强", "summary": "估值与评级定位：洁美科技当前综合评分 53.8/100（中性观望），PE-TTM 64.0x、股息率 0.58%，估值判定为「合理偏高」（较估值中枢空间 -5.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "002859_A_20261214.html", "report_href": "reports/002859_A_20261214.html"}, {"symbol": "300369", "name": "绿盟科技", "market": "A", "currency": "CNY", "industry": "软件开发", "price": 13.41, "change_pct": -2.54, "overall_score": 53.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "11.57 ~ 13.28 CNY", "risk_level": "高风险", "fund_score": 36.0, "val_score": 38.0, "tech_score": 84.0, "roe_pct": -7.16, "pe_ttm": -45.17, "dividend_yield_pct": 0.0, "upside_pct": -21.0, "trend_status": "多头排列", "summary": "估值与评级定位：绿盟科技当前综合评分 53.0/100（中性观望），PE-TTM -45.2x，估值判定为「合理偏高」（较估值中枢空间 -21.0%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "300369_A_20261214.html", "report_href": "reports/300369_A_20261214.html"}, {"symbol": "02318", "name": "中国平安", "market": "HK", "currency": "HKD", "industry": "Insurance - Life", "price": 51.2, "change_pct": -0.09756097560975056, "overall_score": 52.8, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "49.63 ~ 50.94 HKD", "risk_level": "中高风险", "fund_score": 32.0, "val_score": 72.0, "tech_score": 32.0, "roe_pct": 8.55, "pe_ttm": 9.05, "dividend_yield_pct": 6.13, "upside_pct": 50.4, "trend_status": "震荡偏弱", "summary": "估值与评级定位：中国平安当前综合评分 52.8/100（中性观望），PE-TTM 9.1x、股息率 6.13%，估值判定为「合理偏低」（较估值中枢空间 +50.4%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "02318_HK_20261214.html", "report_href": "reports/02318_HK_20261214.html"}, {"symbol": "601318", "name": "中国平安", "market": "A", "currency": "CNY", "industry": "Insurance - Life", "price": 54.8, "change_pct": -0.33, "overall_score": 52.1, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "53.44 ~ 54.53 CNY", "risk_level": "中高风险", "fund_score": 32.0, "val_score": 50.0, "tech_score": 44.0, "roe_pct": 8.55, "pe_ttm": 10.07, "dividend_yield_pct": 4.98, "upside_pct": 24.2, "trend_status": "震荡偏弱", "summary": "估值与评级定位：中国平安当前综合评分 52.1/100（中性观望），PE-TTM 10.1x、股息率 4.98%，估值判定为「基本合理」（较估值中枢空间 +24.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601318_A_20261214.html", "report_href": "reports/601318_A_20261214.html"}, {"symbol": "601138", "name": "工业富联", "market": "A", "currency": "CNY", "industry": "Communication Equipment", "price": 37.05, "change_pct": 0.19, "overall_score": 52.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "35.01 ~ 36.86 CNY", "risk_level": "高风险", "fund_score": 82.0, "val_score": 95.0, "tech_score": 21.0, "roe_pct": 30.16, "pe_ttm": 13.83, "dividend_yield_pct": 2.65, "upside_pct": 95.9, "trend_status": "震荡偏弱", "summary": "估值与评级定位：工业富联当前综合评分 52.0/100（中性观望），PE-TTM 13.8x、股息率 2.65%，估值判定为「明显低估」（较估值中枢空间 +95.9%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601138_A_20261214.html", "report_href": "reports/601138_A_20261214.html"}, {"symbol": "688017", "name": "绿的谐波", "market": "A", "currency": "CNY", "industry": "Specialty Industrial Machinery", "price": 287.83, "change_pct": -2.48, "overall_score": 52.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "273.34 ~ 284.95 CNY", "risk_level": "高风险", "fund_score": 70.0, "val_score": 44.0, "tech_score": 95.0, "roe_pct": 4.38, "pe_ttm": 345.38, "dividend_yield_pct": 0.07, "upside_pct": 5.6, "trend_status": "多头排列", "summary": "估值与评级定位：绿的谐波当前综合评分 52.0/100（中性观望），PE-TTM 345.4x、股息率 0.07%，估值判定为「合理偏高」（较估值中枢空间 +5.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688017_A_20261214.html", "report_href": "reports/688017_A_20261214.html"}, {"symbol": "688297", "name": "中无人机", "market": "A", "currency": "CNY", "industry": "Aerospace & Defense", "price": 33.49, "change_pct": -3.24, "overall_score": 52.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "31.20 ~ 33.32 CNY", "risk_level": "高风险", "fund_score": 45.0, "val_score": 74.0, "tech_score": 36.0, "roe_pct": 2.08, "pe_ttm": 192.56, "dividend_yield_pct": 0.6, "upside_pct": 50.3, "trend_status": "震荡偏弱", "summary": "估值与评级定位：中无人机当前综合评分 52.0/100（中性观望），PE-TTM 192.6x、股息率 0.60%，估值判定为「合理偏低」（较估值中枢空间 +50.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688297_A_20261214.html", "report_href": "reports/688297_A_20261214.html"}, {"symbol": "688049", "name": "炬芯科技", "market": "A", "currency": "CNY", "industry": "Semiconductors", "price": 40.55, "change_pct": 0.25, "overall_score": 50.8, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "37.14 ~ 40.35 CNY", "risk_level": "高风险", "fund_score": 80.0, "val_score": 28.0, "tech_score": 27.0, "roe_pct": 11.21, "pe_ttm": 30.4, "dividend_yield_pct": 0.64, "upside_pct": -32.8, "trend_status": "震荡偏弱", "summary": "估值与评级定位：炬芯科技当前综合评分 50.8/100（中性观望），PE-TTM 30.4x、股息率 0.64%，估值判定为「明显高估」（较估值中枢空间 -32.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688049_A_20261214.html", "report_href": "reports/688049_A_20261214.html"}, {"symbol": "300607", "name": "拓斯达", "market": "A", "currency": "CNY", "industry": "自动化设备", "price": 30.87, "change_pct": 0.23, "overall_score": 50.2, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "29.80 ~ 30.56 CNY", "risk_level": "高风险", "fund_score": 57.0, "val_score": 20.0, "tech_score": 73.0, "roe_pct": 4.96, "pe_ttm": 75.52, "dividend_yield_pct": 0.1, "upside_pct": -63.8, "trend_status": "震荡偏强", "summary": "估值与评级定位：拓斯达当前综合评分 50.2/100（中性观望），PE-TTM 75.5x、股息率 0.10%，估值判定为「明显高估」（较估值中枢空间 -63.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "300607_A_20261214.html", "report_href": "reports/300607_A_20261214.html"}, {"symbol": "003021", "name": "兆威机电", "market": "A", "currency": "CNY", "industry": "Electrical Equipment & Parts", "price": 90.8, "change_pct": -0.59, "overall_score": 48.6, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "86.31 ~ 89.89 CNY", "risk_level": "高风险", "fund_score": 29.0, "val_score": 18.0, "tech_score": 84.0, "roe_pct": 4.6, "pe_ttm": 124.41, "dividend_yield_pct": 0.43, "upside_pct": -9.3, "trend_status": "多头排列", "summary": "估值与评级定位：兆威机电当前综合评分 48.6/100（中性观望），PE-TTM 124.4x、股息率 0.43%，估值判定为「明显高估」（较估值中枢空间 -9.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "003021_A_20261214.html", "report_href": "reports/003021_A_20261214.html"}, {"symbol": "688698", "name": "伟创电气", "market": "A", "currency": "CNY", "industry": "Electrical Equipment & Parts", "price": 43.62, "change_pct": 1.44, "overall_score": 46.2, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "39.33 ~ 39.91 CNY", "risk_level": "高风险", "fund_score": 48.0, "val_score": 44.0, "tech_score": 72.0, "roe_pct": 8.83, "pe_ttm": 44.03, "dividend_yield_pct": 0.8, "upside_pct": -2.3, "trend_status": "多头排列", "summary": "估值与评级定位：伟创电气当前综合评分 46.2/100（中性观望），PE-TTM 44.0x、股息率 0.80%，估值判定为「合理偏高」（较估值中枢空间 -2.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688698_A_20261214.html", "report_href": "reports/688698_A_20261214.html"}, {"symbol": "02692", "name": "兆威机电", "market": "HK", "currency": "HKD", "industry": "Electrical Equipment & Parts", "price": 28.7, "change_pct": 4.0609137055837605, "overall_score": 41.8, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "27.65 ~ 28.56 HKD", "risk_level": "高风险", "fund_score": 29.0, "val_score": 20.0, "tech_score": 62.0, "roe_pct": 4.6, "pe_ttm": 32.61, "dividend_yield_pct": 1.53, "upside_pct": -26.7, "trend_status": "震荡偏强", "summary": "估值与评级定位：兆威机电当前综合评分 41.8/100（谨慎减持），PE-TTM 32.6x、股息率 1.53%，估值判定为「明显高估」（较估值中枢空间 -26.7%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "02692_HK_20261214.html", "report_href": "reports/02692_HK_20261214.html"}, {"symbol": "600559", "name": "老白干酒", "market": "A", "currency": "CNY", "industry": "Beverages - Wineries & Distilleries", "price": 11.79, "change_pct": 2.52, "overall_score": 41.5, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "11.16 ~ 11.33 CNY", "risk_level": "高风险", "fund_score": 37.0, "val_score": 8.0, "tech_score": 84.0, "roe_pct": 6.64, "pe_ttm": 30.13, "dividend_yield_pct": 1.69, "upside_pct": -39.1, "trend_status": "多头排列", "summary": "估值与评级定位：老白干酒当前综合评分 41.5/100（谨慎减持），PE-TTM 30.1x、股息率 1.69%，估值判定为「明显高估」（较估值中枢空间 -39.1%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600559_A_20261214.html", "report_href": "reports/600559_A_20261214.html"}, {"symbol": "300115", "name": "长盈精密", "market": "A", "currency": "CNY", "industry": "Electronic Components", "price": 26.8, "change_pct": 0.94, "overall_score": 39.5, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "25.35 ~ 26.53 CNY", "risk_level": "高风险", "fund_score": 20.0, "val_score": 32.0, "tech_score": 73.0, "roe_pct": 1.09, "pe_ttm": 575.13, "dividend_yield_pct": 0.45, "upside_pct": 8.2, "trend_status": "震荡偏强", "summary": "估值与评级定位：长盈精密当前综合评分 39.5/100（谨慎减持），PE-TTM 575.1x、股息率 0.45%，估值判定为「明显高估」（较估值中枢空间 +8.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "300115_A_20261214.html", "report_href": "reports/300115_A_20261214.html"}, {"symbol": "601118", "name": "海南橡胶", "market": "A", "currency": "CNY", "industry": "Specialty Chemicals", "price": 5.81, "change_pct": 0.0, "overall_score": 35.9, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "5.54 ~ 5.63 CNY", "risk_level": "高风险", "fund_score": 19.0, "val_score": 20.0, "tech_score": 84.0, "roe_pct": -2.4, "pe_ttm": 101.68, "dividend_yield_pct": 0.17, "upside_pct": -25.8, "trend_status": "多头排列", "summary": "估值与评级定位：海南橡胶当前综合评分 35.9/100（谨慎减持），PE-TTM 101.7x、股息率 0.17%，估值判定为「明显高估」（较估值中枢空间 -25.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601118_A_20261214.html", "report_href": "reports/601118_A_20261214.html"}, {"symbol": "600206", "name": "有研新材", "market": "A", "currency": "CNY", "industry": "半导体", "price": 40.63, "change_pct": -1.31, "overall_score": 35.5, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "36.35 ~ 40.43 CNY", "risk_level": "高风险", "fund_score": 54.0, "val_score": 8.0, "tech_score": 44.0, "roe_pct": 6.04, "pe_ttm": 97.98, "dividend_yield_pct": 0.34, "upside_pct": -40.6, "trend_status": "震荡偏弱", "summary": "估值与评级定位：有研新材当前综合评分 35.5/100（谨慎减持），PE-TTM 98.0x、股息率 0.34%，估值判定为「明显高估」（较估值中枢空间 -40.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600206_A_20261214.html", "report_href": "reports/600206_A_20261214.html"}];
+const STOCKS = [{"symbol": "603186", "name": "华正新材", "market": "A", "board": "沪", "currency": "CNY", "industry": "电子·元件", "watchlist_order": 29, "price": 136.0, "change_pct": 0.55, "market_cap_yi": 213.2, "overall_score": 77.3, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "132.61 ~ 135.32", "stop_loss_price": 129.58, "target_price_base": null, "risk_reward_ratio": 13.1, "risk_level": "中高风险", "fund_score": 93.0, "val_score": 95.0, "tech_score": 68.0, "roe_pct": 31.09, "profit_yoy_pct": 1177.71, "pe_ttm": 19.99, "pb": 6.9, "dividend_yield_pct": 0.1, "upside_pct": 61.8, "bias20_pct": 1.81, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 0, "cross_href": "", "summary": "估值与评级定位：华正新材当前综合评分 77.3/100（建议买入），PE-TTM 20.0x、股息率 0.10%，估值判定为「明显低估」（较估值中枢空间 +61.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603186_A_20261214.html", "report_href": "reports/603186_A_20261214.html"}, {"symbol": "00883", "name": "中国海洋石油", "market": "HK", "board": "港", "currency": "HKD", "industry": "石油及天然气", "watchlist_order": 15, "price": 21.18, "change_pct": 0.6653992395437289, "market_cap_yi": 10066.8, "overall_score": 76.2, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "20.64 ~ 21.07", "stop_loss_price": 20.23, "target_price_base": null, "risk_reward_ratio": 14.92, "risk_level": "中等风险", "fund_score": 86.0, "val_score": 88.0, "tech_score": 36.0, "roe_pct": 17.01, "profit_yoy_pct": 3.3, "pe_ttm": 6.5, "pb": 1.01, "dividend_yield_pct": 7.03, "upside_pct": 66.9, "bias20_pct": -1.19, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 0, "cross_href": "reports/cross_600938_20261214_1516.html", "summary": "按 A+H 分部股本加权（A股 29.90 亿股 + H股 445.40 亿股，实时汇率 1 HKD ≈ 0.8536 CNY），公司真实总市值约 8,937 亿元，TTM PE 仅约 6.4x（2026E 约 5.6x）——A股行情软件按全股本×A股价算出的 1.39 万亿存在系统性高估，公司整体确实便宜。", "generated_at": "2026-12-14 15:16:27", "report_file": "00883_HK_20261214.html", "report_href": "reports/00883_HK_20261214.html"}, {"symbol": "601336", "name": "新华保险", "market": "A", "board": "沪", "currency": "CNY", "industry": "非银金融·保险", "watchlist_order": 14, "price": 52.37, "change_pct": 1.37, "market_cap_yi": 1633.7, "overall_score": 73.0, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "51.32 ~ 52.37", "stop_loss_price": 50.01, "target_price_base": null, "risk_reward_ratio": 13.97, "risk_level": "高风险", "fund_score": 49.0, "val_score": 95.0, "tech_score": 61.0, "roe_pct": 21.48, "profit_yoy_pct": -32.18, "pe_ttm": 6.35, "pb": 1.29, "dividend_yield_pct": 5.33, "upside_pct": 63.0, "bias20_pct": 1.64, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 2, "cross_href": "reports/cross_601336_20261214_1516.html", "summary": "估值与评级定位：新华保险当前综合评分 73.0/100（建议买入），PE-TTM 6.3x、股息率 5.33%，估值判定为「明显低估」（较估值中枢空间 +63.0%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601336_A_20261214.html", "report_href": "reports/601336_A_20261214.html"}, {"symbol": "600938", "name": "中国海油", "market": "A", "board": "沪", "currency": "CNY", "industry": "石油石化·油气开采", "watchlist_order": 15, "price": 29.24, "change_pct": 1.46, "market_cap_yi": 13897.8, "overall_score": 72.6, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "28.51 ~ 29.09", "stop_loss_price": 27.92, "target_price_base": null, "risk_reward_ratio": 7.67, "risk_level": "中高风险", "fund_score": 89.0, "val_score": 88.0, "tech_score": 10.0, "roe_pct": 14.12, "profit_yoy_pct": 16.82, "pe_ttm": 8.75, "pb": 1.64, "dividend_yield_pct": 4.41, "upside_pct": 34.6, "bias20_pct": -3.24, "cyq_winner_pct": null, "trend_status": "空头排列", "red_flags_cnt": 0, "cross_href": "reports/cross_600938_20261214_1516.html", "summary": "按 A+H 分部股本加权（A股 29.90 亿股 + H股 445.40 亿股，实时汇率 1 HKD ≈ 0.8536 CNY），公司真实总市值约 8,937 亿元，TTM PE 仅约 6.4x（2026E 约 5.6x）——A股行情软件按全股本×A股价算出的 1.39 万亿存在系统性高估，公司整体确实便宜。", "generated_at": "2026-12-14 15:16:27", "report_file": "600938_A_20261214.html", "report_href": "reports/600938_A_20261214.html"}, {"symbol": "600519", "name": "贵州茅台", "market": "A", "board": "沪", "currency": "CNY", "industry": "食品饮料·白酒", "watchlist_order": 19, "price": 1540.2, "change_pct": -0.12, "market_cap_yi": 19253.8, "overall_score": 72.5, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "1504.63 ~ 1535.33", "stop_loss_price": 1470.89, "target_price_base": null, "risk_reward_ratio": 2.09, "risk_level": "中等风险", "fund_score": 82.0, "val_score": 39.0, "tech_score": 95.0, "roe_pct": 24.47, "profit_yoy_pct": -0.25, "pe_ttm": 22.4, "pb": 8.05, "dividend_yield_pct": 3.37, "upside_pct": -13.5, "bias20_pct": 3.53, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 0, "cross_href": "", "summary": "估值与评级定位：贵州茅台当前综合评分 72.5/100（建议买入），PE-TTM 22.4x、股息率 3.37%，估值判定为「合理偏高」（较估值中枢空间 -13.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600519_A_20261214.html", "report_href": "reports/600519_A_20261214.html"}, {"symbol": "603893", "name": "瑞芯微", "market": "A", "board": "沪", "currency": "CNY", "industry": "电子·半导体", "watchlist_order": 13, "price": 213.37, "change_pct": 0.97, "market_cap_yi": 903.4, "overall_score": 71.6, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "204.67 ~ 212.30", "stop_loss_price": 198.53, "target_price_base": null, "risk_reward_ratio": 1.78, "risk_level": "中高风险", "fund_score": 96.0, "val_score": 52.0, "tech_score": 70.0, "roe_pct": 32.81, "profit_yoy_pct": 70.9, "pe_ttm": 56.72, "pb": 16.52, "dividend_yield_pct": 0.71, "upside_pct": -14.7, "bias20_pct": 0.34, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：瑞芯微当前综合评分 71.6/100（建议买入），PE-TTM 56.7x、股息率 0.71%，估值判定为「基本合理」（较估值中枢空间 -14.7%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603893_A_20261214.html", "report_href": "reports/603893_A_20261214.html"}, {"symbol": "01336", "name": "新华保险", "market": "HK", "board": "港", "currency": "HKD", "industry": "非银金融·保险", "watchlist_order": 14, "price": 34.28, "change_pct": -1.0392609699769038, "market_cap_yi": 1069.4, "overall_score": 71.5, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "33.38 ~ 34.11", "stop_loss_price": 32.38, "target_price_base": null, "risk_reward_ratio": 20.61, "risk_level": "中高风险", "fund_score": 76.0, "val_score": 88.0, "tech_score": 25.0, "roe_pct": 21.48, "profit_yoy_pct": 38.34, "pe_ttm": 3.67, "pb": 0.71, "dividend_yield_pct": 9.39, "upside_pct": 114.2, "bias20_pct": -2.59, "cyq_winner_pct": null, "trend_status": "空头排列", "red_flags_cnt": 1, "cross_href": "reports/cross_601336_20261214_1516.html", "summary": "估值与评级定位：新华保险当前综合评分 71.5/100（建议买入），PE-TTM 3.7x、股息率 9.39%，估值判定为「明显低估」（较估值中枢空间 +114.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "01336_HK_20261214.html", "report_href": "reports/01336_HK_20261214.html"}, {"symbol": "00700", "name": "腾讯控股", "market": "HK", "board": "港", "currency": "HKD", "industry": "软件服务", "watchlist_order": 999, "price": 352.8, "change_pct": 1.6129032258064582, "market_cap_yi": 31768.3, "overall_score": 71.3, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "343.85 ~ 350.87", "stop_loss_price": 336.92, "target_price_base": null, "risk_reward_ratio": 5.12, "risk_level": "中高风险", "fund_score": 86.0, "val_score": 64.0, "tech_score": 50.0, "roe_pct": 18.89, "profit_yoy_pct": 2.5, "pe_ttm": 12.42, "pb": 2.23, "dividend_yield_pct": 1.5, "upside_pct": 23.0, "bias20_pct": 1.19, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 0, "cross_href": "", "summary": "估值与评级定位：腾讯控股当前综合评分 71.3/100（建议买入），PE-TTM 12.4x、股息率 1.50%，估值判定为「合理偏低」（较估值中枢空间 +23.0%）。", "generated_at": "2026-12-14 15:02:03", "report_file": "00700_HK_20261214.html", "report_href": "reports/00700_HK_20261214.html"}, {"symbol": "01171", "name": "兖矿能源", "market": "HK", "board": "港", "currency": "HKD", "industry": "煤炭·煤炭开采", "watchlist_order": 21, "price": 11.88, "change_pct": 2.5906735751295398, "market_cap_yi": 1192.5, "overall_score": 68.8, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "11.24 ~ 11.40", "stop_loss_price": 11.07, "target_price_base": null, "risk_reward_ratio": 4.17, "risk_level": "中高风险", "fund_score": 76.0, "val_score": 62.0, "tech_score": 79.0, "roe_pct": 11.49, "profit_yoy_pct": 58.9, "pe_ttm": 8.49, "pb": 1.28, "dividend_yield_pct": 5.05, "upside_pct": 28.5, "bias20_pct": 9.62, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 1, "cross_href": "reports/cross_600188_20261214_1516.html", "summary": "估值与评级定位：兖矿能源当前综合评分 68.8/100（建议买入），PE-TTM 8.5x、股息率 5.05%，估值判定为「合理偏低」（较估值中枢空间 +28.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "01171_HK_20261214.html", "report_href": "reports/01171_HK_20261214.html"}, {"symbol": "603667", "name": "五洲新春", "market": "A", "board": "沪", "currency": "CNY", "industry": "机械设备·通用设备", "watchlist_order": 6, "price": 61.04, "change_pct": 10.0, "market_cap_yi": 233.9, "overall_score": 67.7, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "53.91 ~ 54.70", "stop_loss_price": 53.11, "target_price_base": null, "risk_reward_ratio": 0.77, "risk_level": "高风险", "fund_score": 76.0, "val_score": 60.0, "tech_score": 72.0, "roe_pct": 24.41, "profit_yoy_pct": 898.01, "pe_ttm": 23.97, "pb": 4.77, "dividend_yield_pct": 0.2, "upside_pct": -12.6, "bias20_pct": 22.69, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 2, "cross_href": "", "summary": "估值与评级定位：五洲新春当前综合评分 67.7/100（建议买入），PE-TTM 24.0x、股息率 0.20%，估值判定为「基本合理」（较估值中枢空间 -12.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603667_A_20261214.html", "report_href": "reports/603667_A_20261214.html"}, {"symbol": "603486", "name": "科沃斯", "market": "A", "board": "沪", "currency": "CNY", "industry": "家用电器·小家电", "watchlist_order": 17, "price": 59.86, "change_pct": 0.27, "market_cap_yi": 347.8, "overall_score": 67.2, "rating": "建议买入", "action_label": "回调低吸 / 分批配置", "ideal_buy_zone": "54.35 ~ 55.16", "stop_loss_price": 53.55, "target_price_base": null, "risk_reward_ratio": 1.5, "risk_level": "高风险", "fund_score": 75.0, "val_score": 71.0, "tech_score": 66.0, "roe_pct": 18.4, "profit_yoy_pct": -3.47, "pe_ttm": 20.35, "pb": 3.57, "dividend_yield_pct": 1.54, "upside_pct": 15.8, "bias20_pct": 17.23, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：科沃斯当前综合评分 67.2/100（建议买入），PE-TTM 20.4x、股息率 1.54%，估值判定为「合理偏低」（较估值中枢空间 +15.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "603486_A_20261214.html", "report_href": "reports/603486_A_20261214.html"}, {"symbol": "000858", "name": "五粮液", "market": "A", "board": "深", "currency": "CNY", "industry": "食品饮料·白酒", "watchlist_order": 20, "price": 78.71, "change_pct": 1.42, "market_cap_yi": 3055.2, "overall_score": 64.6, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "76.30 ~ 77.43", "stop_loss_price": 75.17, "target_price_base": null, "risk_reward_ratio": 2.22, "risk_level": "中高风险", "fund_score": 78.0, "val_score": 40.0, "tech_score": 84.0, "roe_pct": 9.36, "profit_yoy_pct": 49.98, "pe_ttm": 25.06, "pb": 2.58, "dividend_yield_pct": 6.55, "upside_pct": -13.9, "bias20_pct": 5.99, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：五粮液当前综合评分 64.6/100（逢低关注），PE-TTM 25.1x、股息率 6.55%，估值判定为「合理偏高」（较估值中枢空间 -13.9%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "000858_A_20261214.html", "report_href": "reports/000858_A_20261214.html"}, {"symbol": "002557", "name": "洽洽食品", "market": "A", "board": "深", "currency": "CNY", "industry": "食品饮料·休闲食品", "watchlist_order": 30, "price": 23.08, "change_pct": 0.48, "market_cap_yi": 116.8, "overall_score": 63.7, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "21.98 ~ 22.31", "stop_loss_price": 21.66, "target_price_base": null, "risk_reward_ratio": 1.63, "risk_level": "中高风险", "fund_score": 61.0, "val_score": 61.0, "tech_score": 85.0, "roe_pct": 7.44, "profit_yoy_pct": 130.97, "pe_ttm": 22.57, "pb": 2.27, "dividend_yield_pct": 4.33, "upside_pct": -7.5, "bias20_pct": 9.6, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 2, "cross_href": "", "summary": "估值与评级定位：洽洽食品当前综合评分 63.7/100（逢低关注），PE-TTM 22.6x、股息率 4.33%，估值判定为「基本合理」（较估值中枢空间 -7.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "002557_A_20261214.html", "report_href": "reports/002557_A_20261214.html"}, {"symbol": "688836", "name": "宇树科技W", "market": "A", "board": "科", "currency": "CNY", "industry": "机械设备·自动化设备", "watchlist_order": 26, "price": 726.3, "change_pct": -1.32, "market_cap_yi": 2937.6, "overall_score": 63.5, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "705.52 ~ 722.67", "stop_loss_price": 684.35, "target_price_base": null, "risk_reward_ratio": 1.73, "risk_level": "中高风险", "fund_score": 94.0, "val_score": 26.0, "tech_score": 64.0, "roe_pct": 11.19, "profit_yoy_pct": 270.54, "pe_ttm": 569.76, "pb": 32.97, "dividend_yield_pct": 0.0, "upside_pct": -10.4, "bias20_pct": 2.95, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 0, "cross_href": "", "summary": "估值与评级定位：宇树科技W当前综合评分 63.5/100（逢低关注），PE-TTM 569.8x，估值判定为「明显高估」（较估值中枢空间 -10.4%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688836_A_20261214.html", "report_href": "reports/688836_A_20261214.html"}, {"symbol": "601601", "name": "中国太保", "market": "A", "board": "沪", "currency": "CNY", "industry": "非银金融·保险", "watchlist_order": 23, "price": 33.03, "change_pct": -0.09, "market_cap_yi": 3177.6, "overall_score": 63.3, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "31.89 ~ 32.86", "stop_loss_price": 31.42, "target_price_base": null, "risk_reward_ratio": 4.01, "risk_level": "高风险", "fund_score": 37.0, "val_score": 85.0, "tech_score": 58.0, "roe_pct": 11.4, "profit_yoy_pct": -20.34, "pe_ttm": 6.55, "pb": 0.97, "dividend_yield_pct": 4.75, "upside_pct": 19.6, "bias20_pct": 0.24, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 2, "cross_href": "reports/cross_601601_20261214_1516.html", "summary": "估值与评级定位：中国太保当前综合评分 63.3/100（逢低关注），PE-TTM 6.5x、股息率 4.75%，估值判定为「明显低估」（较估值中枢空间 +19.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601601_A_20261214.html", "report_href": "reports/601601_A_20261214.html"}, {"symbol": "601100", "name": "恒立液压", "market": "A", "board": "沪", "currency": "CNY", "industry": "机械设备·工程机械", "watchlist_order": 3, "price": 105.18, "change_pct": -0.78, "market_cap_yi": 1410.3, "overall_score": 62.8, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "101.96 ~ 103.46", "stop_loss_price": 100.45, "target_price_base": null, "risk_reward_ratio": 1.74, "risk_level": "中高风险", "fund_score": 87.0, "val_score": 20.0, "tech_score": 91.0, "roe_pct": 15.88, "profit_yoy_pct": 3.2, "pe_ttm": 50.35, "pb": 7.77, "dividend_yield_pct": 0.82, "upside_pct": -28.3, "bias20_pct": 10.34, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 0, "cross_href": "", "summary": "估值与评级定位：恒立液压当前综合评分 62.8/100（逢低关注），PE-TTM 50.4x、股息率 0.82%，估值判定为「明显高估」（较估值中枢空间 -28.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601100_A_20261214.html", "report_href": "reports/601100_A_20261214.html"}, {"symbol": "600188", "name": "兖矿能源", "market": "A", "board": "沪", "currency": "CNY", "industry": "煤炭·煤炭开采", "watchlist_order": 21, "price": 17.41, "change_pct": 0.93, "market_cap_yi": 1747.4, "overall_score": 61.7, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "16.65 ~ 16.99", "stop_loss_price": 16.34, "target_price_base": null, "risk_reward_ratio": 3.78, "risk_level": "高风险", "fund_score": 80.0, "val_score": 51.0, "tech_score": 56.0, "roe_pct": 11.49, "profit_yoy_pct": 55.95, "pe_ttm": 13.4, "pb": 2.21, "dividend_yield_pct": 2.99, "upside_pct": 23.2, "bias20_pct": 3.31, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 2, "cross_href": "reports/cross_600188_20261214_1516.html", "summary": "估值与评级定位：兖矿能源当前综合评分 61.7/100（逢低关注），PE-TTM 13.4x、股息率 2.99%，估值判定为「基本合理」（较估值中枢空间 +23.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600188_A_20261214.html", "report_href": "reports/600188_A_20261214.html"}, {"symbol": "02601", "name": "中国太保", "market": "HK", "board": "港", "currency": "HKD", "industry": "非银金融·保险", "watchlist_order": 23, "price": 26.3, "change_pct": -0.904295403165028, "market_cap_yi": 2530.1, "overall_score": 60.9, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "25.65 ~ 26.17", "stop_loss_price": 24.88, "target_price_base": null, "risk_reward_ratio": 22.8, "risk_level": "中高风险", "fund_score": 42.0, "val_score": 88.0, "tech_score": 36.0, "roe_pct": 13.52, "profit_yoy_pct": -68.5, "pe_ttm": 5.38, "pb": 0.65, "dividend_yield_pct": 6.88, "upside_pct": 123.1, "bias20_pct": -1.16, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 2, "cross_href": "reports/cross_601601_20261214_1516.html", "summary": "估值与评级定位：中国太保当前综合评分 60.9/100（逢低关注），PE-TTM 5.4x、股息率 6.88%，估值判定为「明显低估」（较估值中枢空间 +123.1%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "02601_HK_20261214.html", "report_href": "reports/02601_HK_20261214.html"}, {"symbol": "605376", "name": "博迁新材", "market": "A", "board": "沪", "currency": "CNY", "industry": "有色金属·金属新材料", "watchlist_order": 18, "price": 68.51, "change_pct": -0.87, "market_cap_yi": 179.2, "overall_score": 57.3, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "59.10 ~ 68.17", "stop_loss_price": 58.23, "target_price_base": null, "risk_reward_ratio": 1.68, "risk_level": "高风险", "fund_score": 88.0, "val_score": 44.0, "tech_score": 36.0, "roe_pct": 16.55, "profit_yoy_pct": 49.86, "pe_ttm": 60.8, "pb": 9.35, "dividend_yield_pct": 0.15, "upside_pct": -14.3, "bias20_pct": -0.06, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：博迁新材当前综合评分 57.3/100（逢低关注），PE-TTM 60.8x、股息率 0.15%，估值判定为「合理偏高」（较估值中枢空间 -14.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "605376_A_20261214.html", "report_href": "reports/605376_A_20261214.html"}, {"symbol": "688169", "name": "石头科技", "market": "A", "board": "科", "currency": "CNY", "industry": "家用电器·小家电", "watchlist_order": 16, "price": 169.49, "change_pct": -1.0, "market_cap_yi": 440.0, "overall_score": 56.5, "rating": "逢低关注", "action_label": "轻仓试探 / 等待击球点", "ideal_buy_zone": "153.21 ~ 155.48", "stop_loss_price": 150.95, "target_price_base": null, "risk_reward_ratio": 0.91, "risk_level": "高风险", "fund_score": 81.0, "val_score": 25.0, "tech_score": 78.0, "roe_pct": 12.44, "profit_yoy_pct": 41.23, "pe_ttm": 24.56, "pb": 2.92, "dividend_yield_pct": 0.31, "upside_pct": -20.2, "bias20_pct": 15.39, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：石头科技当前综合评分 56.5/100（逢低关注），PE-TTM 24.6x、股息率 0.31%，估值判定为「明显高估」（较估值中枢空间 -20.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688169_A_20261214.html", "report_href": "reports/688169_A_20261214.html"}, {"symbol": "AAPL", "name": "苹果", "market": "US", "board": "美", "currency": "USD", "industry": "信息技术", "watchlist_order": 999, "price": 338.65, "change_pct": -0.814222534633755, "market_cap_yi": 49213.2, "overall_score": 55.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "328.26 ~ 336.96", "stop_loss_price": 323.41, "target_price_base": null, "risk_reward_ratio": 0.71, "risk_level": "中低风险", "fund_score": 92.0, "val_score": 20.0, "tech_score": 22.0, "roe_pct": 142.26, "profit_yoy_pct": 14.1, "pe_ttm": 37.71, "pb": 43.91, "dividend_yield_pct": 0.32, "upside_pct": -31.2, "bias20_pct": -3.34, "cyq_winner_pct": null, "trend_status": "空头排列", "red_flags_cnt": 0, "cross_href": "", "summary": "估值与评级定位：苹果当前综合评分 55.0/100（中性观望），PE-TTM 37.7x、股息率 0.32%，估值判定为「明显高估」（较估值中枢空间 -31.2%）。", "generated_at": "2026-12-14 15:02:03", "report_file": "AAPL_US_20261214.html", "report_href": "reports/AAPL_US_20261214.html"}, {"symbol": "688320", "name": "禾川科技", "market": "A", "board": "科", "currency": "CNY", "industry": "机械设备·自动化设备", "watchlist_order": 24, "price": 33.21, "change_pct": 3.01, "market_cap_yi": 52.4, "overall_score": 54.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "31.80 ~ 32.30", "stop_loss_price": 31.33, "target_price_base": null, "risk_reward_ratio": 1.77, "risk_level": "高风险", "fund_score": 57.0, "val_score": 31.0, "tech_score": 79.0, "roe_pct": 1.89, "profit_yoy_pct": 125.16, "pe_ttm": 170.41, "pb": 3.5, "dividend_yield_pct": 0.0, "upside_pct": -30.7, "bias20_pct": 8.25, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 2, "cross_href": "", "summary": "估值与评级定位：禾川科技当前综合评分 54.0/100（中性观望），PE-TTM 170.4x，估值判定为「明显高估」（较估值中枢空间 -30.7%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688320_A_20261214.html", "report_href": "reports/688320_A_20261214.html"}, {"symbol": "002859", "name": "洁美科技", "market": "A", "board": "深", "currency": "CNY", "industry": "电子·其他电子", "watchlist_order": 11, "price": 37.72, "change_pct": 1.32, "market_cap_yi": 171.1, "overall_score": 53.8, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "36.78 ~ 37.53", "stop_loss_price": 35.78, "target_price_base": null, "risk_reward_ratio": 9.94, "risk_level": "高风险", "fund_score": 75.0, "val_score": 44.0, "tech_score": 56.0, "roe_pct": 7.26, "profit_yoy_pct": 26.93, "pe_ttm": 64.04, "pb": 4.42, "dividend_yield_pct": 0.58, "upside_pct": -5.5, "bias20_pct": 2.26, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：洁美科技当前综合评分 53.8/100（中性观望），PE-TTM 64.0x、股息率 0.58%，估值判定为「合理偏高」（较估值中枢空间 -5.5%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "002859_A_20261214.html", "report_href": "reports/002859_A_20261214.html"}, {"symbol": "300369", "name": "绿盟科技", "market": "A", "board": "创", "currency": "CNY", "industry": "计算机·软件开发", "watchlist_order": 27, "price": 13.41, "change_pct": -2.54, "market_cap_yi": 110.2, "overall_score": 53.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "11.57 ~ 13.28", "stop_loss_price": 11.4, "target_price_base": null, "risk_reward_ratio": 0.83, "risk_level": "高风险", "fund_score": 36.0, "val_score": 38.0, "tech_score": 84.0, "roe_pct": -7.16, "profit_yoy_pct": 6.71, "pe_ttm": -45.17, "pb": 4.27, "dividend_yield_pct": 0.0, "upside_pct": -21.0, "bias20_pct": 19.66, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 2, "cross_href": "", "summary": "估值与评级定位：绿盟科技当前综合评分 53.0/100（中性观望），PE-TTM -45.2x，估值判定为「合理偏高」（较估值中枢空间 -21.0%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "300369_A_20261214.html", "report_href": "reports/300369_A_20261214.html"}, {"symbol": "02318", "name": "中国平安", "market": "HK", "board": "港", "currency": "HKD", "industry": "非银金融·保险", "watchlist_order": 22, "price": 51.2, "change_pct": -0.09756097560975056, "market_cap_yi": 9271.1, "overall_score": 52.8, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "49.63 ~ 50.94", "stop_loss_price": 48.9, "target_price_base": null, "risk_reward_ratio": 11.21, "risk_level": "中高风险", "fund_score": 32.0, "val_score": 72.0, "tech_score": 32.0, "roe_pct": 8.55, "profit_yoy_pct": -93.5, "pe_ttm": 9.05, "pb": 0.76, "dividend_yield_pct": 6.13, "upside_pct": 50.4, "bias20_pct": -0.31, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 2, "cross_href": "reports/cross_601318_20261214_1516.html", "summary": "估值与评级定位：中国平安当前综合评分 52.8/100（中性观望），PE-TTM 9.1x、股息率 6.13%，估值判定为「合理偏低」（较估值中枢空间 +50.4%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "02318_HK_20261214.html", "report_href": "reports/02318_HK_20261214.html"}, {"symbol": "601318", "name": "中国平安", "market": "A", "board": "沪", "currency": "CNY", "industry": "非银金融·保险", "watchlist_order": 22, "price": 54.8, "change_pct": -0.33, "market_cap_yi": 9923.0, "overall_score": 52.1, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "53.44 ~ 54.53", "stop_loss_price": 52.33, "target_price_base": null, "risk_reward_ratio": 5.37, "risk_level": "中高风险", "fund_score": 32.0, "val_score": 50.0, "tech_score": 44.0, "roe_pct": 8.55, "profit_yoy_pct": -27.26, "pe_ttm": 10.07, "pb": 0.95, "dividend_yield_pct": 4.98, "upside_pct": 24.2, "bias20_pct": -0.52, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 2, "cross_href": "reports/cross_601318_20261214_1516.html", "summary": "估值与评级定位：中国平安当前综合评分 52.1/100（中性观望），PE-TTM 10.1x、股息率 4.98%，估值判定为「基本合理」（较估值中枢空间 +24.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601318_A_20261214.html", "report_href": "reports/601318_A_20261214.html"}, {"symbol": "601138", "name": "工业富联", "market": "A", "board": "沪", "currency": "CNY", "industry": "电子·消费电子", "watchlist_order": 4, "price": 37.05, "change_pct": 0.19, "market_cap_yi": 7352.2, "overall_score": 52.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "35.01 ~ 36.86", "stop_loss_price": 33.96, "target_price_base": null, "risk_reward_ratio": 11.5, "risk_level": "高风险", "fund_score": 82.0, "val_score": 95.0, "tech_score": 21.0, "roe_pct": 30.16, "profit_yoy_pct": 79.55, "pe_ttm": 13.83, "pb": 3.86, "dividend_yield_pct": 2.65, "upside_pct": 95.9, "bias20_pct": -7.17, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 3, "cross_href": "", "summary": "估值与评级定位：工业富联当前综合评分 52.0/100（中性观望），PE-TTM 13.8x、股息率 2.65%，估值判定为「明显低估」（较估值中枢空间 +95.9%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601138_A_20261214.html", "report_href": "reports/601138_A_20261214.html"}, {"symbol": "688017", "name": "绿的谐波", "market": "A", "board": "科", "currency": "CNY", "industry": "机械设备·自动化设备", "watchlist_order": 10, "price": 287.83, "change_pct": -2.48, "market_cap_yi": 527.7, "overall_score": 52.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "273.34 ~ 284.95", "stop_loss_price": 265.14, "target_price_base": null, "risk_reward_ratio": 0.71, "risk_level": "高风险", "fund_score": 70.0, "val_score": 44.0, "tech_score": 95.0, "roe_pct": 4.38, "profit_yoy_pct": 30.33, "pe_ttm": 345.38, "pb": 14.58, "dividend_yield_pct": 0.07, "upside_pct": 5.6, "bias20_pct": 6.45, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 3, "cross_href": "", "summary": "估值与评级定位：绿的谐波当前综合评分 52.0/100（中性观望），PE-TTM 345.4x、股息率 0.07%，估值判定为「合理偏高」（较估值中枢空间 +5.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688017_A_20261214.html", "report_href": "reports/688017_A_20261214.html"}, {"symbol": "688297", "name": "中无人机", "market": "A", "board": "科", "currency": "CNY", "industry": "国防军工·航空装备", "watchlist_order": 9, "price": 33.49, "change_pct": -3.24, "market_cap_yi": 226.1, "overall_score": 52.0, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "31.20 ~ 33.32", "stop_loss_price": 30.26, "target_price_base": null, "risk_reward_ratio": 5.21, "risk_level": "高风险", "fund_score": 45.0, "val_score": 74.0, "tech_score": 36.0, "roe_pct": 2.08, "profit_yoy_pct": 85.17, "pe_ttm": 192.56, "pb": 4.06, "dividend_yield_pct": 0.6, "upside_pct": 50.3, "bias20_pct": -0.6, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 4, "cross_href": "", "summary": "估值与评级定位：中无人机当前综合评分 52.0/100（中性观望），PE-TTM 192.6x、股息率 0.60%，估值判定为「合理偏低」（较估值中枢空间 +50.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688297_A_20261214.html", "report_href": "reports/688297_A_20261214.html"}, {"symbol": "688049", "name": "炬芯科技", "market": "A", "board": "科", "currency": "CNY", "industry": "电子·半导体", "watchlist_order": 7, "price": 40.55, "change_pct": 0.25, "market_cap_yi": 71.4, "overall_score": 50.8, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "37.14 ~ 40.35", "stop_loss_price": 36.03, "target_price_base": null, "risk_reward_ratio": 0.9, "risk_level": "高风险", "fund_score": 80.0, "val_score": 28.0, "tech_score": 27.0, "roe_pct": 11.21, "profit_yoy_pct": 19.91, "pe_ttm": 30.4, "pb": 3.25, "dividend_yield_pct": 0.64, "upside_pct": -32.8, "bias20_pct": -2.18, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 2, "cross_href": "", "summary": "估值与评级定位：炬芯科技当前综合评分 50.8/100（中性观望），PE-TTM 30.4x、股息率 0.64%，估值判定为「明显高估」（较估值中枢空间 -32.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688049_A_20261214.html", "report_href": "reports/688049_A_20261214.html"}, {"symbol": "300607", "name": "拓斯达", "market": "A", "board": "创", "currency": "CNY", "industry": "机械设备·自动化设备", "watchlist_order": 25, "price": 30.87, "change_pct": 0.23, "market_cap_yi": 147.2, "overall_score": 50.2, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "29.80 ~ 30.56", "stop_loss_price": 28.91, "target_price_base": null, "risk_reward_ratio": 1.58, "risk_level": "高风险", "fund_score": 57.0, "val_score": 20.0, "tech_score": 73.0, "roe_pct": 4.96, "profit_yoy_pct": 196.38, "pe_ttm": 75.52, "pb": 4.89, "dividend_yield_pct": 0.1, "upside_pct": -63.8, "bias20_pct": 5.35, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 1, "cross_href": "", "summary": "估值与评级定位：拓斯达当前综合评分 50.2/100（中性观望），PE-TTM 75.5x、股息率 0.10%，估值判定为「明显高估」（较估值中枢空间 -63.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "300607_A_20261214.html", "report_href": "reports/300607_A_20261214.html"}, {"symbol": "003021", "name": "兆威机电", "market": "A", "board": "深", "currency": "CNY", "industry": "电力设备·电机", "watchlist_order": 1, "price": 90.8, "change_pct": -0.59, "market_cap_yi": 243.4, "overall_score": 48.6, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "86.31 ~ 89.89", "stop_loss_price": 83.72, "target_price_base": null, "risk_reward_ratio": 1.28, "risk_level": "高风险", "fund_score": 29.0, "val_score": 18.0, "tech_score": 84.0, "roe_pct": 4.6, "profit_yoy_pct": -32.35, "pe_ttm": 124.41, "pb": 4.77, "dividend_yield_pct": 0.43, "upside_pct": -9.3, "bias20_pct": 5.21, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 2, "cross_href": "reports/cross_003021_20261214_1516.html", "summary": "估值与评级定位：兆威机电当前综合评分 48.6/100（中性观望），PE-TTM 124.4x、股息率 0.43%，估值判定为「明显高估」（较估值中枢空间 -9.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "003021_A_20261214.html", "report_href": "reports/003021_A_20261214.html"}, {"symbol": "688698", "name": "伟创电气", "market": "A", "board": "科", "currency": "CNY", "industry": "机械设备·自动化设备", "watchlist_order": 2, "price": 43.62, "change_pct": 1.44, "market_cap_yi": 93.8, "overall_score": 46.2, "rating": "中性观望", "action_label": "持有观察 / 暂不追高", "ideal_buy_zone": "39.33 ~ 39.91", "stop_loss_price": 38.75, "target_price_base": null, "risk_reward_ratio": 2.99, "risk_level": "高风险", "fund_score": 48.0, "val_score": 44.0, "tech_score": 72.0, "roe_pct": 8.83, "profit_yoy_pct": -22.15, "pe_ttm": 44.03, "pb": 3.79, "dividend_yield_pct": 0.8, "upside_pct": -2.3, "bias20_pct": 16.64, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 4, "cross_href": "", "summary": "估值与评级定位：伟创电气当前综合评分 46.2/100（中性观望），PE-TTM 44.0x、股息率 0.80%，估值判定为「合理偏高」（较估值中枢空间 -2.3%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "688698_A_20261214.html", "report_href": "reports/688698_A_20261214.html"}, {"symbol": "02692", "name": "兆威机电", "market": "HK", "board": "港", "currency": "HKD", "industry": "电力设备·电机", "watchlist_order": 1, "price": 28.7, "change_pct": 4.0609137055837605, "market_cap_yi": 76.9, "overall_score": 41.8, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "27.65 ~ 28.56", "stop_loss_price": 26.82, "target_price_base": null, "risk_reward_ratio": 19.38, "risk_level": "高风险", "fund_score": 29.0, "val_score": 20.0, "tech_score": 62.0, "roe_pct": 4.6, "profit_yoy_pct": -38.5, "pe_ttm": 32.61, "pb": 1.28, "dividend_yield_pct": 1.53, "upside_pct": -26.7, "bias20_pct": 3.79, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 2, "cross_href": "reports/cross_003021_20261214_1516.html", "summary": "估值与评级定位：兆威机电当前综合评分 41.8/100（谨慎减持），PE-TTM 32.6x、股息率 1.53%，估值判定为「明显高估」（较估值中枢空间 -26.7%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "02692_HK_20261214.html", "report_href": "reports/02692_HK_20261214.html"}, {"symbol": "600559", "name": "老白干酒", "market": "A", "board": "沪", "currency": "CNY", "industry": "食品饮料·白酒", "watchlist_order": 12, "price": 11.79, "change_pct": 2.52, "market_cap_yi": 107.8, "overall_score": 41.5, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "11.16 ~ 11.33", "stop_loss_price": 11.0, "target_price_base": null, "risk_reward_ratio": 3.91, "risk_level": "高风险", "fund_score": 37.0, "val_score": 8.0, "tech_score": 84.0, "roe_pct": 6.64, "profit_yoy_pct": -17.95, "pe_ttm": 30.13, "pb": 1.96, "dividend_yield_pct": 1.69, "upside_pct": -39.1, "bias20_pct": 6.33, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 3, "cross_href": "", "summary": "估值与评级定位：老白干酒当前综合评分 41.5/100（谨慎减持），PE-TTM 30.1x、股息率 1.69%，估值判定为「明显高估」（较估值中枢空间 -39.1%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600559_A_20261214.html", "report_href": "reports/600559_A_20261214.html"}, {"symbol": "300115", "name": "长盈精密", "market": "A", "board": "创", "currency": "CNY", "industry": "电子·消费电子", "watchlist_order": 5, "price": 26.8, "change_pct": 0.94, "market_cap_yi": 364.8, "overall_score": 39.5, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "25.35 ~ 26.53", "stop_loss_price": 24.59, "target_price_base": null, "risk_reward_ratio": 1.0, "risk_level": "高风险", "fund_score": 20.0, "val_score": 32.0, "tech_score": 73.0, "roe_pct": 1.09, "profit_yoy_pct": -114.16, "pe_ttm": 575.13, "pb": 4.32, "dividend_yield_pct": 0.45, "upside_pct": 8.2, "bias20_pct": 6.22, "cyq_winner_pct": null, "trend_status": "震荡偏强", "red_flags_cnt": 5, "cross_href": "", "summary": "估值与评级定位：长盈精密当前综合评分 39.5/100（谨慎减持），PE-TTM 575.1x、股息率 0.45%，估值判定为「明显高估」（较估值中枢空间 +8.2%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "300115_A_20261214.html", "report_href": "reports/300115_A_20261214.html"}, {"symbol": "601118", "name": "海南橡胶", "market": "A", "board": "沪", "currency": "CNY", "industry": "农林牧渔·种植业", "watchlist_order": 8, "price": 5.81, "change_pct": 0.0, "market_cap_yi": 248.6, "overall_score": 35.9, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "5.54 ~ 5.63", "stop_loss_price": 5.46, "target_price_base": null, "risk_reward_ratio": 1.66, "risk_level": "高风险", "fund_score": 19.0, "val_score": 20.0, "tech_score": 84.0, "roe_pct": -2.4, "profit_yoy_pct": 23.08, "pe_ttm": 101.68, "pb": 2.65, "dividend_yield_pct": 0.17, "upside_pct": -25.8, "bias20_pct": 7.73, "cyq_winner_pct": null, "trend_status": "多头排列", "red_flags_cnt": 5, "cross_href": "", "summary": "估值与评级定位：海南橡胶当前综合评分 35.9/100（谨慎减持），PE-TTM 101.7x、股息率 0.17%，估值判定为「明显高估」（较估值中枢空间 -25.8%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "601118_A_20261214.html", "report_href": "reports/601118_A_20261214.html"}, {"symbol": "600206", "name": "有研新材", "market": "A", "board": "沪", "currency": "CNY", "industry": "电子·半导体", "watchlist_order": 28, "price": 40.63, "change_pct": -1.31, "market_cap_yi": 344.0, "overall_score": 35.5, "rating": "谨慎减持", "action_label": "逢高减仓 / 控制敞口", "ideal_buy_zone": "36.35 ~ 40.43", "stop_loss_price": 35.26, "target_price_base": null, "risk_reward_ratio": 0.76, "risk_level": "高风险", "fund_score": 54.0, "val_score": 8.0, "tech_score": 44.0, "roe_pct": 6.04, "profit_yoy_pct": 7.31, "pe_ttm": 97.98, "pb": 7.69, "dividend_yield_pct": 0.34, "upside_pct": -40.6, "bias20_pct": -1.4, "cyq_winner_pct": null, "trend_status": "震荡偏弱", "red_flags_cnt": 3, "cross_href": "", "summary": "估值与评级定位：有研新材当前综合评分 35.5/100（谨慎减持），PE-TTM 98.0x、股息率 0.34%，估值判定为「明显高估」（较估值中枢空间 -40.6%）。", "generated_at": "2026-12-14 15:16:27", "report_file": "600206_A_20261214.html", "report_href": "reports/600206_A_20261214.html"}];
 let activeMarket = 'ALL';
+let activeRating = 'ALL';
+let activeInd = 'ALL';
+let activeView = 'table';
+let sortCol = 'overall_score';
+let sortDir = 'desc';
 let quadRendered = false;
 
-const ratingStyles = {
-  '强烈推荐': {bg:'#ecfdf5', fg:'#047857'},
-  '建议买入': {bg:'#f0fdf4', fg:'#15803d'},
-  '逢低关注': {bg:'#eff6ff', fg:'#1d4ed8'},
-  '中性观望': {bg:'#fffbeb', fg:'#b45309'},
-  '谨慎减持': {bg:'#fff7ed', fg:'#c2410c'},
-  '回避': {bg:'#fff1f2', fg:'#be123c'}
+const ratingBadgeStyle = {
+  '强烈推荐': 'background:rgba(16,185,129,0.16);color:#059669;',
+  '建议买入': 'background:rgba(22,163,74,0.15);color:#15803d;',
+  '逢低关注': 'background:rgba(37,99,235,0.14);color:#2563eb;',
+  '中性观望': 'background:rgba(217,119,6,0.15);color:#d97706;',
+  '谨慎减持': 'background:rgba(234,88,12,0.15);color:#ea580c;',
+  '回避':     'background:rgba(220,38,38,0.15);color:#dc2626;'
 };
 
-function fmt(v, suf='', d=1, signed=false) {
-  if (v === null || v === undefined || Number.isNaN(v)) return '—';
-  return (signed && v >= 0 ? '+' : '') + Number(v).toFixed(d) + suf;
+const ratingDarkStyle = {
+  '强烈推荐': 'background:rgba(16,185,129,0.22);color:#34d399;',
+  '建议买入': 'background:rgba(34,197,94,0.20);color:#4ade80;',
+  '逢低关注': 'background:rgba(59,130,246,0.22);color:#60a5fa;',
+  '中性观望': 'background:rgba(245,158,11,0.20);color:#fbbf24;',
+  '谨慎减持': 'background:rgba(249,115,22,0.22);color:#fb923c;',
+  '回避':     'background:rgba(239,68,68,0.22);color:#f87171;'
+};
+
+const ratingRank = {'强烈推荐':6,'建议买入':5,'逢低关注':4,'中性观望':3,'谨慎减持':2,'回避':1};
+
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-function renderCards() {
+function fmt(v, suf='', d=1, signed=false) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+  const n = Number(v);
+  return (signed && n > 0 ? '+' : '') + n.toFixed(d) + suf;
+}
+
+function matchRating(r) {
+  if (activeRating === 'ALL') return true;
+  if (activeRating === 'BUY') return r === '强烈推荐' || r === '建议买入';
+  if (activeRating === 'SELL') return r === '谨慎减持' || r === '回避';
+  return r === activeRating;
+}
+
+function getFilteredSorted() {
   const q = (document.getElementById('search-box').value || '').trim().toLowerCase();
-  const sortBy = document.getElementById('sort-sel').value;
   let list = STOCKS.filter(s => {
     if (activeMarket !== 'ALL' && s.market !== activeMarket) return false;
+    if (!matchRating(s.rating)) return false;
+    if (activeInd !== 'ALL' && s.industry !== activeInd) return false;
     if (!q) return true;
-    return (s.name + ' ' + s.symbol + ' ' + s.industry + ' ' + s.market).toLowerCase().includes(q);
-  });
-  list.sort((a, b) => {
-    if (sortBy === 'upside') return (b.upside_pct ?? -999) - (a.upside_pct ?? -999);
-    if (sortBy === 'div') return (b.dividend_yield_pct ?? -999) - (a.dividend_yield_pct ?? -999);
-    if (sortBy === 'roe') return (b.roe_pct ?? -999) - (a.roe_pct ?? -999);
-    return (b.overall_score ?? 0) - (a.overall_score ?? 0);
+    return (s.name + ' ' + s.symbol + ' ' + s.industry + ' ' + s.rating + ' ' + s.action_label + ' ' + s.trend_status).toLowerCase().includes(q);
   });
 
-  const grid = document.getElementById('stock-grid');
+  list.sort((a, b) => {
+    let va = a[sortCol], vb = b[sortCol];
+    if (sortCol === 'rating') { va = ratingRank[va] || 0; vb = ratingRank[vb] || 0; }
+    if (typeof va === 'string' || typeof vb === 'string') {
+      const cmp = String(va || '').localeCompare(String(vb || ''), 'zh-CN');
+      return sortDir === 'asc' ? cmp : -cmp;
+    }
+    const na = (va === null || va === undefined || Number.isNaN(Number(va))) ? (sortDir === 'asc' ? 1e12 : -1e12) : Number(va);
+    const nb = (vb === null || vb === undefined || Number.isNaN(Number(vb))) ? (sortDir === 'asc' ? 1e12 : -1e12) : Number(vb);
+    if (sortCol === 'pe_ttm') {
+      // 负 PE（亏损）排到低 PE 排序的末尾，不误排最前
+      const pa = na <= 0 ? (sortDir === 'asc' ? 1e11 : -1e11) : na;
+      const pb = nb <= 0 ? (sortDir === 'asc' ? 1e11 : -1e11) : nb;
+      return sortDir === 'asc' ? pa - pb : pb - pa;
+    }
+    return sortDir === 'asc' ? na - nb : nb - na;
+  });
+  return list;
+}
+
+function updateSortHeaders() {
+  document.querySelectorAll('table.ths-table thead th.sortable').forEach(th => {
+    const col = th.dataset.col;
+    const oldArrow = th.querySelector('.sort-arrow');
+    if (oldArrow) oldArrow.remove();
+    if (col === sortCol) {
+      th.classList.add('sort-active');
+      const sp = document.createElement('span');
+      sp.className = 'sort-arrow';
+      sp.textContent = sortDir === 'asc' ? '▲' : '▼';
+      th.appendChild(sp);
+    } else {
+      th.classList.remove('sort-active');
+    }
+  });
+}
+
+function renderAll() {
+  const list = getFilteredSorted();
+  const isDark = document.body.classList.contains('dark');
+  const rStyles = isDark ? ratingDarkStyle : ratingBadgeStyle;
+  document.getElementById('count-hint').textContent = `显示 ${list.length} / ${STOCKS.length} 只 · 点击表头排序 · 点击行进研报`;
+
+  // 1. 渲染同花顺列表
+  const tbody = document.getElementById('ths-tbody');
   if (!list.length) {
-    grid.innerHTML = '<div class="empty-box" style="grid-column:1/-1;">未匹配到相关标的，请调整筛选条件。</div>';
-    return;
+    tbody.innerHTML = '<tr><td colspan="17" class="empty-box">未匹配到标的，请放宽搜索或筛选条件。</td></tr>';
+  } else {
+    tbody.innerHTML = list.map((s, idx) => {
+      const chg = Number(s.change_pct || 0);
+      const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+      const bCls = s.market === 'HK' ? 'btag btag-hk' : (s.market === 'US' ? 'btag btag-us' : 'btag');
+      const rSt = rStyles[s.rating] || '';
+      const upVal = s.upside_pct;
+      const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
+      const profVal = s.profit_yoy_pct;
+      const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
+      const trendCls = s.trend_status === '多头排列' ? 'up' : (s.trend_status === '空头排列' ? 'down' : 'muted');
+      const scoreColor = s.overall_score >= 67 ? (isDark ? '#4ade80' : '#15803d')
+        : (s.overall_score >= 56 ? (isDark ? '#60a5fa' : '#2563eb')
+        : (s.overall_score >= 45 ? (isDark ? '#fbbf24' : '#b45309') : (isDark ? '#f87171' : '#dc2626')));
+      const hotWarn = (s.bias20_pct !== null && s.bias20_pct >= 15)
+        ? `<span class="warn-dot" title="短线乖离偏高 BIAS20=${fmt(s.bias20_pct,'%',1,true)}，防追高">🔥</span>` : '';
+      const rfWarn = (s.red_flags_cnt >= 3)
+        ? `<span class="warn-dot" title="触发 ${s.red_flags_cnt} 项财务排雷提示">⚠️</span>` : '';
+      const ahTag = s.cross_href
+        ? `<a class="ah-mini" href="${esc(s.cross_href)}" onclick="event.stopPropagation()" title="打开 A+H 跨市场比价与市值对账页">A+H</a>` : '';
+      const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+
+      return `<tr onclick="window.location.href='${esc(s.report_href)}'">
+        <td class="center num muted sticky-c1">${rowNum}</td>
+        <td class="left sticky-c2"><span class="code-cell num"><span class="${bCls}">${esc(s.board)}</span>${esc(s.symbol)}</span></td>
+        <td class="left sticky-c3"><span class="name-wrap"><a class="stock-link" href="${esc(s.report_href)}" onclick="event.stopPropagation()">${esc(s.name)}</a>${ahTag}</span></td>
+        <td class="left"><span class="ind-pill" title="${esc(s.industry)}">${esc(s.industry)}</span></td>
+        <td class="num ${chgCls}">${curPrefix}${Number(s.price).toFixed(2)}</td>
+        <td class="num ${chgCls}">${fmt(s.change_pct, '%', 2, true)}</td>
+        <td class="num score-val" style="color:${scoreColor};">${Number(s.overall_score).toFixed(1)}</td>
+        <td class="center"><span class="r-badge" style="${rSt}">${esc(s.rating)}</span></td>
+        <td class="num">${fmt(s.pe_ttm, 'x', 1)}</td>
+        <td class="num">${fmt(s.dividend_yield_pct, '%', 2)}</td>
+        <td class="num ${upCls}">${fmt(s.upside_pct, '%', 1, true)}</td>
+        <td class="num">${fmt(s.roe_pct, '%', 1)}</td>
+        <td class="num ${profCls}">${fmt(s.profit_yoy_pct, '%', 1, true)}</td>
+        <td class="center trend-tag ${trendCls}">${esc(s.trend_status || '—')}</td>
+        <td class="left num buy-cell">${esc(s.ideal_buy_zone || '—')}</td>
+        <td class="left strat-cell" title="${esc(s.action_label)}">${esc(s.action_label || '—')}${hotWarn}${rfWarn}</td>
+        <td class="center"><a class="open-mini" href="${esc(s.report_href)}" onclick="event.stopPropagation()">详情</a></td>
+      </tr>`;
+    }).join('');
   }
 
-  grid.innerHTML = list.map(s => {
-    const st = ratingStyles[s.rating] || {bg:'#f1f5f9', fg:'#334155'};
-    const chgColor = s.market === 'US'
-      ? ((s.change_pct || 0) >= 0 ? '#047857' : '#be123c')
-      : ((s.change_pct || 0) >= 0 ? '#dc2626' : '#047857');
-    return `
-      <article class="stock-card">
-        <div class="sc-top">
+  // 2. 若切到卡片视图才渲染紧凑卡片
+  const cardEl = document.getElementById('card-view');
+  if (activeView === 'cards') {
+    cardEl.innerHTML = list.map(s => {
+      const chg = Number(s.change_pct || 0);
+      const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      const rSt = rStyles[s.rating] || '';
+      return `<article class="stock-card" style="cursor:pointer;" onclick="window.location.href='${esc(s.report_href)}'">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
           <div>
-            <div class="sc-title">${s.name}</div>
-            <div class="sc-sub num">${s.symbol} · ${s.market}股 · ${s.industry}</div>
+            <div style="font-weight:800;font-size:15.5px;">${esc(s.name)} <span class="num muted" style="font-size:12px;font-weight:600;">${esc(s.symbol)}</span></div>
+            <div class="muted" style="font-size:12px;margin-top:2px;">${esc(s.market)}股 · ${esc(s.industry)}</div>
           </div>
-          <div class="sc-score">
-            <div class="sc-score-num num" style="color:${st.fg};">${s.overall_score.toFixed(1)}</div>
-            <span class="chip" style="background:${st.bg};color:${st.fg};">${s.rating}</span>
+          <div style="text-align:right;">
+            <div class="num" style="font-size:19px;font-weight:800;">${Number(s.overall_score).toFixed(1)}</div>
+            <span class="r-badge" style="${rSt}">${esc(s.rating)}</span>
           </div>
         </div>
-
-        <div class="sc-price-row num">
-          <span class="sc-price">${Number(s.price).toFixed(2)} <span style="font-size:13px;font-weight:500;color:#64748b;">${s.currency}</span></span>
-          <span style="font-weight:700;font-size:14px;color:${chgColor};">${fmt(s.change_pct, '%', 2, true)}</span>
-          <span style="margin-left:auto;font-size:12px;color:#64748b;">${s.trend_status}</span>
+        <div class="num" style="display:flex;align-items:baseline;gap:10px;">
+          <span class="${chgCls}" style="font-size:18px;">${Number(s.price).toFixed(2)}</span>
+          <span class="${chgCls}" style="font-size:13px;">${fmt(s.change_pct,'%',2,true)}</span>
+          <span class="muted" style="margin-left:auto;font-size:12px;">${esc(s.trend_status)}</span>
         </div>
-
-        <div class="sc-metrics num">
-          <div><div class="sm-k">PE-TTM</div><div class="sm-v">${fmt(s.pe_ttm, 'x', 1)}</div></div>
-          <div><div class="sm-k">股息率</div><div class="sm-v">${fmt(s.dividend_yield_pct, '%', 2)}</div></div>
-          <div><div class="sm-k">估值空间</div><div class="sm-v" style="color:${(s.upside_pct||0)>=0?'#047857':'#be123c'};">${fmt(s.upside_pct, '%', 1, true)}</div></div>
+        <div class="num" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;border-radius:8px;background:var(--surface-alt);font-size:12px;">
+          <div><div class="muted">PE</div><b>${fmt(s.pe_ttm,'x',1)}</b></div>
+          <div><div class="muted">股息</div><b>${fmt(s.dividend_yield_pct,'%',2)}</b></div>
+          <div><div class="muted">空间</div><b>${fmt(s.upside_pct,'%',1,true)}</b></div>
         </div>
-
-        <p class="sc-summary">${s.summary}</p>
-
-        <div class="sc-foot">
-          <div style="font-size:12.5px;color:#475569;">策略：<strong>${s.action_label}</strong></div>
-          <a class="btn-open" href="${s.report_href}">阅读深度研报 →</a>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;padding-top:6px;border-top:1px solid var(--line-soft);">
+          <span class="muted">策略：<strong style="color:var(--ink);">${esc(s.action_label)}</strong></span>
+          <a class="open-mini" href="${esc(s.report_href)}" onclick="event.stopPropagation()">研报 →</a>
         </div>
       </article>`;
-  }).join('');
+    }).join('') || '<div class="empty-box" style="grid-column:1/-1;">无匹配标的</div>';
+  }
+
+  updateSortHeaders();
 }
 
 function renderQuad() {
   if (quadRendered || !STOCKS.length || typeof Plotly === 'undefined') return;
   quadRendered = true;
-  Plotly.newPlot('portal-quad', [{
+  const isDark = document.body.classList.contains('dark');
+  const el = document.getElementById('portal-quad');
+  Plotly.newPlot(el, [{
     type:'scatter', mode:'markers+text',
     x: STOCKS.map(s => s.val_score), y: STOCKS.map(s => s.fund_score),
-    text: STOCKS.map(s => `${s.name}(${s.market})`), textposition: 'top center',
-    customdata: STOCKS.map(s => [s.symbol, s.overall_score, s.rating, fmt(s.pe_ttm,'x',1), fmt(s.dividend_yield_pct,'%',2), fmt(s.upside_pct,'%',1,true)]),
-    hovertemplate: '<b>%{text}</b> (%{customdata[0]})<br>综合分: %{customdata[1]} (%{customdata[2]})<br>PE: %{customdata[3]} ｜ 股息: %{customdata[4]} ｜ 空间: %{customdata[5]}<extra></extra>',
-    marker: {size: STOCKS.map(s => Math.max(16, s.overall_score * 0.38)), color: STOCKS.map(s => s.overall_score), colorscale:'Viridis', showscale:true, colorbar:{title:'综合分'}}
+    text: STOCKS.map(s => s.market === 'A' ? s.name : `${s.name}(${s.market})`),
+    textposition: 'top center',
+    customdata: STOCKS.map(s => [s.symbol, s.industry, s.overall_score, s.rating, fmt(s.pe_ttm,'x',1), fmt(s.dividend_yield_pct,'%',2), fmt(s.upside_pct,'%',1,true), s.report_href]),
+    hovertemplate: '<b>%{text}</b> (%{customdata[0]} · %{customdata[1]})<br>综合分: %{customdata[2]} (%{customdata[3]})<br>PE: %{customdata[4]} ｜ 股息: %{customdata[5]} ｜ 空间: %{customdata[6]}<extra></extra>',
+    marker: {size: STOCKS.map(s => Math.max(12, s.overall_score * 0.30)), color: STOCKS.map(s => s.overall_score), colorscale:'Viridis', showscale:true, colorbar:{title:'综合分'}}
   }], {
-    xaxis: {title:'估值性价比得分 →（越右越低估）', range:[0,102]},
-    yaxis: {title:'基本面质量得分 →（越上越优质）', range:[0,102]},
+    xaxis: {title:'估值性价比得分 →（越右越低估）', range:[0,104], gridcolor: isDark ? '#232d42' : '#e2e8f0'},
+    yaxis: {title:'基本面质量得分 →（越上越优质）', range:[0,104], gridcolor: isDark ? '#232d42' : '#e2e8f0'},
     shapes: [
-      {type:'line', x0:55, x1:55, y0:0, y1:102, line:{color:'#cbd5e1', dash:'dot'}},
-      {type:'line', x0:0, x1:102, y0:55, y1:55, line:{color:'#cbd5e1', dash:'dot'}}
+      {type:'line', x0:55, x1:55, y0:0, y1:104, line:{color:'#94a3b8', dash:'dot'}},
+      {type:'line', x0:0, x1:104, y0:55, y1:55, line:{color:'#94a3b8', dash:'dot'}}
     ],
     annotations: [
-      {x:82, y:96, text:'黄金击球区（好公司 + 好价格）', showarrow:false, font:{color:'#047857', size:12}},
-      {x:24, y:96, text:'好公司但估值偏贵', showarrow:false, font:{color:'#b45309', size:12}}
+      {x:82, y:99, text:'黄金击球区（好公司 + 好价格）', showarrow:false, font:{color:'#16a34a', size:12}},
+      {x:24, y:99, text:'好公司但估值偏贵', showarrow:false, font:{color:'#d97706', size:12}}
     ],
-    margin: {t:22, b:46, l:54, r:20}, paper_bgcolor:'transparent', plot_bgcolor:'#fafbfd',
-    font: {family:'PingFang SC, Microsoft YaHei, sans-serif', size:12}
+    margin: {t:20, b:46, l:54, r:20},
+    paper_bgcolor: 'transparent',
+    plot_bgcolor: isDark ? '#141a28' : '#fafbfd',
+    font: {family:'PingFang SC, Microsoft YaHei, sans-serif', size:11.5, color: isDark ? '#cbd5e1' : '#334155'}
   }, {responsive:true, displaylogo:false});
+  el.on('plotly_click', ev => {
+    const href = ev?.points?.[0]?.customdata?.[7];
+    if (href) window.location.href = href;
+  });
 }
 
+// 事件绑定：门户主 Tab
 document.querySelectorAll('.ptab').forEach(btn => {
   btn.addEventListener('click', () => {
     const target = btn.dataset.ptab;
@@ -417,18 +678,77 @@ document.querySelectorAll('.ptab').forEach(btn => {
   });
 });
 
-document.getElementById('search-box').addEventListener('input', renderCards);
-document.getElementById('sort-sel').addEventListener('change', renderCards);
-document.querySelectorAll('#mkt-tabs .mkt-btn').forEach(btn => {
+// 事件绑定：顶部评级快筛
+document.querySelectorAll('#rating-pills .kpi-pill').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#mkt-tabs .mkt-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#rating-pills .kpi-pill').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    activeMarket = btn.dataset.mkt;
-    renderCards();
+    activeRating = btn.dataset.rating;
+    // 自动切回列表页
+    document.querySelector('.ptab[data-ptab="stocks"]').click();
+    renderAll();
   });
 });
 
-renderCards();
+// 事件绑定：表头点击排序（同花顺核心交互）
+document.querySelectorAll('table.ths-table thead th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (sortCol === col) {
+      sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+    } else {
+      sortCol = col;
+      sortDir = (col === 'watchlist_order' || col === 'symbol' || col === 'pe_ttm') ? 'asc' : 'desc';
+    }
+    renderAll();
+  });
+});
+
+document.getElementById('search-box').addEventListener('input', renderAll);
+document.getElementById('ind-sel').addEventListener('change', e => { activeInd = e.target.value; renderAll(); });
+document.getElementById('preset-sort').addEventListener('change', e => {
+  const [c, d] = e.target.value.split(':');
+  sortCol = c; sortDir = d;
+  renderAll();
+});
+
+document.querySelectorAll('#mkt-tabs .seg-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#mkt-tabs .seg-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeMarket = btn.dataset.mkt;
+    renderAll();
+  });
+});
+
+document.querySelectorAll('#view-tabs .seg-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#view-tabs .seg-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeView = btn.dataset.view;
+    document.getElementById('table-view').style.display = activeView === 'table' ? 'block' : 'none';
+    document.getElementById('card-view').style.display = activeView === 'cards' ? 'grid' : 'none';
+    renderAll();
+  });
+});
+
+// 亮白 / 同花顺深黑 盘面切换（记忆偏好）
+const themeBtn = document.getElementById('theme-toggle');
+function applyTheme(dark) {
+  document.body.classList.toggle('dark', dark);
+  themeBtn.textContent = dark ? '☀️ 清爽浅色' : '🌙 同花顺深黑';
+  try { localStorage.setItem('alphascope_theme', dark ? 'dark' : 'light'); } catch (e) {}
+  quadRendered = false;
+  if (document.getElementById('pp-quad').classList.contains('active')) renderQuad();
+  renderAll();
+}
+themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
+try {
+  if (localStorage.getItem('alphascope_theme') === 'dark') applyTheme(true);
+  else renderAll();
+} catch (e) {
+  renderAll();
+}
 </script>
 </body>
 </html>
