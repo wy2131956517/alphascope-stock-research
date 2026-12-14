@@ -393,3 +393,35 @@ class EastmoneyProvider:
             "a_shares": _safe_float(row.get("TOTAL_A_SHARES")) or _safe_float(row.get("LISTED_A_SHARES")),
             "h_shares": _safe_float(row.get("H_FREE_SHARE")),
         }
+
+    def fetch_benchmark_kline(self, market: str, limit: int = 270) -> tuple[str, List[Dict[str, Any]]]:
+        """拉取对应市场的基准指数日线（A股→沪深300 / 港股→恒生指数 / 美股→标普500）。"""
+        mapping = {
+            "A": ("沪深300", "1.000300"),
+            "HK": ("恒生指数", "100.HSI"),
+            "US": ("标普500", "100.SPX"),
+        }
+        bench_name, secid = mapping.get(market.upper(), ("沪深300", "1.000300"))
+        payload = self._get_json(
+            "https://push2his.eastmoney.com/api/qt/stock/kline/get",
+            {
+                "secid": secid,
+                "fields1": "f1,f2,f3",
+                "fields2": "f51,f53",
+                "klt": "101",
+                "fqt": "0",
+                "end": "20500101",
+                "lmt": str(limit),
+            },
+        )
+        klines = ((payload or {}).get("data") or {}).get("klines") or []
+        records: List[Dict[str, Any]] = []
+        for line in klines:
+            parts = line.split(",")
+            if len(parts) < 2:
+                continue
+            try:
+                records.append({"date": parts[0], "close": float(parts[1])})
+            except ValueError:
+                continue
+        return bench_name, records

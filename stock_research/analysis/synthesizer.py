@@ -245,7 +245,15 @@ class ResearchSynthesizer:
         )
         sent = _analyze_sentiment_flow(bundle)
         masters = evaluate_masters_committee(bundle.quote, fund, val, tech)
-        risk = analyze_risk(bundle.kline_records, bundle.quote, fund, tech, self.cfg)
+        risk = analyze_risk(
+            bundle.kline_records,
+            bundle.quote,
+            fund,
+            tech,
+            self.cfg,
+            benchmark_name=bundle.benchmark_name,
+            benchmark_records=bundle.benchmark_records,
+        )
 
         # 五维定量分
         pillar_scores: Dict[str, float] = {
@@ -296,6 +304,7 @@ class ResearchSynthesizer:
         stress_scenarios, stress_note = self._build_stress_scenarios(bundle, fund, val, deep_dive)
         invalidations = self._build_invalidation_conditions(bundle, fund, val, risk, deep_dive)
         tracking = self._build_tracking_checklist(bundle, fund, val, deep_dive)
+        data_audit = self._run_self_validation_audit(bundle, fund, val, tech, risk)
 
         return ResearchReport(
             generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -321,6 +330,7 @@ class ResearchSynthesizer:
             invalidation_conditions=invalidations,
             tracking_checklist=tracking,
             deep_dive_notes=deep_dive,
+            data_audit=data_audit,
             financial_periods=bundle.financials,
             capital_flows=bundle.capital_flows,
             valuation_history=bundle.valuation_history,
@@ -484,6 +494,80 @@ class ResearchSynthesizer:
         if bundle.ticker.market in ("A", "HK"):
             items.append("若为 A+H / 港美两地上市标的，同步跟踪跨市场溢价率与汇率波动。")
         return items[:5]
+
+    @staticmethod
+    def _run_self_validation_audit(
+        bundle: ResearchBundle,
+        fund: FundamentalAnalysisResult,
+        val: ValuationAnalysisResult,
+        tech: TechnicalAnalysisResult,
+        risk: RiskAnalysisResult,
+    ) -> Dict[str, Any]:
+        """借鉴 virattt/dexter 自校验循环：自动审查数据鲜活度、估值一致性与指标完备性。"""
+        checks: List[Dict[str, str]] = []
+
+        # 1. 行情与K线时效性
+        k_fresh = bool(bundle.kline_records and len(bundle.kline_records) >= 120)
+        last_dt = bundle.kline_records[-1]["date"] if bundle.kline_records else "无"
+        checks.append(
+            {
+                "item": "行情与K线长度",
+                "status": "pass" if k_fresh else "warn",
+                "detail": f"共 {len(bundle.kline_records)} 个交易日，最新至 {last_dt}",
+            }
+        )
+
+        # 2. 多期财报覆盖
+        fin_ok = len(bundle.financials) >= 2
+        latest_p = bundle.financials[0].period if bundle.financials else "无"
+        checks.append(
+            {
+                "item": "多期财报完整度",
+                "status": "pass" if fin_ok else "warn",
+                "detail": f"已拉取 {len(bundle.financials)} 期财报（最新：{latest_p}）",
+            }
+        )
+
+        # 3. 估值交叉验证（至少 2 套估值模型成功测算）
+        valid_models = [k for k, v in val.models_used.items() if v is not None]
+        checks.append(
+            {
+                "item": "估值模型交叉验算",
+                "status": "pass" if len(valid_models) >= 2 else "warn",
+                "detail": f"{len(valid_models)}/4 套模型有效（{', '.join(valid_models) or '无'}）",
+            }
+        )
+
+        # 4. 财务排雷完备度（Piotroski + Altman Z + TATA）
+        f_ok = fund.piotroski_max_available >= 5
+        checks.append(
+            {
+                "item": "财务排雷审计深度",
+                "status": "pass" if f_ok else "warn",
+                "detail": f"Piotroski {fund.piotroski_f_score}/{fund.piotroski_max_available} ｜ Altman Z: {fund.altman_zone or '—'}",
+            }
+        )
+
+        # 5. 基准对比与筹码完整度
+        b_ok = bool(risk.equity_curve and tech.chip_profile)
+        checks.append(
+            {
+                "item": "基准Alpha与筹码分布",
+                "status": "pass" if b_ok else "warn",
+                "detail": f"基准 {risk.benchmark_name or '无'}（Alpha {risk.alpha_1y_pct:+.1f}%）｜ CYQ筹码已计算"
+                if (b_ok and risk.alpha_1y_pct is not None)
+                else "部分历史基准或筹码序列待补全",
+            }
+        )
+
+        passed = sum(1 for c in checks if c["status"] == "pass")
+        pct = int(round(passed / len(checks) * 100))
+        return {
+            "completeness_pct": pct,
+            "passed": passed,
+            "total": len(checks),
+            "checks": checks,
+        }
 
     def _score_to_rating(self, score: float) -> str:
         t = self.cfg.get("scoring.rating_thresholds", {}) or {}

@@ -187,6 +187,7 @@ def render_markdown_report(report: ResearchReport) -> str:
     lines.append(f"| 营收同比增速 | {_fn(f.revenue_yoy_pct, '%', 2, True)} | 净利润同比增速 | {_fn(f.profit_yoy_pct, '%', 2, True)} |")
     lines.append(f"| 资产负债率 | {_fn(f.debt_to_asset_pct, '%')} | 流动比率 | {_fn(f.current_ratio)} |")
     lines.append(f"| 净现比 (OCF/净利润) | {_fn(f.ocf_to_net_profit, 'x')} | 自由现金流收益率 (FCF Yield) | {_fn(f.fcf_yield_pct, '%')} |")
+    lines.append(f"| Altman Z''-Score 信用区 | {_fn(f.altman_z_score)}（{f.altman_zone or '—'}） | 应计盈余质量 (Beneish TATA) | {_fn(f.accrual_ratio_pct, '%', 2, True)}（{f.accrual_status or '—'}） |")
     lines.append("")
 
     if report.financial_periods:
@@ -241,7 +242,21 @@ def render_markdown_report(report: ResearchReport) -> str:
     lines.append(f"| 阶段涨跌 (5/20/60日) | {_fn(t.ret_5d_pct, '%', 1, True)} / {_fn(t.ret_20d_pct, '%', 1, True)} / {_fn(t.ret_60d_pct, '%', 1, True)} | 距52周高/低点 | {_fn(t.dist_52w_high_pct, '%', 1, True)} / {_fn(t.dist_52w_low_pct, '%', 1, True)} |")
     lines.append(f"| 关键支撑位 | {', '.join(f'{x:.2f}' for x in t.support_levels) or '—'} | 关键阻力位 | {', '.join(f'{x:.2f}' for x in t.resistance_levels) or '—'} |")
     lines.append(f"| 近1年年化波动率 | {_fn(r.annual_volatility_pct, '%', 1)} | 近1年最大回撤 | {_fn(r.max_drawdown_1y_pct, '%', 1)} |")
-    lines.append(f"| 1年夏普比率 | {_fn(r.sharpe_ratio_1y)} | 日度 VaR(95%) / Beta | {_fn(r.var_95_daily_pct, '%')} / {_fn(r.beta)} |")
+    lines.append(f"| 夏普 / 索提诺 / 卡玛 | {_fn(r.sharpe_ratio_1y)} / {_fn(r.sortino_ratio_1y)} / {_fn(r.calmar_ratio_1y)} | 日度 VaR(95%) / Beta | {_fn(r.var_95_daily_pct, '%')} / {_fn(r.beta)} |")
+    lines.append(f"| 1年收益 vs {r.benchmark_name or '基准'} | {_fn(r.stock_return_1y_pct, '%', 1, True)} vs {_fn(r.benchmark_return_1y_pct, '%', 1, True)} | 超额 Alpha / 日胜率 | {_fn(r.alpha_1y_pct, '%', 1, True)} / {_fn(r.win_rate_daily_pct, '%', 1)} |")
+    lines.append("")
+
+    if t.chip_profile:
+        cp = t.chip_profile
+        lines.append(
+            f"**筹码分布（CYQ 借鉴 `go-stock`/`InStock`）**：获利盘比例 **{cp.get('winner_ratio_pct')}%** ｜ "
+            f"市场平均成本 **{cp.get('avg_cost')}** ｜ 主力筹码峰(POC) **{cp.get('poc_price')}** ｜ 90%集中度 **{cp.get('concentration_90_pct')}%**"
+        )
+    if t.td_sequential:
+        lines.append(f"**神奇九转（TD Sequential）**：{t.td_sequential.get('label')}")
+    if t.patterns_detected:
+        pat_txt = "；".join(f"[{p['signal']}]{p['name']}({p['detail']})" for p in t.patterns_detected)
+        lines.append(f"**形态与背离识别**：{pat_txt}")
     lines.append("")
 
     if s.highlights:

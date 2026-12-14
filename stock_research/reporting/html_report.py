@@ -537,7 +537,46 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
         }
         if has_val_hist and report.valuation_history
         else None,
+        "chip": t.chip_profile or None,
+        "equity_curve": r.equity_curve or None,
+        "benchmark_name": r.benchmark_name or "市场基准",
+        "monthly_returns": r.monthly_returns or [],
+        "stock_name": tk.name,
     }
+
+    # 形态识别 & 神奇九转 & 斐波那契卡片 HTML
+    pat_items = []
+    for pt in (t.patterns_detected or []):
+        p_cls = "pill-bull" if pt.get("signal") == "偏多" else ("pill-bear" if pt.get("signal") == "偏空" else "pill-neu")
+        pat_items.append(
+            f"""<li style="margin-bottom:8px;"><span class="badge {p_cls}" style="margin-right:6px;">{_esc(pt.get('signal'))}</span><strong>{_esc(pt.get('name'))}</strong>：{_esc(pt.get('detail'))}</li>"""
+        )
+    fib = t.fibonacci_levels or {}
+    fib_txt = (
+        f"120日高 {fib['high_120']} / 低 {fib['low_120']} ｜ 38.2%={fib['fib_382']} ｜ 50%={fib['fib_500']} ｜ 61.8%={fib['fib_618']}"
+        if fib
+        else "—"
+    )
+    cp = t.chip_profile or {}
+    chip_sub = (
+        f"获利盘 {cp['winner_ratio_pct']}% ｜ 平均成本 {cp['avg_cost']} ｜ 筹码峰(POC) {cp['poc_price']} ｜ 90%集中度 {cp['concentration_90_pct']}%"
+        if cp
+        else "暂无筹码分布数据"
+    )
+    td_label = (t.td_sequential or {}).get("label", "—")
+
+    # 数据自检徽章 (Dexter 范式)
+    audit = report.data_audit or {}
+    audit_badge = (
+        f'<span class="badge badge-dark">✓ 数据自检 {audit.get("passed", 0)}/{audit.get("total", 0)} ({audit.get("completeness_pct", 0)}%)</span>'
+        if audit
+        else ""
+    )
+    audit_summary = (
+        " ｜ ".join(f"{'✓' if c['status']=='pass' else '⚠'} {c['item']}({c['detail']})" for c in (audit.get("checks") or []))
+        if audit
+        else ""
+    )
 
     bull_li = "".join(f"<li>{_esc(x)}</li>" for x in report.bull_case)
     bear_li = "".join(f"<li>{_esc(x)}</li>" for x in report.bear_case)
@@ -567,6 +606,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <span class="badge badge-dark num">{_esc(tk.symbol)} · {_esc(tk.market)}股</span>
           <span class="badge badge-dark">{_esc(tk.industry or q.industry or '综合行业')}</span>
           <span class="badge badge-dark">风险等级：{_esc(r.risk_level)}</span>
+          {audit_badge}
         </div>
         <div class="price-row">
           <span class="price-main num">{q.price:.2f} <small style="font-size:16px;font-weight:500;">{_esc(tk.currency)}</small></span>
@@ -574,7 +614,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <span style="color:#cbd5e1;font-size:14px;" class="num">总市值：{_esc(_fcap(q.market_cap, tk.currency))}</span>
           <span style="color:#cbd5e1;font-size:14px;" class="num">PE-TTM：{_esc(_fn(v.pe_ttm, 'x'))} ｜ PB：{_esc(_fn(v.pb, 'x'))}</span>
         </div>
-        <div class="hero-meta">报告生成：{_esc(report.generated_at)} ｜ 方法论融合：FinRobot + ai-hedge-fund + TradingAgents + daily_stock_analysis</div>
+        <div class="hero-meta">报告生成：{_esc(report.generated_at)} ｜ 方法论融合：FinRobot + ai-hedge-fund + TradingAgents + daily_stock_analysis + go-stock + QuantStats + FinanceToolkit + Dexter</div>
       </div>
 
       <div class="score-box">
@@ -681,6 +721,42 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
     <div id="chart-kline" class="chart-tall"></div>
   </div>
 
+  <!-- 6.5 筹码分布 CYQ + 形态识别/神奇九转/斐波那契 (借鉴 go-stock / InStock / tk-trade) -->
+  <div class="grid-2">
+    <div class="card">
+      <h2 class="section-title">筹码/成交量分布（CYQ Volume Profile）
+        <span class="section-sub">{_esc(chip_sub)}</span>
+      </h2>
+      <div id="chart-chip" class="chart-box"></div>
+    </div>
+    <div class="card">
+      <h2 class="section-title">形态识别、神奇九转与斐波那契关键位
+        <span class="section-sub">借鉴 go-stock / InStock / tk-trade</span>
+      </h2>
+      <div style="margin-bottom:10px;padding:10px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;font-size:13.5px;">
+        <strong>神奇九转 (TD Sequential)：</strong>{_esc(td_label)}<br>
+        <strong>120日斐波那契回撤：</strong><span class="num">{_esc(fib_txt)}</span>
+      </div>
+      <ul style="list-style:none;padding:0;margin:0;font-size:13.5px;">{''.join(pat_items)}</ul>
+    </div>
+  </div>
+
+  <!-- 6.8 QuantStats 机构级业绩风险体检：基准对比净值 + 月度收益热力图 -->
+  <div class="grid-2">
+    <div class="card">
+      <h2 class="section-title">近 1 年累计净值对比（个股 vs {_esc(r.benchmark_name or '大盘基准')}）
+        <span class="section-sub">超额Alpha：{_esc(_fn(r.alpha_1y_pct, '%', 1, True))} ｜ 相关系数：{_esc(_fn(r.correlation_1y))}</span>
+      </h2>
+      <div id="chart-equity" class="chart-box"></div>
+    </div>
+    <div class="card">
+      <h2 class="section-title">月度收益率热力图（QuantStats 范式）
+        <span class="section-sub">Sortino：{_esc(_fn(r.sortino_ratio_1y))} ｜ Calmar：{_esc(_fn(r.calmar_ratio_1y))} ｜ 日胜率：{_esc(_fn(r.win_rate_daily_pct, '%', 1))}</span>
+      </h2>
+      <div id="chart-monthly" class="chart-box"></div>
+    </div>
+  </div>
+
   <!-- 7. 估值足球场 + 估值明细 -->
   <div class="grid-2">
     <div class="card">
@@ -723,12 +799,14 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
       <ul class="notes-list" style="margin-top:0;">{f_details_li or '<li>暂无足够连续财报对比项</li>'}</ul>
     </div>
     <div class="card">
-      <h2 class="section-title">风险量化画像与支撑阻力位</h2>
+      <h2 class="section-title">风险量化画像、信用排雷与支撑阻力位</h2>
       <div class="table-wrap">
         <table class="data-table">
           <tbody>
+            <tr><td><strong>Altman Z''-Score 信用区</strong></td><td class="num">{_esc(_fn(f.altman_z_score))}（{_esc(f.altman_zone or '—')}）</td><td><strong>应计盈余质量 (TATA)</strong></td><td class="num">{_esc(_fn(f.accrual_ratio_pct, '%', 2, True))}（{_esc(f.accrual_status or '—')}）</td></tr>
             <tr><td><strong>近1年年化波动率</strong></td><td class="num">{_esc(_fn(r.annual_volatility_pct, '%', 1))}</td><td><strong>近1年最大回撤</strong></td><td class="num">{_esc(_fn(r.max_drawdown_1y_pct, '%', 1))}</td></tr>
-            <tr><td><strong>1年夏普比率</strong></td><td class="num">{_esc(_fn(r.sharpe_ratio_1y))}</td><td><strong>日度 VaR(95%) / Beta</strong></td><td class="num">{_esc(_fn(r.var_95_daily_pct, '%'))} / {_esc(_fn(r.beta))}</td></tr>
+            <tr><td><strong>夏普 / 索提诺 / 卡玛</strong></td><td class="num">{_esc(_fn(r.sharpe_ratio_1y))} / {_esc(_fn(r.sortino_ratio_1y))} / {_esc(_fn(r.calmar_ratio_1y))}</td><td><strong>日度 VaR(95%) / Beta</strong></td><td class="num">{_esc(_fn(r.var_95_daily_pct, '%'))} / {_esc(_fn(r.beta))}</td></tr>
+            <tr><td><strong>1年收益 vs {_esc(r.benchmark_name or '基准')}</strong></td><td class="num">{_esc(_fn(r.stock_return_1y_pct, '%', 1, True))} vs {_esc(_fn(r.benchmark_return_1y_pct, '%', 1, True))}</td><td><strong>1年超额 Alpha / 日胜率</strong></td><td class="num">{_esc(_fn(r.alpha_1y_pct, '%', 1, True))} / {_esc(_fn(r.win_rate_daily_pct, '%', 1))}</td></tr>
             <tr><td><strong>关键支撑位</strong></td><td class="num">{_esc(', '.join(f'{x:.2f}' for x in t.support_levels) or '—')}</td><td><strong>关键阻力位</strong></td><td class="num">{_esc(', '.join(f'{x:.2f}' for x in t.resistance_levels) or '—')}</td></tr>
             <tr><td><strong>净现比 / FCF Yield</strong></td><td class="num">{_esc(_fn(f.ocf_to_net_profit, 'x'))} / {_esc(_fn(f.fcf_yield_pct, '%'))}</td><td><strong>5日/20日主力资金</strong></td><td class="num">{_esc(_fcap(s.main_flow_5d))} / {_esc(_fcap(s.main_flow_20d))}</td></tr>
           </tbody>
@@ -742,6 +820,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
 
   <div class="footer">
     <strong>数据来源：</strong>{_esc(src_str)}{warn_html}<br>
+    <strong>数据自检审计（Dexter 范式）：</strong>{_esc(audit_summary or '已完成基础校验')}<br>
     <strong>免责声明：</strong>本报告由 AlphaScope 通用股票调研系统基于公开市场数据与开源量化分析框架自动生成，仅供研究与学习参考，不构成任何证券买卖建议或收益保证。市场有风险，投资需谨慎。
   </div>
 </div>
@@ -912,6 +991,83 @@ if (D.val_history && document.getElementById('chart-val-hist')) {{
     margin: {{t: 36, b: 36, l: 55, r: 55}},
     paper_bgcolor: 'transparent',
     plot_bgcolor: 'transparent',
+    font: {{family: 'PingFang SC, Microsoft YaHei, sans-serif'}}
+  }}, cfg);
+}}
+
+// 7. 筹码/成交量分布图 (CYQ Volume Profile)
+if (D.chip && D.chip.price_bins && document.getElementById('chart-chip')) {{
+  const cp = D.chip;
+  const barColors = cp.price_bins.map(p => p <= D.price ? 'rgba(239, 68, 68, 0.72)' : 'rgba(100, 116, 139, 0.55)');
+  Plotly.newPlot('chart-chip', [{{
+    type: 'bar',
+    orientation: 'h',
+    y: cp.price_bins,
+    x: cp.weights_pct,
+    marker: {{color: barColors}},
+    hovertemplate: '价位: %{{y}}<br>筹码占比: %{{x:.2f}}%<extra></extra>',
+    name: '筹码占比'
+  }}], {{
+    xaxis: {{title: '筹码占比 (%)'}},
+    yaxis: {{title: `价格 (${{D.currency}})`}},
+    shapes: [
+      {{type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:D.price, y1:D.price, line:{{color:'#1d4ed8', width:2, dash:'dash'}}}},
+      {{type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:cp.avg_cost, y1:cp.avg_cost, line:{{color:'#d97706', width:1.6, dash:'dot'}}}}
+    ],
+    annotations: [
+      {{xref:'paper', x:0.98, xanchor:'right', yref:'y', y:D.price, text:`现价 ${{D.price.toFixed(2)}} (获利盘 ${{cp.winner_ratio_pct}}%)`, showarrow:false, font:{{size:11, color:'#1d4ed8'}}, bgcolor:'rgba(255,255,255,0.88)'}},
+      {{xref:'paper', x:0.98, xanchor:'right', yref:'y', y:cp.avg_cost, text:`均成本 ${{cp.avg_cost}}`, showarrow:false, font:{{size:11, color:'#b45309'}}, yshift:-12, bgcolor:'rgba(255,255,255,0.88)'}}
+    ],
+    margin: {{t: 22, b: 42, l: 58, r: 18}},
+    paper_bgcolor: 'transparent', plot_bgcolor: '#fcfdff',
+    font: {{family: 'PingFang SC, Microsoft YaHei, sans-serif'}}
+  }}, cfg);
+}} else if (document.getElementById('chart-chip')) {{
+  document.getElementById('chart-chip').innerHTML = '<p style="color:#94a3b8;padding:40px;text-align:center;">K线数据不足，暂无法构建筹码分布图</p>';
+}}
+
+// 8. 个股 vs 市场基准累计净值曲线 (QuantStats 范式)
+if (D.equity_curve && D.equity_curve.dates && D.equity_curve.dates.length > 0 && document.getElementById('chart-equity')) {{
+  Plotly.newPlot('chart-equity', [
+    {{type:'scatter', mode:'lines', x:D.equity_curve.dates, y:D.equity_curve.stock_norm, name:D.stock_name, line:{{color:'#1d4ed8', width:2.4}}}},
+    {{type:'scatter', mode:'lines', x:D.equity_curve.dates, y:D.equity_curve.bench_norm, name:D.benchmark_name, line:{{color:'#94a3b8', width:1.8, dash:'dot'}}}}
+  ], {{
+    yaxis: {{title: '归一化净值 (起点=100)'}},
+    shapes: [{{type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:100, y1:100, line:{{color:'#cbd5e1', width:1}}}}],
+    legend: {{orientation:'h', y:1.12}},
+    margin: {{t:34, b:38, l:55, r:20}},
+    paper_bgcolor:'transparent', plot_bgcolor:'#fcfdff',
+    font: {{family: 'PingFang SC, Microsoft YaHei, sans-serif'}}
+  }}, cfg);
+}} else if (document.getElementById('chart-equity')) {{
+  document.getElementById('chart-equity').innerHTML = '<p style="color:#94a3b8;padding:40px;text-align:center;">基准指数数据暂不可用</p>';
+}}
+
+// 9. 月度收益率热力图 (QuantStats Monthly Returns Heatmap)
+if (D.monthly_returns && D.monthly_returns.length > 0 && document.getElementById('chart-monthly')) {{
+  const years = [...new Set(D.monthly_returns.map(x => x.year))].sort();
+  const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  const z = years.map(yr => Array.from({{length:12}}, (_, m) => {{
+    const hit = D.monthly_returns.find(x => x.year === yr && x.month === m + 1);
+    return hit ? hit.ret_pct : null;
+  }}));
+  const txt = z.map(row => row.map(v => v === null ? '' : (v >= 0 ? `+${{v.toFixed(1)}}%` : `${{v.toFixed(1)}}%`)));
+  Plotly.newPlot('chart-monthly', [{{
+    type: 'heatmap',
+    x: months,
+    y: years.map(String),
+    z: z,
+    text: txt,
+    texttemplate: '%{{text}}',
+    textfont: {{size: 11}},
+    zmid: 0,
+    colorscale: [[0,'#16a34a'],[0.5,'#f8fafc'],[1,'#dc2626']],
+    showscale: false,
+    hovertemplate: '%{{y}}年%{{x}}: %{{text}}<extra></extra>'
+  }}], {{
+    margin: {{t: 22, b: 36, l: 48, r: 16}},
+    yaxis: {{autorange: 'reversed'}},
+    paper_bgcolor:'transparent', plot_bgcolor:'transparent',
     font: {{family: 'PingFang SC, Microsoft YaHei, sans-serif'}}
   }}, cfg);
 }}

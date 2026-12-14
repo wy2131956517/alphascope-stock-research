@@ -254,6 +254,23 @@ def analyze_technical(
     support_levels = _dedupe_levels(sorted(cand_sup, reverse=True), price)[:3]
     resistance_levels = _dedupe_levels(sorted(cand_res), price)[:3]
 
+    # 借鉴 go-stock / InStock：筹码分布 CYQ / Volume Profile
+    chip_profile = _compute_chip_profile(df.tail(150), price)
+    if chip_profile.get("winner_ratio_pct") is not None:
+        wr = chip_profile["winner_ratio_pct"]
+        poc = chip_profile["poc_price"]
+        if wr <= 18:
+            highlights.append(f"筹码获利比例仅 {wr:.1f}%（平均成本 {chip_profile['avg_cost']:.2f}），上方套牢筹码较重，筹码峰 {poc:.2f} 构成强阻力。")
+        elif wr >= 82:
+            highlights.append(f"筹码获利比例高达 {wr:.1f}%（筹码峰 {poc:.2f}），多数持仓处于浮盈状态，需防范获利盘兑现。")
+        else:
+            highlights.append(f"筹码分布均衡（获利盘 {wr:.1f}%，平均成本 {chip_profile['avg_cost']:.2f}，主力筹码峰 {poc:.2f}）。")
+
+    # 借鉴 go-stock / tk-trade：神奇九转 TD Sequential + MACD 背离 + 经典 K 线形态
+    td_seq = _compute_td_sequential(df)
+    patterns = _detect_patterns_and_divergence(df, td_seq, price, ma20, ma60)
+    fib_levels = _compute_fibonacci_levels(df.tail(120))
+
     score = round(float(np.clip(score, 5.0, 95.0)), 1)
     signal = "看多" if score >= 62 else ("看空" if score <= 40 else "中性")
 
@@ -315,6 +332,10 @@ def analyze_technical(
         dist_52w_low_pct=dist_low,
         support_levels=support_levels,
         resistance_levels=resistance_levels,
+        chip_profile=chip_profile,
+        td_sequential=td_seq,
+        patterns_detected=patterns,
+        fibonacci_levels=fib_levels,
         highlights=highlights,
         chart_series=chart_series,
     )
@@ -326,3 +347,207 @@ def _dedupe_levels(levels: List[float], ref_price: float, min_gap_pct: float = 0
         if all(abs(lv - k) / max(ref_price, 1e-6) >= min_gap_pct for k in kept):
             kept.append(round(lv, 2))
     return kept
+
+
+def _compute_chip_profile(sub_df: pd.DataFrame, current_price: float, bins: int = 36) -> Dict[str, Any]:
+    """计算 CYQ 衰减筹码分布 / Volume Profile（借鉴 go-stock & InStock）。"""
+    if sub_df.empty or len(sub_df) < 15:
+        return {}
+    p_min = float(sub_df["low"].min())
+    p_max = float(sub_df["high"].max())
+    if not (p_max > p_min > 0):
+        return {}
+
+    edges = np.linspace(p_min, p_max, bins + 1)
+    centers = (edges[:-1] + edges[1:]) / 2.0
+    dist = np.zeros(bins, dtype=float)
+    step = (p_max - p_min) / bins
+
+    # 逐日用换手率（若缺失则按默认 1.2% 衰减）推进筹码分布：老筹码衰减、新成交按三角分布落在当日 [low, high]
+    has_turn = "turnover" in sub_df.columns and (sub_df["turnover"].fillna(0) > 0).any()
+    vol_mean = float(sub_df["volume"].replace(0, np.nan).mean() or 1.0)
+    for _, row in sub_df.iterrows():
+        lo, hi, cl, v = float(row["low"]), float(row["high"]), float(row["close"]), float(row["volume"] or 0.0)
+        if has_turn and float(row.get("turnover") or 0) > 0:
+            turn = min(0.65, max(0.002, float(row["turnover"]) / 100.0))
+        else:
+            turn = min(0.30, max(0.004, 0.015 * (v / max(vol_mean, 1e-6))))
+        dist *= (1.0 - turn)
+
+        # 当日新筹码集中在 (low, high, close) 三角区间
+        day_w = np.zeros(bins, dtype=float)
+        for i, c in enumerate(centers):
+            if lo - step * 0.5 <= c <= hi + step * 0.5:
+                # 越靠近收盘价权重越高
+                span = max(hi - lo, step)
+                w = max(0.15, 1.0 - abs(c - cl) / span)
+                day_w[i] = w
+        if day_w.sum() > 0:
+            dist += turn * (day_w / day_w.sum())
+
+    total = dist.sum()
+    if total <= 0:
+        return {}
+    dist /= total
+
+    avg_cost = float(np.sum(centers * dist))
+    poc_idx = int(np.argmax(dist))
+    poc_price = float(centers[poc_idx])
+    winner_ratio = float(np.sum(dist[centers <= current_price]) * 100.0)
+
+    # 90% 筹码区间集中度 = (P95 - P05) / (P95 + P05) * 100%
+    cdf = np.cumsum(dist)
+    p05 = float(centers[min(bins - 1, int(np.searchsorted(cdf, 0.05)))])
+    p95 = float(centers[min(bins - 1, int(np.searchsorted(cdf, 0.95)))])
+    conc_90 = (p95 - p05) / max(p95 + p05, 1e-6) * 100.0
+
+    return {
+        "avg_cost": round(avg_cost, 2),
+        "poc_price": round(poc_price, 2),
+        "winner_ratio_pct": round(winner_ratio, 1),
+        "concentration_90_pct": round(conc_90, 1),
+        "cost_90_low": round(p05, 2),
+        "cost_90_high": round(p95, 2),
+        "price_bins": [round(float(x), 2) for x in centers],
+        "weights_pct": [round(float(w * 100.0), 2) for w in dist],
+    }
+
+
+def _compute_td_sequential(df: pd.DataFrame) -> Dict[str, Any]:
+    """计算神奇九转 TD Sequential（借鉴 go-stock 核心短线拐点指标）。"""
+    closes = df["close"].tolist()
+    if len(closes) < 10:
+        return {"direction": "none", "count": 0, "label": "无显著九转信号"}
+    up_cnt = 0
+    down_cnt = 0
+    for i in range(4, len(closes)):
+        if closes[i] > closes[i - 4]:
+            up_cnt += 1
+            down_cnt = 0
+        elif closes[i] < closes[i - 4]:
+            down_cnt += 1
+            up_cnt = 0
+        else:
+            up_cnt = 0
+            down_cnt = 0
+    if up_cnt >= 9:
+        return {"direction": "up", "count": up_cnt, "label": f"高{up_cnt}滞涨警示（连续{up_cnt}日收盘高于4日前）"}
+    if down_cnt >= 9:
+        return {"direction": "down", "count": down_cnt, "label": f"低{down_cnt}超跌拐点提示（连续{down_cnt}日收盘低于4日前）"}
+    if up_cnt >= 6:
+        return {"direction": "up", "count": up_cnt, "label": f"上涨九转计数 {up_cnt}/9"}
+    if down_cnt >= 6:
+        return {"direction": "down", "count": down_cnt, "label": f"下跌九转计数 {down_cnt}/9"}
+    return {"direction": "none", "count": max(up_cnt, down_cnt), "label": "九转中性区间"}
+
+
+def _detect_patterns_and_divergence(
+    df: pd.DataFrame,
+    td_seq: Dict[str, Any],
+    price: float,
+    ma20: Optional[float],
+    ma60: Optional[float],
+) -> List[Dict[str, str]]:
+    """自动识别 MACD 顶/底背离、神奇九转、经典 K 线反转形态与突破/回踩信号（借鉴 InStock / tk-trade）。"""
+    signals: List[Dict[str, str]] = []
+    if len(df) < 35:
+        return signals
+
+    # 1. 神奇九转拐点
+    if td_seq.get("count", 0) >= 9:
+        is_low = td_seq.get("direction") == "down"
+        signals.append(
+            {
+                "name": f"神奇九转 · {'低9' if is_low else '高9'}",
+                "signal": "偏多" if is_low else "偏空",
+                "detail": td_seq["label"],
+            }
+        )
+
+    # 2. MACD 顶/底背离检测（比较近 25 日与前 25~55 日极值）
+    sub = df.tail(55)
+    if len(sub) >= 45 and "macd_dif" in sub.columns:
+        prev_win = sub.iloc[:25]
+        curr_win = sub.iloc[25:]
+        p_low_prev, p_low_curr = float(prev_win["low"].min()), float(curr_win["low"].min())
+        d_low_prev, d_low_curr = float(prev_win["macd_dif"].min()), float(curr_win["macd_dif"].min())
+        if p_low_curr < p_low_prev * 0.99 and d_low_curr > d_low_prev * 1.05 and d_low_curr < 0:
+            signals.append(
+                {
+                    "name": "MACD 底背离信号",
+                    "signal": "偏多",
+                    "detail": f"股价创阶段新低（{p_low_curr:.2f} < {p_low_prev:.2f}），但 MACD DIF 未创新低，下行动能衰减。",
+                }
+            )
+        p_hi_prev, p_hi_curr = float(prev_win["high"].max()), float(curr_win["high"].max())
+        d_hi_prev, d_hi_curr = float(prev_win["macd_dif"].max()), float(curr_win["macd_dif"].max())
+        if p_hi_curr > p_hi_prev * 1.01 and d_hi_curr < d_hi_prev * 0.92 and d_hi_curr > 0:
+            signals.append(
+                {
+                    "name": "MACD 顶背离警示",
+                    "signal": "偏空",
+                    "detail": f"股价创阶段新高（{p_hi_curr:.2f} > {p_hi_prev:.2f}），但 MACD DIF 走低，谨防动能衰竭回落。",
+                }
+            )
+
+    # 3. 近 2 日经典 K 线形态（看涨/看跌吞没、锤子线/射击之星）
+    last = df.iloc[-1]
+    prev = df.iloc[-2]
+    o1, c1, h1, l1 = float(last["open"]), float(last["close"]), float(last["high"]), float(last["low"])
+    o0, c0 = float(prev["open"]), float(prev["close"])
+    body1 = abs(c1 - o1)
+    upper1 = h1 - max(o1, c1)
+    lower1 = min(o1, c1) - l1
+    rng1 = max(h1 - l1, 1e-6)
+
+    if c0 < o0 and c1 > o1 and o1 <= c0 * 1.003 and c1 >= o0 * 0.997 and body1 > rng1 * 0.45:
+        signals.append({"name": "看涨吞没 (阳包阴)", "signal": "偏多", "detail": "最新阳线实体反包前日阴线，短线买盘承接转强。"})
+    elif c0 > o0 and c1 < o1 and o1 >= c0 * 0.997 and c1 <= o0 * 1.003 and body1 > rng1 * 0.45:
+        signals.append({"name": "看跌吞没 (阴包阳)", "signal": "偏空", "detail": "最新阴线实体吞没前日阳线，短线抛压增强。"})
+    elif lower1 >= body1 * 2.0 and upper1 <= body1 * 0.6 and rng1 / max(c1, 1e-6) >= 0.015:
+        signals.append({"name": "长下影锤子线", "signal": "偏多", "detail": "盘中探底回升留长下影，显示低位存在主动承接买盘。"})
+    elif upper1 >= body1 * 2.0 and lower1 <= body1 * 0.6 and rng1 / max(c1, 1e-6) >= 0.015:
+        signals.append({"name": "长上影射击之星", "signal": "偏空", "detail": "冲高回落留长上影，上方套牢或获利盘阻力较重。"})
+
+    # 4. 放量突破 20 日平台 / 缩量回踩支撑（借鉴 InStock 选股策略）
+    high20_prev = float(df["high"].iloc[-21:-1].max())
+    vol5_avg = float(df["volume"].iloc[-6:-1].mean() or 1.0)
+    vol_now = float(last["volume"] or 0.0)
+    if price > high20_prev and vol_now > vol5_avg * 1.3:
+        signals.append(
+            {
+                "name": "放量突破20日平台",
+                "signal": "偏多",
+                "detail": f"股价放量（{vol_now/vol5_avg:.1f}x 均量）突破近20日箱体上沿 {high20_prev:.2f}。",
+            }
+        )
+    elif ma20 and abs(price - ma20) / ma20 <= 0.015 and ma60 and price > ma60 and vol_now < vol5_avg * 0.95:
+        signals.append(
+            {
+                "name": "缩量回踩MA20支撑",
+                "signal": "偏多",
+                "detail": f"股价缩量回踩 20 日生命线（{ma20:.2f}）且站稳 60 日线，属经典低吸形态。",
+            }
+        )
+
+    if not signals:
+        signals.append({"name": "常态震荡运行", "signal": "中性", "detail": "近期未触发极端背离、九转或突破形态，按均线与估值纪律执行。"})
+    return signals
+
+
+def _compute_fibonacci_levels(sub_df: pd.DataFrame) -> Dict[str, float]:
+    """计算近 120 日波段高低点斐波那契关键回撤位（借鉴 tk-trade）。"""
+    if sub_df.empty:
+        return {}
+    hi = float(sub_df["high"].max())
+    lo = float(sub_df["low"].min())
+    if not (hi > lo > 0):
+        return {}
+    diff = hi - lo
+    return {
+        "high_120": round(hi, 2),
+        "low_120": round(lo, 2),
+        "fib_382": round(hi - diff * 0.382, 2),
+        "fib_500": round(hi - diff * 0.500, 2),
+        "fib_618": round(hi - diff * 0.618, 2),
+    }

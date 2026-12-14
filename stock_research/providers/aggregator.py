@@ -85,6 +85,13 @@ class DataAggregator:
         self.tencent = TencentProvider(timeout=cfg.timeout)
         self.yahoo = YahooProvider(timeout=cfg.timeout)
         self.baostock = BaostockProvider()
+        self._bench_cache: Dict[str, tuple[str, List[Dict[str, Any]]]] = {}
+
+    def _get_benchmark(self, market: str) -> tuple[str, List[Dict[str, Any]]]:
+        key = market.upper()
+        if key not in self._bench_cache:
+            self._bench_cache[key] = self.eastmoney.fetch_benchmark_kline(key, limit=270)
+        return self._bench_cache[key]
 
     def _cache_path(self, ticker: ResolvedTicker) -> Path:
         safe = f"{ticker.market}_{ticker.symbol}".replace("/", "_").replace(".", "_")
@@ -126,6 +133,8 @@ class DataAggregator:
             news=[NewsItem(**x) for x in (d.get("news") or [])],
             announcements=[NewsItem(**x) for x in (d.get("announcements") or [])],
             broker_reports=[BrokerReport(**x) for x in (d.get("broker_reports") or [])],
+            benchmark_name=d.get("benchmark_name") or "",
+            benchmark_records=d.get("benchmark_records") or [],
             sources_used=d.get("sources_used") or {},
             warnings=d.get("warnings") or [],
         )
@@ -178,6 +187,7 @@ class DataAggregator:
                 "em_ann": lambda: self.eastmoney.fetch_announcements_a(ticker, 8),
                 "em_rep": lambda: self.eastmoney.fetch_broker_reports_a(ticker, 10),
                 "em_eq": lambda: self.eastmoney.fetch_equity_structure_a(ticker),
+                "bench": lambda: self._get_benchmark("A"),
                 "yf": lambda: self.yahoo.fetch_all(ticker, False, False),
                 "bs": lambda: self.baostock.fetch_valuation_history(ticker, years=val_years, timeout=15.0),
             },
@@ -191,6 +201,7 @@ class DataAggregator:
         announcements = res["em_ann"] or []
         broker_reports = res["em_rep"] or []
         eq_struct = res["em_eq"] or {}
+        bench_name, bench_recs = res["bench"] or ("沪深300", [])
         yf_res = res["yf"] or {}
         val_hist = res["bs"]
 
@@ -261,6 +272,8 @@ class DataAggregator:
             news=news,
             announcements=announcements,
             broker_reports=broker_reports,
+            benchmark_name=bench_name,
+            benchmark_records=bench_recs,
             sources_used=sources,
             warnings=warnings,
         )
@@ -277,6 +290,7 @@ class DataAggregator:
                 "yf": lambda: self.yahoo.fetch_all(ticker, True, True),
                 "em_q": lambda: self.eastmoney.fetch_quote(ticker),
                 "em_k": lambda: self.eastmoney.fetch_kline(ticker, history_days),
+                "bench": lambda: self._get_benchmark(ticker.market),
                 "fh": lambda: fetch_finnhub_news(self.cfg, ticker, 6),
             },
             timeout=max(self.cfg.timeout + 6, 18),
@@ -284,6 +298,7 @@ class DataAggregator:
         yf_res = res["yf"] or {}
         em_q = res["em_q"]
         em_k = res["em_k"] or []
+        bench_name, bench_recs = res["bench"] or ("", [])
         fh_news = res["fh"] or []
 
         # Yahoo 为港/美股深度基本面主源，东方财富/腾讯补充实时行情与中文名
@@ -330,6 +345,8 @@ class DataAggregator:
             news=news[:12],
             announcements=[],
             broker_reports=[],
+            benchmark_name=bench_name,
+            benchmark_records=bench_recs,
             sources_used=sources,
             warnings=warnings,
         )

@@ -156,6 +156,10 @@ def analyze_fundamental(
     elif debt_asset is not None and 0 <= debt_asset < 98:
         dupont["equity_multiplier"] = round(1.0 / (1.0 - debt_asset / 100.0), 2)
 
+    # 借鉴 FinanceToolkit / Beneish M-Score：Altman Z''-Score 信用安全区 + Sloan TATA 应计盈余质量
+    altman_z, altman_zone = _compute_altman_z(quote, cur_cmp, debt_asset, curr_ratio, roa)
+    accrual_pct, accrual_status = _compute_accrual_quality(cur_cmp, net_inc, ocf)
+
     # 基本面得分 (0-100)：盈利质量 + 成长动能 + 护城河利润率
     score = 50.0
     strengths: List[str] = []
@@ -300,7 +304,69 @@ def analyze_fundamental(
         current_ratio=round(curr_ratio, 2) if curr_ratio is not None else None,
         ocf_to_net_profit=ocf_to_np,
         fcf_yield_pct=fcf_yield,
+        altman_z_score=altman_z,
+        altman_zone=altman_zone,
+        accrual_ratio_pct=accrual_pct,
+        accrual_status=accrual_status,
         dupont=dupont,
         red_flags=red_flags,
         strengths=strengths,
     )
+
+
+def _compute_altman_z(
+    quote: QuoteData,
+    cur: Optional[FinancialPeriod],
+    debt_asset: Optional[float],
+    curr_ratio: Optional[float],
+    roa: Optional[float],
+) -> Tuple[Optional[float], str]:
+    """计算广义 Altman Z''-Score（排除银行/保险/证券等高杠杆金融业）。"""
+    ind = f"{quote.industry} {quote.sector}".lower()
+    if any(k in ind for k in ("银行", "保险", "证券", "金融", "bank", "insurance", "financial")):
+        return None, "金融业不适用"
+    if debt_asset is None or roa is None:
+        return None, "数据不足"
+
+    # X1: 营运资本/总资产代理; X2: 留存收益/总资产代理; X3: 息税前利润/总资产; X4: 市值或净资产/总负债
+    x1 = float(np.clip(((curr_ratio or 1.2) - 1.0) * 0.16, -0.25, 0.45))
+    eq_ratio = max(0.02, 1.0 - debt_asset / 100.0)
+    x2 = eq_ratio * 0.55
+    x3 = (roa / 100.0) * 1.25
+    liab_ratio = max(0.05, debt_asset / 100.0)
+    if cur and cur.total_assets and quote.market_cap and cur.total_assets > 0:
+        tot_liab = cur.total_assets * liab_ratio
+        x4 = float(np.clip(quote.market_cap / max(tot_liab, 1.0), 0.1, 8.0))
+    else:
+        x4 = float(np.clip(eq_ratio / liab_ratio, 0.1, 8.0))
+
+    z_val = round(6.56 * x1 + 3.26 * x2 + 6.72 * x3 + 1.05 * x4, 2)
+    if z_val >= 2.60:
+        zone = "安全区 (Safe Zone)"
+    elif z_val >= 1.10:
+        zone = "灰色警惕区 (Grey Zone)"
+    else:
+        zone = "财务困境预警 (Distress)"
+    return z_val, zone
+
+
+def _compute_accrual_quality(
+    cur: Optional[FinancialPeriod], net_inc: Optional[float], ocf: Optional[float]
+) -> Tuple[Optional[float], str]:
+    """计算 Sloan / Beneish TATA 应计盈余比率 = (净利润 - 经营现金流) / 总资产。"""
+    if not cur or not cur.total_assets or cur.total_assets <= 0:
+        return None, ""
+    np_use = cur.net_profit if cur.net_profit is not None else net_inc
+    ocf_use = cur.operating_cashflow if cur.operating_cashflow is not None else ocf
+    if np_use is None or ocf_use is None:
+        return None, ""
+    tata_pct = round((np_use - ocf_use) / cur.total_assets * 100.0, 2)
+    if tata_pct <= -3.0:
+        status = "现金流大幅领先利润（高含金量）"
+    elif tata_pct <= 3.0:
+        status = "盈余质量稳健正常"
+    elif tata_pct <= 7.0:
+        status = "应计项偏高（关注应收/存货）"
+    else:
+        status = "警惕纸面富贵（Beneish TATA 偏高）"
+    return tata_pct, status

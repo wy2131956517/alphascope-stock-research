@@ -175,6 +175,8 @@ class ResearchBundle:
     news: List[NewsItem] = field(default_factory=list)
     announcements: List[NewsItem] = field(default_factory=list)
     broker_reports: List[BrokerReport] = field(default_factory=list)
+    benchmark_name: str = ""
+    benchmark_records: List[Dict[str, Any]] = field(default_factory=list)
     sources_used: Dict[str, str] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 
@@ -217,6 +219,10 @@ class TechnicalAnalysisResult:
     dist_52w_low_pct: Optional[float] = None
     support_levels: List[float] = field(default_factory=list)
     resistance_levels: List[float] = field(default_factory=list)
+    chip_profile: Dict[str, Any] = field(default_factory=dict)           # 筹码/成交量分布 CYQ (借鉴 go-stock / InStock)
+    td_sequential: Dict[str, Any] = field(default_factory=dict)          # 神奇九转 TD Sequential
+    patterns_detected: List[Dict[str, str]] = field(default_factory=list) # K线形态与背离信号 (借鉴 tk-trade / InStock)
+    fibonacci_levels: Dict[str, float] = field(default_factory=dict)     # 120日斐波那契回撤关键位
     highlights: List[str] = field(default_factory=list)
     chart_series: Dict[str, List[Any]] = field(default_factory=dict)
 
@@ -240,6 +246,10 @@ class FundamentalAnalysisResult:
     current_ratio: Optional[float] = None
     ocf_to_net_profit: Optional[float] = None
     fcf_yield_pct: Optional[float] = None
+    altman_z_score: Optional[float] = None     # Altman Z''-Score 破产/信用风险模型 (借鉴 FinanceToolkit)
+    altman_zone: str = ""
+    accrual_ratio_pct: Optional[float] = None  # Sloan/Beneish TATA 应计盈余质量 (%)
+    accrual_status: str = ""
     dupont: Dict[str, Optional[float]] = field(default_factory=dict)
     red_flags: List[str] = field(default_factory=list)
     strengths: List[str] = field(default_factory=list)
@@ -280,8 +290,18 @@ class RiskAnalysisResult:
     annual_volatility_pct: Optional[float] = None
     max_drawdown_1y_pct: Optional[float] = None
     sharpe_ratio_1y: Optional[float] = None
+    sortino_ratio_1y: Optional[float] = None   # 索提诺比率 (借鉴 QuantStats)
+    calmar_ratio_1y: Optional[float] = None    # 卡玛比率 (借鉴 QuantStats)
+    win_rate_daily_pct: Optional[float] = None # 日度胜率 (%)
     var_95_daily_pct: Optional[float] = None
     beta: Optional[float] = None
+    benchmark_name: str = ""                   # 市场基准名称 (沪深300 / 恒生指数 / 标普500)
+    stock_return_1y_pct: Optional[float] = None
+    benchmark_return_1y_pct: Optional[float] = None
+    alpha_1y_pct: Optional[float] = None       # 相对基准超额收益 Alpha (%)
+    correlation_1y: Optional[float] = None     # 与大盘基准相关系数
+    monthly_returns: List[Dict[str, Any]] = field(default_factory=list)  # 月度收益热力图数据
+    equity_curve: Dict[str, List[Any]] = field(default_factory=dict)     # 个股 vs 基准累计净值曲线
     recommended_max_position_pct: float = 10.0
     stop_loss_price: Optional[float] = None
     stop_loss_pct: Optional[float] = None
@@ -366,6 +386,7 @@ class ResearchReport:
     invalidation_conditions: List[str] = field(default_factory=list)     # 结论失效条件（证伪红线）
     tracking_checklist: List[str] = field(default_factory=list)          # 后续高频跟踪清单
     deep_dive_notes: Dict[str, Any] = field(default_factory=dict)        # 专题深度复核扩展内容
+    data_audit: Dict[str, Any] = field(default_factory=dict)             # 数据自检与可信度审计 (借鉴 virattt/dexter)
     ai_commentary: str = ""
     financial_periods: List[FinancialPeriod] = field(default_factory=list)
     capital_flows: List[CapitalFlowItem] = field(default_factory=list)
@@ -373,6 +394,8 @@ class ResearchReport:
     news: List[NewsItem] = field(default_factory=list)
     announcements: List[NewsItem] = field(default_factory=list)
     broker_reports: List[BrokerReport] = field(default_factory=list)
+    benchmark_name: str = ""
+    benchmark_records: List[Dict[str, Any]] = field(default_factory=list)
     sources_used: Dict[str, str] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 

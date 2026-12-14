@@ -22,25 +22,86 @@ def analyze_risk(
     fund: FundamentalAnalysisResult,
     tech: TechnicalAnalysisResult,
     cfg: AppConfig,
+    benchmark_name: str = "",
+    benchmark_records: List[Dict[str, Any]] | None = None,
 ) -> RiskAnalysisResult:
-    """量化波动率、最大回撤、夏普比率、日VaR(95%)、动态止损位与单股仓位上限。"""
+    """量化波动率、最大回撤、夏普/索提诺/卡玛比率、基准超额Alpha、月度收益热力图与风险预算仓位。"""
     warnings: List[str] = []
-    ann_vol = max_dd = sharpe = var_95 = None
+    ann_vol = max_dd = sharpe = sortino = calmar = win_rate = var_95 = None
+    stock_ret_1y = bench_ret_1y = alpha_1y = corr_1y = None
+    calc_beta = None
+    monthly_returns: List[Dict[str, Any]] = []
+    equity_curve: Dict[str, List[Any]] = {}
 
     if kline_records and len(kline_records) >= 30:
-        closes = pd.Series([float(r["close"]) for r in kline_records if r.get("close")]).dropna()
-        recent = closes.tail(252)
-        rets = recent.pct_change().dropna()
+        kdf = pd.DataFrame(kline_records)[["date", "close"]].copy()
+        kdf["close"] = pd.to_numeric(kdf["close"], errors="coerce")
+        kdf = kdf.dropna().reset_index(drop=True)
+        kdf["dt"] = pd.to_datetime(kdf["date"], errors="coerce")
+        kdf = kdf.dropna(subset=["dt"]).reset_index(drop=True)
+
+        recent = kdf.tail(252).copy()
+        closes = recent["close"]
+        rets = closes.pct_change().dropna()
         if len(rets) >= 20:
             ann_vol = round(float(rets.std() * np.sqrt(252) * 100.0), 1)
-            cum_max = recent.cummax()
-            dd_series = (recent - cum_max) / cum_max * 100.0
+            cum_max = closes.cummax()
+            dd_series = (closes - cum_max) / cum_max * 100.0
             max_dd = round(float(dd_series.min()), 1)
             rf = float(cfg.get("valuation.dcf.risk_free_rate", 0.035))
-            ann_ret = float((recent.iloc[-1] / recent.iloc[0]) ** (252.0 / max(len(recent), 1)) - 1.0)
+            total_ret = float(closes.iloc[-1] / closes.iloc[0] - 1.0)
+            stock_ret_1y = round(total_ret * 100.0, 1)
+            ann_ret = float((closes.iloc[-1] / closes.iloc[0]) ** (252.0 / max(len(recent), 1)) - 1.0)
             if ann_vol > 0:
                 sharpe = round((ann_ret - rf) / (ann_vol / 100.0), 2)
+            # 借鉴 QuantStats：Sortino（仅惩罚下行波动）、Calmar、日度胜率
+            down_rets = rets[rets < 0]
+            if len(down_rets) >= 5 and down_rets.std() > 0:
+                down_vol = float(down_rets.std() * np.sqrt(252))
+                sortino = round((ann_ret - rf) / down_vol, 2)
+            if max_dd and abs(max_dd) > 0.5:
+                calmar = round(ann_ret / (abs(max_dd) / 100.0), 2)
+            win_rate = round(float((rets > 0).mean() * 100.0), 1)
             var_95 = round(float(np.percentile(rets, 5) * 100.0), 2)
+
+        # 月度收益矩阵（近 2 年，用于 QuantStats 月度收益热力图）
+        m_df = kdf.set_index("dt")["close"].resample("ME").last().pct_change().dropna()
+        for dt_idx, m_ret in m_df.tail(24).items():
+            monthly_returns.append(
+                {
+                    "year": int(dt_idx.year),
+                    "month": int(dt_idx.month),
+                    "ret_pct": round(float(m_ret * 100.0), 2),
+                }
+            )
+
+        # 基准指数对比（个股 vs 沪深300 / 恒生指数 / 标普500）
+        if benchmark_records and len(benchmark_records) >= 30:
+            bdf = pd.DataFrame(benchmark_records)[["date", "close"]].rename(columns={"close": "b_close"})
+            merged = pd.merge(recent[["date", "close"]], bdf, on="date", how="inner").dropna()
+            if len(merged) >= 30:
+                s0, b0 = float(merged["close"].iloc[0]), float(merged["b_close"].iloc[0])
+                if s0 > 0 and b0 > 0:
+                    s_norm = (merged["close"] / s0 * 100.0).round(2).tolist()
+                    b_norm = (merged["b_close"] / b0 * 100.0).round(2).tolist()
+                    bench_ret_1y = round((b_norm[-1] - 100.0), 1)
+                    s_aligned_ret = round((s_norm[-1] - 100.0), 1)
+                    alpha_1y = round(s_aligned_ret - bench_ret_1y, 1)
+                    sr = merged["close"].pct_change().dropna()
+                    br = merged["b_close"].pct_change().dropna()
+                    if len(sr) >= 20 and br.std() > 0:
+                        corr_1y = round(float(sr.corr(br)), 2)
+                        calc_beta = round(float(np.cov(sr, br)[0, 1] / np.var(br)), 2)
+                    # 下采样控制在 ~120 点保持页面轻量
+                    step = max(1, len(merged) // 120)
+                    eq_dates = merged["date"].tolist()[::step]
+                    eq_s = s_norm[::step]
+                    eq_b = b_norm[::step]
+                    if eq_dates[-1] != merged["date"].iloc[-1]:
+                        eq_dates.append(merged["date"].iloc[-1])
+                        eq_s.append(s_norm[-1])
+                        eq_b.append(b_norm[-1])
+                    equity_curve = {"dates": eq_dates, "stock_norm": eq_s, "bench_norm": eq_b}
 
     price = float(quote.price)
     atr_mult = float(cfg.get("risk.atr_stop_multiplier", 2.0))
@@ -114,8 +175,18 @@ def analyze_risk(
         annual_volatility_pct=ann_vol,
         max_drawdown_1y_pct=max_dd,
         sharpe_ratio_1y=sharpe,
+        sortino_ratio_1y=sortino,
+        calmar_ratio_1y=calmar,
+        win_rate_daily_pct=win_rate,
         var_95_daily_pct=var_95,
-        beta=round(quote.beta, 2) if quote.beta is not None else None,
+        beta=round(quote.beta, 2) if quote.beta is not None else calc_beta,
+        benchmark_name=benchmark_name,
+        stock_return_1y_pct=stock_ret_1y,
+        benchmark_return_1y_pct=bench_ret_1y,
+        alpha_1y_pct=alpha_1y,
+        correlation_1y=corr_1y,
+        monthly_returns=monthly_returns,
+        equity_curve=equity_curve,
         recommended_max_position_pct=rec_max_pos,
         stop_loss_price=stop_price,
         stop_loss_pct=stop_pct,
