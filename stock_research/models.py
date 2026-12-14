@@ -177,6 +177,7 @@ class ResearchBundle:
     broker_reports: List[BrokerReport] = field(default_factory=list)
     benchmark_name: str = ""
     benchmark_records: List[Dict[str, Any]] = field(default_factory=list)
+    sentiment_extras: Dict[str, Any] = field(default_factory=dict)  # 市场温度/两融/质押/解禁/增减持/人气
     sources_used: Dict[str, str] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 
@@ -280,6 +281,8 @@ class ValuationAnalysisResult:
     margin_of_safety_pct: Optional[float] = None
     pe_percentile: Optional[float] = None
     pb_percentile: Optional[float] = None
+    cyclical_status: str = ""                  # "" | "高点警惕" | "低位复苏"
+    cyclical_note: str = ""                    # 周期股景气位置与低PE防陷阱提示
     models_used: Dict[str, Optional[float]] = field(default_factory=dict)
     highlights: List[str] = field(default_factory=list)
 
@@ -358,6 +361,8 @@ class SentimentFlowResult:
     broker_buy_cnt: int = 0
     broker_total_cnt: int = 0
     highlights: List[str] = field(default_factory=list)
+    event_alerts: List[str] = field(default_factory=list)           # 质押/解禁/大股东减持/人气拥挤等事件预警
+    extras: Dict[str, Any] = field(default_factory=dict)            # 市场温度/两融/人气/质押/解禁/增减持明细
 
 
 @dataclass
@@ -396,6 +401,7 @@ class ResearchReport:
     broker_reports: List[BrokerReport] = field(default_factory=list)
     benchmark_name: str = ""
     benchmark_records: List[Dict[str, Any]] = field(default_factory=list)
+    sentiment_extras: Dict[str, Any] = field(default_factory=dict)  # 市场温度/两融/质押/解禁/增减持/人气
     sources_used: Dict[str, str] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 

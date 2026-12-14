@@ -415,6 +415,8 @@ def _dedupe_latest_stock_jsons(
         mcap_yi = round(float(q["market_cap"]) / 1e8, 1) if q.get("market_cap") else None
         has_cross = key in cross_file_by_key
 
+        sf_data = data.get("sentiment_flow") or {}
+        sf_ex = sf_data.get("extras") or {}
         items.append(
             {
                 "key": key,
@@ -446,6 +448,10 @@ def _dedupe_latest_stock_jsons(
                 "pb": v.get("pb"),
                 "dividend_yield_pct": v.get("dividend_yield_pct"),
                 "upside_pct": v.get("upside_pct"),
+                "cyclical_status": v.get("cyclical_status") or "",
+                "pledge_ratio_pct": sf_ex.get("pledge_ratio_pct"),
+                "hot_rank": sf_ex.get("hot_rank"),
+                "event_alerts": sf_data.get("event_alerts") or [],
                 "bias20_pct": t.get("bias20_pct"),
                 "cyq_winner_pct": (t.get("chip_profile") or {}).get("winner_ratio_pct"),
                 "trend_status": t.get("trend_status", ""),
@@ -1472,6 +1478,23 @@ function resetAllFilters() {{
   renderAll();
 }}
 
+function buildRiskTags(s) {{
+  let out = '';
+  if (s.bias20_pct !== null && s.bias20_pct >= 15) {{
+    out += `<span class="risk-tag risk-hot" title="20日乖离率 ${{fmt(s.bias20_pct,'%',1,true)}}，严防短线追高">防追高</span>`;
+  }}
+  if (s.pledge_ratio_pct !== null && s.pledge_ratio_pct !== undefined && s.pledge_ratio_pct >= 30) {{
+    out += `<span class="risk-tag risk-rf" title="大股东股权质押比例 ${{Number(s.pledge_ratio_pct).toFixed(1)}}%">高质押${{Math.round(s.pledge_ratio_pct)}}%</span>`;
+  }}
+  if (s.cyclical_status === '高点警惕') {{
+    out += `<span class="risk-tag risk-hot" title="低PE叠加高PB分位，警惕强周期盈利顶">周期高点</span>`;
+  }}
+  if (s.red_flags_cnt >= 3) {{
+    out += `<span class="risk-tag risk-rf" title="触发 ${{s.red_flags_cnt}} 项财务/治理排雷">排雷×${{s.red_flags_cnt}}</span>`;
+  }}
+  return out;
+}}
+
 function renderAll() {{
   const list = getFilteredSorted();
   const isDark = document.body.classList.contains('dark');
@@ -1497,8 +1520,7 @@ function renderAll() {{
         const profVal = s.profit_yoy_pct;
         const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
         const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达个股研报内置『跨市场 A+H 对比』">A+H</a>` : '';
-        const riskTags = ((s.bias20_pct !== null && s.bias20_pct >= 15) ? `<span class="risk-tag risk-hot" title="BIAS20=${{fmt(s.bias20_pct,'%',1,true)}}">防追高</span>` : '')
-          + ((s.red_flags_cnt >= 3) ? `<span class="risk-tag risk-rf">排雷×${{s.red_flags_cnt}}</span>` : '');
+        const riskTags = buildRiskTags(s);
         const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
 
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
@@ -1551,8 +1573,7 @@ function renderAll() {{
         const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
         const trendCls = s.trend_status === '多头排列' ? 'up' : (s.trend_status === '空头排列' ? 'down' : 'muted');
         const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
-        const riskTags = ((s.bias20_pct !== null && s.bias20_pct >= 15) ? `<span class="risk-tag risk-hot">防追高</span>` : '')
-          + ((s.red_flags_cnt >= 3) ? `<span class="risk-tag risk-rf">排雷${{s.red_flags_cnt}}</span>` : '');
+        const riskTags = buildRiskTags(s);
         const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
 
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
@@ -1591,8 +1612,7 @@ function renderAll() {{
       const profVal = s.profit_yoy_pct;
       const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
       const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
-      const riskTags = ((s.bias20_pct !== null && s.bias20_pct >= 15) ? `<span class="risk-tag risk-hot">防追高</span>` : '')
-        + ((s.red_flags_cnt >= 3) ? `<span class="risk-tag risk-rf">排雷×${{s.red_flags_cnt}}</span>` : '');
+      const riskTags = buildRiskTags(s);
 
       return `<article class="s-card" onclick="window.location.href='${{esc(s.report_href)}}'">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">

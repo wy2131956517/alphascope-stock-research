@@ -86,6 +86,12 @@ class DataAggregator:
         self.yahoo = YahooProvider(timeout=cfg.timeout)
         self.baostock = BaostockProvider()
         self._bench_cache: Dict[str, tuple[str, List[Dict[str, Any]]]] = {}
+        self._breadth_cache: Optional[Dict[str, Any]] = None
+
+    def _get_market_breadth(self) -> Dict[str, Any]:
+        if self._breadth_cache is None:
+            self._breadth_cache = self.eastmoney.fetch_market_breadth_a()
+        return self._breadth_cache
 
     def _get_benchmark(self, market: str) -> tuple[str, List[Dict[str, Any]]]:
         key = market.upper()
@@ -135,6 +141,7 @@ class DataAggregator:
             broker_reports=[BrokerReport(**x) for x in (d.get("broker_reports") or [])],
             benchmark_name=d.get("benchmark_name") or "",
             benchmark_records=d.get("benchmark_records") or [],
+            sentiment_extras=d.get("sentiment_extras") or {},
             sources_used=d.get("sources_used") or {},
             warnings=d.get("warnings") or [],
         )
@@ -189,6 +196,8 @@ class DataAggregator:
                 "em_ann": lambda: self.eastmoney.fetch_announcements_a(ticker, 8),
                 "em_rep": lambda: self.eastmoney.fetch_broker_reports_a(ticker, 10),
                 "em_eq": lambda: self.eastmoney.fetch_equity_structure_a(ticker),
+                "em_sent": lambda: self.eastmoney.fetch_sentiment_signals_a(ticker),
+                "breadth": lambda: self._get_market_breadth(),
                 "bench": lambda: self._get_benchmark("A"),
                 "yf": lambda: self.yahoo.fetch_all(ticker, False, False),
                 "bs": lambda: self.baostock.fetch_valuation_history(ticker, years=val_years, timeout=15.0),
@@ -203,6 +212,10 @@ class DataAggregator:
         announcements = res["em_ann"] or []
         broker_reports = res["em_rep"] or []
         eq_struct = res["em_eq"] or {}
+        sent_extras = dict(res["em_sent"] or {})
+        breadth = res["breadth"] or {}
+        if breadth:
+            sent_extras["market_breadth"] = breadth
         bench_name, bench_recs = res["bench"] or ("沪深300", [])
         yf_res = res["yf"] or {}
         val_hist = res["bs"]
@@ -262,6 +275,18 @@ class DataAggregator:
         else:
             warnings.append("未能拉取 Baostock 多年历史PE/PB序列（超时或暂不可用），已自动使用多模型交叉估值。")
 
+        # 注入官方申万中文行业（确保周期股判定与展示100%准确）
+        if sent_extras.get("sw_sector_1"):
+            sw1 = sent_extras["sw_sector_1"]
+            sw2 = sent_extras.get("sw_sector_2") or ""
+            sw_full = f"{sw1}·{sw2}" if (sw2 and sw2 != sw1) else sw1
+            ticker.industry = sw_full
+            quote.industry = sw_full
+        if sent_extras:
+            tags = [k for k in ("pledge_ratio_pct", "margin_balance_yi", "hot_rank", "unlock_90d_count", "insider_180d_net_pct") if k in sent_extras]
+            if tags:
+                sources["sentiment_events"] = f"东财情绪/事件({len(tags)}项)"
+
         news = yf_res.get("news") or []
         return ResearchBundle(
             ticker=ticker,
@@ -276,6 +301,7 @@ class DataAggregator:
             broker_reports=broker_reports,
             benchmark_name=bench_name,
             benchmark_records=bench_recs,
+            sentiment_extras=sent_extras,
             sources_used=sources,
             warnings=warnings,
         )

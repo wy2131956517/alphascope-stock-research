@@ -29,10 +29,14 @@ from .technical import analyze_technical
 from .valuation import analyze_valuation
 
 
-def _analyze_sentiment_flow(bundle: ResearchBundle) -> SentimentFlowResult:
-    """分析主力资金流向（A股）、机构评级共振与最新新闻/公告舆情。"""
+def _analyze_sentiment_flow(
+    bundle: ResearchBundle, tech: Optional[TechnicalAnalysisResult] = None
+) -> SentimentFlowResult:
+    """分析主力资金流向、两融杠杆、实时人气拥挤度、质押/解禁/增减持/回购事件与机构评级共振。"""
     score = 52.0
     highlights: List[str] = []
+    event_alerts: List[str] = []
+    extras: Dict[str, Any] = dict(bundle.sentiment_extras or {})
 
     # 1. 主力资金流向（A股）
     flow_5d = flow_20d = None
@@ -40,47 +44,141 @@ def _analyze_sentiment_flow(bundle: ResearchBundle) -> SentimentFlowResult:
         flow_5d = sum(x.main_net for x in bundle.capital_flows[-5:])
         flow_20d = sum(x.main_net for x in bundle.capital_flows[-20:])
         if flow_5d > 0 and flow_20d > 0:
-            score += 14
+            score += 12
             highlights.append(f"近5日与近20日主力资金持续净流入（5日 {flow_5d/1e8:+.2f} 亿 / 20日 {flow_20d/1e8:+.2f} 亿）。")
         elif flow_5d > 0:
-            score += 7
+            score += 6
             highlights.append(f"近5日主力资金转向净流入（{flow_5d/1e8:+.2f} 亿元），短期资金承接增强。")
         elif flow_5d < 0 and flow_20d < 0:
-            score -= 10
+            score -= 9
             highlights.append(f"近5日及20日主力资金呈净流出（5日 {flow_5d/1e8:+.2f} 亿 / 20日 {flow_20d/1e8:+.2f} 亿），筹码有派发迹象。")
         else:
-            score -= 3
+            score -= 2
             highlights.append(f"近5日主力资金净流出 {flow_5d/1e8:+.2f} 亿元，但20日维度仍维持净流入。")
 
-    # 2. 卖方机构评级
+    # 2. 两融杠杆资金流向（A股 RPTA_WEB_RZRQ_GGMX）
+    m_bal = extras.get("margin_balance_yi")
+    m_ratio = extras.get("margin_ratio_pct")
+    m_5d = extras.get("margin_net_5d_yi")
+    m_10d = extras.get("margin_net_10d_yi")
+    if m_bal is not None:
+        m_desc = f"融资余额 {m_bal:.2f} 亿" + (f"（占流通市值 {m_ratio:.2f}%）" if m_ratio is not None else "")
+        if m_10d is not None and m_5d is not None:
+            if m_10d >= 0.8 and m_5d > 0:
+                score += 6
+                highlights.append(f"两融杠杆资金积极加仓：{m_desc}，近5日净买 {m_5d:+.2f} 亿 / 近10日 {m_10d:+.2f} 亿。")
+            elif m_10d <= -0.8 and m_5d < 0:
+                score -= 5
+                highlights.append(f"两融杠杆资金持续撤离：{m_desc}，近5日净卖 {m_5d:+.2f} 亿 / 近10日 {m_10d:+.2f} 亿。")
+            else:
+                highlights.append(f"两融持仓平稳：{m_desc}（近10日净变动 {m_10d:+.2f} 亿）。")
+        if m_ratio is not None and m_ratio >= 10.0:
+            event_alerts.append(f"高融资占比（{m_ratio:.1f}%），下跌时需防杠杆盘踩踏")
+
+    # 3. 东财实时全市场人气拥挤度（逆向风险监控）
+    hot_rank = extras.get("hot_rank")
+    hot_total = extras.get("hot_total") or 5500
+    b20 = tech.bias20_pct if tech else None
+    if hot_rank is not None:
+        if hot_rank <= 50 and b20 is not None and b20 >= 12.0:
+            score -= 8
+            msg = f"市场情绪极度拥挤：东财人气榜第 {hot_rank}/{hot_total} 名且 BIAS20 达 {b20:+.1f}%，严防一致看多后的高位派发！"
+            highlights.append(msg)
+            event_alerts.append(f"人气拥挤过热(Top{hot_rank})")
+        elif hot_rank <= 200 and (b20 is None or b20 < 8.0):
+            score += 3
+            highlights.append(f"东财全市场人气排名第 {hot_rank}/{hot_total} 名，资金关注度高且短期未明显过热。")
+        elif hot_rank <= 500:
+            highlights.append(f"东财全市场人气排名第 {hot_rank}/{hot_total} 名，交投关注度处于中上水平。")
+
+    # 4. 事件驱动与排雷日历（质押 / 未来90日解禁 / 近180日增减持 / 回购）
+    pledge_ratio = extras.get("pledge_ratio_pct")
+    if pledge_ratio is not None:
+        if pledge_ratio >= 50.0:
+            score -= 10
+            event_alerts.append(f"极高股权质押 {pledge_ratio:.1f}%")
+            highlights.append(f"重大事件预警：大股东股权质押比例高达 {pledge_ratio:.1f}%（≥50% 红线），存在流动性与平仓风险。")
+        elif pledge_ratio >= 30.0:
+            score -= 5
+            event_alerts.append(f"高质押 {pledge_ratio:.1f}%")
+            highlights.append(f"事件提示：股权质押比例达 {pledge_ratio:.1f}%（≥30%），需跟踪控股股东偿债与解质押进度。")
+
+    u_cnt = extras.get("unlock_90d_count")
+    u_cap = extras.get("unlock_90d_cap_yi") or 0.0
+    u_ratio = extras.get("unlock_next_ratio_pct")
+    u_date = extras.get("unlock_next_date")
+    if u_cnt and ((u_ratio is not None and u_ratio >= 3.0) or u_cap >= 10.0):
+        score -= 7
+        ratio_txt = f"占流通盘 {u_ratio:.1f}%" if u_ratio is not None else f"约 {u_cap:.1f} 亿"
+        event_alerts.append(f"90日内解禁({u_date} · {ratio_txt})")
+        highlights.append(f"解禁供给预警：未来90天有 {u_cnt} 批限售股解禁（最近 {u_date}，{ratio_txt}，合计市值约 {u_cap:.1f} 亿）。")
+
+    ins_net = extras.get("insider_180d_net_pct")
+    if ins_net is not None:
+        if ins_net >= 0.2:
+            score += 5
+            highlights.append(f"近半年重要股东净增持 +{ins_net:.2f}%，产业资本释放积极信号。")
+        elif ins_net <= -0.5:
+            score -= 6
+            event_alerts.append(f"近半年股东净减持 {ins_net:.2f}%")
+            highlights.append(f"近半年重要股东累计净减持 {ins_net:.2f}%，需留意减持筹码消化。")
+
+    has_buyback = any(
+        ("回购" in (a.title or "")) and ("质押" not in (a.title or "")) and ("逆回购" not in (a.title or ""))
+        for a in bundle.announcements
+    )
+    if has_buyback:
+        extras["has_recent_buyback"] = True
+        score += 4
+        highlights.append("近期公司公告涉及股份回购/注销，对股价与每股收益形成正向催化。")
+
+    # 5. 量价异动情绪（高位放量滞涨预警）
+    if tech and tech.volume_ratio_5d is not None and tech.volume_ratio_5d >= 2.2:
+        chg = bundle.quote.change_pct or 0.0
+        if (b20 is not None and b20 >= 10.0) and chg <= 0.5:
+            score -= 6
+            highlights.append(f"高位放量滞涨预警：当日量比达 {tech.volume_ratio_5d:.1f}x 但涨幅仅 {chg:+.2f}%，警惕获利盘派发。")
+            event_alerts.append("高位放量滞涨")
+        elif chg >= 3.0 and (b20 is None or b20 < 10.0):
+            score += 4
+            highlights.append(f"放量上攻信号：当日量比 {tech.volume_ratio_5d:.1f}x 伴随涨幅 {chg:+.2f}%，买盘介入积极。")
+
+    # 6. 卖方机构评级
     broker_total = len(bundle.broker_reports)
     broker_buy = sum(1 for r in bundle.broker_reports if any(k in r.rating for k in ("买入", "增持", "推荐", "强烈")))
     if broker_total > 0:
         ratio = broker_buy / broker_total
         if ratio >= 0.75:
-            score += 10
+            score += 9
             highlights.append(f"近半年 {broker_total} 篇券商研报中 {broker_buy} 篇给予买入/增持评级，机构覆盖积极。")
         elif ratio >= 0.5:
             score += 4
 
     rec_key = (bundle.quote.analyst_recommendation or "").lower()
     if rec_key in ("strong_buy", "buy"):
-        score += 10
+        score += 8
         highlights.append(f"国际机构一致评级为「{rec_key}」（覆盖分析师 {bundle.quote.analyst_count or '-'} 位）。")
     elif rec_key in ("underperform", "sell"):
-        score -= 12
+        score -= 10
         highlights.append(f"国际机构一致评级偏空（{rec_key}）。")
 
-    # 3. 新闻与公告舆情
+    # 7. 新闻与公告舆情
     all_items = bundle.news + bundle.announcements
     pos_cnt = sum(1 for x in all_items if x.sentiment == "positive")
     neg_cnt = sum(1 for x in all_items if x.sentiment == "negative")
     neu_cnt = len(all_items) - pos_cnt - neg_cnt
     if all_items:
-        score += (pos_cnt - neg_cnt * 1.4) * 3.0
+        score += (pos_cnt - neg_cnt * 1.4) * 2.5
         highlights.append(f"近期抓取资讯/公告 {len(all_items)} 条（偏多 {pos_cnt} / 中性 {neu_cnt} / 偏空 {neg_cnt}）。")
 
-    score = round(float(np.clip(score, 15.0, 92.0)), 1)
+    # 8. 大盘整体温度计上下文（仅展示参考，不人为拉歪个股相对评分）
+    mb = extras.get("market_breadth")
+    if isinstance(mb, dict) and mb.get("up_ratio_pct") is not None:
+        highlights.append(
+            f"A股大盘温度：{mb.get('regime_label')}（全市场上涨 {mb.get('up_cnt')} 家 / 下跌 {mb.get('down_cnt')} 家，赚钱效应 {mb.get('up_ratio_pct'):.1f}%，两市成交约 {mb.get('total_turnover_yi', 0):.0f} 亿）。"
+        )
+
+    score = round(float(np.clip(score, 12.0, 94.0)), 1)
     signal = "偏多" if score >= 60 else ("偏空" if score <= 42 else "中性")
 
     return SentimentFlowResult(
@@ -94,6 +192,8 @@ def _analyze_sentiment_flow(bundle: ResearchBundle) -> SentimentFlowResult:
         broker_buy_cnt=broker_buy,
         broker_total_cnt=broker_total,
         highlights=highlights or ["当前暂无显著异常资金流或极端舆情信号，情绪面中性。"],
+        event_alerts=event_alerts,
+        extras=extras,
     )
 
 
@@ -193,16 +293,18 @@ def _build_debate(
             bears.append(h)
 
     for h in sent.highlights:
-        if "近期抓取资讯" in h:
-            if sent.news_negative_cnt >= 2 and sent.news_negative_cnt > sent.news_positive_cnt:
+        if "近期抓取资讯" in h or "A股大盘温度" in h:
+            if "近期抓取资讯" in h and sent.news_negative_cnt >= 2 and sent.news_negative_cnt > sent.news_positive_cnt:
                 bears.append(h)
-            elif sent.news_positive_cnt >= 3 and sent.news_positive_cnt > sent.news_negative_cnt:
+            elif "近期抓取资讯" in h and sent.news_positive_cnt >= 3 and sent.news_positive_cnt > sent.news_negative_cnt:
                 bulls.append(h)
             continue
-        if any(k in h for k in ("净流入", "买入", "strong_buy", "buy")):
+        if any(k in h for k in ("净流入", "买入", "strong_buy", "buy", "加仓", "净增持", "回购", "放量上攻")):
             bulls.append(h)
-        elif any(k in h for k in ("净流出", "偏空", "sell")):
+        elif any(k in h for k in ("净流出", "偏空", "sell", "撤离", "拥挤", "质押", "解禁", "净减持", "滞涨")):
             bears.append(h)
+    if val.cyclical_status == "高点警惕" and val.cyclical_note:
+        bears.insert(0, val.cyclical_note)
 
     bears.extend(fund.red_flags[:3])
     bears.extend(risk.warnings[:2])
@@ -233,7 +335,7 @@ class ResearchSynthesizer:
         self.cfg = cfg
 
     def analyze(self, bundle: ResearchBundle) -> ResearchReport:
-        fund = analyze_fundamental(bundle.quote, bundle.financials)
+        fund = analyze_fundamental(bundle.quote, bundle.financials, bundle.sentiment_extras)
         tech = analyze_technical(bundle.kline_records, bundle.quote, self.cfg)
         val = analyze_valuation(
             bundle.ticker,
@@ -242,8 +344,9 @@ class ResearchSynthesizer:
             bundle.valuation_history,
             bundle.broker_reports,
             self.cfg,
+            financials=bundle.financials,
         )
-        sent = _analyze_sentiment_flow(bundle)
+        sent = _analyze_sentiment_flow(bundle, tech)
         masters = evaluate_masters_committee(bundle.quote, fund, val, tech)
         risk = analyze_risk(
             bundle.kline_records,

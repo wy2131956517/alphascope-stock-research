@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -105,7 +105,9 @@ def _compute_piotroski(
 
 
 def analyze_fundamental(
-    quote: QuoteData, financials: List[FinancialPeriod]
+    quote: QuoteData,
+    financials: List[FinancialPeriod],
+    sentiment_extras: Optional[Dict[str, Any]] = None,
 ) -> FundamentalAnalysisResult:
     """全面评估盈利能力、成长动能、现金流质量、资产负债安全与财务排雷。"""
     latest = financials[0] if financials else None
@@ -281,6 +283,16 @@ def analyze_fundamental(
     elif fcf is not None and fcf < 0:
         health_score -= 8
         red_flags.append("自由现金流为负，需留意资本开支扩张周期对现金的消耗。")
+
+    # v4.0 治理与事件硬排雷：大股东股权质押比例红线（中国结算官方数据）
+    pledge_ratio = (sentiment_extras or {}).get("pledge_ratio_pct")
+    if pledge_ratio is not None:
+        if pledge_ratio >= 50.0:
+            health_score -= 16
+            red_flags.append(f"大股东股权质押比例极高（{pledge_ratio:.1f}% ≥ 50%），存在平仓及流动性连锁风险！")
+        elif pledge_ratio >= 30.0:
+            health_score -= 8
+            red_flags.append(f"股权质押比例偏高（{pledge_ratio:.1f}% ≥ 30%），需密切关注控股股东资金链安全。")
 
     score = round(float(np.clip(score, 5.0, 96.0)), 1)
     health_score = round(float(np.clip(health_score, 5.0, 96.0)), 1)

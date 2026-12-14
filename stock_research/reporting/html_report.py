@@ -607,6 +607,91 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <ul class="feed-list">{''.join(li_list)}</ul>
         </div>"""
 
+    # 周期股景气高点/低位复苏提示（TAB 2 顶部横幅）
+    cyclical_banner = ""
+    if getattr(v, "cyclical_note", ""):
+        c_cls = "callout-warn" if getattr(v, "cyclical_status", "") == "高点警惕" else "callout-blue"
+        c_title = "周期股景气高点警惕" if getattr(v, "cyclical_status", "") == "高点警惕" else "周期位置研判"
+        cyclical_banner = f'<div class="callout {c_cls}" style="margin-bottom:16px;"><strong>{c_title}：</strong>{_esc(v.cyclical_note)}</div>'
+
+    # v4.0 情绪温度、杠杆资金与事件排雷卡片（TAB 5 顶部展示）
+    sent_ex = getattr(s, "extras", None) or {}
+    sent_alerts = getattr(s, "event_alerts", None) or []
+    sent_event_card = ""
+    if sent_ex or s.highlights:
+        mb = sent_ex.get("market_breadth") or {}
+        mb_txt = (
+            f"{mb.get('regime_label', '—')}（涨 {mb.get('up_cnt', '-')}/跌 {mb.get('down_cnt', '-')}，赚钱效应 {mb.get('up_ratio_pct', '-')}%，成交 {int(mb.get('total_turnover_yi') or 0)} 亿）"
+            if mb.get("up_ratio_pct") is not None
+            else "—"
+        )
+        m_bal = sent_ex.get("margin_balance_yi")
+        m_rat = sent_ex.get("margin_ratio_pct")
+        m_5 = sent_ex.get("margin_net_5d_yi")
+        m_10 = sent_ex.get("margin_net_10d_yi")
+        margin_txt = (
+            f"{m_bal:.2f} 亿（占流通盘 {m_rat:.2f}%）" if (m_bal is not None and m_rat is not None)
+            else (f"{m_bal:.2f} 亿" if m_bal is not None else "—")
+        )
+        margin_flow_txt = (
+            f"5日 {m_5:+.2f} 亿 / 10日 {m_10:+.2f} 亿"
+            if (m_5 is not None and m_10 is not None)
+            else "—"
+        )
+        hr = sent_ex.get("hot_rank")
+        hr_tot = sent_ex.get("hot_total") or 5500
+        hot_txt = f"全市场第 {hr} / {hr_tot} 名" if hr is not None else "—"
+        pr = sent_ex.get("pledge_ratio_pct")
+        if pr is None:
+            pledge_html = "—"
+        elif pr >= 50:
+            pledge_html = f'<span class="chip chip-bad">极高风险 {pr:.2f}%</span>'
+        elif pr >= 30:
+            pledge_html = f'<span class="chip chip-warn">偏高警惕 {pr:.2f}%</span>'
+        else:
+            pledge_html = f'<span class="chip chip-ok">安全 {pr:.2f}%</span>'
+        u_cnt = sent_ex.get("unlock_90d_count")
+        unlock_txt = (
+            f"未来90日 {u_cnt} 批（最近 {sent_ex.get('unlock_next_date')}，约 {sent_ex.get('unlock_90d_cap_yi', 0):.1f} 亿）"
+            if u_cnt
+            else "未来90日无重大限售解禁"
+        )
+        ins_net = sent_ex.get("insider_180d_net_pct")
+        ins_txt = (
+            f"{ins_net:+.2f}%（增 {sent_ex.get('insider_180d_inc_cnt', 0)} 次 / 减 {sent_ex.get('insider_180d_dec_cnt', 0)} 次）"
+            if ins_net is not None
+            else "近180日无大股东增减持记录"
+        )
+        if sent_ex.get("has_recent_buyback"):
+            ins_txt += " ｜ 近期含回购/注销公告"
+        alerts_bar = (
+            '<div class="callout callout-warn" style="margin-top:12px;"><strong>事件与情绪预警：</strong>'
+            + " ｜ ".join(_esc(a) for a in sent_alerts)
+            + "</div>"
+            if sent_alerts
+            else ""
+        )
+        s_hi_li = "".join(f"<li>{_esc(h)}</li>" for h in (s.highlights or [])[:6])
+        sent_event_card = f"""
+        <div class="card">
+          <div class="sec-head">
+            <h2 class="sec-title"><span class="sec-dot"></span>市场情绪、杠杆资金与事件排雷（v4.0）</h2>
+            <span class="sec-sub">资金与情绪分：<strong>{s.score:.1f}</strong>（{_esc(s.signal)}）</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <tbody>
+                <tr><td><strong>A股大盘温度</strong></td><td class="num">{_esc(mb_txt)}</td><td><strong>东财实时人气</strong></td><td class="num">{_esc(hot_txt)}</td></tr>
+                <tr><td><strong>两融余额 / 占比</strong></td><td class="num">{_esc(margin_txt)}</td><td><strong>两融近5日 / 10日净买</strong></td><td class="num">{_esc(margin_flow_txt)}</td></tr>
+                <tr><td><strong>大股东股权质押</strong></td><td>{pledge_html}</td><td><strong>未来90日限售解禁</strong></td><td class="num">{_esc(unlock_txt)}</td></tr>
+                <tr><td><strong>近180日股东增减持</strong></td><td colspan="3" class="num">{_esc(ins_txt)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          {alerts_bar}
+          <ul class="clean-ul" style="margin-top:12px;">{s_hi_li}</ul>
+        </div>"""
+
     # 图表 JSON 数据包
     fin_chron = list(reversed(report.financial_periods[:6]))
     chart_payload = {
@@ -812,6 +897,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
   <!-- ================= TAB 2: 估值与情景测算 ================= -->
   <div class="panel-divider">💰 估值与情景测算</div>
   <section id="panel-valuation" class="tab-panel">
+    {cyclical_banner}
     <div class="grid-2">
       <div class="card">
         <div class="sec-head">
@@ -983,6 +1069,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
       </div>
     </div>
 
+    {sent_event_card}
     {broker_card}
     {feed_card}
   </section>

@@ -10,6 +10,7 @@ import numpy as np
 from ..config import AppConfig
 from ..models import (
     BrokerReport,
+    FinancialPeriod,
     FundamentalAnalysisResult,
     QuoteData,
     ResolvedTicker,
@@ -132,6 +133,7 @@ def analyze_valuation(
     val_history: Optional[ValuationHistory],
     broker_reports: List[BrokerReport],
     cfg: AppConfig,
+    financials: Optional[List[FinancialPeriod]] = None,
 ) -> ValuationAnalysisResult:
     """交叉融合多套经典估值模型，输出合理价值区间、安全边际与估值评分。"""
     price = float(quote.price)
@@ -249,6 +251,42 @@ def analyze_valuation(
             f"市场 {quote.analyst_count} 家机构一致目标均价 {analyst_mean:.2f}（潜在空间 {a_up:+.1f}%，评级：{quote.analyst_recommendation or 'N/A'}）。"
         )
 
+    # v4.0 周期股“低PE景气顶点”防陷阱校验（区分高PB周期顶部 vs 低PB周期复苏）
+    cyclical_status = ""
+    cyclical_note = ""
+    ind_text = f"{ticker.industry} {quote.industry} {quote.sector}".lower()
+    cyclical_kws = (
+        "基础化工", "化工", "农化", "煤炭", "石油", "油气", "有色", "小金属", "钢铁",
+        "建筑材料", "水泥", "元件", "覆铜板", "半导体", "航运", "面板", "光伏", "锂",
+        "chemical", "coal", "oil", "metal", "mining", "semiconductor", "electronic components",
+    )
+    is_cyclical = any(k in ind_text for k in cyclical_kws)
+    if is_cyclical and pe is not None and 0 < pe <= 22.0:
+        hist_gms = [fp.gross_margin_pct for fp in (financials or []) if fp.gross_margin_pct is not None]
+        gm_gap = (
+            (fundamental.gross_margin_pct - float(np.median(hist_gms)))
+            if (fundamental.gross_margin_pct is not None and len(hist_gms) >= 4)
+            else 0.0
+        )
+        prof_yoy = fundamental.profit_yoy_pct or 0.0
+        boom_signal = (prof_yoy >= 150.0) or (gm_gap >= 10.0)
+        if boom_signal and pb_pct is not None and pb_pct >= 62.0:
+            cyclical_status = "高点警惕"
+            cyclical_note = (
+                f"周期景气高点警惕：当前 PE 仅 {pe:.1f}x 但 PB 处于近3年 {pb_pct:.0f}% 高分位"
+                f"（净利同比 {prof_yoy:+.0f}%，毛利较历史中枢 {gm_gap:+.1f}pct），强周期行业须严防『低PE周期顶陷阱』，"
+                "需紧盯产品现货价与单季毛利率拐点。"
+            )
+            score -= 10.0
+            highlights.append(cyclical_note)
+        elif (prof_yoy >= 60.0 or gm_gap >= 8.0) and pb_pct is not None and pb_pct <= 30.0:
+            cyclical_status = "低位复苏"
+            cyclical_note = (
+                f"低位周期复苏特征：盈利强势放量且 PB 仅处近3年 {pb_pct:.0f}% 低分位，"
+                "周期赔率优于高位周期股，但仍须持续跟踪行业价格与库存周期拐点。"
+            )
+            highlights.append(cyclical_note)
+
     score = round(float(np.clip(score, 5.0, 95.0)), 1)
     if score >= 76:
         status = "明显低估"
@@ -292,6 +330,8 @@ def analyze_valuation(
         margin_of_safety_pct=mos_pct,
         pe_percentile=pe_pct,
         pb_percentile=pb_pct,
+        cyclical_status=cyclical_status,
+        cyclical_note=cyclical_note,
         models_used=models_used,
         highlights=highlights,
     )

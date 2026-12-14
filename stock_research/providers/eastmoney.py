@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import time
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -55,13 +56,15 @@ class EastmoneyProvider:
 
     def _get_json(self, url: str, params: Dict[str, Any], retries: int = 2) -> Optional[Dict[str, Any]]:
         last_err = None
-        for _ in range(retries + 1):
+        for attempt in range(retries + 1):
             try:
                 resp = requests.get(url, params=params, headers=self.headers, timeout=self.timeout)
                 if resp.status_code == 200:
                     return resp.json()
             except Exception as exc:
                 last_err = exc
+            if attempt < retries:
+                time.sleep(0.25 * (attempt + 1))
         _ = last_err
         return None
 
@@ -425,3 +428,278 @@ class EastmoneyProvider:
             except ValueError:
                 continue
         return bench_name, records
+
+    def fetch_market_breadth_a(self) -> Dict[str, Any]:
+        """拉取 A 股实时大盘温度计（沪深两市涨跌家数与总成交额，单次请求全组合共享）。"""
+        payload = self._get_json(
+            "https://push2.eastmoney.com/api/qt/ulist.np/get",
+            {
+                "fltt": "2",
+                "secids": "1.000001,0.399001,1.000300",
+                "fields": "f2,f3,f6,f12,f14,f104,f105,f106",
+            },
+            retries=2,
+        )
+        diffs = ((payload or {}).get("data") or {}).get("diff") or []
+        if not diffs:
+            return {}
+        up_cnt = down_cnt = flat_cnt = 0
+        total_turn = 0.0
+        sh_chg = sz_chg = csi300_chg = None
+        for row in diffs:
+            code = str(row.get("f12") or "")
+            if code in ("000001", "399001"):
+                up_cnt += int(row.get("f104") or 0)
+                down_cnt += int(row.get("f105") or 0)
+                flat_cnt += int(row.get("f106") or 0)
+                total_turn += float(row.get("f6") or 0.0)
+            if code == "000001":
+                sh_chg = _safe_float(row.get("f3"))
+            elif code == "399001":
+                sz_chg = _safe_float(row.get("f3"))
+            elif code == "000300":
+                csi300_chg = _safe_float(row.get("f3"))
+        total_cnt = up_cnt + down_cnt + flat_cnt
+        up_ratio = round(up_cnt / total_cnt * 100.0, 1) if total_cnt > 0 else None
+        turn_yi = round(total_turn / 1e8, 0) if total_turn > 0 else None
+        if up_ratio is None:
+            regime = "数据暂缺"
+        elif up_ratio >= 75:
+            regime = "普涨偏热"
+        elif up_ratio >= 58:
+            regime = "情绪偏暖"
+        elif up_ratio >= 42:
+            regime = "震荡分化"
+        elif up_ratio >= 25:
+            regime = "情绪偏冷"
+        else:
+            regime = "恐慌冰点"
+        return {
+            "up_cnt": up_cnt,
+            "down_cnt": down_cnt,
+            "up_ratio_pct": up_ratio,
+            "total_turnover_yi": turn_yi,
+            "sh_chg_pct": sh_chg,
+            "sz_chg_pct": sz_chg,
+            "csi300_chg_pct": csi300_chg,
+            "regime_label": regime,
+        }
+
+    def fetch_sentiment_signals_a(self, ticker: ResolvedTicker) -> Dict[str, Any]:
+        """拉取 A 股情绪与事件因子：官方申万行业、股权质押比例、两融杠杆流向、未来90日解禁、近180日增减持、实时人气榜。"""
+        if ticker.market != "A":
+            return {}
+        sym = ticker.symbol
+        dc_url = "https://datacenter.eastmoney.com/securities/api/data/v1/get"
+        out: Dict[str, Any] = {}
+        now = datetime.now()
+
+        # 1. 官方申万行业（支撑精准周期股判定与中文展示）
+        try:
+            p = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPT_F10_ORG_BASICINFO",
+                    "columns": "SECURITY_CODE,BOARD_NAME_1LEVEL,BOARD_NAME_2LEVEL",
+                    "filter": f'(SECURITY_CODE="{sym}")',
+                    "pageSize": "1",
+                },
+                retries=1,
+            )
+            rows = (((p or {}).get("result") or {}).get("data")) or []
+            if rows:
+                l1 = str(rows[0].get("BOARD_NAME_1LEVEL") or "").strip()
+                l2 = str(rows[0].get("BOARD_NAME_2LEVEL") or "").strip()
+                if l1:
+                    out["sw_sector_1"] = l1
+                if l2:
+                    out["sw_sector_2"] = l2
+        except Exception:
+            pass
+
+        # 2. 股权质押比例 (中国结算 RPT_CSDC_LIST)
+        try:
+            p = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPT_CSDC_LIST",
+                    "columns": "TRADE_DATE,PLEDGE_RATIO,PLEDGE_DEAL_NUM",
+                    "filter": f'(SECURITY_CODE="{sym}")',
+                    "sortColumns": "TRADE_DATE",
+                    "sortTypes": "-1",
+                    "pageSize": "1",
+                },
+                retries=1,
+            )
+            rows = (((p or {}).get("result") or {}).get("data")) or []
+            if rows:
+                pr = _safe_float(rows[0].get("PLEDGE_RATIO"))
+                p_date = str(rows[0].get("TRADE_DATE") or "")[:10]
+                is_fresh = False
+                if len(p_date) == 10:
+                    try:
+                        is_fresh = (now - datetime.strptime(p_date, "%Y-%m-%d")).days <= 120
+                    except ValueError:
+                        is_fresh = False
+                if pr is not None and is_fresh:
+                    out["pledge_ratio_pct"] = round(pr, 2)
+                    out["pledge_date"] = p_date
+                    out["pledge_deals"] = int(rows[0].get("PLEDGE_DEAL_NUM") or 0)
+                elif pr is not None and not is_fresh:
+                    # 中登周表仅收录当前仍有存续质押的公司；若最新记录早于120天，代表当前质押已清零
+                    out["pledge_ratio_pct"] = 0.0
+                    out["pledge_date"] = "当前无存续质押"
+                    out["pledge_deals"] = 0
+        except Exception:
+            pass
+
+        # 3. 融资融券杠杆资金流向 (RPTA_WEB_RZRQ_GGMX)
+        try:
+            p = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPTA_WEB_RZRQ_GGMX",
+                    "columns": "DATE,RZYE,RZYEZB,RZJME5D,RZJME10D",
+                    "filter": f'(SCODE="{sym}")',
+                    "sortColumns": "DATE",
+                    "sortTypes": "-1",
+                    "pageSize": "1",
+                },
+                retries=1,
+            )
+            rows = (((p or {}).get("result") or {}).get("data")) or []
+            if rows:
+                r0 = rows[0]
+                rzye = _safe_float(r0.get("RZYE"))
+                rzyezb = _safe_float(r0.get("RZYEZB"))
+                rz5 = _safe_float(r0.get("RZJME5D"))
+                rz10 = _safe_float(r0.get("RZJME10D"))
+                if rzye is not None:
+                    out["margin_date"] = str(r0.get("DATE") or "")[:10]
+                    out["margin_balance_yi"] = round(rzye / 1e8, 2)
+                if rzyezb is not None:
+                    out["margin_ratio_pct"] = round(rzyezb, 2)
+                if rz5 is not None:
+                    out["margin_net_5d_yi"] = round(rz5 / 1e8, 2)
+                if rz10 is not None:
+                    out["margin_net_10d_yi"] = round(rz10 / 1e8, 2)
+        except Exception:
+            pass
+
+        # 4. 未来 90 天限售股解禁日历 (RPT_LIFT_STAGE)
+        try:
+            p = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPT_LIFT_STAGE",
+                    "columns": "FREE_DATE,CURRENT_FREE_SHARES,FREE_SHARES,LIFT_MARKET_CAP,FREE_SHARES_TYPE",
+                    "filter": f'(SECURITY_CODE="{sym}")',
+                    "sortColumns": "FREE_DATE",
+                    "sortTypes": "-1",
+                    "pageSize": "8",
+                },
+                retries=1,
+            )
+            rows = (((p or {}).get("result") or {}).get("data")) or []
+            end_win = now + timedelta(days=90)
+            upcoming = []
+            for row in rows:
+                d_str = str(row.get("FREE_DATE") or "")[:10]
+                if len(d_str) != 10:
+                    continue
+                try:
+                    dt = datetime.strptime(d_str, "%Y-%m-%d")
+                except ValueError:
+                    continue
+                if now - timedelta(days=1) <= dt <= end_win:
+                    cur_sh = _safe_float(row.get("CURRENT_FREE_SHARES")) or 0.0
+                    tot_free = _safe_float(row.get("FREE_SHARES")) or 0.0
+                    cap_wan = _safe_float(row.get("LIFT_MARKET_CAP")) or 0.0
+                    ratio_pct = round(cur_sh / tot_free * 100.0, 2) if tot_free > 0 else None
+                    upcoming.append(
+                        {
+                            "date": d_str,
+                            "cap_yi": round(cap_wan / 1e4, 2),
+                            "ratio_pct": ratio_pct,
+                            "type": str(row.get("FREE_SHARES_TYPE") or "限售股"),
+                        }
+                    )
+            if upcoming:
+                upcoming.sort(key=lambda x: x["date"])
+                out["unlock_90d_count"] = len(upcoming)
+                out["unlock_90d_cap_yi"] = round(sum(x["cap_yi"] for x in upcoming), 2)
+                out["unlock_next_date"] = upcoming[0]["date"]
+                out["unlock_next_ratio_pct"] = upcoming[0]["ratio_pct"]
+                out["unlock_next_type"] = upcoming[0]["type"]
+        except Exception:
+            pass
+
+        # 5. 近 180 天重要股东增减持 (RPT_SHARE_HOLDER_INCREASE)
+        try:
+            p = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPT_SHARE_HOLDER_INCREASE",
+                    "columns": "END_DATE,NOTICE_DATE,HOLDER_NAME,CHANGE_NUM_SYMBOL,CHANGE_RATE",
+                    "filter": f'(SECURITY_CODE="{sym}")',
+                    "sortColumns": "END_DATE",
+                    "sortTypes": "-1",
+                    "pageSize": "10",
+                },
+                retries=1,
+            )
+            rows = (((p or {}).get("result") or {}).get("data")) or []
+            start_win = now - timedelta(days=180)
+            net_pct = 0.0
+            inc_cnt = dec_cnt = 0
+            for row in rows:
+                d_str = str(row.get("END_DATE") or row.get("NOTICE_DATE") or "")[:10]
+                if len(d_str) != 10:
+                    continue
+                try:
+                    dt = datetime.strptime(d_str, "%Y-%m-%d")
+                except ValueError:
+                    continue
+                if dt < start_win:
+                    continue
+                cr = _safe_float(row.get("CHANGE_RATE"))
+                sym_num = _safe_float(row.get("CHANGE_NUM_SYMBOL"))
+                if cr is not None:
+                    # 确保方向与 CHANGE_NUM_SYMBOL 一致
+                    signed = -abs(cr) if (sym_num is not None and sym_num < 0) else (abs(cr) if (sym_num is not None and sym_num > 0) else cr)
+                    net_pct += signed
+                    if signed > 0:
+                        inc_cnt += 1
+                    elif signed < 0:
+                        dec_cnt += 1
+            if inc_cnt or dec_cnt:
+                out["insider_180d_net_pct"] = round(net_pct, 2)
+                out["insider_180d_inc_cnt"] = inc_cnt
+                out["insider_180d_dec_cnt"] = dec_cnt
+        except Exception:
+            pass
+
+        # 6. 东财实时全市场人气榜（交易情绪拥挤度）
+        try:
+            prefix = "SH" if sym.startswith(("6", "9")) else ("BJ" if sym.startswith(("8", "4", "92")) else "SZ")
+            resp = requests.post(
+                "https://emappdata.eastmoney.com/stockrank/getCurrentLatest",
+                json={
+                    "appId": "appId01",
+                    "globalId": "786e4c21-70dc-435a-93bb-38",
+                    "marketType": "",
+                    "srcSecurityCode": f"{prefix}{sym}",
+                },
+                headers=self.headers,
+                timeout=min(self.timeout, 6),
+            )
+            if resp.status_code == 200:
+                d = (resp.json() or {}).get("data") or {}
+                if d.get("rank"):
+                    out["hot_rank"] = int(d["rank"])
+                    out["hot_total"] = int(d.get("marketAllCount") or 5500)
+                    out["hot_rank_change"] = int(d.get("hisRankChange") or 0)
+        except Exception:
+            pass
+
+        return out
