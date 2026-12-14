@@ -351,10 +351,13 @@ def _dedupe_latest_stock_jsons(
     name_ind_map: Dict[str, str] = {}
     for (_g, data, _p) in latest_by_key.values():
         tk = data["ticker"]
-        if tk["market"] == "A" and tk["symbol"] in cn_ind_map:
+        if tk["market"] == "A":
+            a_cn = cn_ind_map.get(tk["symbol"]) or (
+                tk.get("industry") if re.search(r"[\u4e00-\u9fff]", str(tk.get("industry") or "")) else ""
+            )
             norm = re.sub(r"(股份|集团|控股|有限公司|海洋|石油|-W|W)$", "", tk["name"] or "").strip()
-            if norm:
-                name_ind_map[norm] = cn_ind_map[tk["symbol"]]
+            if norm and a_cn:
+                name_ind_map[norm] = re.sub(r"[ⅠⅡⅢⅣ]+$", "", str(a_cn)).strip()
 
     # 从 ths_top30_audit.json 与 cross_*.html 双向解析 A↔H 配对关系
     watchlist_order: Dict[str, int] = {}
@@ -417,6 +420,17 @@ def _dedupe_latest_stock_jsons(
 
         sf_data = data.get("sentiment_flow") or {}
         sf_ex = sf_data.get("extras") or {}
+        pats = [
+            pt for pt in (t.get("patterns_detected") or [])
+            if pt.get("name") and pt.get("name") != "常态震荡运行"
+        ]
+        top_pat = pats[0]["name"] if pats else "常态震荡"
+        top_pat_sig = pats[0].get("signal", "中性") if pats else "中性"
+        pat_summary = " · ".join(pt["name"] for pt in pats[:2]) if pats else "常态震荡"
+        sup_list = t.get("support_levels") or []
+        res_list = t.get("resistance_levels") or []
+        td_lbl = (t.get("td_sequential") or {}).get("label", "")
+
         items.append(
             {
                 "key": key,
@@ -442,6 +456,7 @@ def _dedupe_latest_stock_jsons(
                 "fund_score": f.get("score"),
                 "val_score": v.get("score"),
                 "tech_score": t.get("score"),
+                "tech_signal": t.get("signal", ""),
                 "roe_pct": f.get("roe_pct"),
                 "profit_yoy_pct": f.get("profit_yoy_pct"),
                 "pe_ttm": v.get("pe_ttm"),
@@ -455,6 +470,35 @@ def _dedupe_latest_stock_jsons(
                 "bias20_pct": t.get("bias20_pct"),
                 "cyq_winner_pct": (t.get("chip_profile") or {}).get("winner_ratio_pct"),
                 "trend_status": t.get("trend_status", ""),
+                "candle_desc": t.get("candle_desc", ""),
+                "macd_signal": t.get("macd_signal", ""),
+                "macd_hist_trend": t.get("macd_hist_trend", ""),
+                "macd_cross_days": t.get("macd_cross_days", 0),
+                "macd_dif": t.get("macd_dif"),
+                "macd_dea": t.get("macd_dea"),
+                "macd_hist": t.get("macd_hist"),
+                "kdj_signal": t.get("kdj_signal", ""),
+                "kdj_k": t.get("kdj_k"),
+                "kdj_d": t.get("kdj_d"),
+                "kdj_j": t.get("kdj_j"),
+                "rsi14": t.get("rsi14"),
+                "rsi_status": t.get("rsi_status", ""),
+                "cci14": t.get("cci14"),
+                "wr14": t.get("wr14"),
+                "boll_pos_pct": t.get("boll_pos_pct"),
+                "boll_width_pct": t.get("boll_width_pct"),
+                "boll_status": t.get("boll_status", ""),
+                "adx14": t.get("adx14"),
+                "adx_status": t.get("adx_status", ""),
+                "obv_status": t.get("obv_status", ""),
+                "vwap20": t.get("vwap20"),
+                "volume_ratio_5d": t.get("volume_ratio_5d"),
+                "top_pattern": top_pat,
+                "top_pattern_sig": top_pat_sig,
+                "pattern_summary": pat_summary,
+                "td_label": td_lbl,
+                "support_1": sup_list[0] if sup_list else None,
+                "resistance_1": res_list[0] if res_list else None,
                 "red_flags_cnt": len(f.get("red_flags") or []),
                 "has_cross": has_cross,
                 # 点击首页 A+H 徽标直接打开该股研报内置的『跨市场 A+H 对比』分栏！
@@ -960,6 +1004,16 @@ table.fin-table tbody td.center {{ text-align: center; }}
 .risk-hot {{ background: var(--amber-soft); color: var(--amber); }}
 .risk-rf {{ background: var(--up-soft); color: var(--up); }}
 
+/* 技术面多空微标签（遵循 A/港股红涨看多、绿跌看空惯例） */
+.t-pill {{
+  display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px;
+  font-size: 11px; font-weight: 700; white-space: nowrap; line-height: 1.35;
+}}
+.t-bull {{ background: var(--up-soft); color: var(--up); }}
+.t-bear {{ background: var(--down-soft); color: var(--down); }}
+.t-warn {{ background: var(--amber-soft); color: var(--amber); }}
+.t-neu  {{ background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); }}
+
 .go-btn {{
   display: inline-flex; align-items: center; gap: 2px; padding: 5px 10px; border-radius: 7px;
   font-size: 12px; font-weight: 700; color: var(--brand); background: var(--brand-soft);
@@ -1058,7 +1112,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
     <div class="tb-search">
       <span class="tb-search-ic">🔍</span>
-      <input id="search-box" type="search" placeholder="搜索 股名 / 代码 / 领域 / 策略..." />
+      <input id="search-box" type="search" placeholder="搜索 股名 / 代码 / 领域 / K线形态 / MACD..." />
       <span class="tb-kbd">/</span>
     </div>
 
@@ -1140,16 +1194,20 @@ table.fin-table tbody td.center {{ text-align: center; }}
           <select id="preset-sort" class="sort-sel" aria-label="快捷排序">
             <option value="overall_score:desc">综合评分 ↓</option>
             <option value="overall_score:asc">综合评分 ↑</option>
+            <option value="tech_score:desc">技术面评分 ↓</option>
             <option value="watchlist_order:asc">自选原顺序 ↑</option>
             <option value="change_pct:desc">今日涨幅 ↓</option>
+            <option value="volume_ratio_5d:desc">5日量比异动 ↓</option>
+            <option value="rsi14:asc">RSI超卖低位 ↑</option>
             <option value="upside_pct:desc">估值空间 ↓</option>
             <option value="dividend_yield_pct:desc">股息率 ↓</option>
             <option value="roe_pct:desc">ROE ↓</option>
             <option value="pe_ttm:asc">低 PE ↑</option>
           </select>
 
-          <div class="seg" id="density-switch" title="切换精简决策模式或同花顺全列模式">
+          <div class="seg" id="density-switch" title="切换精简决策、技术看盘或同花顺全列模式">
             <button class="seg-item active" data-density="clean">精简决策</button>
+            <button class="seg-item" data-density="tech">📈 技术看盘</button>
             <button class="seg-item" data-density="dense">同花顺全列</button>
           </div>
         </div>
@@ -1213,7 +1271,17 @@ const COL_META = {{
   dividend_yield_pct: {{ label: '股息率(%)', type: 'num', presets: [['≥4% 高息', 4, ''], ['≥2% 稳健', 2, ''], ['<1%', '', 1]] }},
   upside_pct: {{ label: '估值空间(%)', type: 'num', presets: [['≥20% 低估', 20, ''], ['>0% 有空间', 0, ''], ['<0% 溢价', '', 0]] }},
   roe_pct: {{ label: 'ROE(%)', type: 'num', presets: [['≥15% 优质', 15, ''], ['≥10% 达标', 10, ''], ['<5% 偏弱', '', 5]] }},
-  profit_yoy_pct: {{ label: '净利同比(%)', type: 'num', presets: [['≥30% 高增', 30, ''], ['>0% 正增长', 0, ''], ['<0% 下滑', '', 0]] }}
+  profit_yoy_pct: {{ label: '净利同比(%)', type: 'num', presets: [['≥30% 高增', 30, ''], ['>0% 正增长', 0, ''], ['<0% 下滑', '', 0]] }},
+  tech_score: {{ label: '技术面评分', type: 'num', presets: [['≥70 强势多头', 70, ''], ['≥55 偏强趋势', 55, ''], ['<45 弱势破位', '', 45]] }},
+  top_pattern: {{ label: 'K线形态信号', type: 'cat', sortKey: 'top_pattern' }},
+  macd_signal: {{ label: 'MACD状态', type: 'cat', sortKey: 'macd_signal' }},
+  kdj_signal: {{ label: 'KDJ状态', type: 'cat', sortKey: 'kdj_signal' }},
+  rsi14: {{ label: 'RSI(14)', type: 'num', presets: [['≤35 超卖低位', '', 35], ['40~65 温和强势', 40, 65], ['≥70 超买过热', 70, '']] }},
+  boll_status: {{ label: '布林通道', type: 'cat', sortKey: 'boll_status' }},
+  bias20_pct: {{ label: '20日乖离率(%)', type: 'num', presets: [['≤-8% 超跌乖离', '', -8], ['-5%~+8% 安全区', -5, 8], ['≥15% 防追高', 15, '']] }},
+  volume_ratio_5d: {{ label: '5日量比', type: 'num', presets: [['≥1.5 显著放量', 1.5, ''], ['0.7~1.3 常态量能', 0.7, 1.3], ['≤0.7 缩量地量', '', 0.7]] }},
+  obv_status: {{ label: 'OBV能量潮', type: 'cat', sortKey: 'obv_status' }},
+  cyq_winner_pct: {{ label: 'CYQ获利盘(%)', type: 'num', presets: [['≥80% 高获利盘', 80, ''], ['25%~75% 良性换手', 25, 75], ['≤15% 超跌筹码', '', 15]] }}
 }};
 
 let activeMarket = 'ALL';
@@ -1311,7 +1379,13 @@ function getFilteredSorted(skipCol = null) {{
     if (sMax !== null && Number(s.overall_score) > sMax) return false;
     if (!passesColFilters(s, skipCol)) return false;
     if (!q) return true;
-    return (s.name + ' ' + s.symbol + ' ' + s.industry + ' ' + s.rating + ' ' + s.action_label + ' ' + s.trend_status + ' ' + s.board).toLowerCase().includes(q);
+    return (
+      s.name + ' ' + s.symbol + ' ' + s.industry + ' ' + s.rating + ' ' +
+      s.action_label + ' ' + s.trend_status + ' ' + s.board + ' ' +
+      (s.macd_signal || '') + ' ' + (s.kdj_signal || '') + ' ' +
+      (s.top_pattern || '') + ' ' + (s.candle_desc || '') + ' ' +
+      (s.boll_status || '') + ' ' + (s.obv_status || '')
+    ).toLowerCase().includes(q);
   }});
 
   list.sort((a, b) => {{
@@ -1366,8 +1440,22 @@ function buildTableHead() {{
       ${{th('PE / 股息', 'pe_ttm', '', 'pe_ttm')}}
       ${{th('估值空间', 'upside_pct', '', 'upside_pct')}}
       ${{th('ROE / 净利同比', 'roe_pct', '', 'roe_pct')}}
-      ${{th('操作策略 / 理想买区', 'action_label', 'left', 'action_label')}}
+      ${{th('操作策略 / 理想买区 & 技术', 'action_label', 'left', 'action_label')}}
       <th class="center">研报</th>
+    </tr>`;
+  }} else if (activeDensity === 'tech') {{
+    thead.innerHTML = `<tr>
+      ${{th('#', 'watchlist_order', 'center')}}
+      ${{th('股票 / 代码', 'name', 'left', 'name')}}
+      ${{th('现价 / 涨跌', 'change_pct', '', 'change_pct')}}
+      ${{th('技术分 / 均线趋势', 'tech_score', '', 'tech_score')}}
+      ${{th('K线解构 & 形态信号', 'top_pattern', 'left', 'top_pattern')}}
+      ${{th('MACD 状态 / 柱动能', 'macd_hist', 'left', 'macd_signal')}}
+      ${{th('KDJ 状态 / J值', 'kdj_j', 'left', 'kdj_signal')}}
+      ${{th('RSI(14) / 布林带', 'rsi14', '', 'rsi14')}}
+      ${{th('量比 / OBV & ADX', 'volume_ratio_5d', 'left', 'volume_ratio_5d')}}
+      ${{th('获利盘 / 支撑·阻力', 'cyq_winner_pct', '', 'cyq_winner_pct')}}
+      <th class="center">技术图</th>
     </tr>`;
   }} else {{
     thead.innerHTML = `<tr>
@@ -1385,6 +1473,8 @@ function buildTableHead() {{
       ${{th('ROE', 'roe_pct', '', 'roe_pct')}}
       ${{th('净利同比', 'profit_yoy_pct', '', 'profit_yoy_pct')}}
       ${{th('趋势', 'trend_status', 'center', 'trend_status')}}
+      ${{th('MACD', 'macd_signal', 'center', 'macd_signal')}}
+      ${{th('K线形态', 'top_pattern', 'center', 'top_pattern')}}
       <th class="left">理想买区</th>
       ${{th('操作策略', 'action_label', 'left', 'action_label')}}
       <th class="center">研报</th>
@@ -1495,16 +1585,42 @@ function buildRiskTags(s) {{
   return out;
 }}
 
+function macdPillCls(sig) {{
+  const t = String(sig || '');
+  if (t.includes('金叉') || t.includes('多头')) return 't-pill t-bull';
+  if (t.includes('死叉') || t.includes('空头')) return 't-pill t-bear';
+  return 't-pill t-neu';
+}}
+function kdjPillCls(sig) {{
+  const t = String(sig || '');
+  if (t.includes('超卖') || t.includes('金叉') || t.includes('多头')) return 't-pill t-bull';
+  if (t.includes('超买')) return 't-pill t-warn';
+  if (t.includes('死叉') || t.includes('空头')) return 't-pill t-bear';
+  return 't-pill t-neu';
+}}
+function patPillCls(sig, name) {{
+  if (!name || name === '常态震荡') return 't-pill t-neu';
+  if (sig === '偏多') return 't-pill t-bull';
+  if (sig === '偏空') return 't-pill t-bear';
+  return 't-pill t-warn';
+}}
+function shortMacd(sig) {{
+  const t = String(sig || '');
+  if (!t) return '';
+  return t.replace('零轴上方', '零轴上').replace('零轴下方', '零轴下').replace('（强势）', '').replace('（弱势）', '').replace('（弱反弹）', '').replace('（回调整理）', '');
+}}
+
 function renderAll() {{
   const list = getFilteredSorted();
   const isDark = document.body.classList.contains('dark');
   const rStyles = isDark ? ratingDark : ratingLight;
-  document.getElementById('count-hint').innerHTML = `共显示 <strong>${{list.length}}</strong> / ${{STOCKS.length}} 只 · 点击整行进研报，点击列头 <strong>▾</strong> 按 Excel 筛选`;
+  const modeHint = activeDensity === 'tech' ? '当前为「📈 技术看盘」：点击整行直达个股四联 K线 / MACD / KDJ 图表' : '点击整行进研报，点击列头 <strong>▾</strong> 按 Excel 筛选';
+  document.getElementById('count-hint').innerHTML = `共显示 <strong>${{list.length}}</strong> / ${{STOCKS.length}} 只 · ${{modeHint}}`;
 
   if (activeView === 'table') {{
     buildTableHead();
     const tbody = document.getElementById('fin-tbody');
-    const colSpan = activeDensity === 'clean' ? 10 : 17;
+    const colSpan = activeDensity === 'clean' ? 10 : (activeDensity === 'tech' ? 11 : 19);
     if (!list.length) {{
       tbody.innerHTML = `<tr><td colspan="${{colSpan}}" class="empty-box">暂无符合条件的标的，可点击上方「重置全部」恢复查看。</td></tr>`;
     }} else if (activeDensity === 'clean') {{
@@ -1522,6 +1638,8 @@ function renderAll() {{
         const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达个股研报内置『跨市场 A+H 对比』">A+H</a>` : '';
         const riskTags = buildRiskTags(s);
         const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+        const smMacd = shortMacd(s.macd_signal);
+        const patHint = (s.top_pattern && s.top_pattern !== '常态震荡') ? ` · ${{s.top_pattern}}` : '';
 
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
           <td class="center num muted">${{rowNum}}</td>
@@ -1554,13 +1672,74 @@ function renderAll() {{
           </td>
           <td class="left">
             <div class="cell-main" style="font-size:13px;">${{esc(s.action_label || '—')}}${{riskTags}}</div>
-            <div class="cell-sub num">买区 ${{esc(s.ideal_buy_zone || '—')}} · ${{esc(s.trend_status || '—')}}</div>
+            <div class="cell-sub num">买区 ${{esc(s.ideal_buy_zone || '—')}} · ${{esc(s.trend_status || '—')}}${{smMacd ? ' · ' + esc(smMacd) : ''}}${{esc(patHint)}}</div>
           </td>
           <td class="center"><a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">研报 ›</a></td>
         </tr>`;
       }}).join('');
+    }} else if (activeDensity === 'tech') {{
+      // 📈 技术看盘专业模式（K线形态 / MACD柱动能 / KDJ / RSI / 布林 / 量比 / OBV / ADX / 筹码支撑）
+      tbody.innerHTML = list.map((s, idx) => {{
+        const chg = Number(s.change_pct || 0);
+        const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+        const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
+        const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+        const tSc = Number(s.tech_score ?? 50);
+        const tColor = scoreHex(tSc, isDark);
+        const trendCls = s.trend_status === '多头排列' ? 'up' : (s.trend_status === '空头排列' ? 'down' : '');
+        const rsiVal = Number(s.rsi14 ?? 50);
+        const rsiCls = rsiVal >= 70 ? 'risk-hot' : (rsiVal <= 32 ? 'up' : '');
+        const vr = Number(s.volume_ratio_5d ?? 1);
+        const vrCls = vr >= 1.5 ? 'up' : (vr <= 0.7 ? 'muted' : '');
+        const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
+        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+        const techHref = `${{s.report_href}}#technical`;
+        const crossDays = s.macd_cross_days ? ` · ${{Math.abs(s.macd_cross_days)}}日` : '';
+        const tdShort = (s.td_label && (s.td_label.includes('9') || s.td_label.includes('8') || s.td_label.includes('7'))) ? ` · ${{s.td_label.split('（')[0]}}` : '';
+
+        return `<tr onclick="window.location.href='${{esc(techHref)}}'">
+          <td class="center num muted">${{rowNum}}</td>
+          <td class="left">
+            <div class="stock-title"><a class="stock-name" href="${{esc(techHref)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}</div>
+            <div class="cell-sub num" style="display:flex;align-items:center;gap:5px;"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</div>
+          </td>
+          <td class="num">
+            <div class="cell-main ${{chgCls}}">${{curPrefix}}${{Number(s.price).toFixed(2)}}</div>
+            <div class="cell-sub"><span class="${{badgeCls}}">${{fmt(s.change_pct, '%', 2, true)}}</span></div>
+          </td>
+          <td>
+            <div class="cell-main num" style="color:${{tColor}};font-size:14.5px;">${{tSc.toFixed(1)}} <span class="${{trendCls}}" style="font-size:12px;">${{esc(s.trend_status || '—')}}</span></div>
+            <div class="cell-sub num">BIAS20 ${{fmt(s.bias20_pct, '%', 1, true)}}</div>
+          </td>
+          <td class="left">
+            <div><span class="${{patPillCls(s.top_pattern_sig, s.top_pattern)}}">${{esc(s.top_pattern || '常态震荡')}}</span><span class="muted num" style="font-size:11px;">${{esc(tdShort)}}</span></div>
+            <div class="cell-sub" title="${{esc(s.candle_desc || '')}}">${{esc(s.candle_desc || '—')}}</div>
+          </td>
+          <td class="left">
+            <div><span class="${{macdPillCls(s.macd_signal)}}">${{esc(shortMacd(s.macd_signal) || '—')}}${{esc(crossDays)}}</span></div>
+            <div class="cell-sub num">${{esc(s.macd_hist_trend || '—')}} (${{fmt(s.macd_hist, '', 3, true)}})</div>
+          </td>
+          <td class="left">
+            <div><span class="${{kdjPillCls(s.kdj_signal)}}">${{esc(s.kdj_signal || '—')}}</span></div>
+            <div class="cell-sub num">J ${{fmt(s.kdj_j, '', 1)}} · CCI ${{fmt(s.cci14, '', 0)}}</div>
+          </td>
+          <td class="num">
+            <div class="cell-main ${{rsiCls}}">RSI ${{fmt(s.rsi14, '', 1)}}</div>
+            <div class="cell-sub">${{esc(s.boll_status || '布林中轨')}} (${{s.boll_status === '极度收口变盘区' ? '宽' + fmt(s.boll_width_pct, '%', 1) : fmt(s.boll_pos_pct, '%', 0)}})</div>
+          </td>
+          <td class="left">
+            <div class="cell-main num"><span class="${{vrCls}}">量比 ${{fmt(s.volume_ratio_5d, 'x', 2)}}</span> · <span class="muted" style="font-weight:600;font-size:11.5px;">ADX ${{fmt(s.adx14, '', 0)}}</span></div>
+            <div class="cell-sub">${{esc(s.obv_status || '—')}}</div>
+          </td>
+          <td class="num">
+            <div class="cell-main">获利 ${{fmt(s.cyq_winner_pct, '%', 1)}}</div>
+            <div class="cell-sub">支 ${{fmt(s.support_1, '', 2)}} / 阻 ${{fmt(s.resistance_1, '', 2)}}</div>
+          </td>
+          <td class="center"><a class="go-btn" href="${{esc(techHref)}}" onclick="event.stopPropagation()">K线 ›</a></td>
+        </tr>`;
+      }}).join('');
     }} else {{
-      // 同花顺全列模式（16 列紧凑盘面）
+      // 同花顺全列模式（19 列紧凑盘面，含趋势 + MACD + K线形态）
       tbody.innerHTML = list.map((s, idx) => {{
         const chg = Number(s.change_pct || 0);
         const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
@@ -1591,6 +1770,8 @@ function renderAll() {{
           <td class="num">${{fmt(s.roe_pct, '%', 1)}}</td>
           <td class="num ${{profCls}}">${{fmt(s.profit_yoy_pct, '%', 1, true)}}</td>
           <td class="center ${{trendCls}}" style="font-size:12px;font-weight:600;">${{esc(s.trend_status || '—')}}</td>
+          <td class="center"><span class="${{macdPillCls(s.macd_signal)}}">${{esc(shortMacd(s.macd_signal) || '—')}}</span></td>
+          <td class="center"><span class="${{patPillCls(s.top_pattern_sig, s.top_pattern)}}">${{esc(s.top_pattern || '常态震荡')}}</span></td>
           <td class="left num muted" style="font-size:12px;">${{esc(s.ideal_buy_zone || '—')}}</td>
           <td class="left" style="font-size:12.5px;font-weight:600;">${{esc(s.action_label || '—')}}${{riskTags}}</td>
           <td class="center"><a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">详情</a></td>
@@ -1623,9 +1804,10 @@ function renderAll() {{
               <span class="num muted" style="font-size:12px;">${{esc(s.symbol)}}</span>
               ${{ahTag}}
             </div>
-            <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="margin-top:6px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="ind-tag">${{esc(s.industry)}}</span>
-              <span class="muted" style="font-size:11.5px;">${{esc(s.trend_status)}}</span>
+              <span class="${{macdPillCls(s.macd_signal)}}">${{esc(shortMacd(s.macd_signal) || s.trend_status)}}</span>
+              ${{s.top_pattern && s.top_pattern !== '常态震荡' ? `<span class="${{patPillCls(s.top_pattern_sig, s.top_pattern)}}">${{esc(s.top_pattern)}}</span>` : ''}}
             </div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
@@ -1647,7 +1829,7 @@ function renderAll() {{
           <div><div class="sm-k">估值空间</div><div class="sm-v ${{upCls}}">${{fmt(s.upside_pct,'%',1,true)}}</div></div>
           <div><div class="sm-k">ROE</div><div class="sm-v">${{fmt(s.roe_pct,'%',1)}}</div></div>
           <div><div class="sm-k">净利同比</div><div class="sm-v ${{profCls}}">${{fmt(s.profit_yoy_pct,'%',1,true)}}</div></div>
-          <div><div class="sm-k">获利盘</div><div class="sm-v">${{fmt(s.cyq_winner_pct,'%',0)}}</div></div>
+          <div><div class="sm-k">RSI / 获利盘</div><div class="sm-v">${{fmt(s.rsi14,'',0)}} / ${{fmt(s.cyq_winner_pct,'%',0)}}</div></div>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--line-soft);margin-top:auto;">
@@ -1870,7 +2052,7 @@ document.querySelectorAll('#view-switch .seg-item').forEach(btn => {{
 }});
 
 function applyDensity(d, save = true) {{
-  activeDensity = d === 'dense' ? 'dense' : 'clean';
+  activeDensity = (d === 'dense' || d === 'tech') ? d : 'clean';
   document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
   if (save) {{ try {{ localStorage.setItem('alphascope_density', activeDensity); }} catch (e) {{}} }}
   renderAll();
@@ -1930,7 +2112,7 @@ try {{
   const sv = localStorage.getItem('alphascope_view');
   if (sv === 'cards' || sv === 'table') activeView = sv;
   const sd = localStorage.getItem('alphascope_density');
-  if (sd === 'dense' || sd === 'clean') activeDensity = sd;
+  if (sd === 'dense' || sd === 'tech' || sd === 'clean') activeDensity = sd;
   if (localStorage.getItem('alphascope_theme') === 'dark') {{
     document.body.classList.add('dark');
     themeBtn.textContent = '☀️ 浅色盘面';

@@ -327,7 +327,7 @@ tr.row-critical td:first-child::after { content: " ← 临界"; color: var(--red
 .feed-list a:hover { text-decoration: underline; }
 
 .chart-box { width: 100%; height: 350px; }
-.chart-tall { width: 100%; height: 470px; }
+.chart-tall { width: 100%; height: 620px; }
 
 .footer {
   margin-top: 26px; padding: 18px 22px; background: var(--surface);
@@ -692,6 +692,72 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <ul class="clean-ul" style="margin-top:12px;">{s_hi_li}</ul>
         </div>"""
 
+    # TAB 3 全维度技术参数矩阵卡片
+    macd_cross_str = (
+        f"金叉第 {t.macd_cross_days} 日"
+        if (getattr(t, "macd_cross_days", None) and t.macd_cross_days > 0)
+        else (f"死叉第 {abs(t.macd_cross_days)} 日" if getattr(t, "macd_cross_days", None) else "—")
+    )
+    macd_cls = "chip-ok" if ("金叉" in t.macd_signal or "多头" in t.macd_signal) else ("chip-bad" if ("死叉" in t.macd_signal or "空头" in t.macd_signal) else "")
+    kdj_sig_txt = getattr(t, "kdj_signal", "") or "—"
+    kdj_cls = "chip-ok" if ("金叉" in kdj_sig_txt or "多头" in kdj_sig_txt or "超卖" in kdj_sig_txt) else ("chip-bad" if ("死叉" in kdj_sig_txt or "空头" in kdj_sig_txt) else "chip-warn")
+    rsi_cls = "chip-bad" if (t.rsi14 and t.rsi14 >= 75) else ("chip-ok" if (t.rsi14 and 40 <= t.rsi14 <= 68) else "chip-warn")
+    tech_matrix_card = f"""
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>全维度技术参数矩阵（K线 / 均线 / MACD / KDJ / RSI / BOLL / ADX / OBV）</h2>
+        <span class="sec-sub">技术面综合得分：<strong>{t.score:.1f}</strong>（{_esc(t.signal)} · {_esc(t.trend_status)}）</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr>
+              <td><strong>最新单根 K 线</strong></td>
+              <td><strong>{_esc(getattr(t, 'candle_desc', '') or '—')}</strong></td>
+              <td><strong>5 日量比 / 20日VWAP</strong></td>
+              <td class="num">{_esc(_fn(t.volume_ratio_5d, 'x'))} / {_esc(_fn(getattr(t, 'vwap20', None)))} {_esc(tk.currency)}</td>
+            </tr>
+            <tr>
+              <td><strong>短中期均线 (MA5 / 10 / 20)</strong></td>
+              <td class="num">{_esc(_fn(t.ma5))} / {_esc(_fn(t.ma10))} / {_esc(_fn(t.ma20))}</td>
+              <td><strong>长周期均线 (MA60 / 120 / 250)</strong></td>
+              <td class="num">{_esc(_fn(t.ma60))} / {_esc(_fn(t.ma120))} / {_esc(_fn(t.ma250))}</td>
+            </tr>
+            <tr>
+              <td><strong>乖离率 (BIAS 5 / 10 / 20)</strong></td>
+              <td class="num">{_esc(_fn(t.bias5_pct, '%', 2, True))} / {_esc(_fn(t.bias10_pct, '%', 2, True))} / <strong>{_esc(_fn(t.bias20_pct, '%', 2, True))}</strong></td>
+              <td><strong>区间涨跌 (5D / 20D / 60D / 1Y)</strong></td>
+              <td class="num">{_esc(_fn(t.ret_5d_pct, '%', 1, True))} / {_esc(_fn(t.ret_20d_pct, '%', 1, True))} / {_esc(_fn(t.ret_60d_pct, '%', 1, True))} / {_esc(_fn(t.ret_250d_pct, '%', 1, True))}</td>
+            </tr>
+            <tr>
+              <td><strong>MACD 状态与金叉周期</strong></td>
+              <td><span class="chip {macd_cls}">{_esc(t.macd_signal)}</span> <span class="num" style="color:var(--muted);font-size:12px;">({_esc(macd_cross_str)})</span></td>
+              <td><strong>DIF / DEA / 柱动能</strong></td>
+              <td class="num">{_esc(_fn(t.macd_dif, '', 3))} / {_esc(_fn(t.macd_dea, '', 3))} / {_esc(_fn(t.macd_hist, '', 3))}（{_esc(getattr(t, 'macd_hist_trend', '') or '—')}）</td>
+            </tr>
+            <tr>
+              <td><strong>KDJ (9,3,3) 状态</strong></td>
+              <td><span class="chip {kdj_cls}">{_esc(kdj_sig_txt)}</span> <span class="num">K={_esc(_fn(t.kdj_k, '', 1))} D={_esc(_fn(t.kdj_d, '', 1))} J={_esc(_fn(t.kdj_j, '', 1))}</span></td>
+              <td><strong>RSI(14) / CCI(14) / WR(14)</strong></td>
+              <td class="num"><span class="chip {rsi_cls}">{_esc(_fn(t.rsi14, '', 1))}</span> ({_esc(t.rsi_status)}) ｜ CCI {_esc(_fn(getattr(t, 'cci14', None), '', 1))} ｜ WR {_esc(_fn(getattr(t, 'wr14', None), '', 1))}</td>
+            </tr>
+            <tr>
+              <td><strong>布林带 (上 / 中 / 下轨)</strong></td>
+              <td class="num">{_esc(_fn(t.boll_upper))} / {_esc(_fn(t.boll_mid))} / {_esc(_fn(t.boll_lower))}</td>
+              <td><strong>布林位置 %B / 带宽状态</strong></td>
+              <td class="num">{_esc(_fn(t.boll_pos_pct, '%', 1))} ｜ 带宽 {_esc(_fn(getattr(t, 'boll_width_pct', None), '%', 1))}（{_esc(getattr(t, 'boll_status', '') or '—')}）</td>
+            </tr>
+            <tr>
+              <td><strong>DMI / ADX(14) 趋势强度</strong></td>
+              <td class="num">ADX {_esc(_fn(getattr(t, 'adx14', None), '', 1))}（+DI {_esc(_fn(getattr(t, 'plus_di', None), '', 1))} / -DI {_esc(_fn(getattr(t, 'minus_di', None), '', 1))} · {_esc(getattr(t, 'adx_status', '') or '—')}）</td>
+              <td><strong>OBV 能量潮 / ATR(14) 波幅</strong></td>
+              <td class="num">{_esc(getattr(t, 'obv_status', '') or '—')} ｜ ATR {_esc(_fn(t.atr14))} ({_esc(_fn(t.atr_pct, '%', 2))})</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>"""
+
     # 图表 JSON 数据包
     fin_chron = list(reversed(report.financial_periods[:6]))
     chart_payload = {
@@ -935,11 +1001,13 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
   <section id="panel-technical" class="tab-panel">
     <div class="card">
       <div class="sec-head">
-        <h2 class="sec-title"><span class="sec-dot"></span>交互式 K 线、均线系统、布林带与 MACD</h2>
-        <span class="sec-sub num">趋势：{_esc(t.trend_status)} ｜ BIAS20 {_esc(_fn(t.bias20_pct, '%', 1, True))} ｜ RSI(14) {_esc(_fn(t.rsi14, '', 1))}</span>
+        <h2 class="sec-title"><span class="sec-dot"></span>四联交互看盘图（日K + 均线系统 + 布林带 / 成交量 / MACD / KDJ &amp; RSI）</h2>
+        <span class="sec-sub num">趋势：{_esc(t.trend_status)} ｜ {_esc(t.macd_signal)} ｜ {_esc(getattr(t, 'kdj_signal', ''))} ｜ BIAS20 {_esc(_fn(t.bias20_pct, '%', 1, True))}</span>
       </div>
       <div id="chart-kline" class="chart-tall"></div>
     </div>
+
+    {tech_matrix_card}
 
     <div class="grid-2">
       <div class="card">
@@ -1135,24 +1203,41 @@ function renderTabCharts(tabName) {{
         shapes.push({{type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:D.target_cons, y1:D.target_cons, line:{{color:'#047857', width:1.3, dash:'dash'}}}});
         ann.push({{xref:'paper', x:0.01, yref:'y', y:D.target_cons, text:`目标 ${{D.target_cons}}`, showarrow:false, font:{{size:11, color:'#047857'}}, yshift:10, bgcolor:'rgba(255,255,255,0.88)'}});
       }}
-      Plotly.newPlot('chart-kline', [
+      const traces = [
         {{type:'candlestick', x:k.dates, open:k.open, high:k.high, low:k.low, close:k.close, name:'日K线', increasing:{{line:{{color:'#dc2626'}}}}, decreasing:{{line:{{color:'#059669'}}}}, xaxis:'x', yaxis:'y'}},
         {{type:'scatter', mode:'lines', x:k.dates, y:k.ma5, name:'MA5', line:{{width:1.1, color:'#f59e0b'}}, xaxis:'x', yaxis:'y'}},
-        {{type:'scatter', mode:'lines', x:k.dates, y:k.ma20, name:'MA20', line:{{width:1.6, color:'#1d4ed8'}}, xaxis:'x', yaxis:'y'}},
+        {{type:'scatter', mode:'lines', x:k.dates, y:k.ma10 || [], name:'MA10', line:{{width:1.1, color:'#0ea5e9'}}, xaxis:'x', yaxis:'y'}},
+        {{type:'scatter', mode:'lines', x:k.dates, y:k.ma20, name:'MA20', line:{{width:1.7, color:'#1d4ed8'}}, xaxis:'x', yaxis:'y'}},
         {{type:'scatter', mode:'lines', x:k.dates, y:k.ma60, name:'MA60', line:{{width:1.5, color:'#7c3aed'}}, xaxis:'x', yaxis:'y'}},
+        {{type:'scatter', mode:'lines', x:k.dates, y:k.ma250 || [], name:'MA250(年线)', line:{{width:1.5, dash:'dashdot', color:'#be123c'}}, xaxis:'x', yaxis:'y'}},
         {{type:'scatter', mode:'lines', x:k.dates, y:k.boll_upper, name:'BOLL上轨', line:{{width:1, dash:'dot', color:'#94a3b8'}}, xaxis:'x', yaxis:'y'}},
         {{type:'scatter', mode:'lines', x:k.dates, y:k.boll_lower, name:'BOLL下轨', line:{{width:1, dash:'dot', color:'#94a3b8'}}, xaxis:'x', yaxis:'y'}},
-        {{type:'bar', x:k.dates, y:k.volume, name:'量', marker:{{color:k.close.map((c,i)=>c>=k.open[i]?'rgba(220,38,38,0.42)':'rgba(5,150,105,0.42)')}}, xaxis:'x', yaxis:'y2', showlegend:false}},
-        {{type:'bar', x:k.dates, y:k.macd_hist, name:'MACD', marker:{{color:k.macd_hist.map(v=>(v||0)>=0?'rgba(220,38,38,0.6)':'rgba(5,150,105,0.6)')}}, xaxis:'x', yaxis:'y3', showlegend:false}},
-        {{type:'scatter', mode:'lines', x:k.dates, y:k.macd_dif, line:{{width:1.2, color:'#1d4ed8'}}, xaxis:'x', yaxis:'y3', showlegend:false}},
-        {{type:'scatter', mode:'lines', x:k.dates, y:k.macd_dea, line:{{width:1.2, color:'#f59e0b'}}, xaxis:'x', yaxis:'y3', showlegend:false}}
-      ], {{
+        {{type:'bar', x:k.dates, y:k.volume, name:'成交量', marker:{{color:k.close.map((c,i)=>c>=k.open[i]?'rgba(220,38,38,0.45)':'rgba(5,150,105,0.45)')}}, xaxis:'x', yaxis:'y2', showlegend:false}},
+        {{type:'bar', x:k.dates, y:k.macd_hist, name:'MACD柱', marker:{{color:k.macd_hist.map(v=>(v||0)>=0?'rgba(220,38,38,0.65)':'rgba(5,150,105,0.65)')}}, xaxis:'x', yaxis:'y3', showlegend:false}},
+        {{type:'scatter', mode:'lines', x:k.dates, y:k.macd_dif, name:'DIF', line:{{width:1.3, color:'#1d4ed8'}}, xaxis:'x', yaxis:'y3', showlegend:false}},
+        {{type:'scatter', mode:'lines', x:k.dates, y:k.macd_dea, name:'DEA', line:{{width:1.3, color:'#f59e0b'}}, xaxis:'x', yaxis:'y3', showlegend:false}}
+      ];
+      if (k.kdj_k && k.kdj_k.length) {{
+        traces.push(
+          {{type:'scatter', mode:'lines', x:k.dates, y:k.kdj_k, name:'KDJ-K', line:{{width:1.2, color:'#2563eb'}}, xaxis:'x', yaxis:'y4', showlegend:false}},
+          {{type:'scatter', mode:'lines', x:k.dates, y:k.kdj_d, name:'KDJ-D', line:{{width:1.2, color:'#d97706'}}, xaxis:'x', yaxis:'y4', showlegend:false}},
+          {{type:'scatter', mode:'lines', x:k.dates, y:k.kdj_j, name:'KDJ-J', line:{{width:1.1, dash:'dot', color:'#9333ea'}}, xaxis:'x', yaxis:'y4', showlegend:false}}
+        );
+      }} else if (k.rsi14 && k.rsi14.length) {{
+        traces.push({{type:'scatter', mode:'lines', x:k.dates, y:k.rsi14, name:'RSI14', line:{{width:1.3, color:'#7c3aed'}}, xaxis:'x', yaxis:'y4', showlegend:false}});
+      }}
+      shapes.push(
+        {{type:'line', xref:'paper', x0:0, x1:1, yref:'y4', y0:80, y1:80, line:{{color:'#fca5a5', width:1, dash:'dot'}}}},
+        {{type:'line', xref:'paper', x0:0, x1:1, yref:'y4', y0:20, y1:20, line:{{color:'#86efac', width:1, dash:'dot'}}}}
+      );
+      Plotly.newPlot('chart-kline', traces, {{
         xaxis: {{type:'category', rangeslider:{{visible:false}}, nticks:10}},
-        yaxis: {{domain:[0.38,1.0], title:`价格 (${{D.currency}})`, autorange:true}},
-        yaxis2: {{domain:[0.20,0.34], title:'量'}},
-        yaxis3: {{domain:[0.0,0.16], title:'MACD'}},
+        yaxis: {{domain:[0.45,1.0], title:`价格 (${{D.currency}})`, autorange:true}},
+        yaxis2: {{domain:[0.31,0.42], title:'量'}},
+        yaxis3: {{domain:[0.16,0.28], title:'MACD'}},
+        yaxis4: {{domain:[0.0,0.13], title:'KDJ'}},
         shapes, annotations: ann,
-        legend: {{orientation:'h', y:1.06}}, margin: {{t:34, b:32, l:58, r:16}},
+        legend: {{orientation:'h', y:1.05}}, margin: {{t:34, b:30, l:58, r:16}},
         paper_bgcolor:'transparent', plot_bgcolor:'#fafbfd', font: fontCfg
       }}, cfg);
     }}
@@ -1279,6 +1364,12 @@ document.getElementById('btn-toggle-all').addEventListener('click', () => {{
 window.addEventListener('beforeprint', () => {{
   ['valuation', 'technical', 'fundamental', 'risk'].forEach(renderTabCharts);
 }});
+(function() {{
+  const h = (window.location.hash || '').replace('#', '');
+  if (['overview', 'valuation', 'technical', 'fundamental', 'risk'].includes(h)) {{
+    setTimeout(() => activateTab(h), 25);
+  }}
+}})();
 </script>
 </body>
 </html>"""

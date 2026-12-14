@@ -1,8 +1,12 @@
-"""技术面分析引擎（借鉴 daily_stock_analysis 均线多头/乖离率纪律 + TradingAgents 技术指标）。"""
+"""全维度技术面分析引擎 v4.2
+涵盖：K线单根结构与12类多K组合形态、均线系统(MA5~250)与乖离率、MACD(DIF/DEA/柱动能/金叉天数/顶底背离)、
+KDJ(9,3,3)、RSI(14)、CCI(14)、WR(14)、布林带(BOLL位置与收口变盘Squeeze)、ATR(14)、
+Wilder DMI/ADX(14)趋势强度、OBV能量潮量价背离、20日VWAP机构成本、神奇九转(TD9)、CYQ筹码分布与斐波那契。
+"""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -11,18 +15,134 @@ from ..config import AppConfig
 from ..models import QuoteData, TechnicalAnalysisResult
 
 
-def _last_valid(series: pd.Series) -> Optional[float]:
+def _last_valid(series: pd.Series, digits: int = 3) -> Optional[float]:
     valid = series.dropna()
     if valid.empty:
         return None
     v = float(valid.iloc[-1])
-    return round(v, 3) if v == v else None
+    return round(v, digits) if v == v else None
+
+
+def _describe_latest_candle(df: pd.DataFrame, vol_ratio: Optional[float]) -> str:
+    """解构最新一根日 K 线的阴阳、实体幅度、上下影线与量能特征。"""
+    last = df.iloc[-1]
+    prev_c = float(df["close"].iloc[-2]) if len(df) >= 2 else float(last["open"])
+    o, h, l, c = float(last["open"]), float(last["high"]), float(last["low"]), float(last["close"])
+    if prev_c <= 0 or c <= 0:
+        return "常态K线"
+    body_pct = (c - o) / prev_c * 100.0
+    abs_pct = abs(body_pct)
+    abs_body = abs(c - o)
+    rng = max(h - l, 1e-6)
+    upper = h - max(o, c)
+    lower = min(o, c) - l
+    vol_tag = "放量" if (vol_ratio and vol_ratio >= 1.5) else ("缩量" if (vol_ratio and vol_ratio <= 0.72) else "")
+    fake_bull = (c > o) and (c < prev_c * 0.998)
+    fake_bear = (c < o) and (c > prev_c * 1.002)
+
+    if abs_pct <= 0.35 and rng / prev_c * 100.0 >= 1.2:
+        if lower >= upper * 1.8:
+            return f"{vol_tag}探底十字星"
+        if upper >= lower * 1.8:
+            return f"{vol_tag}冲高十字星"
+        return f"{vol_tag}变盘十字星"
+    if body_pct >= 4.5:
+        kind = "低开反包大阳" if fake_bull else ("光头大阳线" if upper <= abs_body * 0.12 else "长阳突破线")
+        return f"{vol_tag}{kind}(实体{abs_pct:.1f}%)"
+    if body_pct <= -4.5:
+        kind = "高开回落假阴" if fake_bear else ("光脚大阴线" if lower <= abs_body * 0.12 else "长阴破位线")
+        return f"{vol_tag}{kind}(实体{abs_pct:.1f}%)"
+    if lower >= abs_body * 1.8 and lower / prev_c * 100.0 >= 1.2:
+        return f"{vol_tag}长下影{'锤头阳' if c >= o else '探底阴'}"
+    if upper >= abs_body * 1.8 and upper / prev_c * 100.0 >= 1.2:
+        return f"{vol_tag}长上影{'仙人指路/试盘' if c >= o else '流星受阻'}"
+    if body_pct >= 1.5:
+        kind = "低开假阳线" if fake_bull else "中阳线"
+        return f"{vol_tag}{kind}(实体{abs_pct:.1f}%)"
+    if body_pct <= -1.5:
+        kind = "高开假阴线" if fake_bear else "中阴线"
+        return f"{vol_tag}{kind}(实体{abs_pct:.1f}%)"
+    if fake_bull:
+        return f"{vol_tag}低开小假阳(实体{abs_pct:.1f}%)"
+    if fake_bear:
+        return f"{vol_tag}高开小假阴(实体{abs_pct:.1f}%)"
+    return f"{vol_tag}{'小阳星' if c >= o else '小阴星'}(实体{abs_pct:.1f}%)"
+
+
+def _compute_macd_cross_days(dif_s: pd.Series, dea_s: pd.Series) -> Optional[int]:
+    """计算距最近一次金叉(>0)或死叉(<0)的交易日天数。"""
+    diff = (dif_s - dea_s).dropna()
+    if len(diff) < 3:
+        return None
+    cur_pos = float(diff.iloc[-1]) >= 0
+    days = 1
+    for i in range(len(diff) - 2, max(-1, len(diff) - 65), -1):
+        was_pos = float(diff.iloc[i]) >= 0
+        if was_pos == cur_pos:
+            days += 1
+        else:
+            break
+    return days if cur_pos else -days
+
+
+def _compute_adx14(high: pd.Series, low: pd.Series, close: pd.Series) -> Tuple[Optional[float], Optional[float], Optional[float], str]:
+    """计算 Wilder DMI / ADX(14) 趋势强度指标。"""
+    if len(close) < 30:
+        return None, None, None, "样本不足"
+    up_move = high.diff()
+    down_move = -low.diff()
+    plus_dm = pd.Series(np.where((up_move > down_move) & (up_move > 0), up_move, 0.0), index=close.index)
+    minus_dm = pd.Series(np.where((down_move > up_move) & (down_move > 0), down_move, 0.0), index=close.index)
+    prev_c = close.shift(1)
+    tr = pd.concat([(high - low), (high - prev_c).abs(), (low - prev_c).abs()], axis=1).max(axis=1)
+
+    atr = tr.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean().replace(0, np.nan)
+    pdi_s = 100.0 * (plus_dm.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean() / atr)
+    mdi_s = 100.0 * (minus_dm.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean() / atr)
+    dx = (100.0 * (pdi_s - mdi_s).abs() / (pdi_s + mdi_s).replace(0, np.nan))
+    adx_s = dx.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
+
+    adx = _last_valid(adx_s, 1)
+    pdi = _last_valid(pdi_s, 1)
+    mdi = _last_valid(mdi_s, 1)
+    if adx is None or pdi is None or mdi is None:
+        return None, None, None, "未知"
+    if adx >= 25:
+        status = "强多头趋势" if pdi >= mdi else "强空头趋势"
+    elif adx >= 18:
+        status = "多头趋势酝酿" if pdi >= mdi else "空头趋势偏弱"
+    else:
+        status = "箱体无序震荡"
+    return adx, pdi, mdi, status
+
+
+def _compute_obv_status(close: pd.Series, vol: pd.Series) -> str:
+    """计算 OBV 能量潮趋势及量价配合/背离状态。"""
+    if len(close) < 25 or (vol <= 0).all():
+        return "量能数据不足"
+    direction = np.sign(close.diff().fillna(0.0))
+    obv = (direction * vol).cumsum()
+    obv_ma20 = obv.rolling(20).mean()
+    cur_obv = float(obv.iloc[-1])
+    ma_obv = float(obv_ma20.iloc[-1]) if pd.notna(obv_ma20.iloc[-1]) else cur_obv
+    obv_slope_10 = cur_obv - float(obv.iloc[-11]) if len(obv) >= 12 else 0.0
+    price_slope_10 = float(close.iloc[-1]) - float(close.iloc[-11]) if len(close) >= 12 else 0.0
+
+    if price_slope_10 < 0 and obv_slope_10 > 0 and cur_obv >= ma_obv:
+        return "OBV底背离(缩量吸筹)"
+    if price_slope_10 > 0 and obv_slope_10 < 0 and cur_obv < ma_obv:
+        return "OBV顶背离(量价背离)"
+    if cur_obv >= ma_obv and obv_slope_10 >= 0:
+        return "OBV多头向上(量价齐升)"
+    if cur_obv < ma_obv and obv_slope_10 < 0:
+        return "OBV空头走弱(资金流出)"
+    return "OBV震荡持平"
 
 
 def analyze_technical(
     kline_records: List[Dict[str, Any]], quote: QuoteData, cfg: AppConfig
 ) -> TechnicalAnalysisResult:
-    """基于日K线计算趋势排列、乖离率、MACD/RSI/KDJ/布林带/ATR 及支撑阻力位。"""
+    """基于日K线计算全套机构级技术指标、K线形态、筹码与支撑阻力位。"""
     if not kline_records or len(kline_records) < 20:
         return TechnicalAnalysisResult(
             score=50.0,
@@ -42,7 +162,7 @@ def analyze_technical(
     vol = df["volume"].fillna(0.0)
     price = float(quote.price or close.iloc[-1])
 
-    # 均线系统
+    # 1. 均线系统与 20日 VWAP
     df["ma5"] = close.rolling(5).mean()
     df["ma10"] = close.rolling(10).mean()
     df["ma20"] = close.rolling(20).mean()
@@ -57,12 +177,16 @@ def analyze_technical(
     ma120 = _last_valid(df["ma120"])
     ma250 = _last_valid(df["ma250"])
 
-    # 乖离率 BIAS (daily_stock_analysis 防追高核心纪律)
+    typ_price = (high + low + close) / 3.0
+    vol20_sum = vol.tail(20).sum()
+    vwap20 = round(float((typ_price.tail(20) * vol.tail(20)).sum() / vol20_sum), 2) if vol20_sum > 0 else ma20
+
+    # 2. 乖离率 BIAS
     bias5 = round((price - ma5) / ma5 * 100.0, 2) if ma5 else None
     bias10 = round((price - ma10) / ma10 * 100.0, 2) if ma10 else None
     bias20 = round((price - ma20) / ma20 * 100.0, 2) if ma20 else None
 
-    # MACD (12, 26, 9)
+    # 3. MACD (12, 26, 9) + 柱动能 + 金叉/死叉天数
     ema12 = close.ewm(span=12, adjust=False).mean()
     ema26 = close.ewm(span=26, adjust=False).mean()
     df["macd_dif"] = ema12 - ema26
@@ -74,12 +198,21 @@ def analyze_technical(
     hist = _last_valid(df["macd_hist"])
     prev_dif = float(df["macd_dif"].iloc[-2]) if len(df) >= 2 else dif
     prev_dea = float(df["macd_dea"].iloc[-2]) if len(df) >= 2 else dea
+    prev_hist = float(df["macd_hist"].iloc[-2]) if len(df) >= 2 else hist
+    macd_cross_days = _compute_macd_cross_days(df["macd_dif"], df["macd_dea"])
+
+    macd_hist_trend = ""
+    if hist is not None and prev_hist is not None:
+        if hist >= 0:
+            macd_hist_trend = "红柱放大(动能增强)" if hist >= prev_hist else "红柱缩短(动能衰减)"
+        else:
+            macd_hist_trend = "绿柱缩短(空头衰竭)" if hist > prev_hist else "绿柱放大(空头加速)"
 
     if dif is not None and dea is not None:
         if prev_dif is not None and prev_dea is not None and prev_dif <= prev_dea and dif > dea:
-            macd_signal = "刚刚金叉（动能转强）"
+            macd_signal = "刚刚金叉（零轴上）" if dif >= 0 else "刚刚金叉（零轴下）"
         elif prev_dif is not None and prev_dea is not None and prev_dif >= prev_dea and dif < dea:
-            macd_signal = "刚刚死叉（动能转弱）"
+            macd_signal = "刚刚死叉（高位警惕）" if dif >= 0 else "刚刚死叉（零轴下）"
         elif dif > dea and dif > 0:
             macd_signal = "零轴上方多头区"
         elif dif > dea:
@@ -91,7 +224,7 @@ def analyze_technical(
     else:
         macd_signal = "未知"
 
-    # RSI(14) Wilder 平滑
+    # 4. RSI(14) Wilder 平滑
     delta = close.diff()
     gain = delta.clip(lower=0.0)
     loss = (-delta).clip(lower=0.0)
@@ -99,139 +232,217 @@ def analyze_technical(
     avg_loss = loss.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
     rs = avg_gain / avg_loss.replace(0, np.nan)
     df["rsi14"] = 100.0 - (100.0 / (1.0 + rs))
-    rsi14 = _last_valid(df["rsi14"])
+    rsi14 = _last_valid(df["rsi14"], 2)
     if rsi14 is None:
         rsi_status = "未知"
     elif rsi14 >= 75:
-        rsi_status = "严重超买（警惕短线回撤）"
+        rsi_status = "严重超买（警惕回撤）"
     elif rsi14 >= 65:
         rsi_status = "强势偏热"
     elif rsi14 <= 25:
-        rsi_status = "严重超卖（博弈反弹区）"
+        rsi_status = "严重超卖（博弈反弹）"
     elif rsi14 <= 35:
         rsi_status = "偏弱超卖"
     else:
         rsi_status = "中性健康区"
 
-    # KDJ (9, 3, 3)
+    # 5. KDJ (9, 3, 3) + 金叉/死叉/超买超卖信号
     low9 = low.rolling(9).min()
     high9 = high.rolling(9).max()
     rsv = ((close - low9) / (high9 - low9).replace(0, np.nan) * 100.0).fillna(50.0)
-    k_vals, d_vals = [], []
+    k_vals, d_vals, j_vals = [], [], []
     k, d = 50.0, 50.0
     for val in rsv:
         k = (2.0 / 3.0) * k + (1.0 / 3.0) * float(val)
         d = (2.0 / 3.0) * d + (1.0 / 3.0) * k
         k_vals.append(k)
         d_vals.append(d)
+        j_vals.append(3.0 * k - 2.0 * d)
+    df["kdj_k"] = k_vals
+    df["kdj_d"] = d_vals
+    df["kdj_j"] = j_vals
     kdj_k = round(k_vals[-1], 2)
     kdj_d = round(d_vals[-1], 2)
-    kdj_j = round(3 * kdj_k - 2 * kdj_d, 2)
+    kdj_j = round(j_vals[-1], 2)
+    prev_k = k_vals[-2] if len(k_vals) >= 2 else kdj_k
+    prev_d = d_vals[-2] if len(d_vals) >= 2 else kdj_d
 
-    # 布林带 Bollinger Bands (20, 2)
+    if prev_k <= prev_d and kdj_k > kdj_d:
+        kdj_signal = "低位超卖金叉" if kdj_d <= 35 else "KDJ金叉转强"
+    elif prev_k >= prev_d and kdj_k < kdj_d:
+        kdj_signal = "高位超买死叉" if kdj_d >= 70 else "KDJ死叉转弱"
+    elif kdj_j < 0:
+        kdj_signal = "极度超卖(J<0)"
+    elif kdj_j > 100:
+        kdj_signal = "超买钝化(J>100)"
+    elif kdj_k > kdj_d:
+        kdj_signal = "多头向上发散"
+    else:
+        kdj_signal = "空头向下调整"
+
+    # 6. CCI(14) 与 WR(14) 威廉指标
+    tp_ma14 = typ_price.rolling(14).mean()
+    mad14 = typ_price.rolling(14).apply(lambda x: np.mean(np.abs(x - np.mean(x))), raw=True).replace(0, np.nan)
+    cci_s = (typ_price - tp_ma14) / (0.015 * mad14)
+    cci14 = _last_valid(cci_s, 1)
+
+    low14 = low.rolling(14).min()
+    high14 = high.rolling(14).max()
+    wr_s = (high14 - close) / (high14 - low14).replace(0, np.nan) * 100.0
+    wr14 = _last_valid(wr_s, 1)
+
+    # 7. 布林带 Bollinger Bands (20, 2) + 收口变盘 Squeeze 检测
     std20 = close.rolling(20).std()
     df["boll_upper"] = df["ma20"] + 2.0 * std20
     df["boll_lower"] = df["ma20"] - 2.0 * std20
+    df["boll_width"] = (df["boll_upper"] - df["boll_lower"]) / df["ma20"].replace(0, np.nan) * 100.0
     boll_upper = _last_valid(df["boll_upper"])
     boll_mid = ma20
     boll_lower = _last_valid(df["boll_lower"])
+    boll_width = _last_valid(df["boll_width"], 2)
     boll_pos = None
     if boll_upper and boll_lower and boll_upper > boll_lower:
         boll_pos = round((price - boll_lower) / (boll_upper - boll_lower) * 100.0, 1)
 
-    # ATR(14) 真实波幅
+    is_squeeze = False
+    bw_hist = df["boll_width"].dropna().tail(120)
+    if boll_width is not None and len(bw_hist) >= 40:
+        bw_pct = float((bw_hist <= boll_width).mean() * 100.0)
+        is_squeeze = bw_pct <= 16.0
+
+    if boll_pos is None:
+        boll_status = "未知"
+    elif is_squeeze:
+        boll_status = "极度收口变盘区"
+    elif boll_pos > 100:
+        boll_status = "突破布林上轨(极强/防乖离)"
+    elif boll_pos >= 60:
+        boll_status = "中上轨强势通道"
+    elif boll_pos < 0:
+        boll_status = "跌破布林下轨(超卖偏离)"
+    elif boll_pos <= 40:
+        boll_status = "中下轨弱势通道"
+    else:
+        boll_status = "布林中轨平衡区"
+
+    # 8. ATR(14) + ADX(14) + OBV + 量比 + 单根K线解构
     prev_close_s = close.shift(1)
-    tr = pd.concat(
-        [(high - low), (high - prev_close_s).abs(), (low - prev_close_s).abs()],
-        axis=1,
-    ).max(axis=1)
+    tr = pd.concat([(high - low), (high - prev_close_s).abs(), (low - prev_close_s).abs()], axis=1).max(axis=1)
     df["atr14"] = tr.rolling(14).mean()
     atr14 = _last_valid(df["atr14"])
     atr_pct = round(atr14 / price * 100.0, 2) if (atr14 and price > 0) else None
 
-    # 量比（近1日 / 过去5日均量）
     vol_ratio = None
     if len(vol) >= 6 and vol.iloc[-6:-1].mean() > 0:
         vol_ratio = round(float(vol.iloc[-1] / vol.iloc[-6:-1].mean()), 2)
 
-    # 阶段涨跌幅
+    candle_desc = _describe_latest_candle(df, vol_ratio)
+    adx14, plus_di, minus_di, adx_status = _compute_adx14(high, low, close)
+    obv_status = _compute_obv_status(close, vol)
+
+    # 阶段涨跌幅与52周距离
     def _ret(n: int) -> Optional[float]:
         if len(close) > n and close.iloc[-1 - n] > 0:
             return round((price - float(close.iloc[-1 - n])) / float(close.iloc[-1 - n]) * 100.0, 2)
         return None
 
-    ret_5d = _ret(5)
-    ret_20d = _ret(20)
-    ret_60d = _ret(60)
-    ret_250d = _ret(250)
-
-    # 52周高低点距离
+    ret_5d, ret_20d, ret_60d, ret_250d = _ret(5), _ret(20), _ret(60), _ret(250)
     w52_high = quote.week52_high or float(high.tail(252).max())
     w52_low = quote.week52_low or float(low.tail(252).min())
     dist_high = round((price - w52_high) / w52_high * 100.0, 2) if w52_high else None
     dist_low = round((price - w52_low) / w52_low * 100.0, 2) if w52_low else None
 
-    # 趋势判定与技术面打分 (0-100)
+    # 9. 神奇九转 TD9 + 12类多K线形态/均线突破/跳空缺口/背离识别
+    td_seq = _compute_td_sequential(df)
+    patterns = _detect_patterns_and_divergence(df, td_seq, price, ma5, ma10, ma20, ma60, is_squeeze)
+    fib_levels = _compute_fibonacci_levels(df.tail(120))
+
+    # 10. 综合技术面量化评分 (0-100)
     score = 50.0
     highlights: List[str] = []
 
     if ma5 and ma10 and ma20:
         if ma5 > ma10 > ma20 and price >= ma20:
             trend_status = "多头排列"
-            score += 18
-            highlights.append(f"均线呈标准多头排列（MA5={ma5:.2f} > MA10={ma10:.2f} > MA20={ma20:.2f}），短中期趋势向上。")
+            score += 17
+            highlights.append(f"均线标准多头排列（MA5={ma5:.2f} > MA10={ma10:.2f} > MA20={ma20:.2f}），最新K线为「{candle_desc}」。")
         elif ma5 < ma10 < ma20 and price <= ma20:
             trend_status = "空头排列"
-            score -= 18
-            highlights.append(f"均线呈空头排列（MA5={ma5:.2f} < MA10={ma10:.2f} < MA20={ma20:.2f}），下行趋势尚未扭转。")
+            score -= 17
+            highlights.append(f"均线呈空头排列（MA5={ma5:.2f} < MA10={ma10:.2f} < MA20={ma20:.2f}），最新K线为「{candle_desc}」。")
         elif price > ma20:
             trend_status = "震荡偏强"
             score += 7
-            highlights.append(f"股价站上20日生命线（MA20={ma20:.2f}），处于震荡偏强修复阶段。")
+            highlights.append(f"股价站上20日生命线（MA20={ma20:.2f}），最新K线为「{candle_desc}」。")
         else:
             trend_status = "震荡偏弱"
             score -= 7
-            highlights.append(f"股价运行于20日均线（MA20={ma20:.2f}）下方，短线承压整理。")
+            highlights.append(f"股价运行于20日均线（MA20={ma20:.2f}）下方，最新K线为「{candle_desc}」。")
     else:
         trend_status = "震荡整理"
 
     if ma60:
-        if price > ma60:
-            score += 6
-        else:
-            score -= 6
+        score += 5 if price > ma60 else -5
     if ma250:
         if price > ma250:
             score += 6
-            highlights.append(f"股价位于250日年线（{ma250:.2f}）上方，长期牛熊分界偏多。")
+            highlights.append(f"股价位于250日年线（{ma250:.2f}）上方，长周期牛熊分界偏多。")
         else:
-            score -= 6
-            highlights.append(f"股价位于250日年线（{ma250:.2f}）下方，长期仍处筑底/承压区间。")
+            score -= 5
+            highlights.append(f"股价位于250日年线（{ma250:.2f}）下方，长期仍处筑底/修复区间。")
 
-    # MACD 加减分
+    # MACD + 柱动能评分
     if dif is not None and dea is not None:
-        if dif > dea and dif > 0:
-            score += 10
+        if "刚刚金叉" in macd_signal:
+            score += 11 if dif >= 0 else 7
+        elif "刚刚死叉" in macd_signal:
+            score -= 9
+        elif dif > dea and dif > 0:
+            score += 10 if "放大" in macd_hist_trend else 7
         elif dif > dea:
             score += 5
         elif dif < dea and dif < 0:
-            score -= 10
+            score -= 10 if "放大" in macd_hist_trend else 6
         else:
             score -= 5
-        highlights.append(f"MACD 处于「{macd_signal}」（DIF={dif:.3f}, DEA={dea:.3f}）。")
+        cross_txt = f"，金叉第{macd_cross_days}日" if (macd_cross_days and macd_cross_days > 0) else (f"，死叉第{abs(macd_cross_days)}日" if macd_cross_days else "")
+        highlights.append(f"MACD 处于「{macd_signal}」（DIF={dif:.3f}, DEA={dea:.3f}，{macd_hist_trend}{cross_txt}）。")
 
-    # RSI 评分
+    # KDJ 与 RSI 共振评分
+    if "低位超卖金叉" in kdj_signal:
+        score += 5
+        highlights.append(f"KDJ 触发「{kdj_signal}」（K={kdj_k:.1f}, D={kdj_d:.1f}, J={kdj_j:.1f}），短线反弹动能凝聚。")
+    elif "高位超买死叉" in kdj_signal:
+        score -= 5
+        highlights.append(f"KDJ 出现「{kdj_signal}」（K={kdj_k:.1f}, D={kdj_d:.1f}, J={kdj_j:.1f}），短线存震荡消化需求。")
+
     if rsi14 is not None:
         if 45 <= rsi14 <= 68:
-            score += 6
+            score += 5
         elif rsi14 > 78:
             score -= 8
-            highlights.append(f"RSI(14)={rsi14:.1f} 处于超买过热区，谨防短线获利回吐。")
+            highlights.append(f"RSI(14)={rsi14:.1f} 进入严重超买区，谨防短线获利回吐。")
         elif rsi14 < 28:
             score += 2
-            highlights.append(f"RSI(14)={rsi14:.1f} 进入深度超卖区，关注左侧企稳信号。")
+            highlights.append(f"RSI(14)={rsi14:.1f} 进入深度超卖区，关注左侧止跌企稳信号。")
 
-    # 乖离率追高惩戒（daily_stock_analysis 核心风控）
+    # OBV 与 ADX 加减分
+    if "底背离" in obv_status or "量价齐升" in obv_status:
+        score += 4
+        highlights.append(f"量价能量潮：{obv_status}，ADX={adx14 or '-'}（{adx_status}）。")
+    elif "顶背离" in obv_status or "资金流出" in obv_status:
+        score -= 4
+        highlights.append(f"量价能量潮：{obv_status}，ADX={adx14 or '-'}（{adx_status}）。")
+
+    # K线形态加减分
+    bull_pats = [p["name"] for p in patterns if p.get("signal") == "偏多"]
+    bear_pats = [p["name"] for p in patterns if p.get("signal") == "偏空"]
+    if bull_pats:
+        score += min(7.0, 3.5 * len(bull_pats))
+    if bear_pats:
+        score -= min(7.0, 3.5 * len(bear_pats))
+
+    # 乖离率防追高惩戒
     bias20_danger = float(cfg.get("risk.bias20_danger_pct", 15.0))
     bias20_warn = float(cfg.get("risk.bias20_warn_pct", 8.0))
     if bias20 is not None:
@@ -245,36 +456,30 @@ def analyze_technical(
             score += 6
             highlights.append(f"20日乖离率 {bias20:+.1f}% 贴近均线支撑，多头回踩买点性价比佳。")
 
-    # 支撑与阻力位估算（融合均线 + 近60/120日高低点 + 布林上下轨）
+    # 支撑与阻力位估算
     recent60 = df.tail(60)
     recent120 = df.tail(120)
-    cand_sup = [x for x in [ma10, ma20, ma60, ma250, boll_lower, float(recent60["low"].min()), float(recent120["low"].min())] if x and x < price * 0.995]
-    cand_res = [x for x in [ma10, ma20, ma60, ma250, boll_upper, float(recent60["high"].max()), w52_high] if x and x > price * 1.005]
-
+    cand_sup = [x for x in [ma10, ma20, ma60, ma250, vwap20, boll_lower, float(recent60["low"].min()), float(recent120["low"].min())] if x and x < price * 0.995]
+    cand_res = [x for x in [ma10, ma20, ma60, ma250, vwap20, boll_upper, float(recent60["high"].max()), w52_high] if x and x > price * 1.005]
     support_levels = _dedupe_levels(sorted(cand_sup, reverse=True), price)[:3]
     resistance_levels = _dedupe_levels(sorted(cand_res), price)[:3]
 
-    # 借鉴 go-stock / InStock：筹码分布 CYQ / Volume Profile
+    # CYQ 筹码分布
     chip_profile = _compute_chip_profile(df.tail(150), price)
     if chip_profile.get("winner_ratio_pct") is not None:
         wr = chip_profile["winner_ratio_pct"]
         poc = chip_profile["poc_price"]
         if wr <= 18:
-            highlights.append(f"筹码获利比例仅 {wr:.1f}%（平均成本 {chip_profile['avg_cost']:.2f}），上方套牢筹码较重，筹码峰 {poc:.2f} 构成强阻力。")
+            highlights.append(f"筹码获利比例仅 {wr:.1f}%（平均成本 {chip_profile['avg_cost']:.2f}），上方套牢盘较重，主筹峰 {poc:.2f}。")
         elif wr >= 82:
-            highlights.append(f"筹码获利比例高达 {wr:.1f}%（筹码峰 {poc:.2f}），多数持仓处于浮盈状态，需防范获利盘兑现。")
+            highlights.append(f"筹码获利比例高达 {wr:.1f}%（主筹峰 {poc:.2f}），多数持仓浮盈，需防获利盘兑现。")
         else:
-            highlights.append(f"筹码分布均衡（获利盘 {wr:.1f}%，平均成本 {chip_profile['avg_cost']:.2f}，主力筹码峰 {poc:.2f}）。")
-
-    # 借鉴 go-stock / tk-trade：神奇九转 TD Sequential + MACD 背离 + 经典 K 线形态
-    td_seq = _compute_td_sequential(df)
-    patterns = _detect_patterns_and_divergence(df, td_seq, price, ma20, ma60)
-    fib_levels = _compute_fibonacci_levels(df.tail(120))
+            highlights.append(f"筹码分布均衡（获利盘 {wr:.1f}%，平均成本 {chip_profile['avg_cost']:.2f}，主筹峰 {poc:.2f}）。")
 
     score = round(float(np.clip(score, 5.0, 95.0)), 1)
     signal = "看多" if score >= 62 else ("看空" if score <= 40 else "中性")
 
-    # 截取近 140 个交易日用于 Plotly 交互K线图
+    # 截取近 140 个交易日用于四联交互图表 (K线+均线+布林 / 成交量 / MACD / KDJ+RSI)
     plot_df = df.tail(140)
     chart_series = {
         "dates": plot_df["date"].tolist(),
@@ -287,11 +492,15 @@ def analyze_technical(
         "ma10": [round(float(x), 3) if pd.notna(x) else None for x in plot_df["ma10"]],
         "ma20": [round(float(x), 3) if pd.notna(x) else None for x in plot_df["ma20"]],
         "ma60": [round(float(x), 3) if pd.notna(x) else None for x in plot_df["ma60"]],
+        "ma250": [round(float(x), 3) if pd.notna(x) else None for x in plot_df["ma250"]],
         "boll_upper": [round(float(x), 3) if pd.notna(x) else None for x in plot_df["boll_upper"]],
         "boll_lower": [round(float(x), 3) if pd.notna(x) else None for x in plot_df["boll_lower"]],
         "macd_dif": [round(float(x), 4) if pd.notna(x) else None for x in plot_df["macd_dif"]],
         "macd_dea": [round(float(x), 4) if pd.notna(x) else None for x in plot_df["macd_dea"]],
         "macd_hist": [round(float(x), 4) if pd.notna(x) else None for x in plot_df["macd_hist"]],
+        "kdj_k": [round(float(x), 2) if pd.notna(x) else None for x in plot_df["kdj_k"]],
+        "kdj_d": [round(float(x), 2) if pd.notna(x) else None for x in plot_df["kdj_d"]],
+        "kdj_j": [round(float(x), 2) if pd.notna(x) else None for x in plot_df["kdj_j"]],
         "rsi14": [round(float(x), 2) if pd.notna(x) else None for x in plot_df["rsi14"]],
     }
 
@@ -312,17 +521,31 @@ def analyze_technical(
         macd_dea=dea,
         macd_hist=hist,
         macd_signal=macd_signal,
+        macd_hist_trend=macd_hist_trend,
+        macd_cross_days=macd_cross_days,
+        candle_desc=candle_desc,
         rsi14=rsi14,
         rsi_status=rsi_status,
         kdj_k=kdj_k,
         kdj_d=kdj_d,
         kdj_j=kdj_j,
+        kdj_signal=kdj_signal,
+        cci14=cci14,
+        wr14=wr14,
         boll_upper=boll_upper,
         boll_mid=boll_mid,
         boll_lower=boll_lower,
         boll_pos_pct=boll_pos,
+        boll_width_pct=boll_width,
+        boll_status=boll_status,
         atr14=atr14,
         atr_pct=atr_pct,
+        adx14=adx14,
+        plus_di=plus_di,
+        minus_di=minus_di,
+        adx_status=adx_status,
+        obv_status=obv_status,
+        vwap20=vwap20,
         volume_ratio_5d=vol_ratio,
         ret_5d_pct=ret_5d,
         ret_20d_pct=ret_20d,
@@ -363,7 +586,6 @@ def _compute_chip_profile(sub_df: pd.DataFrame, current_price: float, bins: int 
     dist = np.zeros(bins, dtype=float)
     step = (p_max - p_min) / bins
 
-    # 逐日用换手率（若缺失则按默认 1.2% 衰减）推进筹码分布：老筹码衰减、新成交按三角分布落在当日 [low, high]
     has_turn = "turnover" in sub_df.columns and (sub_df["turnover"].fillna(0) > 0).any()
     vol_mean = float(sub_df["volume"].replace(0, np.nan).mean() or 1.0)
     for _, row in sub_df.iterrows():
@@ -374,11 +596,9 @@ def _compute_chip_profile(sub_df: pd.DataFrame, current_price: float, bins: int 
             turn = min(0.30, max(0.004, 0.015 * (v / max(vol_mean, 1e-6))))
         dist *= (1.0 - turn)
 
-        # 当日新筹码集中在 (low, high, close) 三角区间
         day_w = np.zeros(bins, dtype=float)
         for i, c in enumerate(centers):
             if lo - step * 0.5 <= c <= hi + step * 0.5:
-                # 越靠近收盘价权重越高
                 span = max(hi - lo, step)
                 w = max(0.15, 1.0 - abs(c - cl) / span)
                 day_w[i] = w
@@ -395,7 +615,6 @@ def _compute_chip_profile(sub_df: pd.DataFrame, current_price: float, bins: int 
     poc_price = float(centers[poc_idx])
     winner_ratio = float(np.sum(dist[centers <= current_price]) * 100.0)
 
-    # 90% 筹码区间集中度 = (P95 - P05) / (P95 + P05) * 100%
     cdf = np.cumsum(dist)
     p05 = float(centers[min(bins - 1, int(np.searchsorted(cdf, 0.05)))])
     p95 = float(centers[min(bins - 1, int(np.searchsorted(cdf, 0.95)))])
@@ -445,10 +664,13 @@ def _detect_patterns_and_divergence(
     df: pd.DataFrame,
     td_seq: Dict[str, Any],
     price: float,
+    ma5: Optional[float],
+    ma10: Optional[float],
     ma20: Optional[float],
     ma60: Optional[float],
+    is_squeeze: bool = False,
 ) -> List[Dict[str, str]]:
-    """自动识别 MACD 顶/底背离、神奇九转、经典 K 线反转形态与突破/回踩信号（借鉴 InStock / tk-trade）。"""
+    """自动识别12类实战K线组合、均线共振、缺口、布林收口、神奇九转与MACD顶/底背离。"""
     signals: List[Dict[str, str]] = []
     if len(df) < 35:
         return signals
@@ -458,13 +680,13 @@ def _detect_patterns_and_divergence(
         is_low = td_seq.get("direction") == "down"
         signals.append(
             {
-                "name": f"神奇九转 · {'低9' if is_low else '高9'}",
+                "name": f"神奇九转·{'低9拐点' if is_low else '高9滞涨'}",
                 "signal": "偏多" if is_low else "偏空",
                 "detail": td_seq["label"],
             }
         )
 
-    # 2. MACD 顶/底背离检测（比较近 25 日与前 25~55 日极值）
+    # 2. MACD 顶/底背离检测
     sub = df.tail(55)
     if len(sub) >= 45 and "macd_dif" in sub.columns:
         prev_win = sub.iloc[:25]
@@ -474,9 +696,9 @@ def _detect_patterns_and_divergence(
         if p_low_curr < p_low_prev * 0.99 and d_low_curr > d_low_prev * 1.05 and d_low_curr < 0:
             signals.append(
                 {
-                    "name": "MACD 底背离信号",
+                    "name": "MACD底背离",
                     "signal": "偏多",
-                    "detail": f"股价创阶段新低（{p_low_curr:.2f} < {p_low_prev:.2f}），但 MACD DIF 未创新低，下行动能衰减。",
+                    "detail": f"股价创阶段新低（{p_low_curr:.2f} < {p_low_prev:.2f}），但 MACD DIF 未创新低，下行动能衰竭。",
                 }
             )
         p_hi_prev, p_hi_curr = float(prev_win["high"].max()), float(curr_win["high"].max())
@@ -484,49 +706,84 @@ def _detect_patterns_and_divergence(
         if p_hi_curr > p_hi_prev * 1.01 and d_hi_curr < d_hi_prev * 0.92 and d_hi_curr > 0:
             signals.append(
                 {
-                    "name": "MACD 顶背离警示",
+                    "name": "MACD顶背离",
                     "signal": "偏空",
                     "detail": f"股价创阶段新高（{p_hi_curr:.2f} > {p_hi_prev:.2f}），但 MACD DIF 走低，谨防动能衰竭回落。",
                 }
             )
 
-    # 3. 近 2 日经典 K 线形态（看涨/看跌吞没、锤子线/射击之星）
+    # 3. 经典双K与三K组合形态（吞没、锤子/流星、启明星/黄昏星、红三兵/三只乌鸦、跳空缺口、一阳穿三线）
     last = df.iloc[-1]
     prev = df.iloc[-2]
+    prev2 = df.iloc[-3]
+    o2, c2 = float(prev2["open"]), float(prev2["close"])
+    o0, c0, h0, l0 = float(prev["open"]), float(prev["close"]), float(prev["high"]), float(prev["low"])
     o1, c1, h1, l1 = float(last["open"]), float(last["close"]), float(last["high"]), float(last["low"])
-    o0, c0 = float(prev["open"]), float(prev["close"])
-    body1 = abs(c1 - o1)
+    body2, body0, body1 = abs(c2 - o2), abs(c0 - o0), abs(c1 - o1)
     upper1 = h1 - max(o1, c1)
     lower1 = min(o1, c1) - l1
     rng1 = max(h1 - l1, 1e-6)
 
-    if c0 < o0 and c1 > o1 and o1 <= c0 * 1.003 and c1 >= o0 * 0.997 and body1 > rng1 * 0.45:
-        signals.append({"name": "看涨吞没 (阳包阴)", "signal": "偏多", "detail": "最新阳线实体反包前日阴线，短线买盘承接转强。"})
-    elif c0 > o0 and c1 < o1 and o1 >= c0 * 0.997 and c1 <= o0 * 1.003 and body1 > rng1 * 0.45:
-        signals.append({"name": "看跌吞没 (阴包阳)", "signal": "偏空", "detail": "最新阴线实体吞没前日阳线，短线抛压增强。"})
-    elif lower1 >= body1 * 2.0 and upper1 <= body1 * 0.6 and rng1 / max(c1, 1e-6) >= 0.015:
-        signals.append({"name": "长下影锤子线", "signal": "偏多", "detail": "盘中探底回升留长下影，显示低位存在主动承接买盘。"})
-    elif upper1 >= body1 * 2.0 and lower1 <= body1 * 0.6 and rng1 / max(c1, 1e-6) >= 0.015:
-        signals.append({"name": "长上影射击之星", "signal": "偏空", "detail": "冲高回落留长上影，上方套牢或获利盘阻力较重。"})
+    # 向上/向下跳空未回补缺口
+    if l1 > h0 * 1.004:
+        signals.append({"name": "向上跳空缺口", "signal": "偏多", "detail": f"今日最低价 {l1:.2f} 高于昨日最高 {h0:.2f}，形成向上突破跳空缺口。"})
+    elif h1 < l0 * 0.996:
+        signals.append({"name": "向下跳空缺口", "signal": "偏空", "detail": f"今日最高价 {h1:.2f} 低于昨日最低 {l0:.2f}，形成向下破位缺口。"})
 
-    # 4. 放量突破 20 日平台 / 缩量回踩支撑（借鉴 InStock 选股策略）
+    # 一阳穿三线 (MA5/10/20)
+    if ma5 and ma10 and ma20 and c1 > o1:
+        min_ma, max_ma = min(ma5, ma10, ma20), max(ma5, ma10, ma20)
+        if o1 <= min_ma and c1 >= max_ma:
+            signals.append({"name": "一阳穿三线", "signal": "偏多", "detail": f"单根阳线一举站上 MA5/10/20 三条均线（{min_ma:.2f}~{max_ma:.2f}），多头强力反攻。"})
+
+    # 早晨之星(启明星) / 黄昏之星
+    if c2 < o2 and body2 / max(c2, 1e-6) >= 0.02 and body0 <= body2 * 0.35 and c1 > o1 and c1 >= (o2 + c2) / 2.0:
+        signals.append({"name": "早晨之星(启明星)", "signal": "偏多", "detail": "长阴后缩量星线企稳、第三日阳线收复失地，经典底部反转组合。"})
+    elif c2 > o2 and body2 / max(c2, 1e-6) >= 0.02 and body0 <= body2 * 0.35 and c1 < o1 and c1 <= (o2 + c2) / 2.0:
+        signals.append({"name": "黄昏之星", "signal": "偏空", "detail": "长阳后高位星线滞涨、第三日阴线杀跌，经典顶部反转警示。"})
+
+    # 红三兵 / 三只乌鸦
+    if (c2 > o2 and c0 > o0 and c1 > o1) and (c1 > c0 > c2) and (body1 / max(c1, 1e-6) >= 0.008):
+        signals.append({"name": "红三兵连阳", "signal": "偏多", "detail": "连续三日重心稳步上移收阳，买盘持续推进。"})
+    elif (c2 < o2 and c0 < o0 and c1 < o1) and (c1 < c0 < c2) and (body1 / max(c1, 1e-6) >= 0.008):
+        signals.append({"name": "三连阴走弱", "signal": "偏空", "detail": "连续三日重心下移收阴，短线空头占优。"})
+
+    # 吞没与锤头/射击之星
+    if c0 < o0 and c1 > o1 and o1 <= c0 * 1.003 and c1 >= o0 * 0.997 and body1 > rng1 * 0.45:
+        signals.append({"name": "看涨吞没(阳包阴)", "signal": "偏多", "detail": "最新阳线实体完全反包前日阴线，短线买盘强力承接。"})
+    elif c0 > o0 and c1 < o1 and o1 >= c0 * 0.997 and c1 <= o0 * 0.997 and body1 > rng1 * 0.45:
+        signals.append({"name": "看跌吞没(阴包阳)", "signal": "偏空", "detail": "最新阴线实体吞没前日阳线，短线抛压显著放大。"})
+    elif lower1 >= body1 * 2.0 and upper1 <= body1 * 0.6 and rng1 / max(c1, 1e-6) >= 0.015:
+        signals.append({"name": "长下影锤子线", "signal": "偏多", "detail": "盘中深幅探底后拉回留长下影，低位支撑承接有力。"})
+    elif upper1 >= body1 * 2.0 and lower1 <= body1 * 0.6 and rng1 / max(c1, 1e-6) >= 0.015:
+        signals.append({"name": "长上影射击之星", "signal": "偏空", "detail": "冲高遇阻回落留长上影，上方套牢或获利抛压较重。"})
+
+    # 4. 放量突破 20 日平台 / 缩量回踩支撑 / 布林极度收口
     high20_prev = float(df["high"].iloc[-21:-1].max())
     vol5_avg = float(df["volume"].iloc[-6:-1].mean() or 1.0)
     vol_now = float(last["volume"] or 0.0)
     if price > high20_prev and vol_now > vol5_avg * 1.3:
         signals.append(
             {
-                "name": "放量突破20日平台",
+                "name": "放量突破20日高点",
                 "signal": "偏多",
                 "detail": f"股价放量（{vol_now/vol5_avg:.1f}x 均量）突破近20日箱体上沿 {high20_prev:.2f}。",
             }
         )
-    elif ma20 and abs(price - ma20) / ma20 <= 0.015 and ma60 and price > ma60 and vol_now < vol5_avg * 0.95:
+    elif ma20 and abs(price - ma20) / ma20 <= 0.016 and ma60 and price > ma60 and vol_now < vol5_avg * 0.95:
         signals.append(
             {
-                "name": "缩量回踩MA20支撑",
+                "name": "缩量回踩MA20",
                 "signal": "偏多",
                 "detail": f"股价缩量回踩 20 日生命线（{ma20:.2f}）且站稳 60 日线，属经典低吸形态。",
+            }
+        )
+    if is_squeeze:
+        signals.append(
+            {
+                "name": "布林极度收口(变盘)",
+                "signal": "中性",
+                "detail": "布林带带宽压缩至近半年极低分位，多空波动率收敛，即将选择突破方向。",
             }
         )
 
