@@ -186,18 +186,10 @@ def _inject_cross_market_tab(
             'background:#0f172a;color:#fff;text-decoration:none;font-size:13px;font-weight:700;">'
             f'切换阅读 {sib_mkt}完整研报：{ _esc(sibling["name"]) } ({_esc(sibling["symbol"])} · {sibling["overall_score"]:.1f}分) →</a>'
         )
-    standalone_btn = (
-        f'<a href="{_esc(cross_standalone_file)}" '
-        'style="display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:9px;'
-        'background:#eff6ff;color:#1d4ed8;text-decoration:none;font-size:13px;font-weight:700;border:1px solid #bfdbfe;">'
-        '打开独立全景对比页 ↗</a>'
-        if cross_standalone_file
-        else ""
-    )
     action_bar = (
         f'<div class="card" style="padding:14px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:#f8fbff;border-color:#dbeafe;">'
         f'<div style="font-size:13.5px;color:#1e3a8a;font-weight:700;">⚖️ 已自动关联同公司跨市场标的，同页完成 A/H 折溢价、税后股息与真实市值口径核对</div>'
-        f'<div style="display:flex;gap:8px;flex-wrap:wrap;">{sib_btn}{standalone_btn}</div>'
+        f'<div style="display:flex;gap:8px;flex-wrap:wrap;">{sib_btn}</div>'
         f'</div>'
     )
 
@@ -526,12 +518,12 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         if cpath.exists():
             cross_embed_cache[cfile] = _extract_cross_embed(cpath.read_text(encoding="utf-8"))
 
-    needed_files = {s["report_file"] for s in stocks} | {c["file"] for c in comparisons}
+    # 仅在 docs/reports/ 输出纯净的个股深度研报（A+H 跨市场对比已全部内嵌进对应个股页内，不再额外堆叠对比专题页）
+    needed_files = {s["report_file"] for s in stocks}
     for old_f in out_reports.glob("*.html"):
         if old_f.name not in needed_files:
             old_f.unlink(missing_ok=True)
 
-    # 输出所有个股研报（对具备 A+H 关联的标的，直接在页面内无缝嵌入第 6 分栏『跨市场 A+H 对比』）
     for s in stocks:
         src = reports_dir / s["report_file"]
         if not src.exists():
@@ -544,7 +536,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         if cfile and cfile in cross_embed_cache:
             cards_html, chart_data = cross_embed_cache[cfile]
             if cards_html:
-                txt = _inject_cross_market_tab(txt, cards_html, chart_data, sib, cfile)
+                txt = _inject_cross_market_tab(txt, cards_html, chart_data, sib, "")
                 has_cross = True
 
         injected = _inject_back_bar(
@@ -556,20 +548,12 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         )
         (out_reports / s["report_file"]).write_text(injected, encoding="utf-8")
 
-    # 输出对比专题页
-    for c in comparisons:
-        src = reports_dir / c["file"]
-        if src.exists():
-            txt = src.read_text(encoding="utf-8")
-            injected = _inject_back_bar(txt, home_href="../index.html", title_hint=c["title"])
-            (out_reports / c["file"]).write_text(injected, encoding="utf-8")
-
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks),
-        "comparison_count": len(comparisons),
+        "comparison_count": 0,
         "stocks": stocks,
-        "comparisons": comparisons,
+        "comparisons": [],
     }
     (out_root / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1062,7 +1046,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <div class="logo"><span class="logo-mark">A</span>AlphaScope</div>
       <nav class="nav-tabs" role="tablist">
         <button class="ntab active" data-ptab="stocks">自选看盘</button>
-        <button class="ntab" data-ptab="compare">对比专题 ({len(comparisons)})</button>
         <button class="ntab" data-ptab="quad">质量×估值</button>
       </nav>
     </div>
@@ -1188,12 +1171,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <section id="card-view" class="card-grid" style="display:none;"></section>
   </div>
 
-  <!-- 面板 2：跨市场对比专题 -->
-  <div id="pp-compare" class="ppanel">
-    <div class="cmp-grid">{cmp_rows}</div>
-  </div>
-
-  <!-- 面板 3：全景四象限 -->
+  <!-- 面板 2：全景四象限 -->
   <div id="pp-quad" class="ppanel">
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
