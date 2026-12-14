@@ -168,17 +168,28 @@ class TickerResolver:
         return found
 
     def _fetch_eastmoney_linked_sibling(self, ticker: ResolvedTicker) -> Optional[ResolvedTicker]:
-        """读取东方财富 push2 官方 A↔H 关联字段 (f256=关联代码, f257=市场ID, f258=名称)。"""
+        """读取东方财富 push2 官方 A↔H 关联字段 (f256=关联代码, f257=市场ID, f258=名称)，带重试。"""
+        data = None
+        for _ in range(3):
+            try:
+                resp = self.session.get(
+                    "https://push2.eastmoney.com/api/qt/stock/get",
+                    params={
+                        "secid": ticker.eastmoney_secid,
+                        "fields": "f57,f58,f256,f257,f258",
+                    },
+                    timeout=self.timeout,
+                )
+                if resp.status_code == 200:
+                    d = (resp.json() or {}).get("data")
+                    if isinstance(d, dict):
+                        data = d
+                        break
+            except Exception:
+                continue
+        if not data:
+            return None
         try:
-            resp = self.session.get(
-                "https://push2.eastmoney.com/api/qt/stock/get",
-                params={
-                    "secid": ticker.eastmoney_secid,
-                    "fields": "f57,f58,f256,f257,f258",
-                },
-                timeout=self.timeout,
-            )
-            data = (resp.json() or {}).get("data") or {}
             # 顺便补全主标的中文名
             if data.get("f58") and (not ticker.name or ticker.name == ticker.symbol):
                 ticker.name = str(data["f58"]).strip()

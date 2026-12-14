@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>中国海油 · 跨市场多地上市联合调研 · AlphaScope</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-alt: #f9fafb;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --line: #e5e9f0;
+  --line-soft: #f1f5f9;
+  --brand: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --green: #047857;
+  --green-soft: #ecfdf5;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --red: #be123c;
+  --red-soft: #fff1f2;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  line-height: 1.68;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+.num { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 72px; }
+
+/* 顶部克制浅色机构页头 */
+.header-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--brand);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 26px 30px 22px;
+  margin-bottom: 18px;
+}
+.head-row {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap;
+}
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 6px;
+}
+.chip {
+  display: inline-flex; align-items: center; padding: 2px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: #f1f5f9; color: var(--ink-2);
+}
+.chip-ok { background: var(--green-soft); color: var(--green); }
+.chip-warn { background: var(--amber-soft); color: var(--amber); }
+.chip-bad { background: var(--red-soft); color: var(--red); }
+.chip-blue { background: var(--brand-soft); color: var(--brand); }
+.stock-h1 {
+  margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink);
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+}
+.stock-code { font-size: 16px; font-weight: 600; color: var(--muted); }
+.price-strip {
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 12px;
+}
+.price-big { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.price-cur { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 3px; }
+.chg-pill { font-size: 14px; font-weight: 700; padding: 3px 10px; border-radius: 8px; }
+.chg-red { background: #fef2f2; color: #dc2626; }
+.chg-green { background: #ecfdf5; color: #059669; }
+.meta-inline { font-size: 13.5px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+.meta-inline strong { color: var(--ink-2); font-weight: 600; }
+
+/* 右侧环形评分仪 */
+.score-panel {
+  display: flex; align-items: center; gap: 16px;
+  background: var(--surface-alt); border: 1px solid var(--line);
+  border-radius: 14px; padding: 14px 20px; min-width: 245px;
+}
+.ring-wrap { position: relative; width: 68px; height: 68px; flex: none; }
+.ring-wrap svg { transform: rotate(-90deg); width: 68px; height: 68px; }
+.ring-num {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 800; line-height: 1;
+}
+.ring-num small { font-size: 10px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.rating-label { font-size: 12px; color: var(--muted); }
+.rating-big { font-size: 21px; font-weight: 800; line-height: 1.25; }
+.rating-act { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+
+.head-foot {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  font-size: 12.5px; color: var(--muted);
+}
+
+/* 吸顶分段导航 Tab 栏 */
+.tab-bar-wrap {
+  position: sticky; top: 44px; z-index: 90;
+  background: rgba(246, 247, 249, 0.92); backdrop-filter: blur(10px);
+  padding: 10px 0 14px; margin-bottom: 10px;
+}
+.tab-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 6px; box-shadow: var(--shadow);
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.tab-group { display: flex; gap: 4px; flex: 1; min-width: max-content; }
+.tab-btn {
+  border: none; background: transparent; color: var(--muted);
+  font-size: 13.5px; font-weight: 600; padding: 9px 15px; border-radius: 10px;
+  cursor: pointer; white-space: nowrap; transition: all .15s ease;
+  font-family: inherit;
+}
+.tab-btn:hover { background: var(--surface-alt); color: var(--ink); }
+.tab-btn.active {
+  background: var(--ink); color: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+.btn-expand {
+  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
+  font-size: 12.5px; font-weight: 600; padding: 7px 12px; border-radius: 9px;
+  cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.btn-expand:hover { border-color: #cbd5e1; background: #fff; }
+.tab-panel { display: none; animation: fadeIn .18s ease; }
+.tab-panel.active { display: block; }
+body.show-all .tab-panel { display: block !important; }
+body.show-all .panel-divider { display: flex !important; }
+.panel-divider {
+  display: none; align-items: center; gap: 10px; margin: 28px 0 14px;
+  font-size: 13px; font-weight: 700; color: var(--brand); letter-spacing: 0.06em;
+}
+.panel-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* 通用卡片与排版 */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 22px 26px;
+  margin-bottom: 18px;
+}
+.sec-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.sec-title {
+  margin: 0; font-size: 17px; font-weight: 700; color: var(--ink);
+  display: flex; align-items: center; gap: 9px;
+}
+.sec-dot { width: 4px; height: 17px; border-radius: 3px; background: var(--brand); flex: none; }
+.sec-sub { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+
+/* 速读三句话 */
+.quick-box {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border-left: 4px solid var(--brand);
+}
+.quick-list { margin: 0; padding-left: 20px; }
+.quick-list li { margin: 9px 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; }
+
+/* 栅格系统 */
+.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+@media (max-width: 960px) {
+  .grid-5 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 18px 14px 56px; }
+  .header-card, .card { padding: 18px 16px; }
+  .stock-h1 { font-size: 24px; }
+  .price-big { font-size: 26px; }
+  .grid-5, .grid-3 { grid-template-columns: 1fr; }
+}
+
+.kpi-tile {
+  background: var(--surface-alt); border: 1px solid var(--line);
+  border-radius: 12px; padding: 14px 16px;
+}
+.kpi-k { font-size: 12px; color: var(--muted); font-weight: 600; }
+.kpi-v { font-size: 18.5px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+.kpi-s { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+/* 纪律检查卡 */
+.chk-card {
+  border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.chk-pass { background: #f3fbf7; border-color: #bbf7d0; }
+.chk-warn { background: #fffcf0; border-color: #fde68a; }
+.chk-fail { background: #fff5f6; border-color: #fecdd3; }
+.chk-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 13.5px; }
+.chk-val { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.chk-desc { font-size: 12.5px; color: var(--ink-2); }
+
+/* 多空与证伪双栏 */
+.pane-bull { background: #f3fbf7; border: 1px solid #bbf7d0; border-radius: 12px; padding: 18px 20px; }
+.pane-bear { background: #fff5f6; border: 1px solid #fecdd3; border-radius: 12px; padding: 18px 20px; }
+.pane-track { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px 20px; }
+.pane-bull h3 { margin: 0 0 10px; font-size: 15px; color: var(--green); }
+.pane-bear h3 { margin: 0 0 10px; font-size: 15px; color: var(--red); }
+.pane-track h3 { margin: 0 0 10px; font-size: 15px; color: var(--brand); }
+.clean-ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); }
+.clean-ul li { margin: 7px 0; }
+
+/* 提示条 */
+.callout {
+  margin-top: 14px; border-radius: 11px; padding: 13px 16px; font-size: 13.5px; line-height: 1.7;
+}
+.callout-blue { background: #f3f7fd; border: 1px solid #cfe0fa; color: #1e3a8a; }
+.callout-warn { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+.callout-green { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+
+/* 大师卡片 */
+.master-card {
+  border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface-alt);
+}
+.master-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.master-name { font-weight: 700; font-size: 14.5px; color: var(--ink); }
+.master-style { font-size: 12px; color: var(--muted); }
+.bar-track { height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 10px 0; }
+.bar-fill { height: 100%; border-radius: 99px; }
+.master-sum { font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+.master-reasons { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+.master-reasons li { margin: 3px 0; }
+
+/* 表格 */
+.table-wrap { overflow-x: auto; }
+table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.data-table th {
+  text-align: left; background: #f8fafc; color: var(--muted); font-weight: 600;
+  font-size: 12.5px; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+table.data-table td {
+  padding: 10px 12px; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); vertical-align: middle;
+}
+table.data-table tr:last-child td { border-bottom: none; }
+table.data-table tbody tr:hover td { background: #fafcff; }
+tr.row-critical td { background: #fff1f2 !important; color: var(--ink); font-weight: 700; }
+tr.row-critical td:first-child::after { content: " ← 临界"; color: var(--red); font-size: 11.5px; font-weight: 800; }
+
+/* 结构性变量卡片 */
+.struct-item {
+  background: var(--surface-alt); border: 1px solid var(--line); border-radius: 12px; padding: 15px 17px;
+}
+.struct-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 5px; }
+.struct-desc { font-size: 13px; color: var(--ink-2); margin: 0; line-height: 1.65; }
+
+/* 资讯流 */
+.feed-list { list-style: none; padding: 0; margin: 0; }
+.feed-list li {
+  display: flex; align-items: baseline; gap: 10px; padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft); font-size: 13.5px;
+}
+.feed-list li:last-child { border-bottom: none; }
+.feed-list a { color: var(--brand); text-decoration: none; }
+.feed-list a:hover { text-decoration: underline; }
+
+.chart-box { width: 100%; height: 350px; }
+.chart-tall { width: 100%; height: 470px; }
+
+.footer {
+  margin-top: 26px; padding: 18px 22px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; font-size: 12.5px; color: var(--muted); line-height: 1.85;
+}
+@media print {
+  body { background: #fff; }
+  .tab-bar-wrap { display: none !important; }
+  .tab-panel { display: block !important; }
+  .panel-divider { display: flex !important; }
+  .card, .header-card { box-shadow: none; break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div id="alphascope-portal-nav" style="position:sticky;top:0;z-index:999;height:44px;background:rgba(255,255,255,0.92);backdrop-filter:blur(10px);border-bottom:1px solid #e5e9f0;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">
+  <a href="../index.html" style="color:#0f172a;text-decoration:none;font-weight:700;font-size:13.5px;display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:8px;background:#f1f5f9;">← 返回 AlphaScope 首页</a>
+  <span style="color:#64748b;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">中国海油 · 跨市场多地上市联合调研</span>
+</div>
+
+<div class="wrap">
+  <header class="header-card">
+    <div class="eyebrow"><span class="chip chip-blue">跨市场横向对比</span><span class="chip">共 2 个上市标的</span></div>
+    <h1 class="stock-h1">中国海油 · 跨市场多地上市联合调研</h1>
+    <div class="head-foot">
+      <span>生成时间：2026-12-14 15:02:41 ｜ 点击下方标的名称可直达各自单股深度交互研报</span>
+    </div>
+  </header>
+
+  
+            <div class="card">
+              <div class="sec-head">
+                <h2 class="sec-title"><span class="sec-dot"></span>A / H 跨市场核心指标速览</h2>
+                <span class="sec-sub num">实时汇率：1 HKD = 0.9000 CNY</span>
+              </div>
+              <div class="grid-5">
+                <div class="kpi-tile">
+                  <div class="kpi-k">A/H 溢价率</div>
+                  <div class="kpi-v num" style="color:var(--red);">+53.4%</div>
+                  <div class="kpi-s">H股较A股便宜约 34.8%</div>
+                </div>
+                <div class="kpi-tile">
+                  <div class="kpi-k">A股现价 (600938)</div>
+                  <div class="kpi-v num">29.24 CNY</div>
+                  <div class="kpi-s num">PE 8.75x ｜ 评分 72.6</div>
+                </div>
+                <div class="kpi-tile">
+                  <div class="kpi-k">港股现价 (00883)</div>
+                  <div class="kpi-v num">21.18 HKD</div>
+                  <div class="kpi-s num">折合 19.06 CNY ｜ PE 6.50x</div>
+                </div>
+                <div class="kpi-tile">
+                  <div class="kpi-k">A股股息率</div>
+                  <div class="kpi-v num" style="color:var(--green);">4.41%</div>
+                  <div class="kpi-s">持股满 1 年免红利税</div>
+                </div>
+                <div class="kpi-tile">
+                  <div class="kpi-k">港股股息率 (税前 / 税后)</div>
+                  <div class="kpi-v num" style="color:var(--green);">7.03%</div>
+                  <div class="kpi-s num">港股通税后约 5.62%</div>
+                </div>
+              </div>
+              <div class="callout callout-blue"><strong>跨市场优选结论：</strong>同股同权下，A股较H股溢价 +53.4%（港股折合 19.06 CNY，便宜约 34.8%）。港股即便按 20% 港股通红利税折算，税后股息率仍约 5.62% vs A股 4.41%，具备港股通/港股账户优先考虑 H股，A股账户围绕 A股支撑带分批配置。</div>
+              <div class="callout callout-warn"><strong>双条件建仓纪律：</strong>将建仓锚从单一『油价区间』升级为【估值 + 油价双条件共振】：估值端要求 H 股 PB ≤ 1.0x / 税前股息率 ≥ 6%（或 A 股股息率 ≥ 5%），情景端要求 2027 年布伦特预期中枢 ≥ 69 美元/桶；两条件同时满足再分批加仓，远比单纯『跌破技术平台抄底』更可靠。</div>
+            </div>
+            
+                <div class="card">
+                  <div class="sec-head">
+                    <h2 class="sec-title"><span class="sec-dot"></span>市值口径对账（三个数，回答三个不同的问题）</h2>
+                    <span class="sec-sub num">实时汇率：1 HKD = 0.9000 CNY</span>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead><tr><th>市值 / 估值口径</th><th>计算方法</th><th>测算结果</th><th>回答什么问题</th></tr></thead>
+                      <tbody>
+                        <tr><td>A股行情软件“总市值”</td><td class="num">475.30 亿总股本 × 29.24 CNY</td><td class="num"><strong>13,898 亿 CNY</strong></td><td><span class="chip chip-bad">系统性偏高</span>（未扣 H股折价）</td></tr>
+                        <tr style="background:#f3fbf7;"><td><strong>A+H 分部加权真实市值（市值2）</strong></td><td class="num">29.90 亿A × 29.24 + 445.40 亿H × 21.18 × 0.9000</td><td class="num"><strong>9,364 亿 CNY</strong>（动态PE 5.9x）</td><td><span class="chip chip-ok">公司整体值多少</span>（H股占 93.7%）</td></tr>
+                        <tr><td>A股买入者视角（600938）</td><td class="num">A股现价 29.24 CNY</td><td class="num"><strong>PE 8.8x</strong> ｜ 股息 4.41%</td><td>买 A股这一笔贵不贵</td></tr>
+                        <tr><td>H股买入者视角（00883）</td><td class="num">H股现价 21.18 HKD（折 19.06 CNY）</td><td class="num"><strong>PE 6.5x</strong> ｜ 税后息 5.62%</td><td>买港股这一笔贵不贵</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="callout callout-green">
+                    <strong>口径核心提示：</strong>行情软件的 13,898 亿与加权真实市值 9,364 亿相差约 <strong>4,533 亿</strong>，本质是 A/H 溢价所致（A股总市值与H股总市值均为全股本口径，不可直接相加）。
+                  </div>
+                </div>
+
+  <div class="card">
+    <div class="sec-head">
+      <h2 class="sec-title"><span class="sec-dot"></span>综合量化排名总览</h2>
+      <span class="sec-sub">基本面 / 估值 / 技术面 并列对比</span>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>排名</th><th>标的（点击查看详情）</th><th>市场</th><th>最新价</th><th>综合分</th><th>评级</th><th>基/估/技</th><th>ROE</th><th>PE-TTM</th><th>股息率</th><th>估值空间</th><th>建议策略</th></tr>
+        </thead>
+        <tbody><tr>
+          <td class="num"><strong>#1</strong></td>
+          <td><a href="00883_HK_20261214.html" style="font-weight:700;color:var(--brand);text-decoration:none;">中国海洋石油 (00883) →</a></td>
+          <td><span class="chip">HK</span></td>
+          <td class="num">21.18 HKD</td>
+          <td class="num"><strong>76.2</strong></td>
+          <td><span class="chip" style="background:#f0fdf4;color:#15803d;">建议买入</span></td>
+          <td class="num">86 / 88 / 36</td>
+          <td class="num">17.0%</td>
+          <td class="num">6.5x</td>
+          <td class="num">7.03%</td>
+          <td class="num">+66.9%</td>
+          <td>回调低吸 / 分批配置</td>
+        </tr><tr>
+          <td class="num"><strong>#2</strong></td>
+          <td><a href="600938_A_20261214.html" style="font-weight:700;color:var(--brand);text-decoration:none;">中国海油 (600938) →</a></td>
+          <td><span class="chip">A</span></td>
+          <td class="num">29.24 CNY</td>
+          <td class="num"><strong>72.6</strong></td>
+          <td><span class="chip" style="background:#f0fdf4;color:#15803d;">建议买入</span></td>
+          <td class="num">89 / 88 / 10</td>
+          <td class="num">14.1%</td>
+          <td class="num">8.8x</td>
+          <td class="num">4.41%</td>
+          <td class="num">+34.6%</td>
+          <td>回调低吸 / 分批配置</td>
+        </tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>基本面质量 × 估值性价比 四象限</h2>
+        <span class="sec-sub">右上角 = 好公司 + 好价格</span>
+      </div>
+      <div id="cmp-quad" class="chart-box"></div>
+    </div>
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>分项量化得分对比</h2>
+        <span class="sec-sub">四维横向强弱一眼分明</span>
+      </div>
+      <div id="cmp-bars" class="chart-box"></div>
+    </div>
+  </div>
+
+  <footer class="footer">免责声明：本对比看板基于公开市场数据自动生成，仅供投资研究对比参考，不构成任何证券买卖要约。</footer>
+</div>
+<script>
+const C = {"names": ["中国海洋石油(00883·HK)", "中国海油(600938·A)"], "overall": [76.2, 72.6], "fund": [86.0, 89.0], "val": [88.0, 88.0], "tech": [36.0, 10.0], "health": [95.0, 95.0]};
+const cfg = {responsive: true, displaylogo: false};
+const fontCfg = {family: 'PingFang SC, Microsoft YaHei, sans-serif', size: 12};
+
+Plotly.newPlot('cmp-quad', [{
+  type:'scatter', mode:'markers+text', x:C.val, y:C.fund, text:C.names, textposition:'top center',
+  marker:{size:C.overall.map(v=>Math.max(15,v*0.4)), color:C.overall, colorscale:'Viridis', showscale:true, colorbar:{title:'综合分'}}
+}], {
+  xaxis:{title:'估值性价比得分 →（越右越低估）', range:[0,102]},
+  yaxis:{title:'基本面质量得分 →（越上越优质）', range:[0,102]},
+  shapes:[
+    {type:'line', x0:55, x1:55, y0:0, y1:102, line:{color:'#cbd5e1', dash:'dot'}},
+    {type:'line', x0:0, x1:102, y0:55, y1:55, line:{color:'#cbd5e1', dash:'dot'}}
+  ],
+  annotations:[
+    {x:82, y:96, text:'黄金击球区（质优价廉）', showarrow:false, font:{color:'#047857', size:11.5}},
+    {x:24, y:96, text:'好公司但偏贵', showarrow:false, font:{color:'#b45309', size:11.5}}
+  ],
+  margin:{t:20, b:46, l:54, r:20}, paper_bgcolor:'transparent', plot_bgcolor:'#fafbfd', font:fontCfg
+}, cfg);
+
+Plotly.newPlot('cmp-bars', [
+  {type:'bar', name:'基本面', x:C.names, y:C.fund, marker:{color:'#1d4ed8'}},
+  {type:'bar', name:'估值', x:C.names, y:C.val, marker:{color:'#059669'}},
+  {type:'bar', name:'技术面', x:C.names, y:C.tech, marker:{color:'#d97706'}},
+  {type:'bar', name:'财务安全', x:C.names, y:C.health, marker:{color:'#7c3aed'}}
+], {
+  barmode:'group', yaxis:{range:[0,102], title:'得分'}, legend:{orientation:'h', y:1.12},
+  margin:{t:36, b:56, l:46, r:16}, paper_bgcolor:'transparent', plot_bgcolor:'transparent', font:fontCfg
+}, cfg);
+</script>
+</body>
+</html>
