@@ -1004,8 +1004,12 @@ body.dark .ind-pill {{ background: #1a2234; }}
       <span class="muted" style="font-size:12px;font-weight:500;">· {len(stocks)} 只 · 均分 {avg_score:.1f}</span>
     </div>
     <div class="nav-right">
-      <span class="nav-meta num">更新：{_esc(updated_at)}</span>
+      <div class="seg-group" id="nav-view-tabs" title="切换列表或卡片视图（自动记忆偏好）">
+        <button class="seg-btn active" data-view="table">📋 列表视图</button>
+        <button class="seg-btn" data-view="cards">🃏 卡片视图</button>
+      </div>
       <button id="theme-toggle" class="theme-btn" type="button">🌙 同花顺深黑</button>
+      <span class="nav-meta num">更新：{_esc(updated_at)}</span>
     </div>
   </div>
 </nav>
@@ -1453,34 +1457,63 @@ function renderAll() {{
     cardEl.innerHTML = list.map(s => {{
       const chg = Number(s.change_pct || 0);
       const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+      const bCls = s.board === '科' ? 'btag btag-star'
+        : (s.board === '创' ? 'btag btag-chi'
+        : (s.market === 'HK' ? 'btag btag-hk'
+        : (s.market === 'US' ? 'btag btag-us' : 'btag')));
       const rSt = rStyles[s.rating] || '';
+      const scoreColor = s.overall_score >= 67 ? (isDark ? '#4ade80' : '#15803d')
+        : (s.overall_score >= 56 ? (isDark ? '#60a5fa' : '#2563eb')
+        : (s.overall_score >= 45 ? (isDark ? '#fbbf24' : '#b45309') : (isDark ? '#f87171' : '#dc2626')));
+      const upVal = s.upside_pct;
+      const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
+      const profVal = s.profit_yoy_pct;
+      const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
+      const ahTag = s.cross_href
+        ? `<a class="ah-mini" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达跨市场 A+H 对比">A+H</a>` : '';
+      const hotWarn = (s.bias20_pct !== null && s.bias20_pct >= 15)
+        ? `<span class="warn-dot" title="短线乖离偏高 BIAS20=${{fmt(s.bias20_pct,'%',1,true)}}，防追高">🔥</span>` : '';
+      const rfWarn = (s.red_flags_cnt >= 3)
+        ? `<span class="warn-dot" title="触发 ${{s.red_flags_cnt}} 项财务排雷提示">⚠️</span>` : '';
       return `<article class="stock-card" style="cursor:pointer;" onclick="window.location.href='${{esc(s.report_href)}}'">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-          <div>
-            <div style="font-weight:800;font-size:15.5px;">${{esc(s.name)}} <span class="num muted" style="font-size:12px;">${{esc(s.symbol)}}</span></div>
-            <div class="muted" style="font-size:12px;margin-top:2px;">${{esc(s.board)}} · ${{esc(s.industry)}}</div>
+          <div style="min-width:0;">
+            <div class="name-wrap">
+              <span class="${{bCls}}">${{esc(s.board)}}</span>
+              <span style="font-weight:800;font-size:15.5px;">${{esc(s.name)}}</span>
+              <span class="num muted" style="font-size:12px;">${{esc(s.symbol)}}</span>
+              ${{ahTag}}
+            </div>
+            <div style="margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="ind-pill">${{esc(s.industry)}}</span>
+              <span class="muted" style="font-size:11.5px;">${{esc(s.trend_status)}}</span>
+            </div>
           </div>
-          <div style="text-align:right;">
-            <div class="num" style="font-size:19px;font-weight:800;">${{Number(s.overall_score).toFixed(1)}}</div>
-            <span class="r-badge" style="${{rSt}}">${{esc(s.rating)}}</span>
+          <div style="text-align:right;flex-shrink:0;">
+            <div class="num" style="font-size:21px;font-weight:800;line-height:1.1;color:${{scoreColor}};">${{Number(s.overall_score).toFixed(1)}}</div>
+            <span class="r-badge" style="${{rSt}}margin-top:3px;">${{esc(s.rating)}}</span>
           </div>
         </div>
         <div class="num" style="display:flex;align-items:baseline;gap:10px;">
-          <span class="${{chgCls}}" style="font-size:18px;">${{Number(s.price).toFixed(2)}}</span>
+          <span class="${{chgCls}}" style="font-size:19px;">${{curPrefix}}${{Number(s.price).toFixed(2)}}</span>
           <span class="${{chgCls}}" style="font-size:13px;">${{fmt(s.change_pct,'%',2,true)}}</span>
-          <span class="muted" style="margin-left:auto;font-size:12px;">${{esc(s.trend_status)}}</span>
+          <span class="muted" style="margin-left:auto;font-size:11.5px;">买区 ${{esc(s.ideal_buy_zone || '—')}}</span>
         </div>
-        <div class="num" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;border-radius:8px;background:var(--surface-alt);font-size:12px;">
-          <div><div class="muted">PE</div><b>${{fmt(s.pe_ttm,'x',1)}}</b></div>
-          <div><div class="muted">股息</div><b>${{fmt(s.dividend_yield_pct,'%',2)}}</b></div>
-          <div><div class="muted">空间</div><b>${{fmt(s.upside_pct,'%',1,true)}}</b></div>
+        <div class="num" style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px 8px;padding:9px 10px;border-radius:8px;background:var(--surface-alt);border:1px solid var(--line-soft);font-size:12px;">
+          <div><div class="muted" style="font-size:11px;">PE-TTM</div><b>${{fmt(s.pe_ttm,'x',1)}}</b></div>
+          <div><div class="muted" style="font-size:11px;">股息率</div><b>${{fmt(s.dividend_yield_pct,'%',2)}}</b></div>
+          <div><div class="muted" style="font-size:11px;">估值空间</div><b class="${{upCls}}">${{fmt(s.upside_pct,'%',1,true)}}</b></div>
+          <div><div class="muted" style="font-size:11px;">ROE</div><b>${{fmt(s.roe_pct,'%',1)}}</b></div>
+          <div><div class="muted" style="font-size:11px;">净利同比</div><b class="${{profCls}}">${{fmt(s.profit_yoy_pct,'%',1,true)}}</b></div>
+          <div><div class="muted" style="font-size:11px;">获利盘</div><b>${{fmt(s.cyq_winner_pct,'%',0)}}</b></div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;padding-top:6px;border-top:1px solid var(--line-soft);">
-          <span class="muted">策略：<strong style="color:var(--ink);">${{esc(s.action_label)}}</strong></span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;padding-top:7px;border-top:1px solid var(--line-soft);margin-top:auto;">
+          <span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">策略：<strong style="color:var(--ink);">${{esc(s.action_label)}}</strong>${{hotWarn}}${{rfWarn}}</span>
           <a class="open-mini" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">研报 →</a>
         </div>
       </article>`;
-    }}).join('') || '<div class="empty-box" style="grid-column:1/-1;">无匹配标的</div>';
+    }}).join('') || '<div class="empty-box" style="grid-column:1/-1;">未匹配到标的，可点击“清空全部筛选”恢复。</div>';
   }}
 
   updateHeaderIndicators();
@@ -1734,14 +1767,23 @@ document.querySelectorAll('#rating-pills .kpi-pill').forEach(btn => {{
   }});
 }});
 
-document.querySelectorAll('#view-tabs .seg-btn').forEach(btn => {{
+function applyView(viewName, save = true) {{
+  activeView = (viewName === 'cards') ? 'cards' : 'table';
+  document.querySelectorAll('#view-tabs .seg-btn, #nav-view-tabs .seg-btn').forEach(b => {{
+    b.classList.toggle('active', b.dataset.view === activeView);
+  }});
+  document.getElementById('table-view').style.display = activeView === 'table' ? 'block' : 'none';
+  document.getElementById('card-view').style.display = activeView === 'cards' ? 'grid' : 'none';
+  if (save) {{
+    try {{ localStorage.setItem('alphascope_view', activeView); }} catch (e) {{}}
+  }}
+  renderAll();
+}}
+
+document.querySelectorAll('#view-tabs .seg-btn, #nav-view-tabs .seg-btn').forEach(btn => {{
   btn.addEventListener('click', () => {{
-    document.querySelectorAll('#view-tabs .seg-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    activeView = btn.dataset.view;
-    document.getElementById('table-view').style.display = activeView === 'table' ? 'block' : 'none';
-    document.getElementById('card-view').style.display = activeView === 'cards' ? 'grid' : 'none';
-    renderAll();
+    document.querySelector('.ptab[data-ptab="stocks"]').click();
+    applyView(btn.dataset.view, true);
   }});
 }});
 
@@ -1792,11 +1834,14 @@ function applyTheme(dark) {{
 themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
 syncMarketUI();
 try {{
-  if (localStorage.getItem('alphascope_theme') === 'dark') applyTheme(true);
-  else renderAll();
-}} catch (e) {{
-  renderAll();
-}}
+  const savedView = localStorage.getItem('alphascope_view');
+  if (savedView === 'cards' || savedView === 'table') activeView = savedView;
+  if (localStorage.getItem('alphascope_theme') === 'dark') {{
+    document.body.classList.add('dark');
+    themeBtn.textContent = '☀️ 清爽浅色';
+  }}
+}} catch (e) {{}}
+applyView(activeView, false);
 </script>
 </body>
 </html>"""
