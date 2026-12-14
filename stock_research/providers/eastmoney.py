@@ -366,3 +366,30 @@ class EastmoneyProvider:
                 )
             )
         return reports
+
+    def fetch_equity_structure_a(self, ticker: ResolvedTicker) -> Dict[str, Optional[float]]:
+        """拉取 A股最新股本结构（总股本 / A股股本 / H股股本，用于精准计算 A+H 加权真实市值2）。"""
+        if ticker.market != "A":
+            return {}
+        secucode = f"{ticker.symbol}.{ticker.exchange}"
+        payload = self._get_json(
+            "https://datacenter.eastmoney.com/securities/api/data/v1/get",
+            {
+                "reportName": "RPT_F10_EH_EQUITY",
+                "columns": "TOTAL_SHARES,TOTAL_A_SHARES,LISTED_A_SHARES,H_FREE_SHARE",
+                "filter": f'(SECUCODE="{secucode}")',
+                "pageNumber": "1",
+                "pageSize": "1",
+                "sortColumns": "END_DATE",
+                "sortTypes": "-1",
+            },
+        )
+        rows = (((payload or {}).get("result") or {}).get("data")) or []
+        if not rows:
+            return {}
+        row = rows[0]
+        return {
+            "total_shares": _safe_float(row.get("TOTAL_SHARES")),
+            "a_shares": _safe_float(row.get("TOTAL_A_SHARES")) or _safe_float(row.get("LISTED_A_SHARES")),
+            "h_shares": _safe_float(row.get("H_FREE_SHARE")),
+        }

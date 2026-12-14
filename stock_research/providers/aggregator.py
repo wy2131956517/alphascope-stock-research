@@ -177,6 +177,7 @@ class DataAggregator:
                 "em_flow": lambda: self.eastmoney.fetch_capital_flow_a(ticker, 20),
                 "em_ann": lambda: self.eastmoney.fetch_announcements_a(ticker, 8),
                 "em_rep": lambda: self.eastmoney.fetch_broker_reports_a(ticker, 10),
+                "em_eq": lambda: self.eastmoney.fetch_equity_structure_a(ticker),
                 "yf": lambda: self.yahoo.fetch_all(ticker, False, False),
                 "bs": lambda: self.baostock.fetch_valuation_history(ticker, years=val_years, timeout=15.0),
             },
@@ -189,6 +190,7 @@ class DataAggregator:
         flows = res["em_flow"] or []
         announcements = res["em_ann"] or []
         broker_reports = res["em_rep"] or []
+        eq_struct = res["em_eq"] or {}
         yf_res = res["yf"] or {}
         val_hist = res["bs"]
 
@@ -209,6 +211,14 @@ class DataAggregator:
 
         if quote is None:
             raise RuntimeError(f"无法获取标的 {ticker.symbol} 的实时行情，请检查网络或代码。")
+
+        # 注入精准 A/H 股本结构（支撑 A+H 加权真实市值2核算）
+        if eq_struct.get("total_shares"):
+            quote.total_shares = eq_struct["total_shares"]
+        if eq_struct.get("a_shares"):
+            quote.a_shares = eq_struct["a_shares"]
+        if eq_struct.get("h_shares"):
+            quote.h_shares = eq_struct["h_shares"]
 
         # K线降级（东财 -> 腾讯 -> Yahoo）
         if kline:

@@ -55,6 +55,11 @@ def render_markdown_report(report: ResearchReport) -> str:
     lines.append("")
     lines.append("## 一、核心结论与一键决策仪表盘")
     lines.append("")
+    if report.quick_takeaways:
+        lines.append("### ⚡ 速读 · 三句话")
+        for idx, qt in enumerate(report.quick_takeaways, 1):
+            lines.append(f"{idx}. {qt}")
+        lines.append("")
     lines.append(report.executive_summary)
     lines.append("")
 
@@ -110,6 +115,51 @@ def render_markdown_report(report: ResearchReport) -> str:
     for b in report.bear_case:
         lines.append(f"- {b}")
     lines.append("")
+
+    if report.stress_scenarios:
+        dd = report.deep_dive_notes or {}
+        st_title = dd.get("stress_title") or "情景敏感性测算（含“再跌 20% 临界点”）"
+        d_col = dd.get("stress_driver_col") or "情景假设"
+        lines.append(f"### 📐 {st_title}")
+        lines.append("")
+        lines.append(f"| {d_col} | 预期净利润 | 估算分红 | 现价 PE | 现价股息率 | 再跌 20% 后 PE |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
+        for row in report.stress_scenarios:
+            mark = " **← 临界**" if row.get("is_critical") else ""
+            lines.append(
+                f"| {row.get('scenario')}{mark} | {row.get('profit')} | {row.get('dividend')} | "
+                f"{row.get('pe_now')} | {row.get('yield_now')} | {row.get('pe_drop20')} |"
+            )
+        lines.append("")
+        if report.stress_note:
+            lines.append(f"> {report.stress_note}")
+            lines.append("")
+
+    dd = report.deep_dive_notes or {}
+    if dd.get("core_reconciliations") or dd.get("structural_variables"):
+        lines.append(f"### 🔍 {dd.get('title') or '买方深度逻辑复核与结构性变量'}")
+        lines.append("")
+        for it in dd.get("core_reconciliations") or []:
+            lines.append(f"- **【{it.get('status')}】{it.get('label')}**：{it.get('detail')}")
+        for it in dd.get("structural_variables") or []:
+            lines.append(f"- **{it.get('title')}**：{it.get('detail')}")
+        if dd.get("dual_discipline"):
+            lines.append(f"- **双条件建仓纪律**：{dd['dual_discipline']}")
+        lines.append("")
+
+    if report.invalidation_conditions or report.tracking_checklist:
+        lines.append("### 🚨 结论失效条件（证伪红线）与后续跟踪清单")
+        lines.append("")
+        if report.invalidation_conditions:
+            lines.append("**结论失效条件（触发任一应重估而非加仓）：**")
+            for ic in report.invalidation_conditions:
+                lines.append(f"- ❌ {ic}")
+            lines.append("")
+        if report.tracking_checklist:
+            lines.append("**后续高频跟踪清单：**")
+            for tk_item in report.tracking_checklist:
+                lines.append(f"- 🔭 {tk_item}")
+            lines.append("")
 
     # 三、投资大师委员会
     lines.append("## 三、投资大师委员会投票（借鉴 `virattt/ai-hedge-fund`）")
@@ -271,6 +321,10 @@ def render_comparison_markdown(
             ah_prem = (ra.quote.price - hk_cny) / hk_cny * 100.0 if hk_cny > 0 else 0.0
             a_div = ra.valuation.dividend_yield_pct
             h_div = rh.valuation.dividend_yield_pct
+            if a_div is None and h_div is not None and ra.quote.price > 0 and hk_cny > 0:
+                a_div = round(h_div * (hk_cny / ra.quote.price), 2)
+            elif h_div is None and a_div is not None and ra.quote.price > 0 and hk_cny > 0:
+                h_div = round(a_div * (ra.quote.price / hk_cny), 2)
             h_div_after_tax = (h_div * 0.80) if h_div is not None else None  # 港股通红利税约 20%
 
             lines.append("| 对比维度 | A股（{} {}） | 港股（{} {}） | 跨市场差异解读 |".format(
@@ -285,6 +339,24 @@ def render_comparison_markdown(
             lines.append(f"| **技术趋势 / 风险等级** | {ra.technical.trend_status} / {ra.risk.risk_level} | {rh.technical.trend_status} / {rh.risk.risk_level} | — |")
             lines.append(f"| **理想买入区间 / 止损位** | {ra.action_plan.ideal_buy_zone} / {_fn(ra.action_plan.stop_loss_price)} | {rh.action_plan.ideal_buy_zone} / {_fn(rh.action_plan.stop_loss_price)} | 结合各自市场支撑带分批介入 |")
             lines.append("")
+
+            # A+H 分部股本加权真实总市值（市值2）对账
+            a_sh, h_sh = ra.quote.a_shares, rh.quote.h_shares or ra.quote.h_shares
+            if a_sh and h_sh and a_sh > 0 and h_sh > 0:
+                hk_rate = fx.get("HKD", 0.9)
+                weighted_cap = a_sh * ra.quote.price + h_sh * rh.quote.price * hk_rate
+                sw_cap = (ra.quote.total_shares or (a_sh + h_sh)) * ra.quote.price
+                ttm_np = (sw_cap / ra.valuation.pe_ttm) if (ra.valuation.pe_ttm and ra.valuation.pe_ttm > 0) else ra.quote.net_income
+                w_pe = (weighted_cap / ttm_np) if (ttm_np and ttm_np > 0) else None
+                lines.append("### 市值口径对账（三个数，回答三个不同的问题）")
+                lines.append("")
+                lines.append("| 口径 | 算法 | 结果 | 回答什么 |")
+                lines.append("| :--- | :--- | :---: | :--- |")
+                lines.append(f"| A股软件“总市值” | {(a_sh+h_sh)/1e8:.2f}亿总股本 × {ra.quote.price:.2f}元 | **{sw_cap/1e8:,.0f} 亿 CNY** | ⚠️ 系统性偏高 |")
+                lines.append(f"| **A+H 分部加权真实市值（市值2）** | {a_sh/1e8:.2f}亿A × {ra.quote.price:.2f} + {h_sh/1e8:.2f}亿H × {rh.quote.price:.2f} × {hk_rate:.4f} | **{weighted_cap/1e8:,.0f} 亿 CNY（动态PE {_fn(w_pe, 'x', 1)}）** | ✅ 公司整体值多少 |")
+                lines.append(f"| A股买入者视角 | 买 A股 ({ra.ticker.symbol}) | **PE {_fn(ra.valuation.pe_ttm, 'x', 1)} / 息 {_fn(a_div, '%')}** | 我买 A股贵不贵 |")
+                lines.append(f"| H股买入者视角 | 买 H股 ({rh.ticker.symbol}) | **PE {_fn(rh.valuation.pe_ttm, 'x', 1)} / 税后息 {_fn(h_div_after_tax, '%')}** | 我买港股贵不贵 |")
+                lines.append("")
 
             # 自动生成跨市场优选结论
             pref_notes = []

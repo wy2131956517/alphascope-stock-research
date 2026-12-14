@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 import numpy as np
+import yaml
 
 from ..config import AppConfig
 from ..models import (
@@ -289,6 +291,11 @@ class ResearchSynthesizer:
         bull_case, bear_case = _build_debate(fund, val, tech, sent, risk, masters)
 
         exec_summary = self._build_executive_summary(bundle, overall, rating, fund, val, tech, masters, action_plan)
+        deep_dive = self._load_deep_dive_notes(bundle.ticker.symbol)
+        quick_takeaways = self._build_quick_takeaways(bundle, overall, rating, fund, val, tech, deep_dive)
+        stress_scenarios, stress_note = self._build_stress_scenarios(bundle, fund, val, deep_dive)
+        invalidations = self._build_invalidation_conditions(bundle, fund, val, risk, deep_dive)
+        tracking = self._build_tracking_checklist(bundle, fund, val, deep_dive)
 
         return ResearchReport(
             generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -308,6 +315,12 @@ class ResearchSynthesizer:
             bear_case=bear_case,
             action_plan=action_plan,
             executive_summary=exec_summary,
+            quick_takeaways=quick_takeaways,
+            stress_scenarios=stress_scenarios,
+            stress_note=stress_note,
+            invalidation_conditions=invalidations,
+            tracking_checklist=tracking,
+            deep_dive_notes=deep_dive,
             financial_periods=bundle.financials,
             capital_flows=bundle.capital_flows,
             valuation_history=bundle.valuation_history,
@@ -317,6 +330,160 @@ class ResearchSynthesizer:
             sources_used=bundle.sources_used,
             warnings=bundle.warnings,
         )
+
+    def _load_deep_dive_notes(self, symbol: str) -> Dict[str, Any]:
+        """加载 research_notes/ 下的公司/行业专题深度复核扩展（自动匹配代码或别名列表）。"""
+        notes_dir = self.cfg.root_dir / "research_notes"
+        if not notes_dir.exists():
+            return {}
+        sym_u = symbol.upper()
+        for fp in sorted(notes_dir.glob("*.yaml")):
+            try:
+                data = yaml.safe_load(fp.read_text(encoding="utf-8")) or {}
+                targets = [str(x).upper() for x in (data.get("symbols") or [fp.stem])]
+                if sym_u in targets:
+                    return data
+            except Exception:
+                continue
+        return {}
+
+    @staticmethod
+    def _build_quick_takeaways(
+        bundle: ResearchBundle,
+        overall: float,
+        rating: str,
+        fund: FundamentalAnalysisResult,
+        val: ValuationAnalysisResult,
+        tech: TechnicalAnalysisResult,
+        deep_dive: Dict[str, Any],
+    ) -> List[str]:
+        if deep_dive.get("quick_takeaways"):
+            return list(deep_dive["quick_takeaways"])[:4]
+
+        tk = bundle.ticker
+        pe_s = f"PE-TTM {val.pe_ttm:.1f}x" if val.pe_ttm else "估值见多模型对比"
+        div_s = f"、股息率 {val.dividend_yield_pct:.2f}%" if val.dividend_yield_pct else ""
+        up_s = f"（较估值中枢空间 {val.upside_pct:+.1f}%）" if val.upside_pct is not None else ""
+        t1 = f"估值与评级定位：{tk.name}当前综合评分 {overall:.1f}/100（{rating}），{pe_s}{div_s}，估值判定为「{val.status}」{up_s}。"
+
+        roe_s = f"ROE {fund.roe_pct:.1f}%" if fund.roe_pct is not None else "盈利指标平稳"
+        rev_s = f"营收同比 {fund.revenue_yoy_pct:+.1f}%" if fund.revenue_yoy_pct is not None else ""
+        prof_s = f"净利同比 {fund.profit_yoy_pct:+.1f}%" if fund.profit_yoy_pct is not None else ""
+        growth_part = "、".join(x for x in (rev_s, prof_s) if x)
+        t2 = f"基本面与财务质地：质量评级 {fund.quality_grade}（{roe_s}{'，' + growth_part if growth_part else ''}），Piotroski 财务排雷 {fund.piotroski_f_score}/{fund.piotroski_max_available}。"
+
+        t3 = (
+            f"交易节奏与风控边界：技术面呈「{tech.trend_status}」（BIAS20 {tech.bias20_pct:+.1f}%）；"
+            f"若未来盈利下修超过 20%，即使股价下跌 20% 也不会变得更便宜，须同时紧盯业绩兑现与止损纪律。"
+            if tech.bias20_pct is not None
+            else f"交易节奏与风控边界：技术面呈「{tech.trend_status}」，须同时紧盯业绩兑现与止损纪律。"
+        )
+        return [t1, t2, t3]
+
+    @staticmethod
+    def _build_stress_scenarios(
+        bundle: ResearchBundle,
+        fund: FundamentalAnalysisResult,
+        val: ValuationAnalysisResult,
+        deep_dive: Dict[str, Any],
+    ) -> tuple[List[Dict[str, Any]], str]:
+        """构建情景敏感性测算表（含“股价再跌 20% 时的 PE”与临界点高亮）。"""
+        if deep_dive.get("stress_scenarios"):
+            return list(deep_dive["stress_scenarios"]), str(deep_dive.get("stress_note") or "")
+
+        pe = val.pe_ttm
+        if not pe or pe <= 0 or pe > 120:
+            return [], ""
+
+        mkt_cap = bundle.quote.market_cap
+        base_profit = (mkt_cap / pe) if (mkt_cap and mkt_cap > 0) else None
+        div_y = val.dividend_yield_pct
+        payout_est = (div_y / 100.0 * pe) if (div_y and div_y > 0) else None
+        if payout_est is not None and payout_est > 0.95:
+            payout_est = 0.45
+
+        specs = [
+            ("乐观情景（盈利 +15%）", 1.15, False),
+            ("基准情景（盈利持平）", 1.00, False),
+            ("越跌越贵临界（盈利 −20%）", 0.80, True),
+            ("偏弱情景（盈利 −30%）", 0.70, False),
+            ("深度承压（盈利 −40%）", 0.60, False),
+        ]
+        rows: List[Dict[str, Any]] = []
+        for label, mult, is_crit in specs:
+            sc_pe = round(pe / mult, 1)
+            drop20_pe = round(sc_pe * 0.80, 1)
+            prof_str = f"≈{base_profit * mult / 1e8:.0f} 亿" if base_profit else f"{mult*100:.0f}% 基准"
+            div_str = (
+                f"{base_profit * mult * payout_est / 1e8:.0f} 亿"
+                if (base_profit and payout_est)
+                else "—"
+            )
+            dy_str = f"{div_y * mult:.2f}%" if div_y else "—"
+            rows.append(
+                {
+                    "scenario": label,
+                    "profit": prof_str,
+                    "dividend": div_str,
+                    "pe_now": f"{sc_pe:.1f}x",
+                    "yield_now": dy_str,
+                    "pe_drop20": f"{drop20_pe:.1f}x",
+                    "is_critical": is_crit,
+                }
+            )
+        note = (
+            f"核心洞察：只看「再跌 20% 后 PE」一列——盈利持平时跌 20% 估值降至 {pe*0.8:.1f}x（真便宜）；"
+            f"但一旦盈利同步下修超过 20%（临界行），即便股价再跌 20%，PE 仍回到今天的 {pe:.1f}x 甚至更高，构成「越跌越贵」的价值陷阱。"
+        )
+        return rows, note
+
+    @staticmethod
+    def _build_invalidation_conditions(
+        bundle: ResearchBundle,
+        fund: FundamentalAnalysisResult,
+        val: ValuationAnalysisResult,
+        risk: RiskAnalysisResult,
+        deep_dive: Dict[str, Any],
+    ) -> List[str]:
+        if deep_dive.get("invalidation_conditions"):
+            return list(deep_dive["invalidation_conditions"])
+
+        conds: List[str] = []
+        if risk.stop_loss_price:
+            conds.append(f"股价收盘连续有效跌破风控止损线 {risk.stop_loss_price:.2f} {bundle.ticker.currency}（技术破位）。")
+        if fund.roe_pct is not None and fund.roe_pct >= 12:
+            floor = max(8.0, round(fund.roe_pct * 0.65, 1))
+            conds.append(f"核心资本回报恶化：年化 ROE 跌破 {floor:.1f}% 或连续两季净利润同比转负超过 -15%。")
+        else:
+            conds.append("业绩改善证伪：连续两期营业收入或归母净利润增速低于市场一致预期下沿。")
+        conds.append("盈利现金含金量恶化：经营现金流/净利润（净现比）持续跌破 0.7x 或出现大额资产/商誉减值。")
+        if val.dividend_yield_pct and val.dividend_yield_pct >= 2.5:
+            conds.append("股东回报承诺下调：年度派息率或回购力度显著低于历史中枢。")
+        else:
+            conds.append("行业竞争格局恶化导致核心业务毛利率连续两个季度同比收窄超过 3 个百分点。")
+        return conds[:4]
+
+    @staticmethod
+    def _build_tracking_checklist(
+        bundle: ResearchBundle,
+        fund: FundamentalAnalysisResult,
+        val: ValuationAnalysisResult,
+        deep_dive: Dict[str, Any],
+    ) -> List[str]:
+        if deep_dive.get("tracking_checklist"):
+            return list(deep_dive["tracking_checklist"])
+
+        items = [
+            "下期季报/年报：重点核验营收增速、扣非净利润增速与毛利率变化趋势。",
+            "现金流与资本开支：跟踪自由现金流（FCF）覆盖分红/回购的能力与资产减值项。",
+            "机构一致预期修正：观察卖方对未来 1-2 年 EPS 预测是否出现连续上修或下调。",
+            f"关键技术位与资金：关注下方支撑带（{', '.join(f'{x:.2f}' for x in bundle.quote and [] ) or 'MA20/前期低点'}）承接与量价配合。",
+        ]
+        # 清理第4项描述
+        items[3] = "量价节奏与估值锚：关注 MA20 生命线得失、主力资金流向及估值分位变化。"
+        if bundle.ticker.market in ("A", "HK"):
+            items.append("若为 A+H / 港美两地上市标的，同步跟踪跨市场溢价率与汇率波动。")
+        return items[:5]
 
     def _score_to_rating(self, score: float) -> str:
         t = self.cfg.get("scoring.rating_thresholds", {}) or {}

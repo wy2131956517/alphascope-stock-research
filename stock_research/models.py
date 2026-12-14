@@ -39,6 +39,8 @@ class QuoteData:
     market_cap: Optional[float] = None         # 总市值（原币种）
     float_market_cap: Optional[float] = None   # 流通市值（原币种）
     total_shares: Optional[float] = None
+    a_shares: Optional[float] = None           # A股总股本（用于计算A+H加权真实市值2）
+    h_shares: Optional[float] = None           # H股总股本（用于计算A+H加权真实市值2）
     pe_ttm: Optional[float] = None
     forward_pe: Optional[float] = None
     pb: Optional[float] = None
@@ -358,6 +360,12 @@ class ResearchReport:
     bear_case: List[str]
     action_plan: ActionPlan
     executive_summary: str
+    quick_takeaways: List[str] = field(default_factory=list)             # 速读三句话
+    stress_scenarios: List[Dict[str, Any]] = field(default_factory=list) # 情景敏感性测算（含临界点）
+    stress_note: str = ""
+    invalidation_conditions: List[str] = field(default_factory=list)     # 结论失效条件（证伪红线）
+    tracking_checklist: List[str] = field(default_factory=list)          # 后续高频跟踪清单
+    deep_dive_notes: Dict[str, Any] = field(default_factory=dict)        # 专题深度复核扩展内容
     ai_commentary: str = ""
     financial_periods: List[FinancialPeriod] = field(default_factory=list)
     capital_flows: List[CapitalFlowItem] = field(default_factory=list)

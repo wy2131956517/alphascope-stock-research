@@ -216,6 +216,39 @@ table.data-table tr:hover td { background: #f8fafc; }
   margin-top: 24px; padding: 16px 20px; background: #f8fafc;
   border: 1px solid var(--line); border-radius: 12px; font-size: 12.5px; color: var(--muted);
 }
+.quick-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border-left: 4px solid var(--primary);
+}
+.quick-card ol { margin: 0; padding-left: 20px; font-size: 14.5px; color: #1e293b; }
+.quick-card li { margin: 7px 0; }
+.callout-warn {
+  margin-top: 12px; background: #fffbeb; border: 1px solid #fde68a;
+  border-radius: 10px; padding: 12px 16px; font-size: 13.5px; color: #78350f;
+}
+.callout-blue {
+  margin-top: 12px; background: #eff6ff; border: 1px solid #bfdbfe;
+  border-radius: 10px; padding: 12px 16px; font-size: 13.5px; color: #1e3a8a;
+}
+.callout-green {
+  margin-top: 12px; background: #ecfdf5; border: 1px solid #a7f3d0;
+  border-radius: 10px; padding: 12px 16px; font-size: 13.5px; color: #065f46;
+}
+tr.row-critical td { background: #fef2f2 !important; color: #0f172a; font-weight: 700; }
+tr.row-critical td:first-child::after {
+  content: " ← 临界"; color: #dc2626; font-size: 11.5px; font-weight: 800;
+}
+.struct-item {
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 11px; padding: 14px 16px;
+}
+.struct-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 5px; }
+.struct-desc { font-size: 13px; color: #475569; margin: 0; }
+.inv-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px 18px; }
+.trk-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; }
+.inv-box h3 { margin: 0 0 10px; font-size: 14.5px; color: #b91c1c; }
+.trk-box h3 { margin: 0 0 10px; font-size: 14.5px; color: #1d4ed8; }
+.inv-box ul, .trk-box ul { margin: 0; padding-left: 18px; font-size: 13.5px; color: #334155; }
+.inv-box li, .trk-box li { margin-bottom: 6px; }
 @media print {
   body { background: #fff; }
   .card { box-shadow: none; break-inside: avoid; }
@@ -353,6 +386,107 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <div class="ai-box">{_esc(report.ai_commentary).replace(chr(10), '<br>')}</div>
         </div>"""
 
+    # 速读三句话卡片
+    quick_block = ""
+    if report.quick_takeaways:
+        q_lis = "".join(f"<li>{_esc(item)}</li>" for item in report.quick_takeaways)
+        quick_block = f"""
+        <div class="card quick-card">
+          <h2 class="section-title">速读 · 三句话核心结论 <span class="section-sub">10 秒把握核心逻辑与临界前提</span></h2>
+          <ol>{q_lis}</ol>
+        </div>"""
+
+    # 情景敏感性测算卡片（含再跌 20% 临界点标红）
+    stress_block = ""
+    if report.stress_scenarios:
+        dd = report.deep_dive_notes or {}
+        st_title = dd.get("stress_title") or "盈利情景敏感性测算（含“再跌 20% 临界点”）"
+        driver_col = dd.get("stress_driver_col") or "情景假设"
+        st_rows = []
+        for row in report.stress_scenarios:
+            cls = ' class="row-critical"' if row.get("is_critical") else ""
+            st_rows.append(
+                f"""<tr{cls}>
+                  <td>{_esc(row.get('scenario'))}</td>
+                  <td class="num">{_esc(row.get('profit'))}</td>
+                  <td class="num">{_esc(row.get('dividend'))}</td>
+                  <td class="num">{_esc(row.get('pe_now'))}</td>
+                  <td class="num">{_esc(row.get('yield_now'))}</td>
+                  <td class="num">{_esc(row.get('pe_drop20'))}</td>
+                </tr>"""
+            )
+        st_note_html = f'<div class="callout-warn">{_esc(report.stress_note)}</div>' if report.stress_note else ""
+        stress_block = f"""
+        <div class="card">
+          <h2 class="section-title">{_esc(st_title)} <span class="section-sub">区分「真便宜」与「盈利下修陷阱」</span></h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>{_esc(driver_col)}</th><th>预期净利润</th><th>估算分红</th><th>现价 PE</th><th>现价股息率</th><th>股价再跌 20% 后 PE</th></tr></thead>
+              <tbody>{''.join(st_rows)}</tbody>
+            </table>
+          </div>
+          {st_note_html}
+        </div>"""
+
+    # 买方专题深度复核（核心纠偏 + 结构性变量 + 双条件纪律）
+    deep_block = ""
+    dd = report.deep_dive_notes or {}
+    if dd.get("core_reconciliations") or dd.get("structural_variables"):
+        rec_html = ""
+        if dd.get("core_reconciliations"):
+            rec_cards = "".join(
+                f"""<div class="struct-item">
+                  <div class="struct-title">{_esc(it.get('label'))} <span class="badge pill-neu" style="margin-left:6px;">{_esc(it.get('status'))}</span></div>
+                  <p class="struct-desc">{_esc(it.get('detail'))}</p>
+                </div>"""
+                for it in dd["core_reconciliations"]
+            )
+            rec_html = f'<div class="grid-3" style="margin-bottom:14px;">{rec_cards}</div>'
+
+        sv_html = ""
+        if dd.get("structural_variables"):
+            sv_cards = "".join(
+                f"""<div class="struct-item">
+                  <div class="struct-title">{_esc(it.get('title'))}</div>
+                  <p class="struct-desc">{_esc(it.get('detail'))}</p>
+                </div>"""
+                for it in dd["structural_variables"]
+            )
+            sv_html = f'<div class="grid-2">{sv_cards}</div>'
+
+        dual_html = (
+            f'<div class="callout-blue"><strong>双条件建仓纪律升级：</strong>{_esc(dd["dual_discipline"])}</div>'
+            if dd.get("dual_discipline")
+            else ""
+        )
+        deep_block = f"""
+        <div class="card">
+          <h2 class="section-title">{_esc(dd.get('title') or '买方深度逻辑复核与结构性变量')} <span class="section-sub">事实口径校准 · 商业本质拆解</span></h2>
+          {rec_html}
+          {sv_html}
+          {dual_html}
+        </div>"""
+
+    # 结论失效条件（证伪红线）+ 高频跟踪清单
+    inv_trk_block = ""
+    if report.invalidation_conditions or report.tracking_checklist:
+        inv_li = "".join(f"<li>{_esc(x)}</li>" for x in report.invalidation_conditions)
+        trk_li = "".join(f"<li>{_esc(x)}</li>" for x in report.tracking_checklist)
+        inv_trk_block = f"""
+        <div class="card">
+          <h2 class="section-title">风控证伪红线与后续跟踪清单 <span class="section-sub">触发红线应重估而非盲目加仓</span></h2>
+          <div class="grid-2">
+            <div class="inv-box">
+              <h3>🚨 结论失效条件（触发任一即重估）</h3>
+              <ul>{inv_li}</ul>
+            </div>
+            <div class="trk-box">
+              <h3>🔭 高频跟踪清单（持续验证逻辑）</h3>
+              <ul>{trk_li}</ul>
+            </div>
+          </div>
+        </div>"""
+
     # 历史估值分位图容器（有 Baostock 历史序列时渲染）
     has_val_hist = bool(report.valuation_history and report.valuation_history.dates)
     val_hist_card = ""
@@ -458,6 +592,9 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
     <div class="hero-summary">{_esc(report.executive_summary)}</div>
   </div>
 
+  <!-- 1.5 速读三句话 -->
+  {quick_block}
+
   <!-- 2. 可执行操作计划条 -->
   <div class="card">
     <h2 class="section-title">可执行投资操作计划 <span class="section-sub">适配周期：{_esc(p.horizon)}</span></h2>
@@ -513,6 +650,11 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
       </div>
     </div>
   </div>
+
+  <!-- 4.5 情景敏感性测算 + 买方深度复核 + 证伪与跟踪 -->
+  {stress_block}
+  {deep_block}
+  {inv_trk_block}
 
   <!-- 5. 雷达图 + 投资大师委员会 -->
   <div class="grid-2">
@@ -801,6 +943,11 @@ def render_comparison_html(
             ah_prem = (ra.quote.price - hk_cny) / hk_cny * 100.0 if hk_cny > 0 else 0.0
             a_div = ra.valuation.dividend_yield_pct
             h_div = rh.valuation.dividend_yield_pct
+            # 同股同权每股派息相同：若一方股息率因源抖动缺失，按实时汇率平价精确反推
+            if a_div is None and h_div is not None and ra.quote.price > 0 and hk_cny > 0:
+                a_div = round(h_div * (hk_cny / ra.quote.price), 2)
+            elif h_div is None and a_div is not None and ra.quote.price > 0 and hk_cny > 0:
+                h_div = round(a_div * (ra.quote.price / hk_cny), 2)
             h_div_net = h_div * 0.80 if h_div is not None else None
             disc_pct = (1.0 - hk_cny / ra.quote.price) * 100.0 if ra.quote.price > 0 else 0.0
             verdict = (
@@ -811,9 +958,48 @@ def render_comparison_html(
                     else "结合账户渠道、流动性与红利税差异灵活择优。"
                 )
             )
+            # 计算 A+H 分部股本加权真实总市值（市值2 = A股股本×A股价 + H股股本×H股价×汇率）
+            a_sh = ra.quote.a_shares
+            h_sh = ra.quote.h_shares
+            tot_sh = ra.quote.total_shares
+            recon_html = ""
+            if a_sh and h_sh and a_sh > 0 and h_sh > 0:
+                weighted_cap = a_sh * ra.quote.price + h_sh * rh.quote.price * hk_rate
+                sw_cap = (tot_sh or (a_sh + h_sh)) * ra.quote.price
+                diff_cap = sw_cap - weighted_cap
+                # 估算 TTM 净利润用于公司级加权 PE
+                ttm_np = (sw_cap / ra.valuation.pe_ttm) if (ra.valuation.pe_ttm and ra.valuation.pe_ttm > 0) else ra.quote.net_income
+                w_pe = (weighted_cap / ttm_np) if (ttm_np and ttm_np > 0) else None
+                h_share_ratio = h_sh / (a_sh + h_sh) * 100.0
+                recon_html = f"""
+                <div style="margin-top:16px;">
+                  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#0f172a;">市值口径对账（三个数，回答三个不同的问题）</div>
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead><tr><th>市值 / 估值口径</th><th>计算方法（实时汇率 1 HKD = {hk_rate:.4f} CNY）</th><th>测算结果</th><th>回答什么问题</th></tr></thead>
+                      <tbody>
+                        <tr><td>A股行情软件“总市值”</td><td class="num">{(a_sh+h_sh)/1e8:.2f} 亿总股本 × {ra.quote.price:.2f} CNY</td><td class="num"><strong>{sw_cap/1e8:,.0f} 亿 CNY</strong></td><td><span class="badge pill-bear">系统性偏高</span>（未扣 H股折价）</td></tr>
+                        <tr style="background:#f0fdf4;"><td><strong>A+H 分部加权真实市值（市值2）</strong></td><td class="num">{a_sh/1e8:.2f} 亿A × {ra.quote.price:.2f} + {h_sh/1e8:.2f} 亿H × {rh.quote.price:.2f} × {hk_rate:.4f}</td><td class="num"><strong>{weighted_cap/1e8:,.0f} 亿 CNY</strong>（动态PE {_esc(_fn(w_pe, 'x', 1))}）</td><td><span class="badge pill-bull">公司整体值多少</span>（H股占比 {h_share_ratio:.1f}%）</td></tr>
+                        <tr><td>A股买入者视角（{_esc(ra.ticker.symbol)}）</td><td class="num">A股现价 {ra.quote.price:.2f} CNY</td><td class="num"><strong>PE {_esc(_fn(ra.valuation.pe_ttm, 'x', 1))}</strong> ｜ 股息 {_esc(_fn(a_div, '%'))}</td><td>买 A股这一笔贵不贵</td></tr>
+                        <tr><td>H股买入者视角（{_esc(rh.ticker.symbol)}）</td><td class="num">H股现价 {rh.quote.price:.2f} HKD（折 {hk_cny:.2f} CNY）</td><td class="num"><strong>PE {_esc(_fn(rh.valuation.pe_ttm, 'x', 1))}</strong> ｜ 税后息 {_esc(_fn(h_div_net, '%'))}</td><td>买港股这一笔贵不贵</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="callout-green">
+                    <strong>口径核心提示：</strong>行情软件的 {sw_cap/1e8:,.0f} 亿与加权真实市值 {weighted_cap/1e8:,.0f} 亿相差约 <strong>{diff_cap/1e8:,.0f} 亿</strong>，本质正是 A/H 溢价所致（A股总市值与H股总市值均为全股本口径，不可直接相加，必须按分部股本加权）。
+                  </div>
+                </div>"""
+
+            dd_shared = ra.deep_dive_notes or rh.deep_dive_notes or {}
+            dual_disc_html = (
+                f'<div class="callout-warn"><strong>双条件建仓与跨市场纪律：</strong>{_esc(dd_shared["dual_discipline"])}</div>'
+                if dd_shared.get("dual_discipline")
+                else ""
+            )
+
             ah_card_html = f"""
             <div class="card">
-              <h2 class="section-title">A / H 跨市场同股溢价与股息率对比
+              <h2 class="section-title">A / H 跨市场同股溢价、真实市值对账与股息率对比
                 <span class="section-sub">实时汇率：1 HKD = {hk_rate:.4f} CNY</span>
               </h2>
               <div class="grid-5">
@@ -843,9 +1029,11 @@ def render_comparison_html(
                   <div class="kpi-sub num">港股通税后约 {_esc(_fn(h_div_net, '%'))}</div>
                 </div>
               </div>
-              <div style="margin-top:12px;padding:12px 15px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;font-size:13.5px;color:#1e3a8a;">
+              {recon_html}
+              <div class="callout-blue">
                 <strong>跨市场优选结论：</strong>{_esc(verdict)}
               </div>
+              {dual_disc_html}
             </div>"""
 
     rows_html = []
