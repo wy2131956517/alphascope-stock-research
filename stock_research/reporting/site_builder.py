@@ -602,11 +602,12 @@ def _render_portal_index(
     a_chi_cnt = sum(1 for s in stocks if s["a_board"] == "chinext")
     a_bse_cnt = sum(1 for s in stocks if s["a_board"] == "bse")
     ah_cnt = sum(1 for s in stocks if s.get("has_cross"))
+    ah_pairs = ah_cnt // 2
 
     cmp_rows = "".join(
         f"""<a class="cmp-card" href="{_esc(c['href'])}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span class="badge {'badge-blue' if 'A+H' in c['kind'] else 'badge-purple'}">{_esc(c['kind'])}</span>
+            <span class="pill {'pill-blue' if 'A+H' in c['kind'] else 'pill-purple'}">{_esc(c['kind'])}</span>
             <span class="muted num" style="font-size:12px;">{_esc(c['updated'])}</span>
           </div>
           <div class="cmp-title">{_esc(c['title'])}</div>
@@ -616,7 +617,7 @@ def _render_portal_index(
     ) or '<div class="empty-box">暂无对比看板</div>'
 
     bse_btn = (
-        f'<button class="sub-btn" data-aboard="bse">北交所 <span class="num">({a_bse_cnt})</span></button>'
+        f'<button class="sub-pill" data-aboard="bse">北交所 <span class="num">{a_bse_cnt}</span></button>'
         if a_bse_cnt > 0
         else ""
     )
@@ -626,511 +627,565 @@ def _render_portal_index(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AlphaScope · 同花顺风格自选股投研列表</title>
+<title>AlphaScope · 智能跨市场投研工作台</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 <style>
 :root {{
-  --bg: #f4f6f9;
+  --bg: #f8fafc;
   --surface: #ffffff;
-  --surface-alt: #f8fafc;
-  --surface-hover: #eff6ff;
-  --th-bg: #f1f5f9;
+  --surface-2: #f8fafc;
+  --surface-hover: #f1f5ff;
+  --th-bg: #f8fafc;
   --ink: #0f172a;
   --ink-2: #334155;
   --muted: #64748b;
+  --muted-2: #94a3b8;
   --line: #e2e8f0;
-  --line-soft: #eef2f6;
-  --brand: #1d4ed8;
+  --line-soft: #f1f5f9;
+  --brand: #2563eb;
   --brand-soft: #eff6ff;
+  --brand-border: #bfdbfe;
   --up: #dc2626;
+  --up-soft: #fef2f2;
   --down: #059669;
-  --warn: #d97706;
-  --shadow: 0 1px 2px rgba(15,23,42,0.04), 0 4px 14px rgba(15,23,42,0.04);
-  --pop-shadow: 0 12px 32px rgba(15,23,42,0.16), 0 2px 6px rgba(15,23,42,0.08);
-  --tag-bg: #fef3c7;
-  --tag-fg: #b45309;
+  --down-soft: #ecfdf5;
+  --amber: #d97706;
+  --amber-soft: #fffbeb;
+  --purple: #7c3aed;
+  --purple-soft: #f5f3ff;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(15,23,42,0.03), 0 4px 16px rgba(15,23,42,0.03);
+  --pop-shadow: 0 16px 40px rgba(15,23,42,0.14), 0 2px 8px rgba(15,23,42,0.06);
 }}
 body.dark {{
-  --bg: #0b0e14;
-  --surface: #111622;
-  --surface-alt: #161c2b;
-  --surface-hover: #1d273b;
-  --th-bg: #182032;
-  --ink: #f1f5f9;
+  --bg: #0b0f17;
+  --surface: #111827;
+  --surface-2: #161f30;
+  --surface-hover: #1b263b;
+  --th-bg: #141c2c;
+  --ink: #f8fafc;
   --ink-2: #cbd5e1;
   --muted: #8b9bb4;
-  --line: #232d42;
-  --line-soft: #1b2436;
+  --muted-2: #64748b;
+  --line: #1f293d;
+  --line-soft: #172033;
   --brand: #3b82f6;
   --brand-soft: rgba(59,130,246,0.16);
+  --brand-border: rgba(59,130,246,0.35);
   --up: #ff4d4f;
+  --up-soft: rgba(255,77,79,0.14);
   --down: #00d26a;
-  --warn: #fbbf24;
-  --shadow: 0 4px 18px rgba(0,0,0,0.45);
-  --pop-shadow: 0 14px 36px rgba(0,0,0,0.65);
-  --tag-bg: rgba(250,204,21,0.18);
-  --tag-fg: #facc15;
+  --down-soft: rgba(0,210,106,0.14);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251,191,36,0.14);
+  --purple: #a78bfa;
+  --purple-soft: rgba(167,139,250,0.16);
+  --shadow: 0 2px 12px rgba(0,0,0,0.35);
+  --pop-shadow: 0 18px 44px rgba(0,0,0,0.7);
 }}
 * {{ box-sizing: border-box; }}
 body {{
   margin: 0; background: var(--bg); color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-  font-size: 13.5px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 13.5px; line-height: 1.5; -webkit-font-smoothing: antialiased;
 }}
-.num {{ font-variant-numeric: tabular-nums; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Microsoft YaHei", monospace; }}
+.num {{ font-variant-numeric: tabular-nums; font-family: "Inter", -apple-system, ui-monospace, Menlo, Consolas, "Microsoft YaHei", sans-serif; }}
 .muted {{ color: var(--muted); }}
-.wrap {{ max-width: 1440px; margin: 0 auto; padding: 0 16px; }}
+.wrap {{ max-width: 1400px; margin: 0 auto; padding: 0 20px; }}
 
-/* 顶部导航 */
-.top-nav {{
-  background: var(--surface); border-bottom: 1px solid var(--line);
+/* 1. 大厂单行全局顶栏（富途 / Linear / TradingView 融合） */
+.topbar {{
   position: sticky; top: 0; z-index: 120;
+  background: rgba(255,255,255,0.88); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
 }}
-.top-nav-in {{
-  display: flex; justify-content: space-between; align-items: center; height: 48px; gap: 12px; flex-wrap: wrap;
+body.dark .topbar {{ background: rgba(17,24,39,0.9); }}
+.topbar-in {{
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px;
 }}
-.brand {{ display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15.5px; color: var(--ink); }}
-.brand-mark {{
-  width: 24px; height: 24px; border-radius: 7px; background: var(--brand); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 800;
+.tb-brand {{ display: flex; align-items: center; gap: 20px; min-width: 0; }}
+.logo {{ display: inline-flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }}
+.logo-mark {{
+  width: 28px; height: 28px; border-radius: 8px;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900;
+  box-shadow: 0 2px 6px rgba(37,99,235,0.28);
 }}
-.nav-right {{ display: flex; align-items: center; gap: 10px; }}
-.nav-meta {{ font-size: 12px; color: var(--muted); }}
-.theme-btn {{
-  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
-  padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
-}}
-.theme-btn:hover {{ border-color: var(--brand); color: var(--brand); }}
-
-/* 主标签 + 评级快筛条 */
-.header-strip {{
-  margin: 10px 0 8px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 12px; padding: 8px 14px; box-shadow: var(--shadow);
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-}}
-.portal-tabs {{ display: flex; gap: 4px; flex-wrap: wrap; }}
-.ptab {{
+.nav-tabs {{ display: flex; align-items: center; gap: 2px; }}
+.ntab {{
   border: none; background: transparent; color: var(--muted); font-family: inherit;
-  font-size: 13.5px; font-weight: 700; padding: 6px 13px; border-radius: 8px; cursor: pointer;
-  white-space: nowrap; transition: all .15s ease;
+  font-size: 13.5px; font-weight: 600; padding: 7px 12px; border-radius: 8px;
+  cursor: pointer; white-space: nowrap; transition: all .14s;
 }}
-.ptab:hover {{ background: var(--surface-alt); color: var(--ink); }}
-.ptab.active {{ background: var(--brand); color: #fff; }}
+.ntab:hover {{ color: var(--ink); background: var(--surface-2); }}
+.ntab.active {{ color: var(--brand); background: var(--brand-soft); font-weight: 700; }}
 
-.kpi-pills {{ display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; }}
-.kpi-pill {{
-  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
-  padding: 4px 9px; border-radius: 999px; cursor: pointer; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 5px; transition: all .12s;
+.tb-search {{
+  flex: 1; max-width: 380px; position: relative; display: flex; align-items: center;
 }}
-.kpi-pill:hover, .kpi-pill.active {{ border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }}
-.dot {{ width: 7px; height: 7px; border-radius: 50%; display: inline-block; }}
+.tb-search input {{
+  width: 100%; height: 36px; padding: 0 38px 0 34px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  font-size: 13px; outline: none; transition: all .15s;
+}}
+.tb-search input:focus {{ border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 3px var(--brand-soft); }}
+.tb-search-ic {{ position: absolute; left: 11px; color: var(--muted-2); font-size: 13px; pointer-events: none; }}
+.tb-kbd {{
+  position: absolute; right: 10px; font-size: 11px; color: var(--muted-2);
+  border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; line-height: 18px;
+  pointer-events: none; background: var(--surface);
+}}
+
+.tb-actions {{ display: flex; align-items: center; gap: 8px; flex-shrink: 0; }}
+.seg {{
+  display: inline-flex; padding: 3px; border-radius: 9px; background: var(--surface-2);
+  border: 1px solid var(--line); gap: 2px;
+}}
+.seg-item {{
+  border: none; background: transparent; color: var(--muted); font-family: inherit;
+  font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 6px;
+  cursor: pointer; white-space: nowrap; transition: all .14s;
+}}
+.seg-item:hover {{ color: var(--ink); }}
+.seg-item.active {{ background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(15,23,42,0.08); }}
+body.dark .seg-item.active {{ background: var(--brand); color: #fff; }}
+
+.icon-btn {{
+  height: 34px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink-2); font-family: inherit;
+  font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all .14s;
+}}
+.icon-btn:hover {{ border-color: var(--brand); color: var(--brand); }}
+
+/* 2. 组合决策信号卡（5 格一目了然，点击即筛） */
+.pulse-grid {{
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 16px 0 14px;
+}}
+.pulse-card {{
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 13px 16px; cursor: pointer; text-align: left; font-family: inherit; color: inherit;
+  transition: all .15s; position: relative; overflow: hidden; box-shadow: var(--shadow);
+}}
+.pulse-card:hover {{ border-color: var(--brand-border); transform: translateY(-1px); }}
+.pulse-card.active {{ border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand); }}
+.pulse-top {{ display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); }}
+.pulse-dot {{ width: 8px; height: 8px; border-radius: 50%; }}
+.pulse-val {{ font-size: 24px; font-weight: 800; line-height: 1.2; margin: 4px 0 2px; letter-spacing: -0.02em; }}
+.pulse-sub {{ font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 
 .ppanel {{ display: none; }}
 .ppanel.active {{ display: block; }}
 
-/* 筛选控制台（两行：市场+A股细分板块 / 搜索+打分区间+视图） */
-.filter-dock {{
-  margin-bottom: 10px; padding: 10px 14px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
-  display: flex; flex-direction: column; gap: 9px;
+/* 3. 克制清晰的筛选控制带（无重复、层级分明） */
+.filter-bar {{
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 16px; margin-bottom: 12px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 10px;
 }}
-.dock-row {{
-  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
-}}
-.dock-group {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
+.fb-row {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }}
+.fb-left, .fb-right {{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }}
 
-.market-stack {{ display: flex; flex-direction: column; gap: 6px; }}
-.seg-group {{ display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface-alt); }}
-.seg-btn {{
-  border: none; background: transparent; color: var(--ink-2); padding: 6px 12px;
-  font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
-}}
-.seg-btn + .seg-btn {{ border-left: 1px solid var(--line); }}
-.seg-btn:hover {{ background: var(--surface-hover); }}
-.seg-btn.active {{ background: var(--brand); color: #fff; }}
-
-/* A股下方板块细分条（沪深主板 / 科创板 / 创业板） */
-.aboard-bar {{
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding: 5px 10px; border-radius: 8px; background: var(--surface-alt);
-  border: 1px dashed var(--line); transition: opacity .15s;
-}}
-.aboard-bar.dimmed {{ opacity: 0.55; }}
-.aboard-label {{ font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }}
-.sub-btn {{
+/* 市场主选择 + A股板块二级联动 */
+.mkt-group {{ display: flex; flex-direction: column; gap: 7px; }}
+.mkt-pills {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
+.mpill {{
   border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
-  padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
-  white-space: nowrap; transition: all .12s;
+  padding: 5px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; transition: all .13s; white-space: nowrap;
 }}
-.sub-btn:hover {{ border-color: var(--brand); color: var(--brand); }}
-.sub-btn.active {{ background: var(--brand); color: #fff; border-color: var(--brand); }}
+.mpill:hover {{ border-color: var(--brand-border); color: var(--brand); }}
+.mpill.active {{ background: var(--ink); color: #fff; border-color: var(--ink); }}
+body.dark .mpill.active {{ background: var(--brand); border-color: var(--brand); }}
+.mpill-ah.active {{ background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }}
 
-/* 打分筛选组 */
-.score-filter-box {{
+.aboard-strip {{
   display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
-  padding: 4px 9px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--line);
+  padding: 4px 8px; border-radius: 8px; background: var(--brand-soft);
+  border: 1px solid var(--brand-border); transition: opacity .15s;
+}}
+.aboard-strip.dimmed {{ opacity: 0.45; background: var(--surface-2); border-color: var(--line); }}
+.aboard-title {{ font-size: 11.5px; font-weight: 700; color: var(--brand); margin-right: 2px; }}
+.aboard-strip.dimmed .aboard-title {{ color: var(--muted); }}
+.sub-pill {{
+  border: none; background: transparent; color: var(--ink-2);
+  padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all .12s; white-space: nowrap;
+}}
+.sub-pill:hover {{ background: rgba(37,99,235,0.1); color: var(--brand); }}
+.sub-pill.active {{ background: var(--brand); color: #fff; }}
+
+/* 打分区间 + 排序 + 列密度 */
+.score-pill {{
+  display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 4px 10px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--line);
 }}
 .score-inp {{
-  width: 54px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line);
+  width: 48px; height: 24px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line);
   background: var(--surface); color: var(--ink); font-size: 12px; text-align: center; outline: none;
 }}
 .score-inp:focus {{ border-color: var(--brand); }}
-.spreset {{
-  border: 1px solid transparent; background: transparent; color: var(--ink-2);
-  padding: 3px 7px; border-radius: 5px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+.sp-btn {{
+  border: none; background: transparent; color: var(--muted); padding: 3px 7px;
+  border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer;
 }}
-.spreset:hover {{ background: var(--surface-hover); color: var(--brand); }}
-.spreset.active {{ background: var(--brand-soft); color: var(--brand); border-color: var(--brand); }}
+.sp-btn:hover {{ color: var(--brand); background: var(--brand-soft); }}
+.sp-btn.active {{ background: var(--brand); color: #fff; }}
 
-.search-input {{
-  width: 240px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line);
-  font-size: 13px; background: var(--surface-alt); color: var(--ink); outline: none;
+.sort-sel {{
+  height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 600; cursor: pointer; outline: none;
 }}
-.search-input:focus {{ border-color: var(--brand); background: var(--surface); }}
-.sel-ctrl {{
-  padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
-  font-size: 12.5px; background: var(--surface-alt); color: var(--ink); outline: none; cursor: pointer;
-}}
-.ah-only-btn {{
-  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
-  padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
-}}
-.ah-only-btn.active {{ background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }}
 
-/* 已启用筛选条件标签条（Excel 风格） */
-.active-chips {{
+/* 已启用筛选条件栏 */
+.chips-bar {{
   display: none; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding-top: 6px; border-top: 1px solid var(--line-soft);
+  padding-top: 8px; border-top: 1px solid var(--line-soft);
 }}
-.active-chips.show {{ display: flex; }}
+.chips-bar.show {{ display: flex; }}
 .fchip {{
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
   font-size: 11.5px; font-weight: 600; background: var(--brand-soft); color: var(--brand);
-  border: 1px solid rgba(29,78,216,0.22);
+  border: 1px solid var(--brand-border);
 }}
-.fchip button {{
-  border: none; background: transparent; color: inherit; cursor: pointer; font-weight: 800;
-  padding: 0 2px; font-size: 13px; line-height: 1;
-}}
-.clear-all-btn {{
-  border: none; background: transparent; color: var(--up); font-size: 12px; font-weight: 700;
-  cursor: pointer; padding: 2px 6px;
-}}
-.clear-all-btn:hover {{ text-decoration: underline; }}
+.fchip button {{ border: none; background: transparent; color: inherit; cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 13px; line-height: 1; }}
+.reset-btn {{ border: none; background: transparent; color: var(--up); font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 6px; }}
+.reset-btn:hover {{ text-decoration: underline; }}
 
-/* 同花顺风格高密度行情+策略数据表 + Excel 表头漏斗按钮 */
-.table-shell {{
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+/* 4. 列表工作区（精简决策模式 vs 同花顺全列模式） */
+.table-card {{
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow); overflow: hidden;
 }}
-.table-scroll {{ overflow-x: auto; max-height: 72vh; overflow-y: auto; }}
-table.ths-table {{
-  width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px;
+.table-meta {{
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 9px 16px; border-bottom: 1px solid var(--line-soft); background: var(--surface);
+  font-size: 12px; color: var(--muted);
 }}
-table.ths-table thead th {{
+.table-scroll {{ overflow-x: auto; max-height: 74vh; overflow-y: auto; }}
+table.fin-table {{ width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }}
+table.fin-table thead th {{
   position: sticky; top: 0; z-index: 20; background: var(--th-bg);
-  color: var(--muted); font-weight: 700; font-size: 12px; padding: 8px 8px;
+  color: var(--muted); font-weight: 700; font-size: 12px; padding: 10px 12px;
   border-bottom: 1px solid var(--line); white-space: nowrap; text-align: right; user-select: none;
 }}
-table.ths-table thead th.left {{ text-align: left; }}
-table.ths-table thead th.center {{ text-align: center; }}
+table.fin-table.dense thead th {{ padding: 8px 8px; }}
+table.fin-table thead th.left {{ text-align: left; }}
+table.fin-table thead th.center {{ text-align: center; }}
+
 .th-in {{ display: inline-flex; align-items: center; gap: 3px; }}
-.th-sort {{ cursor: pointer; display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px; border-radius: 4px; }}
+.th-sort {{ cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }}
 .th-sort:hover {{ color: var(--ink); }}
 th.sort-active .th-sort {{ color: var(--brand); }}
 .sort-arrow {{ font-size: 10px; }}
 
-/* Excel 列头下拉筛选小按钮 */
+/* Excel 下拉漏斗按钮 */
 .xf-btn {{
   display: inline-flex; align-items: center; justify-content: center;
-  width: 18px; height: 18px; border-radius: 4px; border: 1px solid transparent;
-  background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; padding: 0;
+  width: 18px; height: 18px; border-radius: 5px; border: 1px solid transparent;
+  background: transparent; color: var(--muted-2); cursor: pointer; font-size: 10px; padding: 0;
   transition: all .12s;
 }}
 .xf-btn:hover {{ background: var(--surface); border-color: var(--line); color: var(--ink); }}
 .xf-btn.filtered {{ background: var(--brand); color: #fff; border-color: var(--brand); }}
 
-/* 冻结左侧 3 列 */
-.sticky-c1 {{ position: sticky; left: 0; z-index: 10; background: inherit; width: 40px; min-width: 40px; }}
-.sticky-c2 {{ position: sticky; left: 40px; z-index: 10; background: inherit; width: 92px; min-width: 92px; }}
-.sticky-c3 {{ position: sticky; left: 132px; z-index: 10; background: inherit; width: 134px; min-width: 134px; box-shadow: 2px 0 6px -2px rgba(15,23,42,0.08); }}
-table.ths-table thead th.sticky-c1,
-table.ths-table thead th.sticky-c2,
-table.ths-table thead th.sticky-c3 {{ z-index: 30; background: var(--th-bg); }}
+/* 全列模式冻结左侧 */
+table.fin-table.dense .st-1 {{ position: sticky; left: 0; z-index: 10; background: inherit; width: 38px; min-width: 38px; }}
+table.fin-table.dense .st-2 {{ position: sticky; left: 38px; z-index: 10; background: inherit; width: 90px; min-width: 90px; }}
+table.fin-table.dense .st-3 {{ position: sticky; left: 128px; z-index: 10; background: inherit; width: 130px; min-width: 130px; box-shadow: 2px 0 6px -2px rgba(15,23,42,0.08); }}
+table.fin-table.dense thead th.st-1,
+table.fin-table.dense thead th.st-2,
+table.fin-table.dense thead th.st-3 {{ z-index: 30; background: var(--th-bg); }}
 
-table.ths-table tbody tr {{ background: var(--surface); cursor: pointer; transition: background .08s; }}
-table.ths-table tbody tr:nth-child(even) {{ background: var(--surface-alt); }}
-table.ths-table tbody tr:hover {{ background: var(--surface-hover); }}
-table.ths-table tbody td {{
-  padding: 8px 8px; border-bottom: 1px solid var(--line-soft);
+table.fin-table tbody tr {{ background: var(--surface); cursor: pointer; transition: background .1s; }}
+table.fin-table tbody tr:hover {{ background: var(--surface-hover); }}
+table.fin-table.dense tbody tr:nth-child(even) {{ background: var(--surface-2); }}
+table.fin-table.dense tbody tr:hover {{ background: var(--surface-hover); }}
+
+table.fin-table tbody td {{
+  padding: 12px 12px; border-bottom: 1px solid var(--line-soft);
   white-space: nowrap; text-align: right; vertical-align: middle;
 }}
-table.ths-table tbody td.left {{ text-align: left; }}
-table.ths-table tbody td.center {{ text-align: center; }}
+table.fin-table.dense tbody td {{ padding: 8px 8px; }}
+table.fin-table tbody tr:last-child td {{ border-bottom: none; }}
+table.fin-table tbody td.left {{ text-align: left; }}
+table.fin-table tbody td.center {{ text-align: center; }}
 
-.code-cell {{ display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--ink-2); }}
+/* 富途/雪球式两行层次排版 */
+.cell-main {{ font-weight: 700; color: var(--ink); line-height: 1.3; }}
+.cell-sub {{ font-size: 11.5px; color: var(--muted); line-height: 1.3; margin-top: 2px; }}
+
+.stock-title {{ display: inline-flex; align-items: center; gap: 6px; }}
+.stock-name {{ font-size: 14px; font-weight: 800; color: var(--ink); text-decoration: none; }}
+.stock-name:hover {{ color: var(--brand); }}
 .btag {{
   display: inline-flex; align-items: center; justify-content: center;
-  width: 17px; height: 17px; border-radius: 4px; font-size: 10.5px; font-weight: 800;
-  background: var(--tag-bg); color: var(--tag-fg); flex-shrink: 0;
+  padding: 0 4px; height: 16px; border-radius: 4px; font-size: 10px; font-weight: 800;
+  background: var(--amber-soft); color: var(--amber);
 }}
-.btag-star {{ background: rgba(234,88,12,0.16); color: #ea580c; }}
-body.dark .btag-star {{ background: rgba(251,146,60,0.22); color: #fb923c; }}
-.btag-chi {{ background: rgba(14,165,233,0.16); color: #0284c7; }}
-body.dark .btag-chi {{ background: rgba(56,189,248,0.22); color: #38bdf8; }}
-.btag-hk {{ background: rgba(124,58,237,0.15); color: #7c3aed; }}
-body.dark .btag-hk {{ background: rgba(167,139,250,0.22); color: #c4b5fd; }}
-.btag-us {{ background: rgba(29,78,216,0.15); color: #1d4ed8; }}
-body.dark .btag-us {{ background: rgba(96,165,250,0.22); color: #93c5fd; }}
+.btag-star {{ background: rgba(234,88,12,0.13); color: #ea580c; }}
+.btag-chi {{ background: rgba(2,132,199,0.13); color: #0284c7; }}
+.btag-hk {{ background: var(--purple-soft); color: var(--purple); }}
+.btag-us {{ background: var(--brand-soft); color: var(--brand); }}
 
-.name-wrap {{ display: inline-flex; align-items: center; gap: 5px; }}
-.stock-link {{ color: var(--ink); text-decoration: none; font-weight: 700; font-size: 13.5px; }}
-.stock-link:hover {{ color: var(--brand); text-decoration: underline; }}
-.ah-mini {{
+.ah-tag {{
   font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px;
   background: var(--brand-soft); color: var(--brand); text-decoration: none;
+  border: 1px solid var(--brand-border);
 }}
-.ah-mini:hover {{ background: var(--brand); color: #fff; }}
+.ah-tag:hover {{ background: var(--brand); color: #fff; }}
 
-.ind-pill {{
-  display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis;
-  font-size: 12px; color: var(--ink-2); padding: 2px 7px; border-radius: 6px;
-  background: var(--surface-alt); border: 1px solid var(--line);
+.ind-tag {{
+  display: inline-block; max-width: 122px; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; font-weight: 500; color: var(--ink-2);
+  padding: 3px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line);
 }}
-body.dark .ind-pill {{ background: #1a2234; }}
 
-.score-val {{ font-size: 14px; font-weight: 800; }}
-.r-badge {{
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
-}}
+/* 价格与涨跌柔和徽章 */
 .up {{ color: var(--up); font-weight: 700; }}
 .down {{ color: var(--down); font-weight: 700; }}
 .flat {{ color: var(--muted); }}
-.trend-tag {{ font-size: 12px; font-weight: 600; }}
-.buy-cell {{ font-size: 12px; color: var(--ink-2); }}
-.strat-cell {{ max-width: 155px; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }}
-.warn-dot {{ display: inline-block; margin-left: 3px; font-size: 11px; }}
-.open-mini {{
-  display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700;
-  background: var(--brand-soft); color: var(--brand); text-decoration: none;
+.chg-badge {{
+  display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 11.5px; font-weight: 700;
 }}
-.open-mini:hover {{ background: var(--brand); color: #fff; }}
+.chg-up {{ background: var(--up-soft); color: var(--up); }}
+.chg-down {{ background: var(--down-soft); color: var(--down); }}
+.chg-flat {{ background: var(--surface-2); color: var(--muted); }}
 
-/* Excel 浮动筛选弹窗 */
+/* 可视化综合评分条（大厂核心可读性设计） */
+.score-box {{ display: inline-flex; align-items: center; gap: 10px; }}
+.score-col {{ text-align: right; }}
+.score-num {{ font-size: 15.5px; font-weight: 800; line-height: 1.1; }}
+.score-bar {{ width: 48px; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 4px; margin-left: auto; }}
+.score-fill {{ height: 100%; border-radius: 99px; }}
+.r-pill {{
+  display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 6px;
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}}
+
+/* 直白中文风险小标（替代晦涩纯emoji） */
+.risk-tag {{
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+  font-size: 10.5px; font-weight: 700; margin-left: 5px; vertical-align: middle;
+}}
+.risk-hot {{ background: var(--amber-soft); color: var(--amber); }}
+.risk-rf {{ background: var(--up-soft); color: var(--up); }}
+
+.go-btn {{
+  display: inline-flex; align-items: center; gap: 2px; padding: 5px 10px; border-radius: 7px;
+  font-size: 12px; font-weight: 700; color: var(--brand); background: var(--brand-soft);
+  text-decoration: none; transition: all .13s;
+}}
+.go-btn:hover {{ background: var(--brand); color: #fff; }}
+
+/* 5. 精致卡片视图（大厂 3 列布局） */
+.card-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }}
+.s-card {{
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+  box-shadow: var(--shadow); cursor: pointer; transition: all .15s;
+}}
+.s-card:hover {{ border-color: var(--brand); transform: translateY(-2px); }}
+.s-card-metrics {{
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-soft);
+}}
+.sm-k {{ font-size: 11px; color: var(--muted); }}
+.sm-v {{ font-size: 13px; font-weight: 700; margin-top: 2px; }}
+
+/* 对比专题与四象限 */
+.cmp-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }}
+.cmp-card {{
+  display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 20px; box-shadow: var(--shadow); transition: all .15s;
+}}
+.cmp-card:hover {{ border-color: var(--brand); transform: translateY(-2px); }}
+.pill {{ display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }}
+.pill-blue {{ background: var(--brand-soft); color: var(--brand); }}
+.pill-purple {{ background: var(--purple-soft); color: var(--purple); }}
+.cmp-title {{ font-size: 15px; font-weight: 800; color: var(--ink); }}
+.cmp-cta {{ font-size: 12.5px; font-weight: 700; color: var(--brand); margin-top: auto; }}
+.panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; box-shadow: var(--shadow); margin-top: 14px; }}
+
+/* Excel 浮动列筛选弹窗 */
 .xl-pop {{
-  display: none; position: fixed; z-index: 300; width: 266px;
+  display: none; position: fixed; z-index: 300; width: 270px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-  box-shadow: var(--pop-shadow); padding: 10px; color: var(--ink);
+  box-shadow: var(--pop-shadow); padding: 11px; color: var(--ink);
 }}
 .xl-pop.open {{ display: block; }}
-.xl-head {{
-  display: flex; justify-content: space-between; align-items: center;
-  padding-bottom: 7px; margin-bottom: 7px; border-bottom: 1px solid var(--line-soft);
-  font-weight: 800; font-size: 12.5px;
-}}
+.xl-head {{ display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line-soft); font-weight: 800; font-size: 13px; }}
 .xl-sort-row {{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }}
-.xl-btn {{
-  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
-  padding: 5px 8px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
-}}
+.xl-btn {{ border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); padding: 5px 8px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }}
 .xl-btn:hover {{ border-color: var(--brand); color: var(--brand); }}
 .xl-btn.primary {{ background: var(--brand); color: #fff; border-color: var(--brand); }}
-.xl-search {{
-  width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line);
-  background: var(--surface-alt); color: var(--ink); font-size: 12.5px; outline: none; margin-bottom: 6px;
-}}
+.xl-search {{ width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 12.5px; outline: none; margin-bottom: 6px; }}
 .xl-search:focus {{ border-color: var(--brand); background: var(--surface); }}
 .xl-tools {{ display: flex; gap: 10px; font-size: 11.5px; margin-bottom: 6px; }}
 .xl-link {{ border: none; background: transparent; color: var(--brand); cursor: pointer; padding: 0; font-weight: 600; }}
-.xl-list {{
-  max-height: 210px; overflow-y: auto; border: 1px solid var(--line-soft);
-  border-radius: 8px; padding: 4px; background: var(--surface-alt);
-}}
-.xl-item {{
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  padding: 4px 6px; border-radius: 5px; font-size: 12px; cursor: pointer;
-}}
+.xl-list {{ max-height: 210px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 8px; padding: 4px; background: var(--surface-2); }}
+.xl-item {{ display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 6px; border-radius: 6px; font-size: 12px; cursor: pointer; }}
 .xl-item:hover {{ background: var(--surface-hover); }}
 .xl-item label {{ display: flex; align-items: center; gap: 6px; cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
 .xl-num-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 8px; }}
-.xl-num-inp {{
-  width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line);
-  background: var(--surface-alt); color: var(--ink); font-size: 12.5px; outline: none;
-}}
+.xl-num-inp {{ width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 12.5px; outline: none; }}
 .xl-num-inp:focus {{ border-color: var(--brand); }}
 .xl-presets {{ display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }}
-.xl-chip {{
-  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
-  padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
-}}
+.xl-chip {{ border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer; }}
 .xl-chip:hover {{ border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }}
-.xl-foot {{
-  display: flex; justify-content: space-between; align-items: center; gap: 6px;
-  padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line-soft);
-}}
+.xl-foot {{ display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line-soft); }}
 
-/* 卡片与专题 */
-.stock-grid, .cmp-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }}
-.stock-card, .cmp-card {{
-  display: flex; flex-direction: column; text-decoration: none; color: inherit;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-  padding: 15px 17px; gap: 10px; box-shadow: var(--shadow); transition: border-color .12s, transform .12s;
-}}
-.stock-card:hover, .cmp-card:hover {{ border-color: var(--brand); transform: translateY(-1px); }}
-.badge {{ display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }}
-.badge-blue {{ background: var(--brand-soft); color: var(--brand); }}
-.badge-purple {{ background: rgba(124,58,237,0.12); color: #7c3aed; }}
-.cmp-title {{ font-size: 15px; font-weight: 800; color: var(--ink); }}
-.cmp-cta {{ font-size: 12.5px; font-weight: 700; color: var(--brand); }}
-.panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); }}
-.empty-box {{ padding: 42px; text-align: center; color: var(--muted); }}
+.empty-box {{ padding: 48px 20px; text-align: center; color: var(--muted); }}
 .footer {{
-  margin: 12px 0 32px; padding: 11px 16px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 10px; font-size: 12px; color: var(--muted); line-height: 1.7;
+  margin: 18px 0 36px; padding: 13px 18px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); font-size: 12px; color: var(--muted); line-height: 1.75;
 }}
-@media (max-width: 1024px) {{ .stock-grid, .cmp-grid {{ grid-template-columns: repeat(2, 1fr); }} }}
-@media (max-width: 680px) {{ .stock-grid, .cmp-grid {{ grid-template-columns: 1fr; }} .search-input {{ width: 100%; }} }}
+@media (max-width: 1120px) {{
+  .pulse-grid {{ grid-template-columns: repeat(3, 1fr); }}
+  .card-grid, .cmp-grid {{ grid-template-columns: repeat(2, 1fr); }}
+  .tb-search {{ max-width: 240px; }}
+}}
+@media (max-width: 760px) {{
+  .topbar-in {{ height: auto; padding: 10px 0; flex-wrap: wrap; }}
+  .tb-search {{ order: 3; max-width: 100%; flex-basis: 100%; }}
+  .pulse-grid {{ grid-template-columns: repeat(2, 1fr); }}
+  .card-grid, .cmp-grid {{ grid-template-columns: 1fr; }}
+}}
 </style>
 </head>
 <body>
 
-<nav class="top-nav">
-  <div class="wrap top-nav-in">
-    <div class="brand">
-      <span class="brand-mark">A</span>
-      AlphaScope 投研看盘
-      <span class="muted" style="font-size:12px;font-weight:500;">· {len(stocks)} 只 · 均分 {avg_score:.1f}</span>
+<!-- 1. 大厂单行全局顶栏（导航 + 搜索 + 列表/卡片视图 + 深浅盘面） -->
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="tb-brand">
+      <div class="logo"><span class="logo-mark">A</span>AlphaScope</div>
+      <nav class="nav-tabs" role="tablist">
+        <button class="ntab active" data-ptab="stocks">自选看盘</button>
+        <button class="ntab" data-ptab="compare">对比专题 ({len(comparisons)})</button>
+        <button class="ntab" data-ptab="quad">质量×估值</button>
+      </nav>
     </div>
-    <div class="nav-right">
-      <div class="seg-group" id="nav-view-tabs" title="切换列表或卡片视图（自动记忆偏好）">
-        <button class="seg-btn active" data-view="table">📋 列表视图</button>
-        <button class="seg-btn" data-view="cards">🃏 卡片视图</button>
+
+    <div class="tb-search">
+      <span class="tb-search-ic">🔍</span>
+      <input id="search-box" type="search" placeholder="搜索 股名 / 代码 / 领域 / 策略..." />
+      <span class="tb-kbd">/</span>
+    </div>
+
+    <div class="tb-actions">
+      <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
+        <button class="seg-item active" data-view="table">📋 列表</button>
+        <button class="seg-item" data-view="cards">🃏 卡片</button>
       </div>
-      <button id="theme-toggle" class="theme-btn" type="button">🌙 同花顺深黑</button>
-      <span class="nav-meta num">更新：{_esc(updated_at)}</span>
+      <button id="theme-toggle" class="icon-btn" type="button" title="切换浅色与同花顺深黑盘面">🌙 深黑盘面</button>
     </div>
   </div>
-</nav>
+</header>
 
 <main class="wrap">
-  <div class="header-strip">
-    <div class="portal-tabs" role="tablist">
-      <button class="ptab active" data-ptab="stocks">📊 自选股列表（{len(stocks)}）</button>
-      <button class="ptab" data-ptab="compare">⚖️ A+H / 对比专题（{len(comparisons)}）</button>
-      <button class="ptab" data-ptab="quad">🗺️ 质量×估值四象限</button>
-    </div>
-    <div class="kpi-pills" id="rating-pills">
-      <button class="kpi-pill active" data-rating="ALL">全部 <span class="num">{len(stocks)}</span></button>
-      <button class="kpi-pill" data-rating="BUY"><span class="dot" style="background:#16a34a;"></span>买入 <span class="num">{buy_cnt}</span></button>
-      <button class="kpi-pill" data-rating="逢低关注"><span class="dot" style="background:#2563eb;"></span>关注 <span class="num">{watch_cnt}</span></button>
-      <button class="kpi-pill" data-rating="中性观望"><span class="dot" style="background:#d97706;"></span>观望 <span class="num">{hold_cnt}</span></button>
-      <button class="kpi-pill" data-rating="SELL"><span class="dot" style="background:#dc2626;"></span>减持 <span class="num">{sell_cnt}</span></button>
-    </div>
-  </div>
-
-  <!-- 面板 1：同花顺风格自选股列表 + Excel 级筛选系统 -->
+  <!-- 面板 1：自选看盘主工作台 -->
   <div id="pp-stocks" class="ppanel active">
-    <div class="filter-dock">
-      <!-- 行 1：市场主切换 + 下方 A股细分板块按钮（沪深主板 / 科创板 / 创业板） -->
-      <div class="dock-row">
-        <div class="market-stack">
-          <div class="dock-group">
-            <div class="seg-group" id="mkt-tabs">
-              <button class="seg-btn active" data-mkt="ALL">全部 <span class="num">({len(stocks)})</span></button>
-              <button class="seg-btn" data-mkt="A">A股 <span class="num">({a_cnt})</span></button>
-              <button class="seg-btn" data-mkt="HK">港股 <span class="num">({hk_cnt})</span></button>
-              <button class="seg-btn" data-mkt="US">美股 <span class="num">({us_cnt})</span></button>
-            </div>
-            <button id="ah-only-btn" class="ah-only-btn" type="button" title="仅显示含 A+H 跨市场联动的标的">⚖️ 仅看 A+H ({ah_cnt})</button>
+    <!-- 2. 一目了然的 5 格决策信号卡（点哪格筛哪梯队） -->
+    <section class="pulse-grid" id="rating-cards">
+      <button type="button" class="pulse-card active" data-rating="ALL">
+        <div class="pulse-top"><span>全部自选标的</span><span class="pulse-dot" style="background:var(--brand);"></span></div>
+        <div class="pulse-val num">{len(stocks)} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
+        <div class="pulse-sub num">组合均分 {avg_score:.1f} · 含 {ah_pairs} 对 A+H</div>
+      </button>
+      <button type="button" class="pulse-card" data-rating="BUY">
+        <div class="pulse-top"><span>建议买入</span><span class="pulse-dot" style="background:#16a34a;"></span></div>
+        <div class="pulse-val num" style="color:#16a34a;">{buy_cnt} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
+        <div class="pulse-sub">综合领先 · 优先配置池</div>
+      </button>
+      <button type="button" class="pulse-card" data-rating="逢低关注">
+        <div class="pulse-top"><span>逢低关注</span><span class="pulse-dot" style="background:#2563eb;"></span></div>
+        <div class="pulse-val num" style="color:#2563eb;">{watch_cnt} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
+        <div class="pulse-sub">质地优良 · 等待击球点</div>
+      </button>
+      <button type="button" class="pulse-card" data-rating="中性观望">
+        <div class="pulse-top"><span>中性观望</span><span class="pulse-dot" style="background:#d97706;"></span></div>
+        <div class="pulse-val num" style="color:#d97706;">{hold_cnt} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
+        <div class="pulse-sub">有明显短板 · 暂不追高</div>
+      </button>
+      <button type="button" class="pulse-card" data-rating="SELL">
+        <div class="pulse-top"><span>谨慎减持</span><span class="pulse-dot" style="background:#dc2626;"></span></div>
+        <div class="pulse-val num" style="color:#dc2626;">{sell_cnt} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
+        <div class="pulse-sub">业绩/估值预警 · 逢高降仓</div>
+      </button>
+    </section>
+
+    <!-- 3. 市场 + A股板块细分 + 打分区间 + 排序与列模式 -->
+    <section class="filter-bar">
+      <div class="fb-row">
+        <div class="mkt-group">
+          <div class="mkt-pills" id="mkt-tabs">
+            <button class="mpill active" data-mkt="ALL">全部 <span class="num">{len(stocks)}</span></button>
+            <button class="mpill" data-mkt="A">A股 <span class="num">{a_cnt}</span></button>
+            <button class="mpill" data-mkt="HK">港股 <span class="num">{hk_cnt}</span></button>
+            <button class="mpill" data-mkt="US">美股 <span class="num">{us_cnt}</span></button>
+            <button id="ah-only-btn" class="mpill mpill-ah" type="button">⚖️ 仅 A+H <span class="num">{ah_cnt}</span></button>
           </div>
-          <div id="aboard-bar" class="aboard-bar">
-            <span class="aboard-label">└ A股板块：</span>
-            <button class="sub-btn active" data-aboard="ALL">全部A股 <span class="num">({a_cnt})</span></button>
-            <button class="sub-btn" data-aboard="main">沪深主板 <span class="num">({a_main_cnt})</span></button>
-            <button class="sub-btn" data-aboard="star">科创板 <span class="num">({a_star_cnt})</span></button>
-            <button class="sub-btn" data-aboard="chinext">创业板 <span class="num">({a_chi_cnt})</span></button>
+          <div id="aboard-strip" class="aboard-strip">
+            <span class="aboard-title">└ A股细分：</span>
+            <button class="sub-pill active" data-aboard="ALL">全部A股 <span class="num">{a_cnt}</span></button>
+            <button class="sub-pill" data-aboard="main">沪深主板 <span class="num">{a_main_cnt}</span></button>
+            <button class="sub-pill" data-aboard="star">科创板 <span class="num">{a_star_cnt}</span></button>
+            <button class="sub-pill" data-aboard="chinext">创业板 <span class="num">{a_chi_cnt}</span></button>
             {bse_btn}
           </div>
         </div>
 
-        <!-- 右侧：打分区间筛选 + 快捷排序 -->
-        <div class="dock-group">
-          <div class="score-filter-box">
-            <span style="font-size:12px;font-weight:700;color:var(--muted);">打分筛选：</span>
-            <input id="score-min" class="score-inp num" type="number" min="0" max="100" step="1" placeholder="最低" />
-            <span class="muted">~</span>
-            <input id="score-max" class="score-inp num" type="number" min="0" max="100" step="1" placeholder="最高" />
-            <button class="spreset active" data-smin="" data-smax="">不限</button>
-            <button class="spreset" data-smin="70" data-smax="">≥70</button>
-            <button class="spreset" data-smin="60" data-smax="70">60~70</button>
-            <button class="spreset" data-smin="50" data-smax="60">50~60</button>
-            <button class="spreset" data-smin="" data-smax="50">&lt;50</button>
+        <div class="fb-right">
+          <div class="score-pill">
+            <span class="muted" style="font-size:12px;font-weight:700;">打分</span>
+            <input id="score-min" class="score-inp num" type="number" min="0" max="100" placeholder="最低" />
+            <span class="muted">–</span>
+            <input id="score-max" class="score-inp num" type="number" min="0" max="100" placeholder="最高" />
+            <button class="sp-btn active" data-smin="" data-smax="">不限</button>
+            <button class="sp-btn" data-smin="70" data-smax="">≥70</button>
+            <button class="sp-btn" data-smin="60" data-smax="">≥60</button>
+            <button class="sp-btn" data-smin="" data-smax="50">&lt;50</button>
           </div>
-        </div>
-      </div>
 
-      <!-- 行 2：全局搜索 + 快捷排序 + 显示计数 + 列表/卡片切换 -->
-      <div class="dock-row">
-        <div class="dock-group">
-          <input id="search-box" class="search-input" type="search" placeholder="🔍 搜索 股名 / 代码 / 领域 / 策略..." />
-          <select id="preset-sort" class="sel-ctrl">
-            <option value="overall_score:desc">排序：综合评分 从高到低 ↓</option>
-            <option value="overall_score:asc">排序：综合评分 从低到高 ↑</option>
-            <option value="watchlist_order:asc">排序：同花顺自选原顺序 ↑</option>
-            <option value="change_pct:desc">排序：今日涨幅 ↓</option>
-            <option value="upside_pct:desc">排序：估值空间 ↓</option>
-            <option value="dividend_yield_pct:desc">排序：股息率 ↓</option>
-            <option value="roe_pct:desc">排序：ROE ↓</option>
-            <option value="pe_ttm:asc">排序：低 PE-TTM ↑</option>
+          <select id="preset-sort" class="sort-sel" aria-label="快捷排序">
+            <option value="overall_score:desc">综合评分 ↓</option>
+            <option value="overall_score:asc">综合评分 ↑</option>
+            <option value="watchlist_order:asc">自选原顺序 ↑</option>
+            <option value="change_pct:desc">今日涨幅 ↓</option>
+            <option value="upside_pct:desc">估值空间 ↓</option>
+            <option value="dividend_yield_pct:desc">股息率 ↓</option>
+            <option value="roe_pct:desc">ROE ↓</option>
+            <option value="pe_ttm:asc">低 PE ↑</option>
           </select>
-        </div>
-        <div class="dock-group">
-          <span id="count-hint" class="muted num" style="font-size:12px;">显示 {len(stocks)} 只 · 表头点文字排序 / 点 ▾ 像 Excel 筛选</span>
-          <div class="seg-group" id="view-tabs">
-            <button class="seg-btn active" data-view="table">📋 列表</button>
-            <button class="seg-btn" data-view="cards">🃏 卡片</button>
+
+          <div class="seg" id="density-switch" title="切换精简决策模式或同花顺全列模式">
+            <button class="seg-item active" data-density="clean">精简决策</button>
+            <button class="seg-item" data-density="dense">同花顺全列</button>
           </div>
         </div>
       </div>
 
-      <!-- 行 3：已启用筛选条件汇总条（有筛选时自动展开） -->
-      <div id="active-chips" class="active-chips"></div>
-    </div>
+      <!-- 已启用筛选条件汇总条 -->
+      <div id="active-chips" class="chips-bar"></div>
+    </section>
 
-    <!-- 同花顺风格高密度表格（带 Excel 列头下拉漏斗筛选） -->
-    <div id="table-view" class="table-shell">
+    <!-- 4A. 列表视图（默认精简决策 9 列零滚动；一键切 16 列同花顺全列） -->
+    <section id="table-view" class="table-card">
+      <div class="table-meta">
+        <span id="count-hint" class="num">共显示 {len(stocks)} 只 · 点击整行进入深度研报，点击列头 <strong>▾</strong> 按 Excel 筛选</span>
+        <span class="num">实盘更新：{_esc(updated_at)}</span>
+      </div>
       <div class="table-scroll">
-        <table class="ths-table">
-          <thead>
-            <tr>
-              <th class="center sticky-c1" data-col="watchlist_order"><span class="th-in"><span class="th-sort" data-col="watchlist_order" title="按自选顺序">#</span></span></th>
-              <th class="left sticky-c2" data-col="symbol"><span class="th-in"><span class="th-sort" data-col="symbol">代码</span><button class="xf-btn" data-fcol="board" data-ftype="cat" title="按板块筛选">▾</button></span></th>
-              <th class="left sticky-c3" data-col="name"><span class="th-in"><span class="th-sort" data-col="name">名称</span><button class="xf-btn" data-fcol="name" data-ftype="cat" title="Excel 搜索勾选股票">▾</button></span></th>
-              <th class="left" data-col="industry"><span class="th-in"><span class="th-sort" data-col="industry">领域</span><button class="xf-btn" data-fcol="industry" data-ftype="cat" title="Excel 搜索多选领域">▾</button></span></th>
-              <th data-col="price"><span class="th-in"><span class="th-sort" data-col="price">现价</span><button class="xf-btn" data-fcol="price" data-ftype="num" title="按现价区间筛选">▾</button></span></th>
-              <th data-col="change_pct"><span class="th-in"><span class="th-sort" data-col="change_pct">涨幅</span><button class="xf-btn" data-fcol="change_pct" data-ftype="num" title="按涨跌幅筛选">▾</button></span></th>
-              <th class="sort-active" data-col="overall_score"><span class="th-in"><span class="th-sort" data-col="overall_score">综合分<span class="sort-arrow">▼</span></span><button class="xf-btn" data-fcol="overall_score" data-ftype="num" title="按综合打分筛选">▾</button></span></th>
-              <th class="center" data-col="rating"><span class="th-in"><span class="th-sort" data-col="rating">评级</span><button class="xf-btn" data-fcol="rating" data-ftype="cat" title="多选评级">▾</button></span></th>
-              <th data-col="pe_ttm"><span class="th-in"><span class="th-sort" data-col="pe_ttm">PE-TTM</span><button class="xf-btn" data-fcol="pe_ttm" data-ftype="num" title="按 PE 区间筛选">▾</button></span></th>
-              <th data-col="dividend_yield_pct"><span class="th-in"><span class="th-sort" data-col="dividend_yield_pct">股息率</span><button class="xf-btn" data-fcol="dividend_yield_pct" data-ftype="num" title="按股息率筛选">▾</button></span></th>
-              <th data-col="upside_pct"><span class="th-in"><span class="th-sort" data-col="upside_pct">估值空间</span><button class="xf-btn" data-fcol="upside_pct" data-ftype="num" title="按估值空间筛选">▾</button></span></th>
-              <th data-col="roe_pct"><span class="th-in"><span class="th-sort" data-col="roe_pct">ROE</span><button class="xf-btn" data-fcol="roe_pct" data-ftype="num" title="按 ROE 筛选">▾</button></span></th>
-              <th data-col="profit_yoy_pct"><span class="th-in"><span class="th-sort" data-col="profit_yoy_pct">净利同比</span><button class="xf-btn" data-fcol="profit_yoy_pct" data-ftype="num" title="按净利增速筛选">▾</button></span></th>
-              <th class="center" data-col="trend_status"><span class="th-in"><span class="th-sort" data-col="trend_status">趋势</span><button class="xf-btn" data-fcol="trend_status" data-ftype="cat" title="多选技术趋势">▾</button></span></th>
-              <th class="left">理想买区</th>
-              <th class="left" data-col="action_label"><span class="th-in"><span class="th-sort" data-col="action_label">操作策略</span><button class="xf-btn" data-fcol="action_label" data-ftype="cat" title="多选操作策略">▾</button></span></th>
-              <th class="center">研报</th>
-            </tr>
-          </thead>
-          <tbody id="ths-tbody"></tbody>
+        <table id="main-table" class="fin-table">
+          <thead id="fin-thead"></thead>
+          <tbody id="fin-tbody"></tbody>
         </table>
       </div>
-    </div>
+    </section>
 
-    <!-- 备选卡片视图 -->
-    <div id="card-view" class="stock-grid" style="display:none;"></div>
+    <!-- 4B. 卡片视图 -->
+    <section id="card-view" class="card-grid" style="display:none;"></section>
   </div>
 
   <!-- 面板 2：跨市场对比专题 -->
@@ -1138,38 +1193,38 @@ body.dark .ind-pill {{ background: #1a2234; }}
     <div class="cmp-grid">{cmp_rows}</div>
   </div>
 
-  <!-- 面板 3：全景四象限图 -->
+  <!-- 面板 3：全景四象限 -->
   <div id="pp-quad" class="ppanel">
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-        <strong style="font-size:15px;">基本面质量 × 估值性价比全景矩阵</strong>
-        <span class="muted" style="font-size:12px;">右上角 = 质优价廉“黄金击球区” ｜ 点击气泡直达个股研报</span>
+        <strong style="font-size:15.5px;">基本面质量 × 估值性价比全景矩阵</strong>
+        <span class="muted" style="font-size:12px;">右上角 = 好公司 + 好价格「黄金击球区」 ｜ 点击气泡直达个股研报</span>
       </div>
-      <div id="portal-quad" style="width:100%;height:460px;"></div>
+      <div id="portal-quad" style="width:100%;height:480px;"></div>
     </div>
   </div>
 
   <footer class="footer">
-    <strong>操作提示：</strong>点击任意表头 <strong>▾</strong> 可打开 <strong>Excel 风格搜索多选/数值区间筛选</strong>；带有 <strong style="color:var(--brand);">A+H</strong> 徽标的个股，打开研报后内部已直接内嵌「⚖️ 跨市场 A+H 对比」分栏（点击 A+H 徽标可直达该分栏）。🔥=短线乖离 BIAS20≥15%（防追高），⚠️=≥3项财务排雷提示。数据仅供投研参考，不构成投资建议。
+    <strong>看盘说明与免责声明：</strong>涨跌遵循 A/港股红涨绿跌惯例；<strong>A+H</strong> 徽标可直达个股研报内置的「跨市场 A+H 对比」分栏；<strong>防追高</strong> 表示短线 20 日乖离率 ≥ 15%，<strong>排雷×N</strong> 表示触发多项财务风险提示。全部数据源自公开市场接口确定性计算，仅供投研参考，不构成任何投资建议。
   </footer>
 </main>
 
-<!-- 全局唯一 Excel 风格列头下拉筛选弹窗 -->
-<div id="xl-pop" class="xl-pop" role="dialog" aria-label="列筛选器"></div>
+<!-- Excel 风格浮动列头筛选弹窗 -->
+<div id="xl-pop" class="xl-pop" role="dialog" aria-label="Excel列筛选器"></div>
 
 <script>
 const STOCKS = {json.dumps(stocks, ensure_ascii=False)};
 
 const COL_META = {{
   board: {{ label: '板块', type: 'cat', sortKey: 'symbol' }},
-  name: {{ label: '名称', type: 'cat', sortKey: 'name' }},
-  industry: {{ label: '领域', type: 'cat', sortKey: 'industry' }},
-  rating: {{ label: '评级', type: 'cat', sortKey: 'rating' }},
-  trend_status: {{ label: '趋势', type: 'cat', sortKey: 'trend_status' }},
+  name: {{ label: '股票名称', type: 'cat', sortKey: 'name' }},
+  industry: {{ label: '行业领域', type: 'cat', sortKey: 'industry' }},
+  rating: {{ label: '综合评级', type: 'cat', sortKey: 'rating' }},
+  trend_status: {{ label: '技术趋势', type: 'cat', sortKey: 'trend_status' }},
   action_label: {{ label: '操作策略', type: 'cat', sortKey: 'action_label' }},
   price: {{ label: '现价', type: 'num', presets: [['≤20', '', 20], ['20~100', 20, 100], ['≥100', 100, '']] }},
-  change_pct: {{ label: '涨幅(%)', type: 'num', presets: [['今日上涨 >0', 0.001, ''], ['涨幅≥2%', 2, ''], ['今日下跌 <0', '', -0.001]] }},
-  overall_score: {{ label: '综合分', type: 'num', presets: [['≥70 精选', 70, ''], ['≥60 关注+', 60, ''], ['50~60', 50, 60], ['<50 弱势', '', 50]] }},
+  change_pct: {{ label: '涨跌幅(%)', type: 'num', presets: [['今日上涨 >0', 0.001, ''], ['涨幅≥2%', 2, ''], ['今日下跌 <0', '', -0.001]] }},
+  overall_score: {{ label: '综合评分', type: 'num', presets: [['≥70 精选', 70, ''], ['≥60 关注+', 60, ''], ['50~60', 50, 60], ['<50 弱势', '', 50]] }},
   pe_ttm: {{ label: 'PE-TTM', type: 'num', presets: [['0~15 低估', 0.01, 15], ['0~30 合理', 0.01, 30], ['>50 高估', 50, '']] }},
   dividend_yield_pct: {{ label: '股息率(%)', type: 'num', presets: [['≥4% 高息', 4, ''], ['≥2% 稳健', 2, ''], ['<1%', '', 1]] }},
   upside_pct: {{ label: '估值空间(%)', type: 'num', presets: [['≥20% 低估', 20, ''], ['>0% 有空间', 0, ''], ['<0% 溢价', '', 0]] }},
@@ -1182,63 +1237,70 @@ let activeABoard = 'ALL';
 let activeRating = 'ALL';
 let activeAHOnly = false;
 let activeView = 'table';
+let activeDensity = 'clean';   // 'clean' = 9列精简决策（默认）, 'dense' = 16列同花顺全列
 let sortCol = 'overall_score';
 let sortDir = 'desc';
 let quadRendered = false;
-
-// Excel 风格列级筛选器状态：
-// colFilters[col] = {{ type:'cat', selected: Set(...) }} 或 {{ type:'num', min: number|null, max: number|null, noNeg: boolean }}
 const colFilters = {{}};
 let openPopCol = null;
 
-const ratingBadgeStyle = {{
-  '强烈推荐': 'background:rgba(16,185,129,0.16);color:#059669;',
-  '建议买入': 'background:rgba(22,163,74,0.15);color:#15803d;',
-  '逢低关注': 'background:rgba(37,99,235,0.14);color:#2563eb;',
-  '中性观望': 'background:rgba(217,119,6,0.15);color:#d97706;',
-  '谨慎减持': 'background:rgba(234,88,12,0.15);color:#ea580c;',
-  '回避':     'background:rgba(220,38,38,0.15);color:#dc2626;'
+const ratingLight = {{
+  '强烈推荐': 'background:#ecfdf5;color:#059669;',
+  '建议买入': 'background:#f0fdf4;color:#15803d;',
+  '逢低关注': 'background:#eff6ff;color:#1d4ed8;',
+  '中性观望': 'background:#fffbeb;color:#b45309;',
+  '谨慎减持': 'background:#fff7ed;color:#c2410c;',
+  '回避':     'background:#fef2f2;color:#dc2626;'
 }};
-const ratingDarkStyle = {{
-  '强烈推荐': 'background:rgba(16,185,129,0.22);color:#34d399;',
-  '建议买入': 'background:rgba(34,197,94,0.20);color:#4ade80;',
-  '逢低关注': 'background:rgba(59,130,246,0.22);color:#60a5fa;',
-  '中性观望': 'background:rgba(245,158,11,0.20);color:#fbbf24;',
-  '谨慎减持': 'background:rgba(249,115,22,0.22);color:#fb923c;',
-  '回避':     'background:rgba(239,68,68,0.22);color:#f87171;'
+const ratingDark = {{
+  '强烈推荐': 'background:rgba(16,185,129,0.2);color:#34d399;',
+  '建议买入': 'background:rgba(34,197,94,0.2);color:#4ade80;',
+  '逢低关注': 'background:rgba(59,130,246,0.2);color:#60a5fa;',
+  '中性观望': 'background:rgba(245,158,11,0.2);color:#fbbf24;',
+  '谨慎减持': 'background:rgba(249,115,22,0.2);color:#fb923c;',
+  '回避':     'background:rgba(239,68,68,0.2);color:#f87171;'
 }};
 const ratingRank = {{'强烈推荐':6,'建议买入':5,'逢低关注':4,'中性观望':3,'谨慎减持':2,'回避':1}};
 
 function esc(str) {{
   return String(str ?? '').replace(/[&<>"']/g, m => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[m]));
 }}
-
 function fmt(v, suf='', d=1, signed=false) {{
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
   const n = Number(v);
   return (signed && n > 0 ? '+' : '') + n.toFixed(d) + suf;
 }}
-
-function matchRating(r) {{
-  if (activeRating === 'ALL') return true;
-  if (activeRating === 'BUY') return r === '强烈推荐' || r === '建议买入';
-  if (activeRating === 'SELL') return r === '谨慎减持' || r === '回避';
-  return r === activeRating;
-}}
-
 function parseNumInput(val) {{
   const s = String(val ?? '').trim();
   if (!s) return null;
   const n = Number(s);
   return Number.isNaN(n) ? null : n;
 }}
+function matchRating(r) {{
+  if (activeRating === 'ALL') return true;
+  if (activeRating === 'BUY') return r === '强烈推荐' || r === '建议买入';
+  if (activeRating === 'SELL') return r === '谨慎减持' || r === '回避';
+  return r === activeRating;
+}}
+function scoreHex(sc, dark) {{
+  if (sc >= 67) return dark ? '#4ade80' : '#16a34a';
+  if (sc >= 56) return dark ? '#60a5fa' : '#2563eb';
+  if (sc >= 45) return dark ? '#fbbf24' : '#d97706';
+  return dark ? '#f87171' : '#dc2626';
+}}
+function boardCls(s) {{
+  if (s.board === '科') return 'btag btag-star';
+  if (s.board === '创') return 'btag btag-chi';
+  if (s.market === 'HK') return 'btag btag-hk';
+  if (s.market === 'US') return 'btag btag-us';
+  return 'btag';
+}}
 
 function passesColFilters(s, skipCol = null) {{
   for (const [col, flt] of Object.entries(colFilters)) {{
     if (col === skipCol || !flt) continue;
     if (flt.type === 'cat') {{
-      const val = String(s[col] || '—');
-      if (!flt.selected.has(val)) return false;
+      if (!flt.selected.has(String(s[col] || '—'))) return false;
     }} else if (flt.type === 'num') {{
       const raw = s[col];
       if (raw === null || raw === undefined || Number.isNaN(Number(raw))) return false;
@@ -1288,36 +1350,80 @@ function getFilteredSorted(skipCol = null) {{
 }}
 
 function syncMarketUI() {{
-  document.querySelectorAll('#mkt-tabs .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mkt === activeMarket));
-  const abBar = document.getElementById('aboard-bar');
-  abBar.classList.toggle('dimmed', activeMarket === 'HK' || activeMarket === 'US');
-  document.querySelectorAll('#aboard-bar .sub-btn').forEach(b => {{
+  document.querySelectorAll('#mkt-tabs .mpill[data-mkt]').forEach(b => b.classList.toggle('active', b.dataset.mkt === activeMarket));
+  const strip = document.getElementById('aboard-strip');
+  strip.classList.toggle('dimmed', activeMarket === 'HK' || activeMarket === 'US');
+  document.querySelectorAll('#aboard-strip .sub-pill').forEach(b => {{
     const isAct = (activeMarket === 'A' && b.dataset.aboard === activeABoard) || (activeMarket === 'ALL' && b.dataset.aboard === 'ALL');
     b.classList.toggle('active', isAct);
   }});
 }}
 
-function updateHeaderIndicators() {{
-  document.querySelectorAll('table.ths-table thead th').forEach(th => {{
-    const col = th.dataset.col;
-    const sortEl = th.querySelector('.th-sort');
-    if (sortEl) {{
-      const oldArrow = sortEl.querySelector('.sort-arrow');
-      if (oldArrow) oldArrow.remove();
-      if (col && col === sortCol) {{
-        th.classList.add('sort-active');
-        const sp = document.createElement('span');
-        sp.className = 'sort-arrow';
-        sp.textContent = sortDir === 'asc' ? '▲' : '▼';
-        sortEl.appendChild(sp);
-      }} else {{
-        th.classList.remove('sort-active');
+function buildTableHead() {{
+  const tbl = document.getElementById('main-table');
+  const thead = document.getElementById('fin-thead');
+  tbl.classList.toggle('dense', activeDensity === 'dense');
+
+  function th(label, col, align='', fcol='', stCls='') {{
+    const isSort = col && col === sortCol;
+    const arrow = isSort ? `<span class="sort-arrow">${{sortDir === 'asc' ? '▲' : '▼'}}</span>` : '';
+    const fBtn = fcol ? `<button class="xf-btn ${{colFilters[fcol] ? 'filtered' : ''}}" data-fcol="${{fcol}}" title="Excel 筛选：${{label}}">▾</button>` : '';
+    const sSpan = col ? `<span class="th-sort" data-col="${{col}}">${{label}}${{arrow}}</span>` : `<span>${{label}}</span>`;
+    return `<th class="${{align}} ${{stCls}} ${{isSort ? 'sort-active' : ''}}"><span class="th-in">${{sSpan}}${{fBtn}}</span></th>`;
+  }}
+
+  if (activeDensity === 'clean') {{
+    thead.innerHTML = `<tr>
+      ${{th('#', 'watchlist_order', 'center')}}
+      ${{th('股票 / 代码', 'name', 'left', 'name')}}
+      ${{th('领域', 'industry', 'left', 'industry')}}
+      ${{th('现价 / 涨跌', 'change_pct', '', 'change_pct')}}
+      ${{th('综合评分 / 评级', 'overall_score', '', 'overall_score')}}
+      ${{th('PE / 股息', 'pe_ttm', '', 'pe_ttm')}}
+      ${{th('估值空间', 'upside_pct', '', 'upside_pct')}}
+      ${{th('ROE / 净利同比', 'roe_pct', '', 'roe_pct')}}
+      ${{th('操作策略 / 理想买区', 'action_label', 'left', 'action_label')}}
+      <th class="center">研报</th>
+    </tr>`;
+  }} else {{
+    thead.innerHTML = `<tr>
+      ${{th('#', 'watchlist_order', 'center', '', 'st-1')}}
+      ${{th('代码', 'symbol', 'left', 'board', 'st-2')}}
+      ${{th('名称', 'name', 'left', 'name', 'st-3')}}
+      ${{th('领域', 'industry', 'left', 'industry')}}
+      ${{th('现价', 'price', '', 'price')}}
+      ${{th('涨幅', 'change_pct', '', 'change_pct')}}
+      ${{th('综合分', 'overall_score', '', 'overall_score')}}
+      ${{th('评级', 'rating', 'center', 'rating')}}
+      ${{th('PE-TTM', 'pe_ttm', '', 'pe_ttm')}}
+      ${{th('股息率', 'dividend_yield_pct', '', 'dividend_yield_pct')}}
+      ${{th('估值空间', 'upside_pct', '', 'upside_pct')}}
+      ${{th('ROE', 'roe_pct', '', 'roe_pct')}}
+      ${{th('净利同比', 'profit_yoy_pct', '', 'profit_yoy_pct')}}
+      ${{th('趋势', 'trend_status', 'center', 'trend_status')}}
+      <th class="left">理想买区</th>
+      ${{th('操作策略', 'action_label', 'left', 'action_label')}}
+      <th class="center">研报</th>
+    </tr>`;
+  }}
+
+  thead.querySelectorAll('.th-sort').forEach(el => {{
+    el.addEventListener('click', () => {{
+      const col = el.dataset.col;
+      if (!col) return;
+      if (sortCol === col) sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+      else {{
+        sortCol = col;
+        sortDir = (col === 'watchlist_order' || col === 'symbol' || col === 'pe_ttm') ? 'asc' : 'desc';
       }}
-    }}
+      renderAll();
+    }});
   }});
-  document.querySelectorAll('.xf-btn').forEach(btn => {{
-    const fc = btn.dataset.fcol;
-    btn.classList.toggle('filtered', Boolean(colFilters[fc]));
+  thead.querySelectorAll('.xf-btn').forEach(btn => {{
+    btn.addEventListener('click', ev => {{
+      ev.stopPropagation();
+      openExcelFilter(btn.dataset.fcol, btn);
+    }});
   }});
 }}
 
@@ -1332,7 +1438,7 @@ function renderActiveChips() {{
   if (activeAHOnly) chips.push({{ text: '仅 A+H 标的', clear: () => {{ activeAHOnly = false; document.getElementById('ah-only-btn').classList.remove('active'); }} }});
   if (activeRating !== 'ALL') {{
     const rMap = {{ BUY: '建议买入', SELL: '谨慎减持' }};
-    chips.push({{ text: '评级: ' + (rMap[activeRating] || activeRating), clear: () => {{ activeRating = 'ALL'; document.querySelectorAll('#rating-pills .kpi-pill').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL')); }} }});
+    chips.push({{ text: '评级: ' + (rMap[activeRating] || activeRating), clear: () => {{ activeRating = 'ALL'; document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL')); }} }});
   }}
   const sMin = parseNumInput(document.getElementById('score-min').value);
   const sMax = parseNumInput(document.getElementById('score-max').value);
@@ -1359,13 +1465,9 @@ function renderActiveChips() {{
     }}
   }}
 
-  if (!chips.length) {{
-    box.classList.remove('show');
-    box.innerHTML = '';
-    return;
-  }}
+  if (!chips.length) {{ box.classList.remove('show'); box.innerHTML = ''; return; }}
   box.classList.add('show');
-  box.innerHTML = '<span class="muted" style="font-size:11.5px;font-weight:700;">已筛选：</span>';
+  box.innerHTML = '<span class="muted" style="font-size:11.5px;font-weight:700;">当前筛选：</span>';
   chips.forEach(c => {{
     const sp = document.createElement('span');
     sp.className = 'fchip';
@@ -1374,22 +1476,19 @@ function renderActiveChips() {{
     box.appendChild(sp);
   }});
   const clr = document.createElement('button');
-  clr.className = 'clear-all-btn';
+  clr.className = 'reset-btn';
   clr.type = 'button';
-  clr.textContent = '清空全部筛选';
+  clr.textContent = '重置全部';
   clr.addEventListener('click', resetAllFilters);
   box.appendChild(clr);
 }}
 
 function resetAllFilters() {{
-  activeMarket = 'ALL';
-  activeABoard = 'ALL';
-  activeRating = 'ALL';
-  activeAHOnly = false;
+  activeMarket = 'ALL'; activeABoard = 'ALL'; activeRating = 'ALL'; activeAHOnly = false;
   document.getElementById('ah-only-btn').classList.remove('active');
   document.getElementById('search-box').value = '';
   setScoreRange('', '', false);
-  document.querySelectorAll('#rating-pills .kpi-pill').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL'));
+  document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL'));
   Object.keys(colFilters).forEach(k => delete colFilters[k]);
   syncMarketUI();
   renderAll();
@@ -1398,141 +1497,178 @@ function resetAllFilters() {{
 function renderAll() {{
   const list = getFilteredSorted();
   const isDark = document.body.classList.contains('dark');
-  const rStyles = isDark ? ratingDarkStyle : ratingBadgeStyle;
-  document.getElementById('count-hint').textContent = `显示 ${{list.length}} / ${{STOCKS.length}} 只 · 点击表头排序，点 ▾ 按 Excel 筛选`;
+  const rStyles = isDark ? ratingDark : ratingLight;
+  document.getElementById('count-hint').innerHTML = `共显示 <strong>${{list.length}}</strong> / ${{STOCKS.length}} 只 · 点击整行进研报，点击列头 <strong>▾</strong> 按 Excel 筛选`;
 
-  const tbody = document.getElementById('ths-tbody');
-  if (!list.length) {{
-    tbody.innerHTML = '<tr><td colspan="17" class="empty-box">未匹配到标的，可点击上方“清空全部筛选”恢复。</td></tr>';
+  if (activeView === 'table') {{
+    buildTableHead();
+    const tbody = document.getElementById('fin-tbody');
+    const colSpan = activeDensity === 'clean' ? 10 : 17;
+    if (!list.length) {{
+      tbody.innerHTML = `<tr><td colspan="${{colSpan}}" class="empty-box">暂无符合条件的标的，可点击上方「重置全部」恢复查看。</td></tr>`;
+    }} else if (activeDensity === 'clean') {{
+      tbody.innerHTML = list.map((s, idx) => {{
+        const chg = Number(s.change_pct || 0);
+        const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+        const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
+        const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+        const scColor = scoreHex(s.overall_score, isDark);
+        const rSt = rStyles[s.rating] || '';
+        const upVal = s.upside_pct;
+        const upBadge = upVal === null || upVal === undefined ? 'chg-badge chg-flat' : (upVal >= 15 ? 'chg-badge chg-up' : (upVal < -10 ? 'chg-badge chg-down' : 'chg-badge chg-flat'));
+        const profVal = s.profit_yoy_pct;
+        const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
+        const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达个股研报内置『跨市场 A+H 对比』">A+H</a>` : '';
+        const riskTags = ((s.bias20_pct !== null && s.bias20_pct >= 15) ? `<span class="risk-tag risk-hot" title="BIAS20=${{fmt(s.bias20_pct,'%',1,true)}}">防追高</span>` : '')
+          + ((s.red_flags_cnt >= 3) ? `<span class="risk-tag risk-rf">排雷×${{s.red_flags_cnt}}</span>` : '');
+        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+
+        return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
+          <td class="center num muted">${{rowNum}}</td>
+          <td class="left">
+            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}</div>
+            <div class="cell-sub num" style="display:flex;align-items:center;gap:5px;"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</div>
+          </td>
+          <td class="left"><span class="ind-tag" title="${{esc(s.industry)}}">${{esc(s.industry)}}</span></td>
+          <td class="num">
+            <div class="cell-main ${{chgCls}}" style="font-size:14px;">${{curPrefix}}${{Number(s.price).toFixed(2)}}</div>
+            <div class="cell-sub"><span class="${{badgeCls}}">${{fmt(s.change_pct, '%', 2, true)}}</span></div>
+          </td>
+          <td>
+            <div class="score-box">
+              <div class="score-col">
+                <div class="score-num num" style="color:${{scColor}};">${{Number(s.overall_score).toFixed(1)}}</div>
+                <div class="score-bar"><div class="score-fill" style="width:${{Math.min(100, Math.max(8, s.overall_score))}}%;background:${{scColor}};"></div></div>
+              </div>
+              <span class="r-pill" style="${{rSt}}">${{esc(s.rating)}}</span>
+            </div>
+          </td>
+          <td class="num">
+            <div class="cell-main">${{fmt(s.pe_ttm, 'x', 1)}}</div>
+            <div class="cell-sub">息 ${{fmt(s.dividend_yield_pct, '%', 2)}}</div>
+          </td>
+          <td class="num"><span class="${{upBadge}}">${{fmt(s.upside_pct, '%', 1, true)}}</span></td>
+          <td class="num">
+            <div class="cell-main">${{fmt(s.roe_pct, '%', 1)}}</div>
+            <div class="cell-sub ${{profCls}}">利 ${{fmt(s.profit_yoy_pct, '%', 1, true)}}</div>
+          </td>
+          <td class="left">
+            <div class="cell-main" style="font-size:13px;">${{esc(s.action_label || '—')}}${{riskTags}}</div>
+            <div class="cell-sub num">买区 ${{esc(s.ideal_buy_zone || '—')}} · ${{esc(s.trend_status || '—')}}</div>
+          </td>
+          <td class="center"><a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">研报 ›</a></td>
+        </tr>`;
+      }}).join('');
+    }} else {{
+      // 同花顺全列模式（16 列紧凑盘面）
+      tbody.innerHTML = list.map((s, idx) => {{
+        const chg = Number(s.change_pct || 0);
+        const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+        const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+        const scColor = scoreHex(s.overall_score, isDark);
+        const rSt = rStyles[s.rating] || '';
+        const upVal = s.upside_pct;
+        const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
+        const profVal = s.profit_yoy_pct;
+        const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
+        const trendCls = s.trend_status === '多头排列' ? 'up' : (s.trend_status === '空头排列' ? 'down' : 'muted');
+        const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
+        const riskTags = ((s.bias20_pct !== null && s.bias20_pct >= 15) ? `<span class="risk-tag risk-hot">防追高</span>` : '')
+          + ((s.red_flags_cnt >= 3) ? `<span class="risk-tag risk-rf">排雷${{s.red_flags_cnt}}</span>` : '');
+        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+
+        return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
+          <td class="center num muted st-1">${{rowNum}}</td>
+          <td class="left num st-2"><span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</span></td>
+          <td class="left st-3"><span class="stock-title"><a class="stock-name" style="font-size:13px;" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}</span></td>
+          <td class="left"><span class="ind-tag">${{esc(s.industry)}}</span></td>
+          <td class="num ${{chgCls}}">${{curPrefix}}${{Number(s.price).toFixed(2)}}</td>
+          <td class="num ${{chgCls}}">${{fmt(s.change_pct, '%', 2, true)}}</td>
+          <td class="num" style="font-weight:800;color:${{scColor}};">${{Number(s.overall_score).toFixed(1)}}</td>
+          <td class="center"><span class="r-pill" style="${{rSt}}">${{esc(s.rating)}}</span></td>
+          <td class="num">${{fmt(s.pe_ttm, 'x', 1)}}</td>
+          <td class="num">${{fmt(s.dividend_yield_pct, '%', 2)}}</td>
+          <td class="num ${{upCls}}">${{fmt(s.upside_pct, '%', 1, true)}}</td>
+          <td class="num">${{fmt(s.roe_pct, '%', 1)}}</td>
+          <td class="num ${{profCls}}">${{fmt(s.profit_yoy_pct, '%', 1, true)}}</td>
+          <td class="center ${{trendCls}}" style="font-size:12px;font-weight:600;">${{esc(s.trend_status || '—')}}</td>
+          <td class="left num muted" style="font-size:12px;">${{esc(s.ideal_buy_zone || '—')}}</td>
+          <td class="left" style="font-size:12.5px;font-weight:600;">${{esc(s.action_label || '—')}}${{riskTags}}</td>
+          <td class="center"><a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">详情</a></td>
+        </tr>`;
+      }}).join('');
+    }}
   }} else {{
-    tbody.innerHTML = list.map((s, idx) => {{
-      const chg = Number(s.change_pct || 0);
-      const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
-      const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
-      const bCls = s.board === '科' ? 'btag btag-star'
-        : (s.board === '创' ? 'btag btag-chi'
-        : (s.market === 'HK' ? 'btag btag-hk'
-        : (s.market === 'US' ? 'btag btag-us' : 'btag')));
-      const rSt = rStyles[s.rating] || '';
-      const upVal = s.upside_pct;
-      const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
-      const profVal = s.profit_yoy_pct;
-      const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
-      const trendCls = s.trend_status === '多头排列' ? 'up' : (s.trend_status === '空头排列' ? 'down' : 'muted');
-      const scoreColor = s.overall_score >= 67 ? (isDark ? '#4ade80' : '#15803d')
-        : (s.overall_score >= 56 ? (isDark ? '#60a5fa' : '#2563eb')
-        : (s.overall_score >= 45 ? (isDark ? '#fbbf24' : '#b45309') : (isDark ? '#f87171' : '#dc2626')));
-      const hotWarn = (s.bias20_pct !== null && s.bias20_pct >= 15)
-        ? `<span class="warn-dot" title="短线乖离偏高 BIAS20=${{fmt(s.bias20_pct,'%',1,true)}}，防追高">🔥</span>` : '';
-      const rfWarn = (s.red_flags_cnt >= 3)
-        ? `<span class="warn-dot" title="触发 ${{s.red_flags_cnt}} 项财务排雷提示">⚠️</span>` : '';
-      const ahTag = s.cross_href
-        ? `<a class="ah-mini" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达个股研报内置『跨市场 A+H 对比』分栏">A+H</a>` : '';
-      const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
-
-      return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
-        <td class="center num muted sticky-c1">${{rowNum}}</td>
-        <td class="left sticky-c2"><span class="code-cell num"><span class="${{bCls}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</span></td>
-        <td class="left sticky-c3"><span class="name-wrap"><a class="stock-link" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}</span></td>
-        <td class="left"><span class="ind-pill" title="${{esc(s.industry)}}">${{esc(s.industry)}}</span></td>
-        <td class="num ${{chgCls}}">${{curPrefix}}${{Number(s.price).toFixed(2)}}</td>
-        <td class="num ${{chgCls}}">${{fmt(s.change_pct, '%', 2, true)}}</td>
-        <td class="num score-val" style="color:${{scoreColor}};">${{Number(s.overall_score).toFixed(1)}}</td>
-        <td class="center"><span class="r-badge" style="${{rSt}}">${{esc(s.rating)}}</span></td>
-        <td class="num">${{fmt(s.pe_ttm, 'x', 1)}}</td>
-        <td class="num">${{fmt(s.dividend_yield_pct, '%', 2)}}</td>
-        <td class="num ${{upCls}}">${{fmt(s.upside_pct, '%', 1, true)}}</td>
-        <td class="num">${{fmt(s.roe_pct, '%', 1)}}</td>
-        <td class="num ${{profCls}}">${{fmt(s.profit_yoy_pct, '%', 1, true)}}</td>
-        <td class="center trend-tag ${{trendCls}}">${{esc(s.trend_status || '—')}}</td>
-        <td class="left num buy-cell">${{esc(s.ideal_buy_zone || '—')}}</td>
-        <td class="left strat-cell" title="${{esc(s.action_label)}}">${{esc(s.action_label || '—')}}${{hotWarn}}${{rfWarn}}</td>
-        <td class="center"><a class="open-mini" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">详情</a></td>
-      </tr>`;
-    }}).join('');
-  }}
-
-  if (activeView === 'cards') {{
+    // 卡片视图
     const cardEl = document.getElementById('card-view');
     cardEl.innerHTML = list.map(s => {{
       const chg = Number(s.change_pct || 0);
       const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
       const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
-      const bCls = s.board === '科' ? 'btag btag-star'
-        : (s.board === '创' ? 'btag btag-chi'
-        : (s.market === 'HK' ? 'btag btag-hk'
-        : (s.market === 'US' ? 'btag btag-us' : 'btag')));
+      const scColor = scoreHex(s.overall_score, isDark);
       const rSt = rStyles[s.rating] || '';
-      const scoreColor = s.overall_score >= 67 ? (isDark ? '#4ade80' : '#15803d')
-        : (s.overall_score >= 56 ? (isDark ? '#60a5fa' : '#2563eb')
-        : (s.overall_score >= 45 ? (isDark ? '#fbbf24' : '#b45309') : (isDark ? '#f87171' : '#dc2626')));
       const upVal = s.upside_pct;
       const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
       const profVal = s.profit_yoy_pct;
       const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
-      const ahTag = s.cross_href
-        ? `<a class="ah-mini" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达跨市场 A+H 对比">A+H</a>` : '';
-      const hotWarn = (s.bias20_pct !== null && s.bias20_pct >= 15)
-        ? `<span class="warn-dot" title="短线乖离偏高 BIAS20=${{fmt(s.bias20_pct,'%',1,true)}}，防追高">🔥</span>` : '';
-      const rfWarn = (s.red_flags_cnt >= 3)
-        ? `<span class="warn-dot" title="触发 ${{s.red_flags_cnt}} 项财务排雷提示">⚠️</span>` : '';
-      return `<article class="stock-card" style="cursor:pointer;" onclick="window.location.href='${{esc(s.report_href)}}'">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+      const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
+      const riskTags = ((s.bias20_pct !== null && s.bias20_pct >= 15) ? `<span class="risk-tag risk-hot">防追高</span>` : '')
+        + ((s.red_flags_cnt >= 3) ? `<span class="risk-tag risk-rf">排雷×${{s.red_flags_cnt}}</span>` : '');
+
+      return `<article class="s-card" onclick="window.location.href='${{esc(s.report_href)}}'">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
           <div style="min-width:0;">
-            <div class="name-wrap">
-              <span class="${{bCls}}">${{esc(s.board)}}</span>
-              <span style="font-weight:800;font-size:15.5px;">${{esc(s.name)}}</span>
+            <div class="stock-title">
+              <span class="${{boardCls(s)}}">${{esc(s.board)}}</span>
+              <span class="stock-name" style="font-size:15.5px;">${{esc(s.name)}}</span>
               <span class="num muted" style="font-size:12px;">${{esc(s.symbol)}}</span>
               ${{ahTag}}
             </div>
-            <div style="margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="ind-pill">${{esc(s.industry)}}</span>
+            <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="ind-tag">${{esc(s.industry)}}</span>
               <span class="muted" style="font-size:11.5px;">${{esc(s.trend_status)}}</span>
             </div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
-            <div class="num" style="font-size:21px;font-weight:800;line-height:1.1;color:${{scoreColor}};">${{Number(s.overall_score).toFixed(1)}}</div>
-            <span class="r-badge" style="${{rSt}}margin-top:3px;">${{esc(s.rating)}}</span>
+            <div class="num" style="font-size:22px;font-weight:800;line-height:1.1;color:${{scColor}};">${{Number(s.overall_score).toFixed(1)}}</div>
+            <div class="score-bar" style="width:54px;"><div class="score-fill" style="width:${{Math.min(100, Math.max(8, s.overall_score))}}%;background:${{scColor}};"></div></div>
+            <span class="r-pill" style="${{rSt}}margin-top:5px;">${{esc(s.rating)}}</span>
           </div>
         </div>
-        <div class="num" style="display:flex;align-items:baseline;gap:10px;">
-          <span class="${{chgCls}}" style="font-size:19px;">${{curPrefix}}${{Number(s.price).toFixed(2)}}</span>
-          <span class="${{chgCls}}" style="font-size:13px;">${{fmt(s.change_pct,'%',2,true)}}</span>
+
+        <div class="num" style="display:flex;align-items:center;gap:8px;">
+          <span class="${{chgCls}}" style="font-size:20px;">${{curPrefix}}${{Number(s.price).toFixed(2)}}</span>
+          <span class="${{badgeCls}}">${{fmt(s.change_pct,'%',2,true)}}</span>
           <span class="muted" style="margin-left:auto;font-size:11.5px;">买区 ${{esc(s.ideal_buy_zone || '—')}}</span>
         </div>
-        <div class="num" style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px 8px;padding:9px 10px;border-radius:8px;background:var(--surface-alt);border:1px solid var(--line-soft);font-size:12px;">
-          <div><div class="muted" style="font-size:11px;">PE-TTM</div><b>${{fmt(s.pe_ttm,'x',1)}}</b></div>
-          <div><div class="muted" style="font-size:11px;">股息率</div><b>${{fmt(s.dividend_yield_pct,'%',2)}}</b></div>
-          <div><div class="muted" style="font-size:11px;">估值空间</div><b class="${{upCls}}">${{fmt(s.upside_pct,'%',1,true)}}</b></div>
-          <div><div class="muted" style="font-size:11px;">ROE</div><b>${{fmt(s.roe_pct,'%',1)}}</b></div>
-          <div><div class="muted" style="font-size:11px;">净利同比</div><b class="${{profCls}}">${{fmt(s.profit_yoy_pct,'%',1,true)}}</b></div>
-          <div><div class="muted" style="font-size:11px;">获利盘</div><b>${{fmt(s.cyq_winner_pct,'%',0)}}</b></div>
+
+        <div class="s-card-metrics num">
+          <div><div class="sm-k">PE-TTM</div><div class="sm-v">${{fmt(s.pe_ttm,'x',1)}}</div></div>
+          <div><div class="sm-k">股息率</div><div class="sm-v">${{fmt(s.dividend_yield_pct,'%',2)}}</div></div>
+          <div><div class="sm-k">估值空间</div><div class="sm-v ${{upCls}}">${{fmt(s.upside_pct,'%',1,true)}}</div></div>
+          <div><div class="sm-k">ROE</div><div class="sm-v">${{fmt(s.roe_pct,'%',1)}}</div></div>
+          <div><div class="sm-k">净利同比</div><div class="sm-v ${{profCls}}">${{fmt(s.profit_yoy_pct,'%',1,true)}}</div></div>
+          <div><div class="sm-k">获利盘</div><div class="sm-v">${{fmt(s.cyq_winner_pct,'%',0)}}</div></div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;padding-top:7px;border-top:1px solid var(--line-soft);margin-top:auto;">
-          <span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">策略：<strong style="color:var(--ink);">${{esc(s.action_label)}}</strong>${{hotWarn}}${{rfWarn}}</span>
-          <a class="open-mini" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">研报 →</a>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--line-soft);margin-top:auto;">
+          <span style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{esc(s.action_label)}}${{riskTags}}</span>
+          <a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">研报 ›</a>
         </div>
       </article>`;
-    }}).join('') || '<div class="empty-box" style="grid-column:1/-1;">未匹配到标的，可点击“清空全部筛选”恢复。</div>';
+    }}).join('') || '<div class="empty-box" style="grid-column:1/-1;">暂无符合条件的标的，可点击上方「重置全部」恢复查看。</div>';
   }}
 
-  updateHeaderIndicators();
   renderActiveChips();
 }}
 
-/* ================= Excel 风格列头下拉搜索/筛选弹窗 ================= */
+/* ================= Excel 列头筛选弹窗 ================= */
 const pop = document.getElementById('xl-pop');
-
-function closePop() {{
-  pop.classList.remove('open');
-  openPopCol = null;
-}}
+function closePop() {{ pop.classList.remove('open'); openPopCol = null; }}
 
 function openExcelFilter(col, anchorBtn) {{
-  if (openPopCol === col && pop.classList.contains('open')) {{
-    closePop();
-    return;
-  }}
+  if (openPopCol === col && pop.classList.contains('open')) {{ closePop(); return; }}
   openPopCol = col;
   const meta = COL_META[col] || {{ label: col, type: 'cat', sortKey: col }};
   const sortKey = meta.sortKey || col;
@@ -1540,8 +1676,8 @@ function openExcelFilter(col, anchorBtn) {{
 
   let bodyHtml = `
     <div class="xl-head">
-      <span>筛选 · ${{esc(meta.label)}}</span>
-      <button type="button" class="xl-link" id="xl-close" style="color:var(--muted);font-size:15px;">×</button>
+      <span>Excel 筛选 · ${{esc(meta.label)}}</span>
+      <button type="button" class="xl-link" id="xl-close" style="color:var(--muted);font-size:16px;">×</button>
     </div>
     <div class="xl-sort-row">
       <button type="button" class="xl-btn" id="xl-sort-asc">↑ 升序排列</button>
@@ -1549,13 +1685,9 @@ function openExcelFilter(col, anchorBtn) {{
     </div>`;
 
   if (meta.type === 'cat') {{
-    // 统计当前其它条件下的可选值与频次（Excel 级联体验）
     const baseList = getFilteredSorted(col);
     const counts = new Map();
-    baseList.forEach(s => {{
-      const v = String(s[col] || '—');
-      counts.set(v, (counts.get(v) || 0) + 1);
-    }});
+    baseList.forEach(s => {{ const v = String(s[col] || '—'); counts.set(v, (counts.get(v) || 0) + 1); }});
     const entries = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'));
     const allVals = entries.map(e => e[0]);
     const checkedSet = existing && existing.type === 'cat' ? new Set(existing.selected) : new Set(allVals);
@@ -1601,8 +1733,7 @@ function openExcelFilter(col, anchorBtn) {{
       document.querySelectorAll('#xl-list input[type="checkbox"]:checked').forEach(cb => picked.add(cb.value));
       if (picked.size === allVals.length) delete colFilters[col];
       else colFilters[col] = {{ type: 'cat', selected: picked }};
-      closePop();
-      renderAll();
+      closePop(); renderAll();
     }});
     setTimeout(() => searchInp.focus(), 20);
   }} else {{
@@ -1638,81 +1769,54 @@ function openExcelFilter(col, anchorBtn) {{
       const noNeg = Boolean(document.getElementById('xl-noneg')?.checked);
       if (mn === null && mx === null && !noNeg) delete colFilters[col];
       else colFilters[col] = {{ type: 'num', min: mn, max: mx, noNeg }};
-      closePop();
-      renderAll();
+      closePop(); renderAll();
     }});
   }}
 
   document.getElementById('xl-close').addEventListener('click', closePop);
-  document.getElementById('xl-clear').addEventListener('click', () => {{
-    delete colFilters[col];
-    closePop();
-    renderAll();
-  }});
-  document.getElementById('xl-sort-asc').addEventListener('click', () => {{
-    sortCol = sortKey; sortDir = 'asc';
-    closePop(); renderAll();
-  }});
-  document.getElementById('xl-sort-desc').addEventListener('click', () => {{
-    sortCol = sortKey; sortDir = 'desc';
-    closePop(); renderAll();
-  }});
+  document.getElementById('xl-clear').addEventListener('click', () => {{ delete colFilters[col]; closePop(); renderAll(); }});
+  document.getElementById('xl-sort-asc').addEventListener('click', () => {{ sortCol = sortKey; sortDir = 'asc'; closePop(); renderAll(); }});
+  document.getElementById('xl-sort-desc').addEventListener('click', () => {{ sortCol = sortKey; sortDir = 'desc'; closePop(); renderAll(); }});
 
-  // 智能定位弹窗（防溢出右边缘）
   const rect = anchorBtn.getBoundingClientRect();
   pop.classList.add('open');
-  const left = Math.min(window.innerWidth - 280, Math.max(10, rect.left - 110));
-  const top = Math.min(window.innerHeight - 340, rect.bottom + 6);
-  pop.style.left = left + 'px';
-  pop.style.top = top + 'px';
+  pop.style.left = Math.min(window.innerWidth - 284, Math.max(10, rect.left - 110)) + 'px';
+  pop.style.top = Math.min(window.innerHeight - 340, rect.bottom + 6) + 'px';
 }}
 
-document.querySelectorAll('.xf-btn').forEach(btn => {{
-  btn.addEventListener('click', ev => {{
-    ev.stopPropagation();
-    openExcelFilter(btn.dataset.fcol, btn);
-  }});
+document.addEventListener('click', ev => {{ if (pop.classList.contains('open') && !pop.contains(ev.target)) closePop(); }});
+document.addEventListener('keydown', ev => {{
+  if (ev.key === 'Escape') closePop();
+  if (ev.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {{
+    ev.preventDefault();
+    document.getElementById('search-box').focus();
+  }}
 }});
 
-document.addEventListener('click', ev => {{
-  if (pop.classList.contains('open') && !pop.contains(ev.target)) closePop();
-}});
-document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape') closePop(); }});
-
-/* ================= 打分区间工具 ================= */
+/* ================= 事件绑定 ================= */
 function setScoreRange(mn, mx, doRender = true) {{
   document.getElementById('score-min').value = mn;
   document.getElementById('score-max').value = mx;
-  document.querySelectorAll('.spreset').forEach(b => {{
-    b.classList.toggle('active', b.dataset.smin === String(mn) && b.dataset.smax === String(mx));
-  }});
+  document.querySelectorAll('.sp-btn').forEach(b => b.classList.toggle('active', b.dataset.smin === String(mn) && b.dataset.smax === String(mx)));
   if (doRender) renderAll();
 }}
-document.querySelectorAll('.spreset').forEach(btn => {{
-  btn.addEventListener('click', () => setScoreRange(btn.dataset.smin, btn.dataset.smax));
-}});
-['score-min', 'score-max'].forEach(id => {{
-  document.getElementById(id).addEventListener('input', () => {{
-    document.querySelectorAll('.spreset').forEach(b => b.classList.remove('active'));
-    renderAll();
-  }});
-}});
+document.querySelectorAll('.sp-btn').forEach(btn => btn.addEventListener('click', () => setScoreRange(btn.dataset.smin, btn.dataset.smax)));
+['score-min', 'score-max'].forEach(id => document.getElementById(id).addEventListener('input', () => {{
+  document.querySelectorAll('.sp-btn').forEach(b => b.classList.remove('active'));
+  renderAll();
+}}));
 
-/* ================= 市场 & A股细分板块（沪深 / 科创 / 创业） ================= */
-document.querySelectorAll('#mkt-tabs .seg-btn').forEach(btn => {{
+document.querySelectorAll('#mkt-tabs .mpill[data-mkt]').forEach(btn => {{
   btn.addEventListener('click', () => {{
     activeMarket = btn.dataset.mkt;
     if (activeMarket !== 'A') activeABoard = 'ALL';
-    syncMarketUI();
-    renderAll();
+    syncMarketUI(); renderAll();
   }});
 }});
-document.querySelectorAll('#aboard-bar .sub-btn').forEach(btn => {{
+document.querySelectorAll('#aboard-strip .sub-pill').forEach(btn => {{
   btn.addEventListener('click', () => {{
-    activeMarket = 'A';
-    activeABoard = btn.dataset.aboard;
-    syncMarketUI();
-    renderAll();
+    activeMarket = 'A'; activeABoard = btn.dataset.aboard;
+    syncMarketUI(); renderAll();
   }});
 }});
 document.getElementById('ah-only-btn').addEventListener('click', function() {{
@@ -1721,16 +1825,11 @@ document.getElementById('ah-only-btn').addEventListener('click', function() {{
   renderAll();
 }});
 
-/* ================= 其它交互绑定 ================= */
-document.querySelectorAll('table.ths-table thead .th-sort').forEach(el => {{
-  el.addEventListener('click', () => {{
-    const col = el.dataset.col;
-    if (!col) return;
-    if (sortCol === col) sortDir = sortDir === 'desc' ? 'asc' : 'desc';
-    else {{
-      sortCol = col;
-      sortDir = (col === 'watchlist_order' || col === 'symbol' || col === 'pe_ttm') ? 'asc' : 'desc';
-    }}
+document.querySelectorAll('#rating-cards .pulse-card').forEach(btn => {{
+  btn.addEventListener('click', () => {{
+    document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeRating = btn.dataset.rating;
     renderAll();
   }});
 }});
@@ -1738,14 +1837,13 @@ document.querySelectorAll('table.ths-table thead .th-sort').forEach(el => {{
 document.getElementById('search-box').addEventListener('input', renderAll);
 document.getElementById('preset-sort').addEventListener('change', e => {{
   const [c, d] = e.target.value.split(':');
-  sortCol = c; sortDir = d;
-  renderAll();
+  sortCol = c; sortDir = d; renderAll();
 }});
 
-document.querySelectorAll('.ptab').forEach(btn => {{
+document.querySelectorAll('.ntab').forEach(btn => {{
   btn.addEventListener('click', () => {{
     const target = btn.dataset.ptab;
-    document.querySelectorAll('.ptab').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.ntab').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.ppanel').forEach(p => p.classList.toggle('active', p.id === 'pp-' + target));
     if (target === 'quad') {{
       requestAnimationFrame(() => {{
@@ -1757,34 +1855,30 @@ document.querySelectorAll('.ptab').forEach(btn => {{
   }});
 }});
 
-document.querySelectorAll('#rating-pills .kpi-pill').forEach(btn => {{
+function applyView(v, save = true) {{
+  activeView = v === 'cards' ? 'cards' : 'table';
+  document.querySelectorAll('#view-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.view === activeView));
+  document.getElementById('table-view').style.display = activeView === 'table' ? 'block' : 'none';
+  document.getElementById('card-view').style.display = activeView === 'cards' ? 'grid' : 'none';
+  document.getElementById('density-switch').style.display = activeView === 'table' ? 'inline-flex' : 'none';
+  if (save) {{ try {{ localStorage.setItem('alphascope_view', activeView); }} catch (e) {{}} }}
+  renderAll();
+}}
+document.querySelectorAll('#view-switch .seg-item').forEach(btn => {{
   btn.addEventListener('click', () => {{
-    document.querySelectorAll('#rating-pills .kpi-pill').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    activeRating = btn.dataset.rating;
-    document.querySelector('.ptab[data-ptab="stocks"]').click();
-    renderAll();
+    document.querySelector('.ntab[data-ptab="stocks"]').click();
+    applyView(btn.dataset.view, true);
   }});
 }});
 
-function applyView(viewName, save = true) {{
-  activeView = (viewName === 'cards') ? 'cards' : 'table';
-  document.querySelectorAll('#view-tabs .seg-btn, #nav-view-tabs .seg-btn').forEach(b => {{
-    b.classList.toggle('active', b.dataset.view === activeView);
-  }});
-  document.getElementById('table-view').style.display = activeView === 'table' ? 'block' : 'none';
-  document.getElementById('card-view').style.display = activeView === 'cards' ? 'grid' : 'none';
-  if (save) {{
-    try {{ localStorage.setItem('alphascope_view', activeView); }} catch (e) {{}}
-  }}
+function applyDensity(d, save = true) {{
+  activeDensity = d === 'dense' ? 'dense' : 'clean';
+  document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
+  if (save) {{ try {{ localStorage.setItem('alphascope_density', activeDensity); }} catch (e) {{}} }}
   renderAll();
 }}
-
-document.querySelectorAll('#view-tabs .seg-btn, #nav-view-tabs .seg-btn').forEach(btn => {{
-  btn.addEventListener('click', () => {{
-    document.querySelector('.ptab[data-ptab="stocks"]').click();
-    applyView(btn.dataset.view, true);
-  }});
+document.querySelectorAll('#density-switch .seg-item').forEach(btn => {{
+  btn.addEventListener('click', () => applyDensity(btn.dataset.density, true));
 }});
 
 function renderQuad() {{
@@ -1801,8 +1895,8 @@ function renderQuad() {{
     hovertemplate: '<b>%{{text}}</b> (%{{customdata[0]}} · %{{customdata[1]}})<br>综合分: %{{customdata[2]}} (%{{customdata[3]}})<br>PE: %{{customdata[4]}} ｜ 股息: %{{customdata[5]}} ｜ 空间: %{{customdata[6]}}<extra></extra>',
     marker: {{size: STOCKS.map(s => Math.max(12, s.overall_score * 0.30)), color: STOCKS.map(s => s.overall_score), colorscale:'Viridis', showscale:true, colorbar:{{title:'综合分'}}}}
   }}], {{
-    xaxis: {{title:'估值性价比得分 →（越右越低估）', range:[0,104], gridcolor: isDark ? '#232d42' : '#e2e8f0'}},
-    yaxis: {{title:'基本面质量得分 →（越上越优质）', range:[0,104], gridcolor: isDark ? '#232d42' : '#e2e8f0'}},
+    xaxis: {{title:'估值性价比得分 →（越右越低估）', range:[0,104], gridcolor: isDark ? '#1f293d' : '#e2e8f0'}},
+    yaxis: {{title:'基本面质量得分 →（越上越优质）', range:[0,104], gridcolor: isDark ? '#1f293d' : '#e2e8f0'}},
     shapes: [
       {{type:'line', x0:55, x1:55, y0:0, y1:104, line:{{color:'#94a3b8', dash:'dot'}}}},
       {{type:'line', x0:0, x1:104, y0:55, y1:55, line:{{color:'#94a3b8', dash:'dot'}}}}
@@ -1813,7 +1907,7 @@ function renderQuad() {{
     ],
     margin: {{t:20, b:46, l:54, r:20}},
     paper_bgcolor: 'transparent',
-    plot_bgcolor: isDark ? '#141a28' : '#fafbfd',
+    plot_bgcolor: isDark ? '#141c2c' : '#fafbfd',
     font: {{family:'PingFang SC, Microsoft YaHei, sans-serif', size:11.5, color: isDark ? '#cbd5e1' : '#334155'}}
   }}, {{responsive:true, displaylogo:false}});
   el.on('plotly_click', ev => {{
@@ -1825,22 +1919,26 @@ function renderQuad() {{
 const themeBtn = document.getElementById('theme-toggle');
 function applyTheme(dark) {{
   document.body.classList.toggle('dark', dark);
-  themeBtn.textContent = dark ? '☀️ 清爽浅色' : '🌙 同花顺深黑';
+  themeBtn.textContent = dark ? '☀️ 浅色盘面' : '🌙 深黑盘面';
   try {{ localStorage.setItem('alphascope_theme', dark ? 'dark' : 'light'); }} catch (e) {{}}
   quadRendered = false;
   if (document.getElementById('pp-quad').classList.contains('active')) renderQuad();
   renderAll();
 }}
 themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
+
 syncMarketUI();
 try {{
-  const savedView = localStorage.getItem('alphascope_view');
-  if (savedView === 'cards' || savedView === 'table') activeView = savedView;
+  const sv = localStorage.getItem('alphascope_view');
+  if (sv === 'cards' || sv === 'table') activeView = sv;
+  const sd = localStorage.getItem('alphascope_density');
+  if (sd === 'dense' || sd === 'clean') activeDensity = sd;
   if (localStorage.getItem('alphascope_theme') === 'dark') {{
     document.body.classList.add('dark');
-    themeBtn.textContent = '☀️ 清爽浅色';
+    themeBtn.textContent = '☀️ 浅色盘面';
   }}
 }} catch (e) {{}}
+document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
 applyView(activeView, false);
 </script>
 </body>
