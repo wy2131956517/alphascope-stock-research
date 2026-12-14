@@ -87,11 +87,17 @@ class DataAggregator:
         self.baostock = BaostockProvider()
         self._bench_cache: Dict[str, tuple[str, List[Dict[str, Any]]]] = {}
         self._breadth_cache: Optional[Dict[str, Any]] = None
+        self._sector_cache: Optional[Dict[str, Any]] = None
 
     def _get_market_breadth(self) -> Dict[str, Any]:
         if self._breadth_cache is None:
             self._breadth_cache = self.eastmoney.fetch_market_breadth_a()
         return self._breadth_cache
+
+    def _get_sector_rotation(self) -> Dict[str, Any]:
+        if self._sector_cache is None:
+            self._sector_cache = self.eastmoney.fetch_sector_rotation_a()
+        return self._sector_cache
 
     def _get_benchmark(self, market: str) -> tuple[str, List[Dict[str, Any]]]:
         key = market.upper()
@@ -198,6 +204,7 @@ class DataAggregator:
                 "em_eq": lambda: self.eastmoney.fetch_equity_structure_a(ticker),
                 "em_sent": lambda: self.eastmoney.fetch_sentiment_signals_a(ticker),
                 "breadth": lambda: self._get_market_breadth(),
+                "sector_rot": lambda: self._get_sector_rotation(),
                 "bench": lambda: self._get_benchmark("A"),
                 "yf": lambda: self.yahoo.fetch_all(ticker, False, False),
                 "bs": lambda: self.baostock.fetch_valuation_history(ticker, years=val_years, timeout=15.0),
@@ -216,6 +223,9 @@ class DataAggregator:
         breadth = res["breadth"] or {}
         if breadth:
             sent_extras["market_breadth"] = breadth
+        sector_rot = res["sector_rot"] or {}
+        if sector_rot:
+            sent_extras["sector_rotation"] = sector_rot
         bench_name, bench_recs = res["bench"] or ("沪深300", [])
         yf_res = res["yf"] or {}
         val_hist = res["bs"]

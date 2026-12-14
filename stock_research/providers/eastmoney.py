@@ -485,6 +485,112 @@ class EastmoneyProvider:
             "regime_label": regime,
         }
 
+    def fetch_sector_rotation_a(self) -> Dict[str, Any]:
+        """拉取 A 股全行业板块实时轮动排行（优先东财主力流向，自动降级至新浪财经全行业板块接口）。"""
+        boards: Dict[str, Dict[str, Any]] = {}
+        ranked_list: List[Dict[str, Any]] = []
+
+        # 1. 优先尝试东方财富行业板块主力流向
+        payload = self._get_json(
+            "https://push2.eastmoney.com/api/qt/clist/get",
+            {
+                "pn": "1",
+                "pz": "100",
+                "po": "1",
+                "np": "1",
+                "fltt": "2",
+                "invt": "2",
+                "fid": "f62",
+                "fs": "m:90+t:2+f:!50",
+                "fields": "f12,f14,f3,f62,f184,f128,f140,f136,f8",
+            },
+            retries=1,
+        )
+        diffs = ((payload or {}).get("data") or {}).get("diff") or []
+        if diffs:
+            total = len(diffs)
+            for idx, row in enumerate(diffs, 1):
+                name = str(row.get("f14") or "").strip()
+                if not name:
+                    continue
+                chg = _safe_float(row.get("f3"))
+                net_raw = _safe_float(row.get("f62"))
+                net_yi = round(net_raw / 1e8, 2) if net_raw is not None else None
+                info = {
+                    "name": name,
+                    "code": str(row.get("f12") or ""),
+                    "rank_inflow": idx,
+                    "total_boards": total,
+                    "chg_pct": chg,
+                    "main_net_yi": net_yi,
+                    "main_pct": _safe_float(row.get("f184")),
+                    "leader_name": str(row.get("f128") or ""),
+                    "leader_chg_pct": _safe_float(row.get("f136")),
+                }
+                boards[name] = info
+                ranked_list.append(info)
+            return {
+                "source": "东方财富板块资金",
+                "total_boards": total,
+                "top_inflow": ranked_list[:5],
+                "top_gainers": sorted(ranked_list, key=lambda x: x["chg_pct"] or -999.0, reverse=True)[:5],
+                "boards": boards,
+            }
+
+        # 2. 降级至新浪财经全行业实时板块轮动接口（极高可用性）
+        try:
+            resp = requests.get(
+                "http://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry",
+                headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
+                timeout=min(self.timeout, 8),
+            )
+            if resp.status_code == 200 and "{" in resp.text:
+                import json as _json
+                resp.encoding = "gbk"
+                raw_json = resp.text[resp.text.index("{") : resp.text.rindex("}") + 1]
+                data_map = _json.loads(raw_json)
+                tmp = []
+                for _k, val_str in data_map.items():
+                    parts = str(val_str).split(",")
+                    if len(parts) < 13:
+                        continue
+                    name = parts[1].strip()
+                    cnt = int(float(parts[2] or 0))
+                    if cnt < 5:
+                        continue
+                    chg = _safe_float(parts[5])
+                    amt = _safe_float(parts[7])
+                    ldr_chg = _safe_float(parts[9])
+                    ldr_name = parts[12].strip()
+                    tmp.append({
+                        "name": name,
+                        "code": parts[0],
+                        "stock_count": cnt,
+                        "chg_pct": round(chg, 2) if chg is not None else 0.0,
+                        "amount_yi": round(amt / 1e8, 1) if amt is not None else None,
+                        "main_net_yi": None,
+                        "leader_name": ldr_name,
+                        "leader_chg_pct": round(ldr_chg, 2) if ldr_chg is not None else None,
+                    })
+                tmp.sort(key=lambda x: x["chg_pct"], reverse=True)
+                total = len(tmp)
+                for idx, item in enumerate(tmp, 1):
+                    item["rank_inflow"] = idx
+                    item["total_boards"] = total
+                    boards[item["name"]] = item
+                    ranked_list.append(item)
+                if total > 0:
+                    return {
+                        "source": "新浪行业轮动",
+                        "total_boards": total,
+                        "top_inflow": ranked_list[:5],
+                        "top_gainers": ranked_list[:5],
+                        "boards": boards,
+                    }
+        except Exception:
+            pass
+        return {}
+
     def fetch_sentiment_signals_a(self, ticker: ResolvedTicker) -> Dict[str, Any]:
         """拉取 A 股情绪与事件因子：官方申万行业、股权质押比例、两融杠杆流向、未来90日解禁、近180日增减持、实时人气榜。"""
         if ticker.market != "A":

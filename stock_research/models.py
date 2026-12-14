@@ -238,6 +238,8 @@ class TechnicalAnalysisResult:
     td_sequential: Dict[str, Any] = field(default_factory=dict)          # 神奇九转 TD Sequential
     patterns_detected: List[Dict[str, str]] = field(default_factory=list) # K线形态与背离信号 (借鉴 tk-trade / InStock)
     fibonacci_levels: Dict[str, float] = field(default_factory=dict)     # 120日斐波那契回撤关键位
+    trend_story: Dict[str, Any] = field(default_factory=dict)          # 短/中/长多周期K线走势结构与量价诊断
+    beginner_guide: List[Dict[str, str]] = field(default_factory=list) # 结合本股实盘数据的K线/指标小白实战教学
     highlights: List[str] = field(default_factory=list)
     chart_series: Dict[str, List[Any]] = field(default_factory=dict)
 
@@ -361,6 +363,8 @@ class ActionPlan:
     risk_reward_ratio: Optional[float] = None
     horizon: str = "中长期 (6-12个月)"
     execution_notes: List[str] = field(default_factory=list)
+    long_term_plan: Dict[str, Any] = field(default_factory=dict)       # 中长期投资建议（基本面+估值+周期）
+    short_term_plan: Dict[str, Any] = field(default_factory=dict)      # 短线交易建议（K线技术+市场情绪+板块轮动）
 
 
 @dataclass

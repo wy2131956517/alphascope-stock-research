@@ -476,6 +476,23 @@ def analyze_technical(
         else:
             highlights.append(f"筹码分布均衡（获利盘 {wr:.1f}%，平均成本 {chip_profile['avg_cost']:.2f}，主筹峰 {poc:.2f}）。")
 
+    trend_story = _analyze_trend_story(
+        df=df, price=price, ma5=ma5, ma10=ma10, ma20=ma20, ma60=ma60, ma250=ma250,
+        trend_status=trend_status, boll_status=boll_status, boll_pos=boll_pos,
+        obv_status=obv_status, vol_ratio=vol_ratio, ret_5d=ret_5d, ret_20d=ret_20d,
+        ret_60d=ret_60d, dist_high=dist_high, dist_low=dist_low, w52_high=w52_high, w52_low=w52_low,
+    )
+    beginner_guide = _build_beginner_guide(
+        price=price, candle_desc=candle_desc, vol_ratio=vol_ratio,
+        ma5=ma5, ma10=ma10, ma20=ma20, ma60=ma60, ma250=ma250,
+        trend_status=trend_status, bias20=bias20,
+        macd_signal=macd_signal, macd_hist_trend=macd_hist_trend, macd_cross_days=macd_cross_days,
+        kdj_signal=kdj_signal, kdj_j=kdj_j, rsi14=rsi14,
+        boll_status=boll_status, obv_status=obv_status,
+        chip_profile=chip_profile, support_levels=support_levels, resistance_levels=resistance_levels,
+        patterns=patterns,
+    )
+
     score = round(float(np.clip(score, 5.0, 95.0)), 1)
     signal = "看多" if score >= 62 else ("看空" if score <= 40 else "中性")
 
@@ -559,6 +576,8 @@ def analyze_technical(
         td_sequential=td_seq,
         patterns_detected=patterns,
         fibonacci_levels=fib_levels,
+        trend_story=trend_story,
+        beginner_guide=beginner_guide,
         highlights=highlights,
         chart_series=chart_series,
     )
@@ -808,3 +827,227 @@ def _compute_fibonacci_levels(sub_df: pd.DataFrame) -> Dict[str, float]:
         "fib_500": round(hi - diff * 0.500, 2),
         "fib_618": round(hi - diff * 0.618, 2),
     }
+
+
+def _analyze_trend_story(
+    df: pd.DataFrame,
+    price: float,
+    ma5: Optional[float],
+    ma10: Optional[float],
+    ma20: Optional[float],
+    ma60: Optional[float],
+    ma250: Optional[float],
+    trend_status: str,
+    boll_status: str,
+    boll_pos: Optional[float],
+    obv_status: str,
+    vol_ratio: Optional[float],
+    ret_5d: Optional[float],
+    ret_20d: Optional[float],
+    ret_60d: Optional[float],
+    dist_high: Optional[float],
+    dist_low: Optional[float],
+    w52_high: float,
+    w52_low: float,
+) -> Dict[str, Any]:
+    """生成短/中/长三周期 K 线走势结构与量价配合深度诊断。"""
+    r20 = df.tail(20)
+    hi20 = float(r20["high"].max()) if not r20.empty else price
+    lo20 = float(r20["low"].min()) if not r20.empty else price
+    pos20 = round((price - lo20) / (hi20 - lo20) * 100.0, 1) if hi20 > lo20 else 50.0
+
+    r5 = df.tail(5)
+    up5 = int((r5["close"] >= r5["open"]).sum()) if not r5.empty else 0
+    dn5 = len(r5) - up5
+
+    # 近10日 vs 前10日高低点重心结构
+    r_prev10 = df.iloc[-20:-10] if len(df) >= 20 else df.iloc[: len(df) // 2]
+    r_last10 = df.tail(10)
+    hi_up = (not r_prev10.empty and not r_last10.empty and float(r_last10["high"].max()) > float(r_prev10["high"].max()))
+    lo_up = (not r_prev10.empty and not r_last10.empty and float(r_last10["low"].min()) > float(r_prev10["low"].min()))
+    if hi_up and lo_up:
+        wave_struct = "高点抬高、低点抬高（标准上升波段）"
+        st_lbl = "短线多头推进"
+    elif (not hi_up) and (not lo_up):
+        wave_struct = "高点下移、低点下移（短线回调寻底）"
+        st_lbl = "短线震荡回落"
+    elif hi_up and (not lo_up):
+        wave_struct = "振幅扩大（冲高后回踩，多空分歧加大）"
+        st_lbl = "宽幅震荡"
+    else:
+        wave_struct = "低点抬高、高点收敛（三角蓄势待变盘）"
+        st_lbl = "收敛蓄势"
+
+    r5_txt = f"{ret_5d:+.1f}%" if ret_5d is not None else "—"
+    r20_txt = f"{ret_20d:+.1f}%" if ret_20d is not None else "—"
+    r60_txt = f"{ret_60d:+.1f}%" if ret_60d is not None else "—"
+
+    short_summary = (
+        f"近5日收 {up5} 阳 {dn5} 阴（5日涨跌 {r5_txt}），20日波段箱体 {lo20:.2f} ~ {hi20:.2f}（当前位于箱体 {pos20:.0f}% 分位）。"
+        f"结构上呈「{wave_struct}」"
+        + (f"，现价高于 MA5({ma5:.2f})，短线买盘仍在主导。" if (ma5 and price >= ma5) else (f"，现价压在 MA5({ma5:.2f}) 下方，短线仍需消化抛压。" if ma5 else "。"))
+    )
+
+    # 中期（20~60日）
+    ma20_slope = ""
+    if len(df) >= 25 and df["ma20"].notna().iloc[-1] and df["ma20"].notna().iloc[-6]:
+        m20_now = float(df["ma20"].iloc[-1])
+        m20_prev = float(df["ma20"].iloc[-6])
+        ma20_slope = "向上拐头" if m20_now > m20_prev * 1.003 else ("向下倾斜" if m20_now < m20_prev * 0.997 else "走平横盘")
+    if ma20 and ma60:
+        if price >= ma20 and ma20 >= ma60:
+            mid_lbl = "中期多头通道"
+        elif price >= ma60 and price < ma20:
+            mid_lbl = "回踩生命线整理"
+        elif price >= ma20 and price < ma60:
+            mid_lbl = "底部反弹修复"
+        else:
+            mid_lbl = "中期弱势承压"
+        mid_summary = (
+            f"近20日涨跌 {r20_txt} / 近60日 {r60_txt}，20日生命线（{ma20:.2f}）正处于「{ma20_slope or '运行'}」状态。"
+            f"当前股价{'站稳' if price >= ma20 else '跌破'} MA20 且{'位于' if price >= ma60 else '处于'} 60日决策线（{ma60:.2f}）{'上方' if price >= ma60 else '下方'}，"
+            f"布林通道处于「{boll_status}」" + (f"（通道位置 {boll_pos:.0f}%）。" if boll_pos is not None else "。")
+        )
+    else:
+        mid_lbl = trend_status
+        mid_summary = f"近20日涨跌 {r20_txt}，趋势判定「{trend_status}」，布林带处于「{boll_status}」。"
+
+    # 长期（120~250日）
+    pos52 = round((price - w52_low) / (w52_high - w52_low) * 100.0, 1) if w52_high > w52_low else 50.0
+    if ma250:
+        above_250 = price >= ma250
+        long_lbl = "牛熊线之上（长线偏多）" if above_250 else "年线下方（长线筑底/磨底）"
+        long_summary = (
+            f"现价{'高于' if above_250 else '低于'} MA250 年线（{ma250:.2f}）约 {(price-ma250)/ma250*100:+.1f}%，"
+            f"处于近一年波动区间（{w52_low:.2f} ~ {w52_high:.2f}）的 {pos52:.0f}% 水位"
+            f"（距52周高点 {dist_high:+.1f}% / 距低点 {dist_low:+.1f}%）。"
+            + ("长期处于右侧大趋势保护中。" if above_250 else "长线仍需时间与成交量消化上方套牢盘。")
+        )
+    else:
+        long_lbl = "中低位蓄势" if pos52 < 45 else "中高位运行"
+        long_summary = f"处于近一年波动区间（{w52_low:.2f} ~ {w52_high:.2f}）的 {pos52:.0f}% 水位（距52周高点 {dist_high:+.1f}%）。"
+
+    # 量价关系深度诊断
+    r10 = df.tail(10)
+    up_vols = r10.loc[r10["close"] >= r10["open"], "volume"].dropna()
+    dn_vols = r10.loc[r10["close"] < r10["open"], "volume"].dropna()
+    up_v = float(up_vols.mean()) if not up_vols.empty else 0.0
+    dn_v = float(dn_vols.mean()) if not dn_vols.empty else 0.0
+    vr_txt = f"{vol_ratio:.2f}x" if vol_ratio is not None else "—"
+    if up_v > 0 and dn_v > 0:
+        if up_v >= dn_v * 1.25:
+            vp_diag = f"健康量价（近10日阳线均量是阴线的 {up_v/dn_v:.2f} 倍，上涨放量、回调缩量惜售；今日量比 {vr_txt}，{obv_status}）。"
+        elif dn_v >= up_v * 1.25:
+            vp_diag = f"量价偏弱（近10日阴线均量高于阳线，下跌带量、反弹乏力；今日量比 {vr_txt}，{obv_status}）。"
+        else:
+            vp_diag = f"量价平衡（近10日涨跌成交量基本持平；今日量比 {vr_txt}，{obv_status}）。"
+    else:
+        vp_diag = f"今日5日量比 {vr_txt}，{obv_status}。"
+
+    return {
+        "short_term": {"label": st_lbl, "summary": short_summary, "high_20": round(hi20, 2), "low_20": round(lo20, 2), "pos_20_pct": pos20},
+        "mid_term": {"label": mid_lbl, "summary": mid_summary},
+        "long_term": {"label": long_lbl, "summary": long_summary, "pos_52w_pct": pos52},
+        "volume_price_diag": vp_diag,
+    }
+
+
+def _build_beginner_guide(
+    price: float,
+    candle_desc: str,
+    vol_ratio: Optional[float],
+    ma5: Optional[float],
+    ma10: Optional[float],
+    ma20: Optional[float],
+    ma60: Optional[float],
+    ma250: Optional[float],
+    trend_status: str,
+    bias20: Optional[float],
+    macd_signal: str,
+    macd_hist_trend: str,
+    macd_cross_days: Optional[int],
+    kdj_signal: str,
+    kdj_j: Optional[float],
+    rsi14: Optional[float],
+    boll_status: str,
+    obv_status: str,
+    chip_profile: Dict[str, Any],
+    support_levels: List[float],
+    resistance_levels: List[float],
+    patterns: List[Dict[str, str]],
+) -> List[Dict[str, str]]:
+    """结合本股真实实时指标，为新手生成 4 堂手把手看图实战教学。"""
+    sup1 = f"{support_levels[0]:.2f}" if support_levels else "近期低点"
+    res1 = f"{resistance_levels[0]:.2f}" if resistance_levels else "前期高点"
+    vr = vol_ratio if vol_ratio is not None else 1.0
+    vol_lesson = (
+        f"量比 {vr:.2f}（≥1.5 算放量，≤0.7 算缩量）。"
+        + ("今天属于「缩量」，如果是下跌通常说明恐慌盘没怎么割肉、抛压有限，反而容易砸出阶段低点；" if vr <= 0.75 else
+           ("今天属于「放量」，代表资金交投剧烈，放量上涨是真突破，放量长阴或长上影则要防出货；" if vr >= 1.5 else
+            "今天成交量处于正常换手水平，重点看 K 线收在均线之上还是之下；"))
+        + f"同时当前 {obv_status}。"
+    )
+    pat_names = "、".join(p["name"] for p in patterns[:2] if p.get("name") != "常态震荡运行") or "常规震荡 K 线"
+
+    # 第2课：均线
+    ma20_txt = f"{ma20:.2f}" if ma20 else "—"
+    ma250_txt = f"{ma250:.2f}" if ma250 else "—"
+    b20_txt = f"{bias20:+.1f}%" if bias20 is not None else "—"
+    if trend_status == "多头排列":
+        ma_con = "均线多头排列（短中长期成本线依次向上托举）"
+        ma_tip = f"顺势做多思路：只要股价回踩不破 20 日生命线（{ma20_txt}），每次缩量回调反而是比较舒服的低吸上车点。"
+    elif trend_status == "空头排列":
+        ma_con = "均线空头排列（上方均线层层压制）"
+        ma_tip = f"管住手防接飞刀：别因为跌了就急着抄底，至少等股价重新放量站上 5/10 日线或出现明确底背离后再试探。"
+    else:
+        ma_con = f"{trend_status}（多空正在均线附近拉锯）"
+        ma_tip = f"以 20 日生命线（{ma20_txt}）为强弱分界：站上且 20 日线拐头向上才算走强，跌破且反抽不过则偏弱。"
+
+    # 第3课：MACD + KDJ
+    cross_txt = f"（已持续 {abs(macd_cross_days)} 个交易日）" if macd_cross_days else ""
+    j_val = kdj_j if kdj_j is not None else 50.0
+    r_val = rsi14 if rsi14 is not None else 50.0
+    if j_val < 15 or r_val <= 35:
+        osc_tip = f"KDJ 的 J 值已降至 {j_val:.1f}（一般 J<0 或 RSI<35 代表短线跌过头了），就像弹簧压到底容易弹一下，但要等一根阳线确认企稳再动手。"
+    elif j_val > 90 or r_val >= 70:
+        osc_tip = f"KDJ 的 J 值高达 {j_val:.1f}、RSI 达 {r_val:.1f}（进入超买过热区），好比汽车踩油门到红线，此时千万别追高，耐心等回踩冷却。"
+    else:
+        osc_tip = f"J 值 {j_val:.1f}、RSI {r_val:.1f} 都在 20~80 常态区，主要顺着 MACD 方向（当前「{macd_signal}」{cross_txt}）和红绿柱动能「{macd_hist_trend}」做节奏。"
+
+    # 第4课：筹码 + 布林带 + 止损
+    wr = chip_profile.get("winner_ratio_pct")
+    poc = chip_profile.get("poc_price")
+    chip_str = f"当前市场平均获利盘约 {wr:.1f}%、主力筹码密集峰在 {poc:.2f}" if (wr is not None and poc is not None) else "筹码集中度中性"
+    if wr is not None and wr <= 25:
+        chip_tip = f"现在只有 {wr:.0f}% 的人赚钱，上方套牢盘多，股价一旦反弹到筹码峰（{poc:.2f}）或第一阻力 {res1} 附近容易遇到解套抛压，短线适合见好就收。"
+    elif wr is not None and wr >= 80:
+        chip_tip = f"现在 {wr:.0f}% 的人都处于盈利状态，趋势很强，但也意味着大家随时可能获利了结；把第一支撑 {sup1} 当作移动止盈线，跌破就锁住利润。"
+    else:
+        chip_tip = f"{chip_str}，筹码换手比较健康。记住铁律：买前先设好第一支撑位 {sup1} 下方的止损，跌破认错，永远不让短线亏损拖成深套。"
+
+    return [
+        {
+            "lesson": "第 1 课 · 看懂 K 线与成交量",
+            "conclusion": f"今日 K 线为「{candle_desc}」，形态捕捉：「{pat_names}」",
+            "how_to_read": f"K 线实体看多空胜负（阳线买方赢、阴线卖方赢），上下影线看盘中试探遇阻或探底承接。{vol_lesson}",
+            "action_tip": "口诀：上涨要放量才稳，回调要缩量才安全；无量反弹难走远，缩量急跌易出买点。",
+        },
+        {
+            "lesson": "第 2 课 · 用均线系统找方向",
+            "conclusion": f"{ma_con}｜20日乖离率 {b20_txt}",
+            "how_to_read": f"新手盯住三条线就够了：MA5/10（短线强弱）、MA20={ma20_txt}（波段生命线）、MA250={ma250_txt}（年线牛熊分界）。当前现价 {price:.2f}，偏离 MA20 达 {b20_txt}（超过 +15% 绝对不追高）。",
+            "action_tip": ma_tip,
+        },
+        {
+            "lesson": "第 3 课 · MACD 看大势，KDJ 找拐点",
+            "conclusion": f"MACD「{macd_signal}」· {macd_hist_trend} ｜ KDJ「{kdj_signal}」",
+            "how_to_read": "MACD 管波段趋势：零轴上方金叉最强，零轴下方金叉多为超跌反弹；红柱放大=多头加速，红柱缩短=涨不动了要歇一歇。KDJ/RSI 管短线温度：J<0 或 RSI<35 是超跌区，J>100 或 RSI>70 是过热区。",
+            "action_tip": osc_tip,
+        },
+        {
+            "lesson": "第 4 课 · 布林带、筹码与止损铁律",
+            "conclusion": f"布林通道「{boll_status}」｜支撑 {sup1} / 阻力 {res1}",
+            "how_to_read": f"布林带收口到极致代表快变盘选方向；突破上轨代表极强但也容易回踩。{chip_str}。",
+            "action_tip": chip_tip,
+        },
+    ]

@@ -87,6 +87,21 @@ def render_markdown_report(report: ResearchReport) -> str:
         lines.append(f"- {note}")
     lines.append("")
 
+    lt_p = getattr(p, "long_term_plan", None) or {}
+    st_p = getattr(p, "short_term_plan", None) or {}
+    if lt_p or st_p:
+        lines.append("### 🏛️ 中长期投资建议 vs ⚡ 短线交易建议（含市场情绪与板块轮动）")
+        lines.append("")
+        if lt_p:
+            lines.append(f"- **中长期投资（{lt_p.get('horizon', p.horizon)}）**：**{lt_p.get('rating', report.rating)}（{lt_p.get('action_label', p.action_label)}）** ｜ 买区 `{lt_p.get('buy_zone', p.ideal_buy_zone)}` ｜ 仓位 `{lt_p.get('position_pct', p.suggested_position_pct)}` ｜ 止损 `{_fn(lt_p.get('stop_loss_price'))}` ｜ 逻辑：{lt_p.get('core_thesis', '')}")
+        if st_p:
+            lines.append(f"- **短线交易（{st_p.get('horizon', '3~15个交易日')}）**：**{st_p.get('signal', '')}** ｜ 仓位 `{st_p.get('position_pct', '')}` ｜ 短线止损 `{_fn(st_p.get('stop_loss_price'))}` ｜ 短线止盈 `{_fn(st_p.get('take_profit_price'))}`")
+            lines.append(f"  - K线技术：{st_p.get('tech_basis', '')}")
+            lines.append(f"  - 市场情绪：{st_p.get('sentiment_basis', '')}")
+            lines.append(f"  - 板块轮动：{st_p.get('sector_basis', '')}")
+            lines.append(f"  - 入场触发：{st_p.get('entry_trigger', '')}")
+        lines.append("")
+
     # 五维评分 + 交易纪律检查清单
     lines.append("### 五维定量评分")
     lines.append("")

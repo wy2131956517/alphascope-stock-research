@@ -402,6 +402,57 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
         </div>"""
 
     notes_li = "".join(f"<li>{_esc(x)}</li>" for x in p.execution_notes)
+
+    lt_p = getattr(p, "long_term_plan", None) or {}
+    st_p = getattr(p, "short_term_plan", None) or {}
+    dual_advice_card = ""
+    if lt_p or st_p:
+        lt_steps = "".join(f"<li>{_esc(x)}</li>" for x in (lt_p.get("execution_steps") or p.execution_notes))
+        st_steps = "".join(f"<li>{_esc(x)}</li>" for x in (st_p.get("discipline_notes") or []))
+        st_sig = str(st_p.get("signal") or "观察等待")
+        st_badge = "chip-ok" if ("低吸" in st_sig or "跟随" in st_sig or "潜伏" in st_sig) else ("chip-bad" if "追高" in st_sig or "止盈" in st_sig else "chip-warn")
+        dual_advice_card = f"""
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>双轨制买入建议：中长期投资 vs 短线交易（含市场情绪与板块轮动）</h2>
+        <span class="sec-sub">投资看基本面与估值赔率，短线看K线、情绪与资金轮动</span>
+      </div>
+      <div class="grid-2">
+        <div style="border:1px solid #bfdbfe;background:#f8fbff;border-radius:12px;padding:16px 18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <strong style="font-size:15.5px;color:#1e3a8a;">🏛️ 中长期投资建议（{_esc(lt_p.get('horizon') or p.horizon)}）</strong>
+            <span class="chip chip-ok">{_esc(lt_p.get('rating') or report.rating)} · {_esc(lt_p.get('action_label') or p.action_label)}</span>
+          </div>
+          <p style="margin:0 0 10px;font-size:13.5px;color:#334155;"><strong>核心逻辑：</strong>{_esc(lt_p.get('core_thesis') or report.executive_summary)}</p>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;background:#fff;padding:10px 12px;border-radius:9px;border:1px solid #e2e8f0;">
+            <div><div style="font-size:11.5px;color:var(--muted);">中长线理想买区</div><div class="num" style="font-weight:800;color:var(--green);">{_esc(lt_p.get('buy_zone') or p.ideal_buy_zone)}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">建议配置仓位</div><div class="num" style="font-weight:800;">{_esc(lt_p.get('position_pct') or p.suggested_position_pct)}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">目标价（保守/乐观）</div><div class="num" style="font-weight:700;">{_esc(_fn(lt_p.get('target_conservative')))} / {_esc(_fn(lt_p.get('target_optimistic')))} {_esc(tk.currency)}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">风控止损/调仓线</div><div class="num" style="font-weight:700;color:var(--red);">{_esc(_fn(lt_p.get('stop_loss_price'), ' ' + tk.currency))}</div></div>
+          </div>
+          <ul class="clean-ul" style="font-size:13px;">{lt_steps}</ul>
+        </div>
+
+        <div style="border:1px solid #fde68a;background:#fffdf5;border-radius:12px;padding:16px 18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <strong style="font-size:15.5px;color:#92400e;">⚡ 短线交易建议（{_esc(st_p.get('horizon') or '3~15个交易日')}）</strong>
+            <span class="chip {st_badge}">{_esc(st_sig)}</span>
+          </div>
+          <div style="font-size:13px;color:#334155;display:flex;flex-direction:column;gap:5px;margin-bottom:10px;">
+            <div><strong>• K线与技术：</strong>{_esc(st_p.get('tech_basis') or '—')}</div>
+            <div><strong>• 大盘与资金情绪：</strong>{_esc(st_p.get('sentiment_basis') or '—')}</div>
+            <div><strong>• 板块轮动定位：</strong>{_esc(st_p.get('sector_basis') or '—')}</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;background:#fff;padding:10px 12px;border-radius:9px;border:1px solid #fde68a;">
+            <div><div style="font-size:11.5px;color:var(--muted);">短线仓位</div><div class="num" style="font-weight:800;">{_esc(st_p.get('position_pct') or '—')}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">短线止损位</div><div class="num" style="font-weight:800;color:var(--red);">{_esc(_fn(st_p.get('stop_loss_price'), ' ' + tk.currency))}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">短线止盈目标</div><div class="num" style="font-weight:800;color:var(--green);">{_esc(_fn(st_p.get('take_profit_price'), ' ' + tk.currency))}</div></div>
+          </div>
+          <div class="callout callout-warn" style="margin:0 0 10px;font-size:13px;"><strong>入场触发条件：</strong>{_esc(st_p.get('entry_trigger') or '—')}</div>
+          <ul class="clean-ul" style="font-size:13px;">{st_steps}</ul>
+        </div>
+      </div>
+    </div>"""
     chk_cards = "".join(
         f"""<div class="chk-card chk-{item.status}">
           <div class="chk-top"><span>{_esc(item.name)}</span><span>{_esc(item.symbol)}</span></div>
@@ -436,6 +487,57 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
         </li>"""
         for pt in (t.patterns_detected or [])
     )
+
+    ts_data = getattr(t, "trend_story", None) or {}
+    trend_story_card = ""
+    if ts_data:
+        st_b = ts_data.get("short_term") or {}
+        md_b = ts_data.get("mid_term") or {}
+        lg_b = ts_data.get("long_term") or {}
+        vp_d = ts_data.get("volume_price_diag") or "—"
+        trend_story_card = f"""
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>多周期 K 线走势深度拆解（短线 / 波段 / 长线 / 量价配合）</h2>
+        <span class="sec-sub">不止看单根K线，而是看清趋势结构与高低点重心</span>
+      </div>
+      <div class="grid-3" style="margin-bottom:12px;">
+        <div class="struct-item">
+          <div class="struct-title">⏱️ 短期走势（5~20日）· {_esc(st_b.get('label', ''))}</div>
+          <p class="struct-desc">{_esc(st_b.get('summary', '—'))}</p>
+        </div>
+        <div class="struct-item">
+          <div class="struct-title">📈 中期走势（20~60日）· {_esc(md_b.get('label', ''))}</div>
+          <p class="struct-desc">{_esc(md_b.get('summary', '—'))}</p>
+        </div>
+        <div class="struct-item">
+          <div class="struct-title">🧭 长期走势（年线/52周）· {_esc(lg_b.get('label', ''))}</div>
+          <p class="struct-desc">{_esc(lg_b.get('summary', '—'))}</p>
+        </div>
+      </div>
+      <div class="callout callout-blue" style="margin:0;"><strong>量价配合诊断：</strong>{_esc(vp_d)}</div>
+    </div>"""
+
+    bg_list = getattr(t, "beginner_guide", None) or []
+    beginner_guide_card = ""
+    if bg_list:
+        bg_cards = "".join(
+            f"""<div class="struct-item" style="background:#f8fafc;">
+              <div class="struct-title" style="color:var(--accent);">{_esc(item.get('lesson'))}</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:6px;">{_esc(item.get('conclusion'))}</div>
+              <p class="struct-desc" style="margin-bottom:8px;"><strong>怎么看：</strong>{_esc(item.get('how_to_read'))}</p>
+              <div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:7px;padding:7px 10px;"><strong>💡 实战口诀：</strong>{_esc(item.get('action_tip'))}</div>
+            </div>"""
+            for item in bg_list
+        )
+        beginner_guide_card = f"""
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>小白实战看图教学（结合 { _esc(tk.name) } 当前实盘数据手把手拆解）</h2>
+        <span class="sec-sub">4 步学会自己看懂 K 线、均线、MACD/KDJ 与筹码止损</span>
+      </div>
+      <div class="grid-2">{bg_cards}</div>
+    </div>"""
 
     # --- TAB 3：估值与情景测算 ---
     val_model_rows = "".join(
@@ -917,6 +1019,8 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
       <ul class="clean-ul" style="margin-top:14px;">{notes_li}</ul>
     </div>
 
+    {dual_advice_card}
+
     <div class="card">
       <div class="sec-head">
         <h2 class="sec-title"><span class="sec-dot"></span>交易纪律红绿灯检查清单</h2>
@@ -1008,6 +1112,8 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
     </div>
 
     {tech_matrix_card}
+    {trend_story_card}
+    {beginner_guide_card}
 
     <div class="grid-2">
       <div class="card">

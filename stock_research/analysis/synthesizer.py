@@ -397,7 +397,7 @@ class ResearchSynthesizer:
             overall = min(overall, 52.0)
 
         rating = self._score_to_rating(overall)
-        action_plan = self._build_action_plan(bundle, overall, rating, val, tech, risk)
+        action_plan = self._build_action_plan(bundle, overall, rating, val, tech, risk, fund, sent)
         checklist = _build_checklist(fund, val, tech, masters, action_plan.risk_reward_ratio, self.cfg)
         bull_case, bear_case = _build_debate(fund, val, tech, sent, risk, masters)
 
@@ -686,6 +686,69 @@ class ResearchSynthesizer:
             return "谨慎减持"
         return "回避"
 
+    @staticmethod
+    def _match_sector_board(industry: str, sector_rot: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """将个股申万行业模糊匹配至东财全市场实时行业板块轮动排行。"""
+        boards = (sector_rot or {}).get("boards") or {}
+        if not boards or not industry:
+            return None
+        parts = [p.strip() for p in industry.replace("·", "/").split("/") if p.strip()]
+        aliases = {
+            "白酒": "酒、饮料和精制茶制造业",
+            "油气开采": "石油和天然气开采业",
+            "煤炭开采": "煤炭开采和洗选业",
+            "元件": "计算机、通信和其他电子设备制造业",
+            "半导体": "计算机、通信和其他电子设备制造业",
+            "消费电子": "计算机、通信和其他电子设备制造业",
+            "电子": "计算机、通信和其他电子设备制造业",
+            "通信设备": "计算机、通信和其他电子设备制造业",
+            "通信": "计算机、通信和其他电子设备制造业",
+            "软件开发": "软件和信息技术服务业",
+            "水泥": "非金属矿物制品业",
+            "建筑材料": "非金属矿物制品业",
+            "农林牧渔": "农业",
+            "航空装备": "铁路、船舶、航空航天和其他运输设备制造业",
+            "自动化设备": "通用设备制造业",
+            "工程机械": "专用设备制造业",
+            "机械设备": "通用设备制造业",
+            "电力设备": "电气机械和器材制造业",
+            "电机": "电气机械和器材制造业",
+            "小家电": "电气机械和器材制造业",
+            "家用电器": "电气机械和器材制造业",
+            "非银金融": "保险业",
+            "保险": "保险业",
+            "银行": "货币金融服务",
+            "小金属": "有色金属冶炼和压延加工业",
+            "金属新材料": "有色金属冶炼和压延加工业",
+            "有色金属": "有色金属冶炼和压延加工业",
+            "化学原料": "化学原料和化学制品制造业",
+            "化学制品": "化学原料和化学制品制造业",
+            "农化制品": "化学原料和化学制品制造业",
+            "基础化工": "化学原料和化学制品制造业",
+            "化学制药": "医药制造业",
+            "中药": "医药制造业",
+            "医药生物": "医药制造业",
+            "休闲食品": "食品制造业",
+            "食品饮料": "食品制造业",
+            "服装家纺": "纺织服装、服饰业",
+            "纺织服饰": "纺织服装、服饰业",
+            "橡胶": "橡胶和塑料制品业",
+        }
+        cands = []
+        for p in reversed(parts):
+            cands.append(p)
+            if p in aliases:
+                cands.append(aliases[p])
+            cands.append(p + "行业")
+        for c in cands:
+            if c in boards:
+                return boards[c]
+        for c in cands:
+            for bname, info in boards.items():
+                if c in bname or bname in c:
+                    return info
+        return None
+
     def _build_action_plan(
         self,
         bundle: ResearchBundle,
@@ -694,6 +757,8 @@ class ResearchSynthesizer:
         val: ValuationAnalysisResult,
         tech: TechnicalAnalysisResult,
         risk: RiskAnalysisResult,
+        fund: Optional[FundamentalAnalysisResult] = None,
+        sent: Optional[SentimentFlowResult] = None,
     ) -> ActionPlan:
         price = float(bundle.quote.price)
         cur = bundle.ticker.currency
@@ -768,6 +833,160 @@ class ResearchSynthesizer:
             f"止盈与动态跟踪：接近保守目标位 {target_cons:.2f} {cur} 可分批兑现部分利润，结合下期财报增速与估值分位动态上移止盈线。",
         ]
 
+        # 1) 中长期投资建议（价值/基本面/周期/估值安全边际视角）
+        roe_txt = f"ROE {fund.roe_pct:.1f}%" if (fund and fund.roe_pct is not None) else "基本面平稳"
+        q_grade = fund.quality_grade if fund else "B"
+        up_txt = f"估值空间 {val.upside_pct:+.1f}%" if val.upside_pct is not None else val.status
+        cyc_txt = f"；周期提示：{val.cyclical_status}" if getattr(val, "cyclical_status", "") else ""
+        alert_txt = f"；需关注事件：{', '.join(sent.event_alerts[:2])}" if (sent and sent.event_alerts) else ""
+        long_term_plan = {
+            "rating": rating,
+            "action_label": action_label,
+            "horizon": horizon,
+            "buy_zone": f"{buy_low:.2f} ~ {buy_high:.2f} {cur}",
+            "target_conservative": round(target_cons, 2),
+            "target_optimistic": round(target_opt, 2),
+            "stop_loss_price": round(stop_loss, 2),
+            "position_pct": pos_str,
+            "core_thesis": f"基本面质量 {q_grade} 级（{roe_txt}），当前估值「{val.status}」（{up_txt}）{cyc_txt}{alert_txt}。",
+            "execution_steps": notes,
+        }
+
+        # 2) 短线交易建议（K线走势 + 大盘市场情绪 + 板块轮动 + 资金拥挤度视角）
+        ex = (sent.extras if sent else {}) or {}
+        mb = ex.get("market_breadth") or {}
+        srot = ex.get("sector_rotation") or {}
+        ind_str = bundle.ticker.industry or bundle.quote.industry or ""
+        matched_board = self._match_sector_board(ind_str, srot)
+
+        # 大盘情绪研判
+        up_ratio = mb.get("up_ratio_pct")
+        regime = mb.get("regime_label") or ""
+        turn_yi = mb.get("total_turnover_yi")
+        if up_ratio is not None:
+            turn_s = f"，两市成交 {int(turn_yi)} 亿" if turn_yi else ""
+            sentiment_basis = f"大盘情绪「{regime}」（全市场上涨家数占比 {up_ratio:.1f}%{turn_s}）"
+        else:
+            sentiment_basis = "跨市场标的以自身量价与资金承接为主"
+
+        hr = ex.get("hot_rank")
+        m5 = ex.get("margin_net_5d_yi")
+        f5 = sent.main_flow_5d if sent else None
+        flow_parts = []
+        if f5 is not None:
+            flow_parts.append(f"5日主力 {f5/1e8:+.2f}亿")
+        if m5 is not None:
+            flow_parts.append(f"5日两融 {m5:+.2f}亿")
+        if hr is not None:
+            flow_parts.append(f"东财人气第{hr}名")
+        if flow_parts:
+            sentiment_basis += "；个股资金情绪：" + " / ".join(flow_parts) + "。"
+
+        # 板块轮动研判
+        top_in = srot.get("top_inflow") or []
+        top_hot_names = "、".join(f"{x['name']}({x['chg_pct']:+.1f}%)" for x in top_in[:3] if x.get("chg_pct") is not None)
+        sec_score_adj = 0.0
+        if matched_board:
+            rk = matched_board["rank_inflow"]
+            tot_b = matched_board["total_boards"]
+            b_chg = matched_board.get("chg_pct") or 0.0
+            b_net = matched_board.get("main_net_yi")
+            b_amt = matched_board.get("amount_yi")
+            ldr = f"（领涨 {matched_board['leader_name']} {matched_board.get('leader_chg_pct', 0):+.1f}%）" if matched_board.get("leader_name") else ""
+            if rk <= max(10, int(tot_b * 0.25)) and b_chg > 0:
+                sec_stage = "主线领涨风口"
+                sec_score_adj = 8.0
+            elif rk >= int(tot_b * 0.72) or (b_net is not None and b_net < -5.0 and b_chg < -0.5) or b_chg < -1.0:
+                sec_stage = "轮动退潮承压"
+                sec_score_adj = -6.0
+            else:
+                sec_stage = "震荡轮动过渡"
+                sec_score_adj = 0.0
+            flow_metric = f" / 主力净流 {b_net:+.1f}亿" if b_net is not None else (f" / 板块成交 {b_amt:.1f}亿" if b_amt is not None else "")
+            sector_basis = (
+                f"所属板块「{matched_board['name']}」处于【{sec_stage}】（全市场行业第 {rk}/{tot_b} 名，"
+                f"板块涨跌 {b_chg:+.2f}%{flow_metric}{ldr}）"
+                + (f"；当前全市场领涨前3板块：{top_hot_names}。" if top_hot_names else "。")
+            )
+        else:
+            sector_basis = (
+                f"所属行业「{ind_str or '综合'}」"
+                + (f"；当前A股主线资金净流入前3板块：{top_hot_names}，注意高低切换节奏。" if top_hot_names else "，重点观察板块内部龙头风向。")
+            )
+
+        # 短线交易得分与信号决策
+        st_score = float(tech.score) + sec_score_adj
+        if up_ratio is not None:
+            if up_ratio >= 60:
+                st_score += 4.0
+            elif up_ratio <= 30:
+                st_score -= 5.0
+        if f5 is not None and f5 > 0:
+            st_score += 4.0
+        elif f5 is not None and f5 < 0:
+            st_score -= 3.0
+
+        b20 = tech.bias20_pct or 0.0
+        j_val = tech.kdj_j if tech.kdj_j is not None else 50.0
+        rsi_val = tech.rsi14 if tech.rsi14 is not None else 50.0
+        is_squeeze = "收口" in (tech.boll_status or "")
+        td_lbl = (tech.td_sequential or {}).get("label", "")
+
+        sup1 = tech.support_levels[0] if tech.support_levels else round(price * 0.96, 2)
+        res1 = tech.resistance_levels[0] if tech.resistance_levels else round(price * 1.07, 2)
+        atr_val = tech.atr14 or round(price * 0.03, 2)
+        st_stop = round(max(sup1 * 0.985, price - 1.6 * atr_val), 2)
+        if st_stop >= price * 0.985:
+            st_stop = round(price * 0.955, 2)
+        st_tp = round(max(res1, price * 1.05), 2)
+
+        if b20 >= 14.0 or rsi_val >= 74.0 or "高" in td_lbl and ("9" in td_lbl or "10" in td_lbl or "11" in td_lbl or "12" in td_lbl or "13" in td_lbl):
+            st_signal = "短线防追高 / 逢高减仓止盈"
+            st_pos = "0% ~ 5%（只卖不追）"
+            st_trigger = f"乖离率已达 {b20:+.1f}%（RSI {rsi_val:.1f} / {td_lbl or '短线偏热'}），严禁追涨；若已有盈利，靠近 {st_tp:.2f} {cur} 分批兑现，回踩 MA10({(tech.ma10 or sup1):.2f}) 缩量企稳后再考虑。"
+        elif tech.trend_status == "多头排列" and st_score >= 65:
+            st_signal = "右侧趋势低吸（顺势做多）"
+            st_pos = "10% ~ 15%"
+            low_ref = round(max(sup1, (tech.ma10 or price * 0.97) * 0.995), 2)
+            st_trigger = f"多头趋势与资金共振，可在回踩 {low_ref:.2f} ~ {price:.2f} {cur}（MA5/MA10附近）不破时低吸，或放量突破 {st_tp:.2f} 跟随。"
+        elif (j_val <= 12.0 or rsi_val <= 37.0 or "低9" in td_lbl) and ("底背离" in tech.obv_status or any("底背离" in p.get("name", "") for p in tech.patterns_detected)):
+            st_signal = "左侧超跌潜伏（轻仓博弈反弹）"
+            st_pos = "5% ~ 8%（快进快出）"
+            st_trigger = f"短线已呈超跌信号（KDJ-J={j_val:.1f} / RSI={rsi_val:.1f}），等待日内出现缩量下影线或放量阳线站上 MA5({(tech.ma5 or price):.2f}) 时轻仓博弈反抽 {st_tp:.2f}。"
+        elif is_squeeze:
+            st_signal = "布林极度收口（待放量变盘跟随）"
+            st_pos = "5% 试探 / 突破加仓"
+            st_trigger = f"布林带极度收口待选方向，向上放量（量比≥1.5x）突破 {min(res1, tech.boll_upper or res1):.2f} {cur} 可右侧跟进；若放量跌破 {sup1:.2f} 则放弃。"
+        elif tech.trend_status == "空头排列" or st_score < 45:
+            st_signal = "短线观望（等待右侧止跌企稳）"
+            st_pos = "0%（空仓等待）"
+            st_trigger = f"均线与短期动能偏弱，切勿盲目接飞刀；需等待放量阳线收复 MA10({(tech.ma10 or price*1.02):.2f}) 且 MACD 绿柱明显缩短后再择机参与。"
+        else:
+            st_signal = "区间波段高抛低吸（控制节奏）"
+            st_pos = "5% ~ 10%"
+            st_trigger = f"当前处于震荡整理期，围绕第一支撑 {sup1:.2f} {cur} 低吸、第一阻力 {st_tp:.2f} {cur} 附近高抛，不破不立、不做追高。"
+
+        tech_basis = (
+            f"日K「{tech.candle_desc}」，{tech.trend_status}（技术分 {tech.score:.1f}），"
+            f"MACD「{tech.macd_signal}」（{tech.macd_hist_trend}），KDJ「{tech.kdj_signal}」(J={j_val:.1f})，RSI={rsi_val:.1f}，{tech.boll_status}。"
+        )
+        short_term_plan = {
+            "signal": st_signal,
+            "horizon": "3~15 个交易日",
+            "position_pct": st_pos,
+            "entry_trigger": st_trigger,
+            "stop_loss_price": st_stop,
+            "take_profit_price": st_tp,
+            "tech_basis": tech_basis,
+            "sentiment_basis": sentiment_basis,
+            "sector_basis": sector_basis,
+            "discipline_notes": [
+                f"短线入场前先看大盘情绪与板块是否同步承接，逆大盘硬抄底仓位不超过 5%。",
+                f"短线严格止损位 {st_stop:.2f} {cur}：收盘跌破即无条件止损，绝不把短线套单硬熬成“被动长线”。",
+                f"短线目标止盈位 {st_tp:.2f} {cur}：到达压力位或遇到放量长上影/红柱转缩时果断落袋。",
+            ],
+        }
+
         return ActionPlan(
             rating=rating,
             action_label=action_label,
@@ -779,6 +998,8 @@ class ResearchSynthesizer:
             risk_reward_ratio=rr_ratio,
             horizon=horizon,
             execution_notes=notes,
+            long_term_plan=long_term_plan,
+            short_term_plan=short_term_plan,
         )
 
     @staticmethod
