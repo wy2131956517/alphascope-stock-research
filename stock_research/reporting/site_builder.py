@@ -447,7 +447,7 @@ def _dedupe_latest_stock_jsons(
                 "dividend_yield_pct": v.get("dividend_yield_pct"),
                 "upside_pct": v.get("upside_pct"),
                 "bias20_pct": t.get("bias20_pct"),
-                "cyq_winner_pct": t.get("cyq_winner_pct"),
+                "cyq_winner_pct": (t.get("chip_profile") or {}).get("winner_ratio_pct"),
                 "trend_status": t.get("trend_status", ""),
                 "red_flags_cnt": len(f.get("red_flags") or []),
                 "has_cross": has_cross,
