@@ -1,0 +1,93 @@
+# AlphaScope 通用股票调研助手
+
+一套**开箱即用、免费免密钥、跨市场（A股 / 港股 / 美股）、结果高度可读化**的通用股票调研系统，内置 **GitHub Pages 静态投研门户**、**FastAPI 本地动态工作台** 与 **Streamlit 云端动态网页版**。
+
+🌐 **在线研报门户（GitHub Pages 免费访问，可直接发给朋友）**：  
+`https://wy2131956517.github.io/alphascope-stock-research/`
+
+---
+
+## 一、三种网页使用方式（0 元免买域名）
+
+1. **直接分享静态投研门户（已部署 GitHub Pages）**：打开上方链接即可在手机或电脑查看全部已调研股票的交互式 K 线、估值足球场、五维雷达图与 A+H 溢价对比；在仓库 **Actions → Run Stock Research & Update Portal** 输入任意新股票名即可远程更新网页。
+2. **本地动态工作台（实时输入任意股票分析）**：
+   ```powershell
+   python web_app.py
+   # 浏览器访问 http://localhost:8000
+   ```
+3. **云端免费动态版（让朋友也能在线输入任意股票实时调研）**：登录 [Streamlit Community Cloud](https://share.streamlit.io) 绑定本仓库，入口文件填 `streamlit_app.py` 即可 0 元部署。
+
+---
+
+## 二、借鉴的 GitHub 成熟投研方法论
+
+本系统并非简单指标堆砌，而是将 GitHub 上 4 个代表性开源投研框架的核心精华融合为统一、确定性、可审计的分析管线：
+
+| 借鉴开源项目 | 引入的核心思想与落地模块 |
+| :--- | :--- |
+| **`AI4Finance-Foundation/FinRobot`** | **“代码做确定性计算，模型做逻辑推演”**：所有财务比率、杜邦分解、Piotroski F-Score、DCF 折现与技术指标均由纯 Python 精确计算，杜绝数字幻觉。 |
+| **`virattt/ai-hedge-fund`** | **投资大师委员会多流派投票**：内置巴菲特（护城河）、格雷厄姆（深度价值）、彼得·林奇（GARP/PEG）、威廉·欧奈尔（CAN SLIM 趋势动量）、皮奥特罗基（F-Score 质量因子）五大视角并行打分与投票。 |
+| **`TauricResearch/TradingAgents`** | **多角色协同 + 多空对抗辩论 + 风控官**：从基本面/估值/技术面/资金催化四角色提取论据，强制输出**看多核心论据 vs 看空证伪风险**双边辩论，并由风控官计算波动率、最大回撤、VaR 与仓位上限。 |
+| **`ZhuLinsen/daily_stock_analysis`** | **一键决策仪表盘与交易纪律检查清单**：引入红绿灯 Checklist（`✓ / ⚠️ / ❌`）、均线多头排列（`MA5 > MA10 > MA20`）、`BIAS20` 乖离率防追高红线，并给出明确的**买入区间、动态止损价、目标价与盈亏比**。 |
+
+---
+
+## 二、已配置的数据接口（默认全免费、零密钥、自动容错降级）
+
+| 数据源 | 覆盖市场与数据能力 | 角色 | 是否需要 Key |
+| :--- | :--- | :--- | :---: |
+| **东方财富 (Eastmoney)** | A/HK/US 实时行情、前复权 K 线、A股 F10 多期财报、主力资金流向、官方公告、近半年券商研报与盈利预测 | A股核心主源 / 港美股实时补充 | 免密钥 |
+| **腾讯财经 (Tencent)** | 跨市场中文名/拼音/代码智能检索（Smartbox）+ 高速备用行情与前复权 K 线 | 代码解析 + 高可用备用源 | 免密钥 |
+| **Yahoo Finance (`yfinance`)** | 美股/港股深度年报、自由现金流 (FCF)、估值乘数、国际机构一致目标价与新闻 | 港股/美股主源 + A股国际视角补充 | 免密钥 |
+| **Baostock 证券宝** | A股近 3 年日度 PE-TTM / PB-MRQ 序列，用于精准计算历史估值分位点 | A股历史估值分位专源 | 免密钥 |
+| **扩展接口 (`.env` 可选)** | Finnhub 美股新闻情绪、Tushare Pro、以及任意 OpenAI 兼容 LLM（DeepSeek/OpenAI/Gemini/Qwen/Ollama）追加投委会点评 | 按需插拔扩展 | 可选 |
+
+---
+
+## 三、快速上手
+
+### 1. 检查接口连通性
+```powershell
+python research.py --check
+```
+
+### 2. 单股深度调研（自动识别并联合分析同公司 A+H / 港+美 多地上市！）
+```powershell
+python research.py 中国海油          # 自动发现 600938(A股) + 00883(港股) 并输出 A/H 溢价与股息对比
+python research.py 阿里巴巴          # 自动发现 BABA(美股) + 09988(港股) 联合分析
+python research.py 贵州茅台          # 纯单市场标的直接输出单股深度研报
+python research.py 600938 --single-only  # 若仅想看单一市场可加 --single-only
+```
+
+### 3. 多股横向对比调研（自动生成排名表 + 质量×估值四象限图）
+```powershell
+python research.py 600519 00700 AAPL
+python research.py --watchlist core
+python research.py --watchlist china_leaders --open
+```
+
+### 4. 其他常用参数
+- `--no-cache`：跳过 30 分钟本地缓存，强制拉取最新实时数据
+- `--offline-html`：将 Plotly.js 内联进 HTML，离线无网也能交互看图
+- `--ai`：调用 `.env` 中配置的大模型追加买方投委会点评
+- `--search 宁德`：检索跨市场标的代码
+
+---
+
+## 四、高可读性输出产物
+
+每次调研会自动在 `reports/` 目录下生成 3 份互补报告，同时在终端打印 Rich 彩色看板：
+1. **交互式 HTML 研报** (`reports/<代码>_<市场>_<日期>.html`)：机构级浅色阅读排版，含圆形评分仪、操作计划条、6 项交易纪律红绿灯卡片、多空对抗辩论、5 大师评审卡片，以及 **Plotly 交互 K 线图（含止损/目标参考线）+ 五维雷达图 + 估值足球场 + 财务业绩图 + 3年 PE/PB 分位走势图**。
+2. **结构化 Markdown 研报** (`reports/<代码>_<市场>_<日期>.md`)：可直接复制至 Obsidian、Notion、飞书、GitHub 阅读存档。
+3. **可审计 JSON 数据快照** (`reports/<代码>_<市场>_<日期>.json`)：保留完整计算指标与原始证据，便于二次分析或回测。
+
+---
+
+## 五、自定义配置
+
+修改根目录 [`config.yaml`](config.yaml) 即可按个人风格调整：
+- 五维评分权重（例如偏价值投资可调高 `fundamental` 与 `valuation`，偏右侧交易可调高 `technical`）
+- 大师委员会投票权重
+- DCF 折现率 WACC、永续增速、安全边际阈值
+- 单股仓位上限、乖离率追高警示线、ATR 止损倍数
+- 自定义 `watchlists` 自选股池

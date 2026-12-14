@@ -1,0 +1,56 @@
+name: Run Stock Research & Update Portal
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "输入要调研的股票名称或代码（多个用空格隔开，如：宁德时代 或 600938 AAPL）"
+        required: true
+        default: "中国海油"
+      single_only:
+        description: "仅分析单一市场（勾选后不自动联动 A+H / 港美关联标的）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  research-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run AlphaScope Research
+        env:
+          TARGETS: ${{ inputs.targets }}
+          SINGLE_ONLY: ${{ inputs.single_only }}
+        run: |
+          if [ "$SINGLE_ONLY" = "true" ]; then
+            python research.py $TARGETS --no-cache --quiet --single-only
+          else
+            python research.py $TARGETS --no-cache --quiet
+          fi
+          python build_site.py
+
+      - name: Commit updated reports and portal
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/ docs/
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(reports): update research for ${{ inputs.targets }}"
+            git push
+          fi

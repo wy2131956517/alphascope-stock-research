@@ -1,0 +1,463 @@
+"""多源金融数据聚合器（自动主备降级 + 本地缓存 + 接口健康检查）。"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, TypeVar
+
+from ..config import AppConfig
+from ..models import (
+    BrokerReport,
+    CapitalFlowItem,
+    FinancialPeriod,
+    NewsItem,
+    QuoteData,
+    ResearchBundle,
+    ResolvedTicker,
+    ValuationHistory,
+)
+from .baostock_provider import BaostockProvider
+from .eastmoney import EastmoneyProvider
+from .optional_apis import fetch_finnhub_news
+from .resolver import TickerResolver
+from .tencent import TencentProvider
+from .yahoo import YahooProvider
+
+
+T = TypeVar("T")
+
+
+def _run_parallel_timed(tasks: Dict[str, Callable[[], Any]], timeout: float) -> Dict[str, Any]:
+    """用守护线程并行执行多源拉取，单个慢源超时后立刻降级返回，永不阻塞主流程。"""
+    results: Dict[str, Any] = {k: None for k in tasks}
+    threads: Dict[str, threading.Thread] = {}
+
+    def _worker(key: str, fn: Callable[[], Any]) -> None:
+        try:
+            results[key] = fn()
+        except Exception:
+            results[key] = None
+
+    for k, fn in tasks.items():
+        th = threading.Thread(target=_worker, args=(k, fn), daemon=True)
+        th.start()
+        threads[k] = th
+
+    deadline = time.time() + timeout
+    for th in threads.values():
+        rem = max(0.05, deadline - time.time())
+        th.join(timeout=rem)
+
+    return results
+
+
+def _merge_quote(primary: Optional[QuoteData], secondary: Optional[QuoteData]) -> Optional[QuoteData]:
+    """合并主源与补充源行情字段：主源优先，缺失字段由补充源自动补齐。"""
+    if primary is None:
+        return secondary
+    if secondary is None:
+        return primary
+    merged = dataclasses.replace(primary)
+    for f in dataclasses.fields(QuoteData):
+        name = f.name
+        if name in ("source", "quote_time"):
+            continue
+        cur = getattr(merged, name)
+        alt = getattr(secondary, name)
+        if (cur is None or cur == "") and (alt is not None and alt != ""):
+            setattr(merged, name, alt)
+    merged.source = f"{primary.source}+{secondary.source}"
+    return merged
+
+
+class DataAggregator:
+    """统一编排跨市场数据源，屏蔽底层差异与网络抖动。"""
+
+    def __init__(self, cfg: AppConfig) -> None:
+        self.cfg = cfg
+        self.resolver = TickerResolver(timeout=cfg.timeout)
+        self.eastmoney = EastmoneyProvider(timeout=cfg.timeout)
+        self.tencent = TencentProvider(timeout=cfg.timeout)
+        self.yahoo = YahooProvider(timeout=cfg.timeout)
+        self.baostock = BaostockProvider()
+
+    def _cache_path(self, ticker: ResolvedTicker) -> Path:
+        safe = f"{ticker.market}_{ticker.symbol}".replace("/", "_").replace(".", "_")
+        return self.cfg.cache_dir / f"{safe}.json"
+
+    def _load_cache(self, ticker: ResolvedTicker) -> Optional[ResearchBundle]:
+        path = self._cache_path(ticker)
+        if not path.exists():
+            return None
+        if time.time() - path.stat().st_mtime > self.cfg.cache_ttl_seconds:
+            return None
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            return self._bundle_from_dict(raw)
+        except Exception:
+            return None
+
+    def _save_cache(self, bundle: ResearchBundle) -> None:
+        path = self._cache_path(bundle.ticker)
+        try:
+            path.write_text(
+                json.dumps(dataclasses.asdict(bundle), ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    @staticmethod
+    def _bundle_from_dict(d: Dict[str, Any]) -> ResearchBundle:
+        vh = ValuationHistory(**d["valuation_history"]) if d.get("valuation_history") else None
+        return ResearchBundle(
+            ticker=ResolvedTicker(**d["ticker"]),
+            fetched_at=d["fetched_at"],
+            quote=QuoteData(**d["quote"]),
+            kline_records=d.get("kline_records") or [],
+            financials=[FinancialPeriod(**x) for x in (d.get("financials") or [])],
+            capital_flows=[CapitalFlowItem(**x) for x in (d.get("capital_flows") or [])],
+            valuation_history=vh,
+            news=[NewsItem(**x) for x in (d.get("news") or [])],
+            announcements=[NewsItem(**x) for x in (d.get("announcements") or [])],
+            broker_reports=[BrokerReport(**x) for x in (d.get("broker_reports") or [])],
+            sources_used=d.get("sources_used") or {},
+            warnings=d.get("warnings") or [],
+        )
+
+    def fetch_bundle(self, query: str, use_cache: bool = True) -> ResearchBundle:
+        """执行完整多源数据采集与聚合。"""
+        ticker = self.resolver.resolve(query)
+        return self.fetch_bundle_for_ticker(ticker, use_cache=use_cache)
+
+    def fetch_bundle_for_ticker(self, ticker: ResolvedTicker, use_cache: bool = True) -> ResearchBundle:
+        """基于已解析的 ResolvedTicker 执行完整多源数据采集与聚合。"""
+        if use_cache:
+            cached = self._load_cache(ticker)
+            if cached is not None:
+                cached.sources_used["cache"] = "hit"
+                return cached
+
+        history_days = int(self.cfg.get("providers.history_days", 380))
+        val_years = int(self.cfg.get("providers.valuation_history_years", 3))
+        sources: Dict[str, str] = {}
+        warnings: List[str] = []
+
+        if ticker.market == "A":
+            bundle = self._fetch_a_share(ticker, history_days, val_years, sources, warnings)
+        else:
+            bundle = self._fetch_global(ticker, history_days, sources, warnings)
+
+        # 用最近一期财报补全 QuoteData 中可能缺失的财务指标
+        self._backfill_quote_from_financials(bundle.quote, bundle.financials)
+        # 用 K 线补全 52 周高低点
+        self._backfill_52w_from_kline(bundle.quote, bundle.kline_records)
+
+        self._save_cache(bundle)
+        return bundle
+
+    def _fetch_a_share(
+        self,
+        ticker: ResolvedTicker,
+        history_days: int,
+        val_years: int,
+        sources: Dict[str, str],
+        warnings: List[str],
+    ) -> ResearchBundle:
+        res = _run_parallel_timed(
+            {
+                "em_quote": lambda: self.eastmoney.fetch_quote(ticker),
+                "em_kline": lambda: self.eastmoney.fetch_kline(ticker, history_days),
+                "em_fin": lambda: self.eastmoney.fetch_financials_a(ticker, 12),
+                "em_flow": lambda: self.eastmoney.fetch_capital_flow_a(ticker, 20),
+                "em_ann": lambda: self.eastmoney.fetch_announcements_a(ticker, 8),
+                "em_rep": lambda: self.eastmoney.fetch_broker_reports_a(ticker, 10),
+                "yf": lambda: self.yahoo.fetch_all(ticker, False, False),
+                "bs": lambda: self.baostock.fetch_valuation_history(ticker, years=val_years, timeout=15.0),
+            },
+            timeout=max(self.cfg.timeout + 6, 18),
+        )
+
+        em_quote = res["em_quote"]
+        kline = res["em_kline"] or []
+        financials = res["em_fin"] or []
+        flows = res["em_flow"] or []
+        announcements = res["em_ann"] or []
+        broker_reports = res["em_rep"] or []
+        yf_res = res["yf"] or {}
+        val_hist = res["bs"]
+
+        # 行情降级与融合（东财主源 -> 腾讯备用 -> Yahoo补充机构预期与FCF）
+        quote = em_quote
+        if quote is not None:
+            sources["quote"] = "东方财富"
+        else:
+            quote = self.tencent.fetch_quote(ticker)
+            if quote is not None:
+                sources["quote"] = "腾讯财经(备用)"
+            else:
+                warnings.append("东方财富与腾讯行情接口均未响应，已降级至 Yahoo Finance")
+
+        if yf_res.get("quote") is not None:
+            quote = _merge_quote(quote, yf_res["quote"])
+            sources["quote"] = (sources.get("quote", "") + " + Yahoo补充").strip(" +")
+
+        if quote is None:
+            raise RuntimeError(f"无法获取标的 {ticker.symbol} 的实时行情，请检查网络或代码。")
+
+        # K线降级（东财 -> 腾讯 -> Yahoo）
+        if kline:
+            sources["kline"] = f"东方财富({len(kline)}日)"
+        else:
+            kline = self.tencent.fetch_kline(ticker, history_days)
+            if kline:
+                sources["kline"] = f"腾讯财经({len(kline)}日)"
+            else:
+                yf_k = self.yahoo.fetch_all(ticker, need_kline=True, need_financials=False)
+                kline = yf_k.get("kline") or []
+                sources["kline"] = f"Yahoo({len(kline)}日)" if kline else "无"
+
+        if financials:
+            sources["financials"] = f"东方财富F10({len(financials)}期)"
+        else:
+            yf_f = self.yahoo.fetch_all(ticker, need_kline=False, need_financials=True)
+            financials = yf_f.get("financials") or []
+            sources["financials"] = f"Yahoo({len(financials)}期)" if financials else "无"
+
+        if flows:
+            sources["capital_flow"] = f"东方财富主力资金({len(flows)}日)"
+        if broker_reports:
+            sources["broker_reports"] = f"东方财富券商研报({len(broker_reports)}篇)"
+
+        if val_hist:
+            sources["valuation_history"] = f"Baostock({val_hist.years}年/{val_hist.sample_days}日)"
+        else:
+            warnings.append("未能拉取 Baostock 多年历史PE/PB序列（超时或暂不可用），已自动使用多模型交叉估值。")
+
+        news = yf_res.get("news") or []
+        return ResearchBundle(
+            ticker=ticker,
+            fetched_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            quote=quote,
+            kline_records=kline,
+            financials=financials,
+            capital_flows=flows,
+            valuation_history=val_hist,
+            news=news,
+            announcements=announcements,
+            broker_reports=broker_reports,
+            sources_used=sources,
+            warnings=warnings,
+        )
+
+    def _fetch_global(
+        self,
+        ticker: ResolvedTicker,
+        history_days: int,
+        sources: Dict[str, str],
+        warnings: List[str],
+    ) -> ResearchBundle:
+        res = _run_parallel_timed(
+            {
+                "yf": lambda: self.yahoo.fetch_all(ticker, True, True),
+                "em_q": lambda: self.eastmoney.fetch_quote(ticker),
+                "em_k": lambda: self.eastmoney.fetch_kline(ticker, history_days),
+                "fh": lambda: fetch_finnhub_news(self.cfg, ticker, 6),
+            },
+            timeout=max(self.cfg.timeout + 6, 18),
+        )
+        yf_res = res["yf"] or {}
+        em_q = res["em_q"]
+        em_k = res["em_k"] or []
+        fh_news = res["fh"] or []
+
+        # Yahoo 为港/美股深度基本面主源，东方财富/腾讯补充实时行情与中文名
+        yf_q: Optional[QuoteData] = yf_res.get("quote")
+        if yf_q is not None:
+            quote = _merge_quote(yf_q, em_q)
+            sources["quote"] = "Yahoo Finance" + (" + 东方财富" if em_q else "")
+        elif em_q is not None:
+            quote = em_q
+            sources["quote"] = "东方财富(备用)"
+            warnings.append("Yahoo Finance 行情暂不可用，已切换东方财富实时行情。")
+        else:
+            quote = self.tencent.fetch_quote(ticker)
+            if quote is None:
+                raise RuntimeError(f"无法获取标的 {ticker.symbol} 的实时行情。")
+            sources["quote"] = "腾讯财经(备用)"
+
+        # K线优先 Yahoo（前复权准确），否则东财/腾讯
+        kline = yf_res.get("kline") or []
+        if kline:
+            sources["kline"] = f"Yahoo Finance({len(kline)}日)"
+        elif em_k:
+            kline = em_k
+            sources["kline"] = f"东方财富({len(kline)}日)"
+        else:
+            kline = self.tencent.fetch_kline(ticker, history_days)
+            sources["kline"] = f"腾讯财经({len(kline)}日)" if kline else "无"
+
+        financials = yf_res.get("financials") or []
+        sources["financials"] = f"Yahoo Finance({len(financials)}年报)" if financials else "无"
+
+        news = (yf_res.get("news") or []) + fh_news
+        if fh_news:
+            sources["news_extra"] = f"Finnhub({len(fh_news)}条)"
+
+        return ResearchBundle(
+            ticker=ticker,
+            fetched_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            quote=quote,
+            kline_records=kline,
+            financials=financials,
+            capital_flows=[],
+            valuation_history=None,
+            news=news[:12],
+            announcements=[],
+            broker_reports=[],
+            sources_used=sources,
+            warnings=warnings,
+        )
+
+    @staticmethod
+    def _backfill_quote_from_financials(quote: QuoteData, financials: List[FinancialPeriod]) -> None:
+        if not financials:
+            return
+        latest = financials[0]
+        # 优先寻找最近一期年报计算完整年度 EPS/现金流
+        annual = next((p for p in financials if p.report_type == "annual"), latest)
+
+        if quote.eps is None and annual.eps is not None:
+            quote.eps = annual.eps
+        if quote.bps is None and latest.bps is not None:
+            quote.bps = latest.bps
+        if quote.roe_pct is None and latest.roe_pct is not None:
+            quote.roe_pct = latest.roe_pct
+        if quote.roa_pct is None and latest.roa_pct is not None:
+            quote.roa_pct = latest.roa_pct
+        if quote.gross_margin_pct is None and latest.gross_margin_pct is not None:
+            quote.gross_margin_pct = latest.gross_margin_pct
+        if quote.net_margin_pct is None and latest.net_margin_pct is not None:
+            quote.net_margin_pct = latest.net_margin_pct
+        if quote.debt_to_asset_pct is None and latest.debt_to_asset_pct is not None:
+            quote.debt_to_asset_pct = latest.debt_to_asset_pct
+        if quote.current_ratio is None and latest.current_ratio is not None:
+            quote.current_ratio = latest.current_ratio
+        if quote.quick_ratio is None and latest.quick_ratio is not None:
+            quote.quick_ratio = latest.quick_ratio
+        if quote.revenue_yoy_pct is None and latest.revenue_yoy_pct is not None:
+            quote.revenue_yoy_pct = latest.revenue_yoy_pct
+        if quote.profit_yoy_pct is None and latest.net_profit_yoy_pct is not None:
+            quote.profit_yoy_pct = latest.net_profit_yoy_pct
+        if quote.operating_cashflow is None and annual.operating_cashflow is not None:
+            quote.operating_cashflow = annual.operating_cashflow
+        if quote.free_cashflow is None and annual.free_cashflow is not None:
+            quote.free_cashflow = annual.free_cashflow
+        if quote.net_income is None and annual.net_profit is not None:
+            quote.net_income = annual.net_profit
+        if quote.total_revenue is None and annual.revenue is not None:
+            quote.total_revenue = annual.revenue
+
+        # 若核心估值乘数缺失但市值/净利润/营收完备，自动用确定性公式补算（防范行情源缺失）
+        if quote.eps is None and quote.net_income and quote.total_shares and quote.total_shares > 0:
+            quote.eps = quote.net_income / quote.total_shares
+        if quote.pe_ttm is None and quote.market_cap and quote.net_income and quote.net_income > 0:
+            calc_pe = quote.market_cap / quote.net_income
+            if 1.0 <= calc_pe <= 300.0:
+                quote.pe_ttm = calc_pe
+        if quote.ps_ttm is None and quote.market_cap and quote.total_revenue and quote.total_revenue > 0:
+            calc_ps = quote.market_cap / quote.total_revenue
+            if 0.05 <= calc_ps <= 150.0:
+                quote.ps_ttm = calc_ps
+        # 若财报完整年度 FCF 显著更贴近年度经营现金流（修复 Yahoo info 偶发单季 FCF 偏小问题）
+        if annual.free_cashflow and annual.free_cashflow > 0:
+            if quote.free_cashflow is None or (
+                annual.operating_cashflow
+                and quote.free_cashflow < annual.operating_cashflow * 0.35
+                and annual.free_cashflow > quote.free_cashflow * 1.4
+            ):
+                quote.free_cashflow = annual.free_cashflow
+
+    @staticmethod
+    def _backfill_52w_from_kline(quote: QuoteData, kline: List[Dict[str, Any]]) -> None:
+        if not kline:
+            return
+        recent = kline[-252:]
+        highs = [r["high"] for r in recent if r.get("high")]
+        lows = [r["low"] for r in recent if r.get("low")]
+        if highs and quote.week52_high is None:
+            quote.week52_high = max(highs)
+        if lows and quote.week52_low is None:
+            quote.week52_low = min(lows)
+
+    def check_health(self) -> List[Dict[str, Any]]:
+        """检测所有内置与可选接口的连通性状态。"""
+        checks = []
+
+        # 1. 东方财富
+        t0 = time.time()
+        tk_a = self.resolver.resolve("600519")
+        q_em = self.eastmoney.fetch_quote(tk_a)
+        checks.append({
+            "name": "东方财富 (Eastmoney)",
+            "scope": "A/HK/US 行情、K线、F10财报、主力资金、券商研报",
+            "status": "OK" if q_em else "FAIL",
+            "latency_ms": int((time.time() - t0) * 1000),
+            "key_required": "免密钥",
+        })
+
+        # 2. 腾讯财经
+        t0 = time.time()
+        q_tx = self.tencent.fetch_quote(tk_a)
+        checks.append({
+            "name": "腾讯财经 (Tencent)",
+            "scope": "跨市场名称检索 + 备用行情与前复权K线",
+            "status": "OK" if q_tx else "FAIL",
+            "latency_ms": int((time.time() - t0) * 1000),
+            "key_required": "免密钥",
+        })
+
+        # 3. Yahoo Finance
+        t0 = time.time()
+        tk_us = self.resolver.resolve("AAPL")
+        yf_res = self.yahoo.fetch_all(tk_us, need_kline=False, need_financials=False)
+        checks.append({
+            "name": "Yahoo Finance (yfinance)",
+            "scope": "美股/港股深度财报、机构目标价、FCF、国际新闻",
+            "status": "OK" if yf_res.get("quote") else "FAIL",
+            "latency_ms": int((time.time() - t0) * 1000),
+            "key_required": "免密钥",
+        })
+
+        # 4. Baostock
+        t0 = time.time()
+        vh = self.baostock.fetch_valuation_history(tk_a, years=1)
+        checks.append({
+            "name": "Baostock 证券宝",
+            "scope": "A股多年日度 PE/PB 历史分位点",
+            "status": "OK" if vh else "FAIL",
+            "latency_ms": int((time.time() - t0) * 1000),
+            "key_required": "免密钥",
+        })
+
+        # 5. 可选扩展接口状态
+        checks.append({
+            "name": "Finnhub (可选扩展)",
+            "scope": "美股补充新闻与市场情绪",
+            "status": "CONFIGURED" if self.cfg.finnhub_api_key else "NOT_SET",
+            "latency_ms": 0,
+            "key_required": "FINNHUB_API_KEY",
+        })
+        checks.append({
+            "name": "OpenAI兼容LLM (可选扩展)",
+            "scope": "投委会深度文字点评 (--ai)",
+            "status": "CONFIGURED" if self.cfg.llm_api_key else "NOT_SET",
+            "latency_ms": 0,
+            "key_required": "LLM_API_KEY",
+        })
+        return checks

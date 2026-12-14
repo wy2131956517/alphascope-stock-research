@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>多股横向调研对比看板 · AlphaScope</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+:root {
+  --bg: #f4f6fa;
+  --card: #ffffff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --primary: #1d4ed8;
+  --green: #059669;
+  --green-bg: #ecfdf5;
+  --amber: #d97706;
+  --amber-bg: #fffbeb;
+  --red: #dc2626;
+  --red-bg: #fef2f2;
+  --radius: 14px;
+  --shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+.container { max-width: 1240px; margin: 0 auto; padding: 24px 20px 60px; }
+.num { font-variant-numeric: tabular-nums; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+  margin-bottom: 18px;
+}
+.hero {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #1e3a5f 100%);
+  color: #f8fafc;
+  border: none;
+  padding: 26px 28px;
+}
+.hero-top { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+.hero-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.hero-title h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.badge {
+  display: inline-flex; align-items: center; padding: 3px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 600;
+}
+.badge-dark { background: rgba(255,255,255,0.14); color: #e2e8f0; }
+.price-row { display: flex; align-items: baseline; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+.price-main { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.price-chg { font-size: 16px; font-weight: 700; padding: 2px 10px; border-radius: 8px; }
+.chg-up { background: rgba(239,68,68,0.2); color: #fca5a5; }
+.chg-down { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+.hero-meta { color: #94a3b8; font-size: 13px; margin-top: 8px; }
+.score-box {
+  display: flex; align-items: center; gap: 16px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 14px; padding: 14px 20px;
+}
+.score-ring {
+  width: 74px; height: 74px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 24px; border: 4px solid;
+}
+.score-ring small { font-size: 11px; font-weight: 500; opacity: 0.8; }
+.hero-summary {
+  margin-top: 16px; padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,0.14);
+  font-size: 14.5px; color: #e2e8f0;
+}
+.section-title {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 0 14px 0; font-size: 17px; font-weight: 700; color: var(--ink);
+  border-left: 4px solid var(--primary); padding-left: 10px;
+}
+.section-sub { font-size: 12px; font-weight: 500; color: var(--muted); }
+.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+@media (max-width: 960px) {
+  .grid-5 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .grid-5, .grid-3 { grid-template-columns: 1fr; }
+}
+.kpi-tile {
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+}
+.kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+.kpi-val { font-size: 19px; font-weight: 800; color: var(--ink); }
+.kpi-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.chk-card {
+  border-radius: 12px; padding: 13px 15px; border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.chk-pass { background: var(--green-bg); border-color: #a7f3d0; }
+.chk-warn { background: var(--amber-bg); border-color: #fde68a; }
+.chk-fail { background: var(--red-bg); border-color: #fecaca; }
+.chk-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+.chk-val { font-size: 13px; font-weight: 700; }
+.chk-desc { font-size: 12.5px; color: #334155; }
+.debate-bull { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px 18px; }
+.debate-bear { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px 18px; }
+.debate-bull h3 { margin: 0 0 10px; color: #15803d; font-size: 15px; }
+.debate-bear h3 { margin: 0 0 10px; color: #b91c1c; font-size: 15px; }
+.debate-bull ul, .debate-bear ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.debate-bull li, .debate-bear li { margin-bottom: 6px; }
+.master-card {
+  border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fafcff;
+}
+.master-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.master-name { font-weight: 700; font-size: 14.5px; }
+.master-style { font-size: 11.5px; color: var(--muted); }
+.pill-bull { background: #dcfce7; color: #166534; }
+.pill-neu { background: #fef3c7; color: #92400e; }
+.pill-bear { background: #fee2e2; color: #991b1b; }
+.bar-track { height: 7px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+.bar-fill { height: 100%; border-radius: 99px; }
+.master-summary { font-size: 12.5px; color: #334155; margin: 6px 0; }
+.master-reasons { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: #475569; }
+.table-wrap { overflow-x: auto; }
+table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.data-table th {
+  text-align: left; background: #f8fafc; color: #475569; font-weight: 600;
+  padding: 10px 12px; border-bottom: 2px solid var(--line); white-space: nowrap;
+}
+table.data-table td {
+  padding: 9px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle;
+}
+table.data-table tr:hover td { background: #f8fafc; }
+.chart-box { width: 100%; min-height: 360px; }
+.chart-tall { width: 100%; min-height: 480px; }
+.notes-list { margin: 12px 0 0; padding-left: 18px; font-size: 13.5px; color: #334155; }
+.notes-list li { margin-bottom: 5px; }
+.ai-box {
+  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
+  border: 1px solid #c7d2fe; border-radius: 12px; padding: 16px 20px; font-size: 14px;
+}
+.feed-list { list-style: none; padding: 0; margin: 0; }
+.feed-list li {
+  display: flex; align-items: baseline; gap: 10px; padding: 8px 0;
+  border-bottom: 1px dashed #e2e8f0; font-size: 13.5px;
+}
+.feed-list li:last-child { border-bottom: none; }
+.feed-list a { color: #1e40af; text-decoration: none; }
+.feed-list a:hover { text-decoration: underline; }
+.tag-pos { color: #059669; font-weight: 700; }
+.tag-neg { color: #dc2626; font-weight: 700; }
+.tag-neu { color: #64748b; }
+.footer {
+  margin-top: 24px; padding: 16px 20px; background: #f8fafc;
+  border: 1px solid var(--line); border-radius: 12px; font-size: 12.5px; color: var(--muted);
+}
+@media print {
+  body { background: #fff; }
+  .card { box-shadow: none; break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card hero">
+    <div class="hero-title">
+      <h1>AlphaScope 多股横向调研对比看板</h1>
+      <span class="badge badge-dark">覆盖 3 只标的</span>
+    </div>
+    <div class="hero-meta">生成时间：2026-12-14 14:17:47 ｜ 点击标的名称可跳转单股深度交互研报</div>
+  </div>
+
+  <div class="card">
+    <h2 class="section-title">综合量化排名总览</h2>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr><th>排名</th><th>标的</th><th>市场</th><th>最新价</th><th>综合分</th><th>评级</th><th>基本面</th><th>估值</th><th>技术面</th><th>ROE</th><th>PE-TTM</th><th>估值空间</th><th>风险</th><th>建议策略</th></tr>
+        </thead>
+        <tbody><tr>
+              <td class="num"><strong>#1</strong></td>
+              <td><a href="600519_A_20261214.html" style="font-weight:700;color:#1d4ed8;text-decoration:none;">贵州茅台 (600519)</a></td>
+              <td>A</td>
+              <td class="num">1545.87 CNY</td>
+              <td class="num"><strong>72.5</strong></td>
+              <td><span class="badge" style="background:#f0fdf4;color:#15803d;border:1px solid #86efac;">建议买入</span></td>
+              <td class="num">82</td>
+              <td class="num">39</td>
+              <td class="num">95</td>
+              <td class="num">24.5%</td>
+              <td class="num">22.5x</td>
+              <td class="num">-13.8%</td>
+              <td>中等风险</td>
+              <td>回调低吸 / 分批配置</td>
+            </tr><tr>
+              <td class="num"><strong>#2</strong></td>
+              <td><a href="00700_HK_20261214.html" style="font-weight:700;color:#1d4ed8;text-decoration:none;">腾讯控股 (00700)</a></td>
+              <td>HK</td>
+              <td class="num">351.40 HKD</td>
+              <td class="num"><strong>71.3</strong></td>
+              <td><span class="badge" style="background:#f0fdf4;color:#15803d;border:1px solid #86efac;">建议买入</span></td>
+              <td class="num">86</td>
+              <td class="num">64</td>
+              <td class="num">50</td>
+              <td class="num">18.9%</td>
+              <td class="num">12.4x</td>
+              <td class="num">+23.5%</td>
+              <td>中高风险</td>
+              <td>回调低吸 / 分批配置</td>
+            </tr><tr>
+              <td class="num"><strong>#3</strong></td>
+              <td><a href="AAPL_US_20261214.html" style="font-weight:700;color:#1d4ed8;text-decoration:none;">苹果 (AAPL)</a></td>
+              <td>US</td>
+              <td class="num">338.65 USD</td>
+              <td class="num"><strong>55.0</strong></td>
+              <td><span class="badge" style="background:#fffbeb;color:#b45309;border:1px solid #fcd34d;">中性观望</span></td>
+              <td class="num">92</td>
+              <td class="num">20</td>
+              <td class="num">22</td>
+              <td class="num">142.3%</td>
+              <td class="num">37.7x</td>
+              <td class="num">-31.2%</td>
+              <td>中低风险</td>
+              <td>持有观察 / 暂不追高</td>
+            </tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2 class="section-title">基本面质量 × 估值性价比 四象限矩阵 <span class="section-sub">右上角 = 好公司 + 好价格</span></h2>
+      <div id="cmp-quad" class="chart-box"></div>
+    </div>
+    <div class="card">
+      <h2 class="section-title">多维度分项评分横向对比</h2>
+      <div id="cmp-bars" class="chart-box"></div>
+    </div>
+  </div>
+
+  <div class="footer">免责声明：本对比看板基于公开市场数据自动生成，仅供投资研究对比参考，不构成任何证券买卖要约。</div>
+</div>
+<script>
+const C = {"names": ["贵州茅台(600519)", "腾讯控股(00700)", "苹果(AAPL)"], "overall": [72.5, 71.3, 55.0], "fund": [82.0, 86.0, 92.0], "val": [39.0, 64.0, 20.0], "tech": [95.0, 50.0, 22.0], "health": [90.0, 96.0, 90.0]};
+const cfg = {responsive: true, displaylogo: false};
+
+Plotly.newPlot('cmp-quad', [{
+  type: 'scatter', mode: 'markers+text',
+  x: C.val, y: C.fund, text: C.names, textposition: 'top center',
+  marker: {size: C.overall.map(v => Math.max(14, v * 0.42)), color: C.overall, colorscale: 'Viridis', showscale: true, colorbar: {title: '综合分'}}
+}], {
+  xaxis: {title: '估值性价比得分 →（越右越便宜）', range: [0, 100]},
+  yaxis: {title: '基本面质量得分 →（越上越优质）', range: [0, 100]},
+  shapes: [
+    {type:'line', x0:55, x1:55, y0:0, y1:100, line:{color:'#94a3b8', dash:'dot'}},
+    {type:'line', x0:0, x1:100, y0:55, y1:55, line:{color:'#94a3b8', dash:'dot'}}
+  ],
+  annotations: [
+    {x: 82, y: 92, text: '黄金击球区 (质优价廉)', showarrow: false, font: {color: '#059669', size: 12}},
+    {x: 24, y: 92, text: '好公司但偏贵', showarrow: false, font: {color: '#d97706', size: 12}},
+    {x: 82, y: 12, text: '低估但基本面弱', showarrow: false, font: {color: '#64748b', size: 12}}
+  ],
+  margin: {t: 25, b: 48, l: 55, r: 25},
+  paper_bgcolor: 'transparent', plot_bgcolor: '#fcfdff',
+  font: {family: 'PingFang SC, Microsoft YaHei, sans-serif'}
+}, cfg);
+
+Plotly.newPlot('cmp-bars', [
+  {type: 'bar', name: '基本面', x: C.names, y: C.fund, marker: {color: '#1d4ed8'}},
+  {type: 'bar', name: '估值', x: C.names, y: C.val, marker: {color: '#059669'}},
+  {type: 'bar', name: '技术面', x: C.names, y: C.tech, marker: {color: '#d97706'}},
+  {type: 'bar', name: '财务安全', x: C.names, y: C.health, marker: {color: '#7c3aed'}}
+], {
+  barmode: 'group',
+  yaxis: {range: [0, 100], title: '得分'},
+  legend: {orientation: 'h', y: 1.12},
+  margin: {t: 38, b: 60, l: 48, r: 20},
+  paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+  font: {family: 'PingFang SC, Microsoft YaHei, sans-serif'}
+}, cfg);
+</script>
+</body>
+</html>

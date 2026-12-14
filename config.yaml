@@ -1,0 +1,110 @@
+# ============================================================================
+# 通用股票调研系统配置文件 (Universal Stock Research Framework Config)
+# 借鉴 GitHub 成熟开源框架：FinRobot + ai-hedge-fund + TradingAgents + daily_stock_analysis
+# ============================================================================
+
+app:
+  name: "AlphaScope 通用股票调研助手"
+  version: "1.1.0"
+  output_dir: "reports"
+  cache_dir: ".cache"
+  cache_ttl_minutes: 30          # 行情/财报本地缓存有效期（分钟），--no-cache 可跳过
+  language: "zh-CN"
+  auto_include_cross_listings: true  # 自动联动分析同一公司的 A股/港股/美股 多地上市标的（可用 --single-only 关闭）
+
+# 数据源配置（按市场自动编排主源与降级备用源，默认全免费零密钥开箱即用）
+providers:
+  timeout_seconds: 12
+  history_days: 380              # 默认拉取日K线天数（覆盖250日年线与52周高低点）
+  valuation_history_years: 3     # A股历史PE/PB分位统计年数（Baostock）
+  a_share:
+    quote: ["eastmoney", "tencent", "yahoo"]
+    kline: ["eastmoney", "tencent", "yahoo"]
+    financials: ["eastmoney_f10", "yahoo"]
+    capital_flow: ["eastmoney"]
+    valuation_history: ["baostock"]
+    news_and_reports: ["eastmoney", "yahoo"]
+  hk:
+    quote: ["yahoo", "eastmoney", "tencent"]
+    kline: ["yahoo", "eastmoney", "tencent"]
+    financials: ["yahoo"]
+    news_and_reports: ["yahoo"]
+  us:
+    quote: ["yahoo", "eastmoney", "tencent"]
+    kline: ["yahoo", "eastmoney", "tencent"]
+    financials: ["yahoo"]
+    news_and_reports: ["yahoo"]
+
+# 综合评分权重（五维定量体系，总和为 1.0）
+scoring:
+  pillar_weights:
+    fundamental: 0.30            # 基本面与成长质量（ROE/毛利/现金流/营收利润增速）
+    valuation: 0.25              # 估值安全边际（DCF/格雷厄姆数/历史分位/机构一致预期）
+    technical: 0.20              # 技术趋势与动量（均线多头/MACD/RSI/KDJ/BOLL）
+    financial_health: 0.15       # 财务安全与排雷（Piotroski F-Score/负债/流动比率/现金含金量）
+    sentiment_flow: 0.10         # 资金面与催化剂（主力资金/券商评级/近期公告舆情）
+
+  # 投资大师委员会权重（借鉴 virattt/ai-hedge-fund）
+  master_weights:
+    warren_buffett: 0.28         # 巴菲特：护城河、高ROE、自由现金流、安全边际
+    ben_graham: 0.20             # 格雷厄姆：深度价值、格雷厄姆数、资产负债防御力
+    peter_lynch: 0.22            # 彼得·林奇：GARP、PEG、成长与估值匹配
+    william_oneil: 0.15          # 欧奈尔：CAN SLIM 趋势动量、52周强度、量价配合
+    piotroski_quant: 0.15        # 皮奥特罗基量化：F-Score财务质量 + 历史估值锚
+
+  # 评级分段标准（0-100）
+  rating_thresholds:
+    strong_buy: 78               # 强烈推荐
+    buy: 66                      # 建议买入
+    accumulate: 56               # 逢低关注
+    hold: 45                     # 中性观望
+    reduce: 34                   # 谨慎减持
+    # < 34: 回避
+
+# DCF 自由现金流折现默认假设（保守防御型）
+valuation:
+  dcf:
+    risk_free_rate: 0.035        # 无风险利率（美股/综合基准，A股可自动适配）
+    discount_rate_a: 0.095       # A股折现率 WACC
+    discount_rate_hk: 0.105      # 港股折现率 WACC
+    discount_rate_us: 0.095      # 美股折现率 WACC
+    terminal_growth_rate: 0.025  # 永续增长率
+    projection_years: 5          # 显性预测年数
+    max_growth_cap: 0.22         # 增长率上限防乐观偏差
+    min_growth_floor: -0.05      # 增长率下限
+    margin_of_safety: 0.20       # 目标安全边际 20%
+
+# 交易纪律与风控参数（借鉴 ZhuLinsen/daily_stock_analysis & TradingAgents）
+risk:
+  max_single_position_pct: 20.0  # 单股最高仓位上限 (%)
+  bias20_warn_pct: 8.0           # 20日乖离率警示阈值 (%)
+  bias20_danger_pct: 15.0        # 20日乖离率追高危险阈值 (%)
+  bias5_danger_pct: 5.0          # 5日乖离率短线过热阈值 (%)
+  atr_stop_multiplier: 2.0       # ATR 动态止损倍数
+  min_risk_reward_ratio: 1.5     # 最低理想盈亏比
+  high_volatility_pct: 45.0      # 年化波动率高风险警示线 (%)
+
+# 报告输出设置
+reporting:
+  generate_html: true
+  generate_markdown: true
+  generate_json: true
+  plotly_source: "cdn"           # "cdn"（轻量快速）或 "inline"（离线单文件）
+  show_terminal_dashboard: true
+
+# 可选：自定义常用调研池（用于 `python research.py --watchlist core` 一键批量调研对比）
+watchlists:
+  core:
+    - "600519"                   # 贵州茅台 (A股消费龙头)
+    - "00700"                    # 腾讯控股 (港股科技龙头)
+    - "AAPL"                     # 苹果 (美股科技龙头)
+  china_leaders:
+    - "600519"                   # 贵州茅台
+    - "300750"                   # 宁德时代
+    - "002594"                   # 比亚迪
+    - "600036"                   # 招商银行
+  us_ai:
+    - "NVDA"                     # 英伟达
+    - "MSFT"                     # 微软
+    - "GOOGL"                    # 谷歌
+    - "AAPL"                     # 苹果
