@@ -19,6 +19,7 @@ from ..sectors.news import fetch_sector_feed
 from ..sectors.sensitivity import build_for_sector, load_models
 from ..sectors.inputs import (
     build_peer_table,
+    load_auto_sources,
     load_fundamentals,
     load_manual_inputs,
     load_peer_compare,
@@ -146,7 +147,16 @@ a{color:inherit;text-decoration:none}
 }
 .chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
 .chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+.chip-ok{background:#ecfdf5;border-color:transparent;color:#047857}
+.macro-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mchip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.mchip .mk{font-size:11.5px;color:var(--muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchip .mv{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.mchip .mu{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px}
+.mchip .md{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.macro-row{grid-template-columns:repeat(3,1fr)}}
 @media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+@media (prefers-color-scheme: dark){.chip-ok{background:#12281f;color:#34d399}}
 .bullet{display:flex;flex-direction:column;gap:9px}
 .bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
 .bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
@@ -604,6 +614,8 @@ def _render_manual(items: List[Dict[str, Any]]) -> str:
     for it in items:
         if it.get("has_value"):
             val = f'<span class="num" style="font-weight:800;">{_fmt(it.get("value_num"), 2)}</span>'
+            if it.get("from_auto"):
+                val += ' <span class="chip chip-ok" style="font-size:10px;">自动</span>'
             meta = " · ".join(x for x in [str(it.get("as_of") or ""), str(it.get("source") or "")] if x)
             meta_html = f'<div style="font-size:11px;color:var(--muted);margin-top:2px;">{_esc(meta)}</div>' if meta else ""
         else:
@@ -621,7 +633,7 @@ def _render_manual(items: List[Dict[str, Any]]) -> str:
     <thead><tr><th>指标</th><th>单位</th><th>数值 / 状态</th></tr></thead>
     <tbody>{''.join(rows)}</tbody>
   </table>
-  <div class="assume" style="margin-top:10px;">· 这些指标没有免费实时接口，统一在 sectors/manual_inputs.yaml 录入，填写时须同时填 as_of 与 source</div>
+  <div class="assume" style="margin-top:10px;">· 标「自动」的指标由公开源抓取（CCTD 现货 / 东方财富宏观），抓取失败回落待录入；其余需在 sectors/manual_inputs.yaml 录入，填写时须同时填 as_of 与 source</div>
 </div>"""
 
 
@@ -674,6 +686,11 @@ def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
     sens_sec = ""
     if snap.get("sensitivity") or snap.get("sensitivity_missing") or snap.get("sensitivity_note"):
         inner = _render_sensitivity(snap.get("sensitivity") or [])
+        if snap.get("sensitivity_caveat"):
+            inner += (
+                '<div class="card" style="border-left:3px solid #f59e0b;">'
+                f'<div style="font-size:12.5px;color:var(--ink-2);line-height:1.8;">口径提示：{_esc(snap.get("sensitivity_caveat"))}</div></div>'
+            )
         inner += _render_sensitivity_missing(snap.get("sensitivity_missing") or [], "")
         if snap.get("sensitivity_note"):
             inner += f'<div class="card"><div style="font-size:12.5px;color:var(--ink-2);line-height:1.8;">{_esc(snap.get("sensitivity_note"))}</div></div>'
@@ -763,7 +780,12 @@ def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
     return _page(f"{snap.get('name')} · 板块深度研究", body, color)
 
 
-def render_sector_overview(snapshots: List[Dict[str, Any]], updated_at: str, total_stocks: int = 0) -> str:
+def render_sector_overview(
+    snapshots: List[Dict[str, Any]],
+    updated_at: str,
+    total_stocks: int = 0,
+    macro: Optional[List[Dict[str, Any]]] = None,
+) -> str:
     """渲染板块总览页：一屏看清每个板块的强弱、驱动与代表标的。"""
     cards = []
     for snap in snapshots:
@@ -826,8 +848,24 @@ def render_sector_overview(snapshots: List[Dict[str, Any]], updated_at: str, tot
   </div>
 </section>"""
 
+    macro_html = ""
+    if macro:
+        cells = "".join(
+            f'<div class="mchip"><div class="mk">{_esc(m.get("label"))}</div>'
+            f'<div class="mv num">{_fmt(m.get("value"), 1 if (m.get("unit") or "") != "%" else 1)}'
+            f'<span class="mu">{_esc(m.get("unit") or "")}</span></div>'
+            f'<div class="md">{_esc(m.get("as_of") or "")}</div></div>'
+            for m in macro
+        )
+        macro_html = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#0ea5e9;"></span><h2 class="sec-title">宏观环境</h2>
+  <span class="sec-note">东方财富宏观数据中心 · 最新一期</span></div>
+  <div class="macro-row">{cells}</div>
+</section>"""
+
     body = _header("../index.html", "返回工作台", "板块深度研究") + f"""<main class="wrap">
 {hero}
+{macro_html}
 <section class="sec">
   <div class="sec-head"><span class="sec-dot" style="background:#2563eb;"></span><h2 class="sec-title">全部板块</h2>
   <span class="sec-note">更新于 {_esc(updated_at)}</span></div>
@@ -873,15 +911,38 @@ def build_sector_pages(
     manual_raw = load_manual_inputs(cfg)
     peers_raw = load_peer_compare(cfg)
     fundamentals = load_fundamentals(cfg)
+    # 公开源补位（现货/宏观）：一次抓取全站复用，失败返回空字典，页面回落「待录入」
+    auto_sources = load_auto_sources(cfg)
+    try:
+        from ..sectors.external_sources import macro_strip
+
+        macro_items = macro_strip(auto_sources)
+    except Exception:
+        macro_items = []
     for snap in snapshots:
         sid = str(snap.get("id") or "")
+
+        # 驱动里没接新浪行情、但公开源能拿到的（如动力煤现货），把自动值注入驱动卡
+        for drv in snap.get("drivers") or []:
+            if drv.get("has_data"):
+                continue
+            auto_item = auto_sources.get(str(drv.get("id") or ""))
+            if not auto_item or auto_item.get("value") is None:
+                continue
+            drv["last"] = auto_item["value"]
+            drv["change_pct"] = auto_item.get("change_pct")
+            drv["unit"] = drv.get("unit") or auto_item.get("unit")
+            drv["quote_date"] = auto_item.get("as_of")
+            drv["display_name"] = drv.get("label") or auto_item.get("label")
+            drv["kind"] = "auto_spot"
+            drv["has_data"] = True
 
         # 价格敏感性：驱动值支持三种来源——板块驱动（hf_/nf_ 实时值）、人工录入值（manual:键名）
         block = models.get(sid) or {}
         driver_code = str(block.get("driver") or "").strip()
         driver_value = None
         if driver_code.startswith("manual:"):
-            driver_value = manual_value(cfg, sid, driver_code.split(":", 1)[1], manual_raw)
+            driver_value = manual_value(cfg, sid, driver_code.split(":", 1)[1], manual_raw, auto_sources)
         elif driver_code:
             for drv in snap.get("drivers") or []:
                 if str(drv.get("sina") or "") == driver_code and drv.get("has_data"):
@@ -894,6 +955,7 @@ def build_sector_pages(
             )
             snap["sensitivity"] = sens.get("items") or []
             snap["sensitivity_missing"] = sens.get("missing") or []
+            snap["sensitivity_caveat"] = sens.get("caveat") or ""
             # 已建模型但自选池里没有口径适用的公司：说明原因，而不是留白
             if block and not (block.get("companies") or {}):
                 snap["sensitivity_note"] = (
@@ -906,6 +968,7 @@ def build_sector_pages(
             snap["sensitivity"] = []
             snap["sensitivity_missing"] = []
             snap["sensitivity_note"] = ""
+            snap["sensitivity_caveat"] = ""
 
         # 同业对比（自动字段 + 人工录入字段）
         try:
@@ -915,7 +978,7 @@ def build_sector_pages(
 
         # 人工录入清单（无免费实时源的指标）
         try:
-            items = manual_items(cfg, sid, manual_raw)
+            items = manual_items(cfg, sid, manual_raw, auto_sources)
             snap["manual"] = items
             snap["manual_missing"] = missing_manual_count(items)
         except Exception:
@@ -946,7 +1009,7 @@ def build_sector_pages(
         )
 
     (out_dir / "index.html").write_text(
-        render_sector_overview(snapshots, updated_at, total_stocks=len(stocks)), encoding="utf-8"
+        render_sector_overview(snapshots, updated_at, total_stocks=len(stocks), macro=macro_items), encoding="utf-8"
     )
 
     return {

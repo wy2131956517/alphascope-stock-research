@@ -6,6 +6,8 @@
        as_of 与 source，两者在页面上严格分开，避免把人工值当成系统计算结果。
     3. 人工录入的数值可被 commodity_models.yaml 通过 driver: manual:<id> 引用，
        让缺公开行情的关键价格（如动力煤现货）也能驱动敏感性表。
+    4. 部分条目已接公开源（manual_inputs.yaml 的 auto 字段），自动抓取成功后页面标「自动」，
+       失败则回落「待录入」；人工录入的数字始终优先，不会被自动值覆盖。
 """
 
 from __future__ import annotations
@@ -36,31 +38,62 @@ def load_manual_inputs(cfg: Any) -> Dict[str, Any]:
     return _load_yaml(_sectors_dir(cfg) / "manual_inputs.yaml")
 
 
-def manual_items(cfg: Any, sector_id: str, raw: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-    """返回某板块的人工录入项（已标注是否已录入）。"""
+def manual_items(
+    cfg: Any,
+    sector_id: str,
+    raw: Optional[Dict[str, Any]] = None,
+    auto: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """返回某板块的人工录入项（已标注是否已录入）。
+
+    取值优先级：人工录入 > 自动抓取 > 待录入。
+    人工录入代表使用者认可的口径，自动源只是兜底，绝不覆盖已录入的数字。
+    """
     data = raw if raw is not None else load_manual_inputs(cfg)
     block = (data or {}).get(sector_id) or {}
+    auto_map = auto or {}
     out: List[Dict[str, Any]] = []
     for item in block.get("items") or []:
         row = dict(item or {})
         value = row.get("value")
+        has_value = False
         try:
             has_value = value is not None and str(value).strip() != ""
             if has_value:
                 row["value_num"] = float(value)
         except (TypeError, ValueError):
             has_value = False
+        row["from_manual"] = bool(has_value)
+
+        auto_key = str(row.get("auto") or "").strip()
+        auto_item = auto_map.get(auto_key) if auto_key else None
+        if not has_value and auto_item and auto_item.get("value") is not None:
+            row["value_num"] = float(auto_item["value"])
+            has_value = True
+            row["from_auto"] = True
+            row["as_of"] = auto_item.get("as_of") or ""
+            row["source"] = auto_item.get("source") or ""
+            row["auto_label"] = auto_item.get("label") or ""
+            row["unit"] = row.get("unit") or auto_item.get("unit") or ""
+
         row["has_value"] = bool(has_value)
-        row["display"] = (
-            f"{row['value_num']:g}" if row.get("has_value") else "待录入"
-        )
+        if has_value:
+            row["display"] = f"{row['value_num']:g}"
+        else:
+            row["display"] = "待录入"
         out.append(row)
     return out
 
 
-def manual_value(cfg: Any, sector_id: str, item_id: str, raw: Optional[Dict[str, Any]] = None) -> Optional[float]:
-    """按 id 取人工录入值；未录入返回 None（不返回 0，避免被当成真实数值参与计算）。"""
-    for item in manual_items(cfg, sector_id, raw):
+def manual_value(
+    cfg: Any,
+    sector_id: str,
+    item_id: str,
+    raw: Optional[Dict[str, Any]] = None,
+    auto: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Optional[float]:
+    """按 id 取指标值（人工优先、自动兜底）；都没有返回 None，不返回 0，避免被当成真实数值参与计算。"""
+    for item in manual_items(cfg, sector_id, raw, auto):
         if str(item.get("id")) == str(item_id) and item.get("has_value"):
             return float(item["value_num"])
     return None
@@ -68,6 +101,16 @@ def manual_value(cfg: Any, sector_id: str, item_id: str, raw: Optional[Dict[str,
 
 def missing_manual_count(items: List[Dict[str, Any]]) -> int:
     return sum(1 for it in items if not it.get("has_value"))
+
+
+def load_auto_sources(cfg: Any) -> Dict[str, Dict[str, Any]]:
+    """抓取可公开获取的指标（现货/宏观），失败返回空字典，不影响构建。"""
+    try:
+        from . import external_sources
+
+        return external_sources.fetch_all(cfg)
+    except Exception:
+        return {}
 
 
 def load_peer_compare(cfg: Any) -> Dict[str, Any]:

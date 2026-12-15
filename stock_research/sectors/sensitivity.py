@@ -219,7 +219,13 @@ def build_for_sector(
     models = load_models(cfg)
     block = models.get(sector_id) or {}
     companies = block.get("companies") or {}
-    out: Dict[str, Any] = {"items": [], "missing": [], "label": str(block.get("label") or ""), "unit": str(block.get("unit") or "")}
+    out: Dict[str, Any] = {
+        "items": [],
+        "missing": [],
+        "label": str(block.get("label") or ""),
+        "unit": str(block.get("unit") or ""),
+        "caveat": str(block.get("caveat") or ""),
+    }
     if not companies:
         return out
 

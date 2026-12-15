@@ -4,7 +4,10 @@
 # 每一节对应 stock_research/sectors/taxonomy.py 中的一个板块 id。
 # 字段说明：
 #   tagline     一句话板块本质
-#   drivers     驱动指标；sina 填新浪 hf_ 代码可自动抓取实时值，留空则纯人工跟踪
+#   drivers     驱动指标；sina 填新浪代码可自动抓取实时值——
+#               外盘商品 hf_XXX、国内期货 nf_XXX0（连续合约后缀 0）、美股指 gb_$XXX；
+#               留空并在 manual 写说明则纯人工跟踪，无源指标进 manual_inputs.yaml
+#   auto        仅 manual_inputs.yaml 使用：指向公开源键名（thermal_coal / pmi_mfg 等）
 #   valuation   适用估值框架与禁用方法（周期股用 PE 最危险）
 #   playbook    该行业的分析顺序，回答"这个行业到底该看什么"
 #   key_metrics 必须逐季核验的经营指标
@@ -350,6 +353,12 @@ chemical:
 semiconductor:
   tagline: "库存周期定方向，资本开支定弹性，国产替代定估值"
   drivers:
+    - id: sox
+      label: 费城半导体指数（SOX）
+      unit: "点"
+      sina: gb_$sox
+      why: "全球半导体需求与估值的锚，A 股半导体常在方向与节奏上跟它"
+      anchor: "SOX 破位下行时，A 股半导体很难独立走强"
     - id: dram_price
       label: 存储现货价（DRAM/NAND）
       unit: "美元"
@@ -516,11 +525,12 @@ newenergy:
   tagline: "产能周期决定价格，价格决定利润，技术迭代决定格局"
   drivers:
     - id: polysilicon
-      label: 多晶硅致密料价格
-      unit: "元/公斤"
-      why: "光伏产业链利润分配的核心开关"
+      label: 多晶硅期货
+      unit: "元/吨"
+      sina: nf_PS0
+      why: "光伏产业链利润分配的核心开关，2025 年 6 月起广期所有多晶硅期货"
       anchor: "硅料跌破现金成本时，全行业进入出清阶段"
-      manual: "多晶硅无期货合约，参考硅业分会周度致密料成交价人工录入"
+      note: "期货主力价作现货致密料成交价的代理；硅业分会周度报价（元/公斤）口径不同，换算 1 元/公斤 = 1000 元/吨"
     - id: lithium
       label: 碳酸锂期货
       unit: "元/吨"
@@ -692,6 +702,12 @@ pharma:
 bank:
   tagline: "息差决定收入，不良决定成本，资本决定扩张"
   drivers:
+    - id: t_futures
+      label: 10年期国债期货
+      unit: "元"
+      sina: nf_T0
+      why: "利率方向的实时读数；期货价格上行对应收益率下行，是最快的利率代理"
+      anchor: "价格破位上行说明降息预期升温，银行息差承压但债券浮盈增加"
     - id: npl
       label: 不良贷款率
       unit: "%"
