@@ -789,11 +789,75 @@ def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
     return _page(f"{snap.get('name')} · 板块深度研究", body, color)
 
 
+def _render_sentiment_row(sentiment: Dict[str, Any]) -> str:
+    """市场情绪：两融杠杆、涨停温度、炸板率、南向资金。缺数据就整块不显示，不填 0。"""
+    margin = (sentiment or {}).get("margin") or {}
+    limit_up = (sentiment or {}).get("limit_up") or {}
+    south = (sentiment or {}).get("south") or {}
+    if not (margin or limit_up):
+        return ""
+
+    chips = []
+    if margin:
+        chg = margin.get("fin_balance_5d_chg_pct")
+        chg_html = (
+            f'<span class="mu" style="color:{"#dc2626" if (chg or 0) > 0 else "#16a34a"};">5日 {chg:+.2f}%</span>'
+            if chg is not None
+            else ""
+        )
+        chips.append(
+            f'<div class="mchip"><div class="mk">融资余额</div>'
+            f'<div class="mv num">{_fmt(margin.get("fin_balance_yi"), 0)}<span class="mu">亿元</span>{chg_html}</div>'
+            f'<div class="md">{_esc(margin.get("as_of") or "")}</div></div>'
+        )
+        if margin.get("maintain_ratio_pct") is not None:
+            chips.append(
+                f'<div class="mchip"><div class="mk">平均维持担保比例</div>'
+                f'<div class="mv num">{_fmt(margin.get("maintain_ratio_pct"), 1)}<span class="mu">%</span></div>'
+                f'<div class="md">低于 130% 触发追保</div></div>'
+            )
+    if limit_up:
+        chips.append(
+            f'<div class="mchip"><div class="mk">涨停家数</div>'
+            f'<div class="mv num">{_fmt(limit_up.get("count"), 0)}<span class="mu">家</span></div>'
+            f'<div class="md">最高 {_esc(limit_up.get("max_streak") or 0)} 连板 · {_esc(limit_up.get("as_of") or "")}</div></div>'
+        )
+        if limit_up.get("broken_rate_pct") is not None:
+            chips.append(
+                f'<div class="mchip"><div class="mk">炸板率</div>'
+                f'<div class="mv num">{_fmt(limit_up.get("broken_rate_pct"), 1)}<span class="mu">%</span></div>'
+                f'<div class="md">{_esc(limit_up.get("broken_count") or 0)} 家炸板</div></div>'
+            )
+    if south:
+        chips.append(
+            f'<div class="mchip"><div class="mk">南向净买入</div>'
+            f'<div class="mv num">{_fmt(south.get("net_buy_yi"), 1)}<span class="mu">亿元</span></div>'
+            f'<div class="md">{_esc(south.get("as_of") or "")} · 北向已停止披露</div></div>'
+        )
+    if not chips:
+        return ""
+    sectors = limit_up.get("top_sectors") or []
+    sector_line = ""
+    if sectors:
+        sector_line = (
+            '<div class="assume" style="margin-top:10px;">领涨方向：'
+            + "、".join(f'{_esc(s["name"])}（{_esc(s["count"])}）' for s in sectors)
+            + "</div>"
+        )
+    return f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#f97316;"></span><h2 class="sec-title">市场情绪</h2>
+  <span class="sec-note">akshare 公开接口 · 两融/涨停池/南向</span></div>
+  <div class="macro-row">{''.join(chips)}</div>
+  {sector_line}
+</section>"""
+
+
 def render_sector_overview(
     snapshots: List[Dict[str, Any]],
     updated_at: str,
     total_stocks: int = 0,
     macro: Optional[List[Dict[str, Any]]] = None,
+    sentiment: Optional[Dict[str, Any]] = None,
 ) -> str:
     """渲染板块总览页：一屏看清每个板块的强弱、驱动与代表标的。"""
     cards = []
@@ -872,9 +936,12 @@ def render_sector_overview(
   <div class="macro-row">{cells}</div>
 </section>"""
 
+    sentiment_html = _render_sentiment_row(sentiment or {})
+
     body = _header("../index.html", "返回工作台", "板块深度研究") + f"""<main class="wrap">
 {hero}
 {macro_html}
+{sentiment_html}
 <section class="sec">
   <div class="sec-head"><span class="sec-dot" style="background:#2563eb;"></span><h2 class="sec-title">全部板块</h2>
   <span class="sec-note">更新于 {_esc(updated_at)}</span></div>
@@ -922,6 +989,13 @@ def build_sector_pages(
     fundamentals = load_fundamentals(cfg)
     # 公开源补位（现货/宏观）：一次抓取全站复用，失败返回空字典，页面回落「待录入」
     auto_sources = load_auto_sources(cfg)
+    # 市场情绪（akshare 桥接，与门户主流程共用同一份缓存）
+    try:
+        from ..providers.akshare_bridge import fetch_market_sentiment
+
+        sentiment = fetch_market_sentiment(cfg)
+    except Exception:
+        sentiment = {}
     try:
         from ..sectors.external_sources import macro_strip
 
@@ -1018,7 +1092,7 @@ def build_sector_pages(
         )
 
     (out_dir / "index.html").write_text(
-        render_sector_overview(snapshots, updated_at, total_stocks=len(stocks), macro=macro_items), encoding="utf-8"
+        render_sector_overview(snapshots, updated_at, total_stocks=len(stocks), macro=macro_items, sentiment=sentiment), encoding="utf-8"
     )
 
     return {

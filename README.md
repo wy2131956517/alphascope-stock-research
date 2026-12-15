@@ -107,6 +107,7 @@ python -m venv .venv
 | **腾讯财经 (Tencent)** | 跨市场中文名/拼音/代码智能检索（Smartbox）+ 高速备用行情与前复权 K 线 | 代码解析 + 高可用备用源 | 免密钥 |
 | **Yahoo Finance (`yfinance`)** | 美股/港股深度年报、自由现金流 (FCF)、估值乘数、国际机构一致目标价与新闻 | 港股/美股主源 + A股国际视角补充 | 免密钥 |
 | **Baostock 证券宝** | A股近 3 年日度 PE-TTM / PB-MRQ 序列，用于精准计算历史估值分位点 | A股历史估值分位专源 | 免密钥 |
+| **akshare（开源库，已装入 `.venv`）** | 沪深两融合计余额与平均维持担保比例、当日涨停池（连板高度/炸板率/行业分布）、龙虎榜区间明细（15 天全市场）、南向资金。封装在 `stock_research/providers/akshare_bridge.py`，6 小时缓存，单接口失败只丢该块 | 市场情绪层 | 免密钥 |
 | **扩展接口 (`.env` 可选)** | Finnhub 美股新闻情绪、Tushare Pro、以及任意 OpenAI 兼容 LLM（DeepSeek/OpenAI/Gemini/Qwen/Ollama）追加投委会点评 | 按需插拔扩展 | 可选 |
 
 ---

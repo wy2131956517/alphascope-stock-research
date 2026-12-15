@@ -22,6 +22,7 @@ _FIELDS = [
     "pe_ttm", "pb", "dividend_yield_pct", "roe_pct", "profit_yoy_pct", "market_cap_yi",
     "rsi14", "boll_pos_pct", "bias20_pct", "volume_ratio_5d", "tech_signal", "trend_status",
     "risk_level", "red_flags_cnt", "pledge_ratio_pct", "action_label", "upside_pct", "report_href",
+    "lhb_times_15d", "lhb_net_buy_yi", "lhb_last_date",
 ]
 
 _JS = r"""
@@ -55,6 +56,7 @@ const PRESETS = {
   bottom:   {name:'低位企稳', fn:r=>num(r.bias20_pct)<=-5 && num(r.rsi14)>0 && num(r.rsi14)<=40},
   volume:   {name:'放量异动', fn:r=>num(r.volume_ratio_5d)>=2},
   warn:     {name:'风险警示', fn:r=>num(r.red_flags_cnt)>0 || /高|极高/.test(r.risk_level||'') || num(r.pledge_ratio_pct)>=30},
+  lhb:      {name:'龙虎榜异动', fn:r=>num(r.lhb_times_15d)>=1},
 };
 
 function num(v){ const x=parseFloat(v); return isNaN(x)?0:x; }
@@ -86,6 +88,7 @@ function rowHtml(r){
     <td>${bar(roeP)}</td>
     <td class="sub">${r.tech_signal||r.trend_status||'—'}</td>
     <td class="sub">${r.risk_level||'—'}</td>
+    <td class="sub">${num(r.lhb_times_15d)>0 ? `${r.lhb_times_15d}次·${parseFloat(r.lhb_net_buy_yi)>0?'净买':'净卖'}` : '—'}</td>
     <td class="sub" style="max-width:200px;white-space:normal;">${r.action_label||''}</td>
   </tr>`;
 }
@@ -106,7 +109,7 @@ function render(){
     if(bok) return 1;
     return String(av||'').localeCompare(String(bv||''))*dir;
   });
-  document.getElementById('tbody').innerHTML = rows.map(rowHtml).join('') || '<tr><td colspan="16" class="empty">当前条件下没有匹配的标的。</td></tr>';
+  document.getElementById('tbody').innerHTML = rows.map(rowHtml).join('') || '<tr><td colspan="17" class="empty">当前条件下没有匹配的标的。</td></tr>';
   document.getElementById('count').textContent = rows.length;
   document.getElementById('total').textContent = DATA.length;
   document.getElementById('presetName').textContent = preset.name;
@@ -197,7 +200,7 @@ def render_screener_page(stocks: List[Dict[str, Any]], updated_at: str) -> str:
       <th data-sort="pb">PB</th>
       <th data-sort="dividend_yield_pct">股息率</th><th>股息分位</th>
       <th data-sort="roe_pct">ROE</th><th>ROE 分位</th>
-      <th>技术信号</th><th>风险</th><th>操作建议</th>
+      <th>技术信号</th><th>风险</th><th>龙虎榜15日</th><th>操作建议</th>
     </tr></thead>
     <tbody id="tbody"></tbody>
   </table></div>

@@ -687,6 +687,21 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 板块层失败不得阻断门户主流程
         sector_build = {"sector_count": 0, "pages": 0, "error": f"{type(exc).__name__}: {exc}"}
 
+    # 市场情绪（akshare 桥接）：两融、涨停池、龙虎榜、南向资金
+    sentiment: Dict[str, Any] = {}
+    try:
+        from ..providers.akshare_bridge import fetch_market_sentiment
+
+        sentiment = fetch_market_sentiment(cfg)
+        lhb_symbols = ((sentiment.get("lhb") or {}).get("symbols") or {})
+        for stk in stocks:
+            item = lhb_symbols.get(str(stk.get("symbol") or ""))
+            stk["lhb_times_15d"] = item["times"] if item else 0
+            stk["lhb_net_buy_yi"] = item["net_buy_yi"] if item else None
+            stk["lhb_last_date"] = item["last_date"] if item else None
+    except Exception as exc:  # 情绪层失败不得阻断门户主流程
+        sentiment = {"error": f"{type(exc).__name__}: {exc}"}
+
     # 组合层与筛选器：借鉴 qlib/zvt 的组合评估与 OpenBB 的 screener 思路
     portfolio_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
@@ -713,6 +728,15 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         "market_snapshot": market_snapshot,
         "sector_build": sector_build,
         "dual_caliber": dual_info,
+        "sentiment": {
+            "margin": sentiment.get("margin") or {},
+            "limit_up": sentiment.get("limit_up") or {},
+            "south": sentiment.get("south") or {},
+            "lhb_total_rows": (sentiment.get("lhb") or {}).get("total_rows"),
+            "lhb_symbol_count": len(((sentiment.get("lhb") or {}).get("symbols") or {})),
+            "gaps": sentiment.get("gaps") or [],
+            "error": sentiment.get("error") or "",
+        },
         "portfolio": {
             "ok": portfolio_result.get("ok"),
             "reason": portfolio_result.get("reason"),
