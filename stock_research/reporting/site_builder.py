@@ -721,6 +721,86 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 组合层失败不得阻断门户主流程
         portfolio_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 策略层：把开源项目里的规则化选股策略落成可执行代码（价格类真回测，信号类只出命中）
+    strategy_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies import (
+            PRICE_STRATEGIES,
+            SIGNAL_STRATEGIES,
+            enrich_with_sentiment,
+            load_universe,
+            run_all_price,
+            run_signal_strategies,
+        )
+        from ..portfolio import load_price_matrix
+        from .strategy_site import render_strategy_page
+
+        universe = load_universe(cfg)
+        universe = enrich_with_sentiment(universe, sentiment)
+        px, _px_meta = load_price_matrix(
+            cfg, market="A", href_map={str(s["symbol"]): s.get("report_href") or "" for s in stocks}
+        )
+        price_rows = run_all_price(px, PRICE_STRATEGIES, top_n=10, rebalance=5, min_history=61) if not px.empty else []
+        # 股息率补丁：研报快照里该字段基本为空，高股息类策略需要它才有意义
+        if not universe.empty and not px.empty:
+            try:
+                from ..providers.dividend_bridge import fetch_dividend_yield
+
+                last_px = {
+                    str(sym): float(px[sym].dropna().iloc[-1])
+                    for sym in px.columns
+                    if px[sym].notna().any()
+                }
+                dy = fetch_dividend_yield(cfg, last_px)
+                if dy:
+                    universe["dividend_yield_pct"] = [
+                        dy.get(str(sym), row.get("dividend_yield_pct"))
+                        for sym, row in universe.iterrows()
+                    ]
+                    universe["dividend_source"] = [
+                        "分红表重建" if str(sym) in dy else "" for sym in universe.index
+                    ]
+            except Exception:
+                pass
+        signal_blocks = run_signal_strategies(universe, SIGNAL_STRATEGIES) if not universe.empty else []
+        name_map = {
+            str(sym): {"name": str(row.get("name") or ""), "href": str(row.get("report_href") or "")}
+            for sym, row in universe.iterrows()
+        } if not universe.empty else {}
+        (out_root / "strategies.html").write_text(
+            render_strategy_page(
+                price_rows,
+                signal_blocks,
+                name_map,
+                {"universe": int(px.shape[1]) if not px.empty else 0},
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+            ),
+            encoding="utf-8",
+        )
+        strategy_result = {
+            "ok": True,
+            "price_count": len(price_rows),
+            "signal_count": len(signal_blocks),
+            "rows": [
+                {
+                    "name": r.get("name"),
+                    "total_return_pct": (r.get("strategy") or {}).get("total_return_pct"),
+                    "excess_pct": r.get("excess_pct"),
+                    "periods": (r.get("strategy") or {}).get("periods"),
+                    "win_rate_pct": (r.get("strategy") or {}).get("win_rate_pct"),
+                    "max_drawdown_pct": (r.get("strategy") or {}).get("max_drawdown_pct"),
+                }
+                for r in price_rows
+                if r.get("ok")
+            ],
+            "signals": [
+                {"id": b.get("id"), "name": b.get("name"), "total": b.get("total")}
+                for b in signal_blocks
+            ],
+        }
+    except Exception as exc:  # 策略层失败同样不得阻断门户
+        strategy_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks),
@@ -748,6 +828,18 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 {k: s.get(k) for k in ("scheme", "label", "total_return_pct", "ann_vol_pct", "sharpe", "max_drawdown_pct")}
                 for s in (portfolio_result.get("schemes") or [])
             ],
+        },
+        "strategies": {
+            "ok": strategy_result.get("ok"),
+            "reason": strategy_result.get("reason"),
+            "price_count": strategy_result.get("price_count"),
+            "signal_count": strategy_result.get("signal_count"),
+            "top": sorted(
+                [r for r in (strategy_result.get("rows") or []) if r.get("excess_pct") is not None],
+                key=lambda r: r["excess_pct"],
+                reverse=True,
+            )[:3],
+            "signals": strategy_result.get("signals") or [],
         },
         "sectors": [
             {
@@ -847,6 +939,7 @@ def _render_portal_index(
         <a class="go-btn" href="sectors/index.html">打开完整板块总览 ›</a>
         <a class="go-btn" href="portfolio.html">组合风险 ›</a>
         <a class="go-btn" href="screener.html">筛选器 ›</a>
+        <a class="go-btn" href="strategies.html">策略实验室 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
     </section>
