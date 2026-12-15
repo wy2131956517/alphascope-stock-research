@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>组合风险 · AlphaScope</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+.chip-ok{background:#ecfdf5;border-color:transparent;color:#047857}
+.macro-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mchip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.up{color:#dc2626}
+.down{color:#16a34a}
+.sub{font-size:11px;color:var(--muted);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;}
+.bar-row{display:grid;grid-template-columns:110px 1fr 62px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px;}
+.bar-k{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{background:var(--surface-2);border-radius:6px;height:10px;overflow:hidden;}
+.bar-fill{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb);border-radius:6px;}
+.bar-v{text-align:right;color:var(--ink-2);font-weight:700;}
+.mchip .mk{font-size:11.5px;color:var(--muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchip .mv{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.mchip .mu{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px}
+.mchip .md{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.macro-row{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+@media (prefers-color-scheme: dark){.chip-ok{background:#12281f;color:#34d399}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+</style>
+</head>
+<body style="--sector-color:#2563eb;">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
+    <span class="muted" style="font-size:12.5px;font-weight:600;">组合风险</span>
+    <a class="back-btn" href="index.html">← 返回工作台</a>
+  </div>
+</header><main class="wrap">
+<section class="hero" style="--sector-color:#0ea5e9;">
+  <div class="hero-top">
+    <div style="min-width:0;">
+      <h1 class="hero-title">组合风险</h1>
+      <div class="hero-tag">把自选池当成一个组合来看：分散得好不好，比单只股票选得准不准更能决定结果。</div>
+    </div>
+  </div>
+  <div class="stat-row">
+    <div class="stat"><div class="stat-k">纳入标的</div><div class="stat-v num">79</div></div>
+    <div class="stat"><div class="stat-k">样本交易日</div><div class="stat-v num">138</div></div>
+    <div class="stat"><div class="stat-k">等效板块数</div><div class="stat-v num">10.2</div></div>
+    <div class="stat"><div class="stat-k">板块集中度 HHI</div><div class="stat-v num">0.098</div></div>
+  </div>
+</section>
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#0ea5e9;"></span><h2 class="sec-title">三种权重方案的净值</h2>
+  <span class="sec-note">2026-05-25 → 2026-12-15 · 起点归一为 1.00</span></div>
+  <div class="card"><svg viewBox="0 0 1000 320" width="100%" height="320" role="img"><rect x="0" y="0" width="1000" height="320" fill="none"/><line x1="52" y1="286.0" x2="984" y2="286.0" stroke="#e5e7eb" stroke-width="1"/><text x="44" y="290.0" text-anchor="end" font-size="10.5" fill="#9ca3af">0.77</text><line x1="52" y1="218.5" x2="984" y2="218.5" stroke="#e5e7eb" stroke-width="1"/><text x="44" y="222.5" text-anchor="end" font-size="10.5" fill="#9ca3af">0.85</text><line x1="52" y1="151.0" x2="984" y2="151.0" stroke="#e5e7eb" stroke-width="1"/><text x="44" y="155.0" text-anchor="end" font-size="10.5" fill="#9ca3af">0.93</text><line x1="52" y1="83.5" x2="984" y2="83.5" stroke="#e5e7eb" stroke-width="1"/><text x="44" y="87.5" text-anchor="end" font-size="10.5" fill="#9ca3af">1.02</text><line x1="52" y1="16.0" x2="984" y2="16.0" stroke="#e5e7eb" stroke-width="1"/><text x="44" y="20.0" text-anchor="end" font-size="10.5" fill="#9ca3af">1.10</text><line x1="52" y1="98.0" x2="984" y2="98.0" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/><polyline points="52.0,99.3 58.9,111.0 65.7,107.1 72.6,118.7 79.4,127.5 86.3,122.0 93.1,117.3 100.0,116.4 106.8,120.3 113.7,132.9 120.5,117.6 127.4,119.9 134.2,117.1 141.1,111.4 147.9,88.8 154.8,83.9 161.6,76.7 168.5,72.1 175.4,55.0 182.2,79.2 189.1,72.2 195.9,67.7 202.8,93.6 209.6,77.8 216.5,62.9 223.3,52.2 230.2,70.8 237.0,61.7 243.9,75.2 250.7,86.1 257.6,95.1 264.4,75.2 271.3,85.9 278.1,111.9 285.0,98.8 291.9,100.3 298.7,113.5 305.6,154.8 312.4,160.8 319.3,133.9 326.1,134.3 333.0,135.3 339.8,151.0 346.7,131.5 353.5,151.3 360.4,143.6 367.2,157.1 374.1,139.9 380.9,149.8 387.8,131.9 394.6,110.8 401.5,103.3 408.4,88.9 415.2,81.6 422.1,82.5 428.9,78.5 435.8,89.9 442.6,85.8 449.5,65.8 456.3,65.8 463.2,102.3 470.0,105.8 476.9,99.1 483.7,114.6 490.6,96.7 497.4,100.7 504.3,92.6 511.1,100.7 518.0,111.5 524.9,110.3 531.7,117.7 538.6,107.8 545.4,107.9 552.3,107.0 559.1,114.9 566.0,124.8 572.8,127.1 579.7,130.1 586.5,118.9 593.4,122.4 600.2,112.3 607.1,105.2 613.9,102.3 620.8,105.5 627.6,122.3 634.5,144.5 641.4,143.2 648.2,142.7 655.1,160.8 661.9,157.3 668.8,170.3 675.6,170.7 682.5,182.8 689.3,197.3 696.2,196.9 703.0,191.4 709.9,180.5 716.7,182.7 723.6,199.9 730.4,173.0 737.3,183.8 744.1,204.5 751.0,190.1 757.9,206.6 764.7,223.9 771.6,206.6 778.4,216.6 785.3,184.4 792.1,172.4 799.0,189.0 805.8,187.1 812.7,179.3 819.5,170.6 826.4,181.4 833.2,194.2 840.1,214.9 846.9,221.0 853.8,223.8 860.6,229.5 867.5,251.0 874.4,232.1 881.2,230.7 888.1,256.9 894.9,257.1 901.8,208.0 908.6,172.3 915.5,178.6 922.3,166.4 929.2,166.3 936.0,185.6 942.9,196.1 949.7,178.5 956.6,184.7 963.4,175.8 970.3,184.5 977.1,182.8 984.0,179.8" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round"/><text x="988.0" y="182.8" font-size="10.5" fill="#2563eb" font-weight="700">0.90</text><polyline points="52.0,98.2 58.9,110.1 65.7,107.9 72.6,119.2 79.4,128.3 86.3,121.9 93.1,116.9 100.0,115.1 106.8,120.5 113.7,133.1 120.5,117.5 127.4,120.6 134.2,117.9 141.1,111.8 147.9,87.5 154.8,82.4 161.6,74.0 168.5,67.9 175.4,49.0 182.2,73.7 189.1,64.6 195.9,58.3 202.8,84.2 209.6,66.7 216.5,52.2 223.3,42.1 230.2,61.8 237.0,53.3 243.9,67.1 250.7,78.4 257.6,88.1 264.4,66.9 271.3,79.7 278.1,105.9 285.0,89.9 291.9,91.3 298.7,106.1 305.6,148.7 312.4,154.9 319.3,125.8 326.1,126.9 333.0,128.4 339.8,143.7 346.7,124.7 353.5,146.4 360.4,139.2 367.2,153.6 374.1,136.9 380.9,149.0 387.8,129.7 394.6,107.2 401.5,100.1 408.4,83.9 415.2,76.8 422.1,77.5 428.9,73.2 435.8,84.7 442.6,79.8 449.5,59.0 456.3,59.4 463.2,96.0 470.0,99.2 476.9,92.3 483.7,108.4 490.6,90.2 497.4,94.9 504.3,87.1 511.1,96.3 518.0,108.0 524.9,106.7 531.7,115.1 538.6,104.5 545.4,104.8 552.3,104.2 559.1,111.8 566.0,121.3 572.8,123.0 579.7,125.6 586.5,114.8 593.4,118.6 600.2,108.2 607.1,101.2 613.9,98.0 620.8,100.7 627.6,118.0 634.5,140.5 641.4,138.5 648.2,138.1 655.1,157.7 661.9,155.2 668.8,169.6 675.6,170.3 682.5,181.9 689.3,196.1 696.2,196.7 703.0,191.6 709.9,181.5 716.7,183.9 723.6,201.9 730.4,175.3 737.3,187.1 744.1,207.3 751.0,192.6 757.9,209.0 764.7,225.5 771.6,208.9 778.4,220.1 785.3,186.6 792.1,175.2 799.0,192.5 805.8,190.8 812.7,183.1 819.5,173.2 826.4,184.5 833.2,198.0 840.1,219.2 846.9,225.7 853.8,227.8 860.6,232.7 867.5,253.7 874.4,234.6 881.2,233.7 888.1,259.8 894.9,259.9 901.8,210.8 908.6,176.3 915.5,181.8 922.3,170.5 929.2,170.1 936.0,189.4 942.9,199.3 949.7,181.9 956.6,188.2 963.4,179.5 970.3,188.0 977.1,186.0 984.0,182.9" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linejoin="round"/><text x="988.0" y="185.9" font-size="10.5" fill="#10b981" font-weight="700">0.89</text><polyline points="52.0,98.3 58.9,106.8 65.7,108.3 72.6,110.1 79.4,114.5 86.3,113.2 93.1,112.3 100.0,117.8 106.8,119.8 113.7,131.5 120.5,123.2 127.4,123.9 134.2,122.6 141.1,113.4 147.9,102.3 154.8,104.3 161.6,104.0 168.5,109.5 175.4,94.2 182.2,113.1 189.1,112.5 195.9,110.9 202.8,133.2 209.6,119.7 216.5,113.5 223.3,102.3 230.2,112.4 237.0,104.5 243.9,108.6 250.7,119.7 257.6,124.9 264.4,114.2 271.3,116.3 278.1,131.3 285.0,121.4 291.9,115.6 298.7,123.6 305.6,151.5 312.4,143.9 319.3,129.3 326.1,126.8 333.0,125.8 339.8,140.8 346.7,127.8 353.5,136.1 360.4,126.8 367.2,128.5 374.1,119.3 380.9,124.7 387.8,118.3 394.6,107.3 401.5,105.1 408.4,95.5 415.2,87.1 422.1,89.8 428.9,88.1 435.8,95.7 442.6,96.5 449.5,85.4 456.3,84.6 463.2,107.2 470.0,108.8 476.9,105.9 483.7,113.7 490.6,102.2 497.4,103.1 504.3,98.4 511.1,99.6 518.0,108.3 524.9,107.4 531.7,109.0 538.6,107.3 545.4,106.1 552.3,107.0 559.1,113.7 566.0,123.0 572.8,124.3 579.7,129.3 586.5,123.7 593.4,126.0 600.2,119.9 607.1,113.2 613.9,110.8 620.8,114.2 627.6,126.8 634.5,141.4 641.4,141.1 648.2,136.2 655.1,147.2 661.9,143.3 668.8,149.2 675.6,151.5 682.5,158.8 689.3,167.6 696.2,165.8 703.0,159.6 709.9,153.1 716.7,158.0 723.6,171.5 730.4,150.1 737.3,152.4 744.1,167.7 751.0,160.8 757.9,168.5 764.7,178.1 771.6,162.8 778.4,163.6 785.3,144.0 792.1,134.6 799.0,144.7 805.8,144.2 812.7,140.7 819.5,139.6 826.4,147.2 833.2,152.2 840.1,162.3 846.9,165.7 853.8,170.2 860.6,174.2 867.5,189.6 874.4,178.0 881.2,176.9 888.1,195.4 894.9,196.6 901.8,160.1 908.6,136.4 915.5,141.5 922.3,133.1 929.2,133.4 936.0,144.6 942.9,147.8 949.7,135.7 956.6,140.1 963.4,131.8 970.3,138.2 977.1,135.5 984.0,135.5" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linejoin="round"/><text x="988.0" y="138.5" font-size="10.5" fill="#f59e0b" font-weight="700">0.95</text></svg></div>
+  <div class="tbl-wrap"><table>
+<thead><tr><th>权重方案</th><th>区间收益</th><th>年化</th><th>年化波动</th><th>夏普</th><th>最大回撤</th><th>卡玛</th><th>日胜率</th></tr></thead>
+<tbody><tr>
+  <td><span class="dot" style="background:#2563eb;"></span>等权</td>
+  <td class="num down">-10.15%</td>
+  <td class="num down">-17.86%</td>
+  <td class="num">30.51%</td>
+  <td class="num down">-0.65</td>
+  <td class="num down">-24.03%</td>
+  <td class="num">-0.74</td>
+  <td class="num">48.2%</td>
+</tr><tr>
+  <td><span class="dot" style="background:#10b981;"></span>评分加权</td>
+  <td class="num down">-10.53%</td>
+  <td class="num down">-18.51%</td>
+  <td class="num">31.10%</td>
+  <td class="num down">-0.66</td>
+  <td class="num down">-25.25%</td>
+  <td class="num">-0.73</td>
+  <td class="num">47.4%</td>
+</tr><tr>
+  <td><span class="dot" style="background:#f59e0b;"></span>逆波动加权</td>
+  <td class="num down">-4.65%</td>
+  <td class="num down">-8.38%</td>
+  <td class="num">19.81%</td>
+  <td class="num down">-0.52</td>
+  <td class="num down">-13.66%</td>
+  <td class="num">-0.61</td>
+  <td class="num">47.4%</td>
+</tr></tbody>
+</table></div>
+  <div class="assume">· 权重只在起点计算一次，之后不再调整；真实组合需定期再平衡，这里衡量的是分散效果，不含择时<br />
+· 年化数字由 138 个交易日折算，样本越短波动越大，属于折算值而非预期收益</div>
+</section>
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">评分加权下的前 20 大持仓</h2>
+  <span class="sec-note">权重 = 综合分（下限 10）归一化</span></div>
+  <div class="tbl-wrap"><table>
+<thead><tr><th>#</th><th>标的</th><th>权重</th><th>综合分</th><th>区间涨跌</th><th>年化波动</th><th>股息率</th></tr></thead>
+<tbody><tr>
+  <td class="num muted">1</td>
+  <td><a href="reports/000792_A_20261214.html">盐湖股份</a><div class="sub num">000792 · 基础化工·农化制品</div></td>
+  <td class="num" style="font-weight:700;">1.96%</td>
+  <td class="num">88.5</td>
+  <td class="num down">-24.8%</td>
+  <td class="num">42.6%</td>
+  <td class="num">0.00%</td>
+</tr><tr>
+  <td class="num muted">2</td>
+  <td><a href="reports/688578_A_20261215.html">艾力斯</a><div class="sub num">688578 · 医药生物·化学制药</div></td>
+  <td class="num" style="font-weight:700;">1.83%</td>
+  <td class="num">82.6</td>
+  <td class="num down">-9.1%</td>
+  <td class="num">51.8%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">3</td>
+  <td><a href="reports/001337_A_20261215.html">四川黄金</a><div class="sub num">001337 · 有色金属·贵金属</div></td>
+  <td class="num" style="font-weight:700;">1.72%</td>
+  <td class="num">77.7</td>
+  <td class="num down">-35.5%</td>
+  <td class="num">70.3%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">4</td>
+  <td><a href="reports/603986_A_20261215.html">兆易创新</a><div class="sub num">603986 · 电子·半导体</div></td>
+  <td class="num" style="font-weight:700;">1.69%</td>
+  <td class="num">76.2</td>
+  <td class="num down">-57.0%</td>
+  <td class="num">75.9%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">5</td>
+  <td><a href="reports/688019_A_20261215.html">安集科技</a><div class="sub num">688019 · 电子·电子化学品Ⅱ</div></td>
+  <td class="num" style="font-weight:700;">1.63%</td>
+  <td class="num">73.7</td>
+  <td class="num down">-4.7%</td>
+  <td class="num">72.1%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">6</td>
+  <td><a href="reports/688235_A_20261215.html">百济神州</a><div class="sub num">688235 · 医药生物·化学制药</div></td>
+  <td class="num" style="font-weight:700;">1.61%</td>
+  <td class="num">72.7</td>
+  <td class="num up">20.1%</td>
+  <td class="num">46.8%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">7</td>
+  <td><a href="reports/603259_A_20261215.html">药明康德</a><div class="sub num">603259 · 医药生物·医疗服务</div></td>
+  <td class="num" style="font-weight:700;">1.61%</td>
+  <td class="num">72.7</td>
+  <td class="num up">45.7%</td>
+  <td class="num">42.3%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">8</td>
+  <td><a href="reports/603893_A_20261215.html">瑞芯微</a><div class="sub num">603893 · 电子·半导体</div></td>
+  <td class="num" style="font-weight:700;">1.58%</td>
+  <td class="num">71.4</td>
+  <td class="num up">15.4%</td>
+  <td class="num">62.0%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">9</td>
+  <td><a href="reports/300750_A_20261215.html">宁德时代</a><div class="sub num">300750 · 电力设备·电池</div></td>
+  <td class="num" style="font-weight:700;">1.57%</td>
+  <td class="num">71.0</td>
+  <td class="num down">-48.9%</td>
+  <td class="num">39.1%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">10</td>
+  <td><a href="reports/600938_A_20261215.html">中国海油</a><div class="sub num">600938 · 石油石化·油气开采Ⅱ</div></td>
+  <td class="num" style="font-weight:700;">1.56%</td>
+  <td class="num">70.6</td>
+  <td class="num down">-11.8%</td>
+  <td class="num">41.4%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">11</td>
+  <td><a href="reports/603667_A_20261215.html">五洲新春</a><div class="sub num">603667 · 机械设备·通用设备</div></td>
+  <td class="num" style="font-weight:700;">1.56%</td>
+  <td class="num">70.3</td>
+  <td class="num down">-29.2%</td>
+  <td class="num">68.7%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">12</td>
+  <td><a href="reports/000657_A_20261215.html">中钨高新</a><div class="sub num">000657 · 有色金属·小金属</div></td>
+  <td class="num" style="font-weight:700;">1.55%</td>
+  <td class="num">70.1</td>
+  <td class="num down">-43.9%</td>
+  <td class="num">77.0%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">13</td>
+  <td><a href="reports/002384_A_20261215.html">东山精密</a><div class="sub num">002384 · 电子·元件</div></td>
+  <td class="num" style="font-weight:700;">1.54%</td>
+  <td class="num">69.7</td>
+  <td class="num down">-67.2%</td>
+  <td class="num">79.2%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">14</td>
+  <td><a href="reports/300054_A_20261215.html">鼎龙股份</a><div class="sub num">300054 · 电子·电子化学品Ⅱ</div></td>
+  <td class="num" style="font-weight:700;">1.54%</td>
+  <td class="num">69.4</td>
+  <td class="num down">-17.3%</td>
+  <td class="num">69.6%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">15</td>
+  <td><a href="reports/600519_A_20261215.html">贵州茅台</a><div class="sub num">600519 · 食品饮料·白酒Ⅱ</div></td>
+  <td class="num" style="font-weight:700;">1.53%</td>
+  <td class="num">69.1</td>
+  <td class="num up">21.2%</td>
+  <td class="num">23.9%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">16</td>
+  <td><a href="reports/300308_A_20261215.html">中际旭创</a><div class="sub num">300308 · 通信·通信设备</div></td>
+  <td class="num" style="font-weight:700;">1.53%</td>
+  <td class="num">69.1</td>
+  <td class="num down">-61.7%</td>
+  <td class="num">77.6%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">17</td>
+  <td><a href="reports/688766_A_20261215.html">普冉股份</a><div class="sub num">688766 · 电子·半导体</div></td>
+  <td class="num" style="font-weight:700;">1.51%</td>
+  <td class="num">68.1</td>
+  <td class="num down">-53.2%</td>
+  <td class="num">105.9%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">18</td>
+  <td><a href="reports/688008_A_20261215.html">澜起科技</a><div class="sub num">688008 · 电子·半导体</div></td>
+  <td class="num" style="font-weight:700;">1.49%</td>
+  <td class="num">67.5</td>
+  <td class="num down">-50.5%</td>
+  <td class="num">80.2%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">19</td>
+  <td><a href="reports/603186_A_20261215.html">华正新材</a><div class="sub num">603186 · 电子·元件</div></td>
+  <td class="num" style="font-weight:700;">1.48%</td>
+  <td class="num">67.1</td>
+  <td class="num up">5.9%</td>
+  <td class="num">85.3%</td>
+  <td class="num">—</td>
+</tr><tr>
+  <td class="num muted">20</td>
+  <td><a href="reports/601336_A_20261215.html">新华保险</a><div class="sub num">601336 · 非银金融·保险Ⅱ</div></td>
+  <td class="num" style="font-weight:700;">1.48%</td>
+  <td class="num">66.7</td>
+  <td class="num down">-8.6%</td>
+  <td class="num">35.7%</td>
+  <td class="num">—</td>
+</tr></tbody>
+</table></div>
+</section>
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">板块权重分布</h2>
+  <span class="sec-note">HHI 越低越分散，等效板块数 = 1/HHI</span></div>
+  <div class="card"><div class="bar-row">
+  <span class="bar-k">电子</span>
+  <span class="bar-track"><span class="bar-fill" style="width:100.0%;"></span></span>
+  <span class="bar-v num">23.0%</span>
+</div><div class="bar-row">
+  <span class="bar-k">食品饮料</span>
+  <span class="bar-track"><span class="bar-fill" style="width:43.9%;"></span></span>
+  <span class="bar-v num">10.1%</span>
+</div><div class="bar-row">
+  <span class="bar-k">医药生物</span>
+  <span class="bar-track"><span class="bar-fill" style="width:36.3%;"></span></span>
+  <span class="bar-v num">8.4%</span>
+</div><div class="bar-row">
+  <span class="bar-k">机械设备</span>
+  <span class="bar-track"><span class="bar-fill" style="width:32.6%;"></span></span>
+  <span class="bar-v num">7.5%</span>
+</div><div class="bar-row">
+  <span class="bar-k">有色金属</span>
+  <span class="bar-track"><span class="bar-fill" style="width:31.0%;"></span></span>
+  <span class="bar-v num">7.1%</span>
+</div><div class="bar-row">
+  <span class="bar-k">计算机</span>
+  <span class="bar-track"><span class="bar-fill" style="width:23.7%;"></span></span>
+  <span class="bar-v num">5.5%</span>
+</div><div class="bar-row">
+  <span class="bar-k">电力设备</span>
+  <span class="bar-track"><span class="bar-fill" style="width:23.1%;"></span></span>
+  <span class="bar-v num">5.3%</span>
+</div><div class="bar-row">
+  <span class="bar-k">非银金融</span>
+  <span class="bar-track"><span class="bar-fill" style="width:20.7%;"></span></span>
+  <span class="bar-v num">4.8%</span>
+</div><div class="bar-row">
+  <span class="bar-k">基础化工</span>
+  <span class="bar-track"><span class="bar-fill" style="width:19.3%;"></span></span>
+  <span class="bar-v num">4.4%</span>
+</div><div class="bar-row">
+  <span class="bar-k">银行</span>
+  <span class="bar-track"><span class="bar-fill" style="width:16.9%;"></span></span>
+  <span class="bar-v num">3.9%</span>
+</div><div class="bar-row">
+  <span class="bar-k">国防军工</span>
+  <span class="bar-track"><span class="bar-fill" style="width:15.6%;"></span></span>
+  <span class="bar-v num">3.6%</span>
+</div><div class="bar-row">
+  <span class="bar-k">通信</span>
+  <span class="bar-track"><span class="bar-fill" style="width:15.3%;"></span></span>
+  <span class="bar-v num">3.5%</span>
+</div><div class="bar-row">
+  <span class="bar-k">石油石化</span>
+  <span class="bar-track"><span class="bar-fill" style="width:12.2%;"></span></span>
+  <span class="bar-v num">2.8%</span>
+</div><div class="bar-row">
+  <span class="bar-k">家用电器</span>
+  <span class="bar-track"><span class="bar-fill" style="width:11.5%;"></span></span>
+  <span class="bar-v num">2.6%</span>
+</div><div class="bar-row">
+  <span class="bar-k">传媒</span>
+  <span class="bar-track"><span class="bar-fill" style="width:10.8%;"></span></span>
+  <span class="bar-v num">2.5%</span>
+</div><div class="bar-row">
+  <span class="bar-k">煤炭</span>
+  <span class="bar-track"><span class="bar-fill" style="width:5.6%;"></span></span>
+  <span class="bar-v num">1.3%</span>
+</div><div class="bar-row">
+  <span class="bar-k">公用事业</span>
+  <span class="bar-track"><span class="bar-fill" style="width:5.0%;"></span></span>
+  <span class="bar-v num">1.1%</span>
+</div><div class="bar-row">
+  <span class="bar-k">建筑材料</span>
+  <span class="bar-track"><span class="bar-fill" style="width:4.0%;"></span></span>
+  <span class="bar-v num">0.9%</span>
+</div><div class="bar-row">
+  <span class="bar-k">建筑装饰</span>
+  <span class="bar-track"><span class="bar-fill" style="width:3.5%;"></span></span>
+  <span class="bar-v num">0.8%</span>
+</div><div class="bar-row">
+  <span class="bar-k">农林牧渔</span>
+  <span class="bar-track"><span class="bar-fill" style="width:3.3%;"></span></span>
+  <span class="bar-v num">0.8%</span>
+</div></div>
+</section>
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#b91c1c;"></span><h2 class="sec-title">高相关标的对</h2>
+  <span class="sec-note">相关系数 ≥ 0.8 相当于同一笔风险，买两只不等于分散</span></div>
+  <div class="tbl-wrap"><table>
+<thead><tr><th>标的 A</th><th>标的 B</th><th>日收益相关系数</th></tr></thead>
+<tbody><tr><td>601601</td><td>601318</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.91</td></tr><tr><td>安集科技</td><td>鼎龙股份</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.86</td></tr><tr><td>605376</td><td>002859</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.85</td></tr><tr><td>600809</td><td>000568</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.85</td></tr><tr><td>澜起科技</td><td>兆易创新</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.83</td></tr><tr><td>002463</td><td>东山精密</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.83</td></tr><tr><td>000858</td><td>000568</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.82</td></tr><tr><td>普冉股份</td><td>兆易创新</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.82</td></tr><tr><td>东山精密</td><td>002281</td>
+  <td class="num" style="font-weight:700;color:#b91c1c;">0.80</td></tr><tr><td>688049</td><td>瑞芯微</td>
+  <td class="num" style="font-weight:700;color:#b45309;">0.79</td></tr><tr><td>688698</td><td>五洲新春</td>
+  <td class="num" style="font-weight:700;color:#b45309;">0.79</td></tr><tr><td>600559</td><td>000858</td>
+  <td class="num" style="font-weight:700;color:#b45309;">0.77</td></tr></tbody>
+</table></div>
+</section>
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">口径与局限</h2></div>
+  <div class="card"><div class="bullet">
+    <div class="bullet-item"><span class="bullet-mark">1</span><span>只纳入有完整日线快照的标的，覆盖 79 只；数据不足 60 个交易日的标的不进统计。</span></div>
+    <div class="bullet-item"><span class="bullet-mark">2</span><span>未做汇率调整，因此只算同一市场（本项目默认 A 股）的组合；跨市场混算会把汇率波动误当成超额收益。</span></div>
+    <div class="bullet-item"><span class="bullet-mark">3</span><span>同一公司 A+H 双上市只取一条记录，避免重复计权。</span></div>
+    <div class="bullet-item"><span class="bullet-mark">4</span><span>权重按生成日的评分与波动计算，之后不再调整；真实组合需要定期再平衡，这里衡量的是分散效果而非择时能力。</span></div>
+    <div class="bullet-item"><span class="bullet-mark">5</span><span>组合层不做收益预测。它回答的是「这个池子的风险结构长什么样」，不回答「明天涨还是跌」。</span></div>
+  </div></div>
+</section>
+</main>
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎静态生成，驱动指标来自新浪财经外盘合约实时报价，个股数据来自已生成的研报快照。<br />
+    板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
+  </div>
+</footer>
+</body>
+</html>

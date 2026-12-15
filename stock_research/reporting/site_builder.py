@@ -687,6 +687,25 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 板块层失败不得阻断门户主流程
         sector_build = {"sector_count": 0, "pages": 0, "error": f"{type(exc).__name__}: {exc}"}
 
+    # 组合层与筛选器：借鉴 qlib/zvt 的组合评估与 OpenBB 的 screener 思路
+    portfolio_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..portfolio import build_portfolio
+        from .portfolio_site import render_portfolio_page
+        from .screener_site import render_screener_page
+
+        portfolio_result = build_portfolio(cfg, market="A", href_map={str(s["symbol"]): s.get("report_href") or "" for s in stocks})
+        (out_root / "portfolio.html").write_text(
+            render_portfolio_page(portfolio_result, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        (out_root / "screener.html").write_text(
+            render_screener_page(stocks, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+    except Exception as exc:  # 组合层失败不得阻断门户主流程
+        portfolio_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks),
@@ -694,6 +713,18 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         "market_snapshot": market_snapshot,
         "sector_build": sector_build,
         "dual_caliber": dual_info,
+        "portfolio": {
+            "ok": portfolio_result.get("ok"),
+            "reason": portfolio_result.get("reason"),
+            "symbol_count": portfolio_result.get("symbol_count"),
+            "days": portfolio_result.get("days"),
+            "start": portfolio_result.get("start"),
+            "end": portfolio_result.get("end"),
+            "schemes": [
+                {k: s.get(k) for k in ("scheme", "label", "total_return_pct", "ann_vol_pct", "sharpe", "max_drawdown_pct")}
+                for s in (portfolio_result.get("schemes") or [])
+            ],
+        },
         "sectors": [
             {
                 "id": s["id"],
@@ -790,6 +821,8 @@ def _render_portal_index(
           <div class="muted" style="font-size:12.5px;margin-top:4px;">按驱动因子归并的同源板块，点开即看该行业的驱动指标、分析框架与估值口径。</div>
         </div>
         <a class="go-btn" href="sectors/index.html">打开完整板块总览 ›</a>
+        <a class="go-btn" href="portfolio.html">组合风险 ›</a>
+        <a class="go-btn" href="screener.html">筛选器 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
     </section>

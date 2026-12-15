@@ -150,6 +150,15 @@ a{color:inherit;text-decoration:none}
 .chip-ok{background:#ecfdf5;border-color:transparent;color:#047857}
 .macro-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
 .mchip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.up{color:#dc2626}
+.down{color:#16a34a}
+.sub{font-size:11px;color:var(--muted);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;}
+.bar-row{display:grid;grid-template-columns:110px 1fr 62px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px;}
+.bar-k{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{background:var(--surface-2);border-radius:6px;height:10px;overflow:hidden;}
+.bar-fill{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb);border-radius:6px;}
+.bar-v{text-align:right;color:var(--ink-2);font-weight:700;}
 .mchip .mk{font-size:11.5px;color:var(--muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mchip .mv{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
 .mchip .mu{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px}
