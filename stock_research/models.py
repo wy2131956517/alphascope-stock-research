@@ -84,6 +84,7 @@ class FinancialPeriod:
     """单期财报核心数据（统一口径）。"""
     period: str                                # 如 "2026三季报" / "2025年报" / "2025-12-31"
     report_date: str                           # YYYY-MM-DD
+    notice_date: str = ""                      # 公告日 YYYY-MM-DD（点时间回测的前视闸门，缺失时回退 report_date）
     report_type: str = "annual"                # "annual" | "quarterly" | "interim"
     revenue: Optional[float] = None
     net_profit: Optional[float] = None

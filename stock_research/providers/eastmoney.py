@@ -237,6 +237,7 @@ class EastmoneyProvider:
                 FinancialPeriod(
                     period=rep_name,
                     report_date=rep_date,
+                    notice_date=str(row.get("NOTICE_DATE") or "")[:10],
                     report_type=rep_type,
                     revenue=_safe_float(row.get("TOTALOPERATEREVE")),
                     net_profit=_safe_float(row.get("PARENTNETPROFIT")),

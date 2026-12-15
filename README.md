@@ -37,6 +37,23 @@ python -m venv .venv
 
 通配探测写法（如 `E:\同花顺\*\SelfStockInfo.json`）视为合法，不会被误拦。
 
+### 评分有效性回测（点时间重建）
+
+把评分体系放回真实历史检验：站在过去每个锚点当日，只用当时已经公开的数据重算五维分数，再看之后 10 / 20 个交易日的真实涨跌，输出秩相关 IC 与五分层收益差。
+
+```powershell
+# 先用单票验证机制
+.\.venv\Scripts\python.exe backtest_scores.py --stocks 600938 --start 2026-09-25 --step 5
+
+# 全量自选股（默认读门户 manifest）
+.\.venv\Scripts\python.exe backtest_scores.py --start 2026-09-25 --step 5 --workers 4
+```
+
+- **前视闸门**：财报按公告日 `NOTICE_DATE` 过滤，缺公告日按报告期 +90 天保守滞后；K 线、资金流、研报、公告、基准全部截断到锚点当日。
+- **剔除不可回溯字段**：两融、质押、解禁、人气、机构目标价、股息率等当日快照一律置空并记入 audit，权重重新归一。
+- **币种口径**：港/美股无历史估值序列时 PE 留空，不用异币种净利润反算；报告分列「A股口径（主）」与「全市场口径」。
+- **产出**：`backtest/report.html`（IC 与分层表）、`backtest/summary.json`（可提交）、`backtest/scores_raw_*.json`（逐票明细，已 gitignore）。
+
 ---
 
 ## 一、三种网页使用方式（0 元免买域名）
