@@ -328,6 +328,7 @@ class DataAggregator:
                 "yf": lambda: self.yahoo.fetch_all(ticker, True, True),
                 "em_q": lambda: self.eastmoney.fetch_quote(ticker),
                 "em_k": lambda: self.eastmoney.fetch_kline(ticker, history_days),
+                "em_fin": lambda: self.eastmoney.fetch_financials_global(ticker, 8),
                 "bench": lambda: self._get_benchmark(ticker.market),
                 "fh": lambda: fetch_finnhub_news(self.cfg, ticker, 6),
             },
@@ -336,10 +337,11 @@ class DataAggregator:
         yf_res = res["yf"] or {}
         em_q = res["em_q"]
         em_k = res["em_k"] or []
+        em_fin_list, em_fin_ex = res["em_fin"] if isinstance(res.get("em_fin"), tuple) else ([], {})
         bench_name, bench_recs = res["bench"] or ("", [])
         fh_news = res["fh"] or []
 
-        # Yahoo 为港/美股深度基本面主源，东方财富/腾讯补充实时行情与中文名
+        # Yahoo 为港/美股深度基本面主源，东方财富 F10 / 腾讯作为国内高速高可用主备补充
         yf_q: Optional[QuoteData] = yf_res.get("quote")
         if yf_q is not None:
             quote = _merge_quote(yf_q, em_q)
@@ -347,26 +349,46 @@ class DataAggregator:
         elif em_q is not None:
             quote = em_q
             sources["quote"] = "东方财富(备用)"
-            warnings.append("Yahoo Finance 行情暂不可用，已切换东方财富实时行情。")
         else:
             quote = self.tencent.fetch_quote(ticker)
             if quote is None:
                 raise RuntimeError(f"无法获取标的 {ticker.symbol} 的实时行情。")
             sources["quote"] = "腾讯财经(备用)"
 
-        # K线优先 Yahoo（前复权准确），否则东财/腾讯
+        # 用东财港/美股 F10 回填缺失的估值、股息、股本、现金流与中文行业
+        if em_fin_ex:
+            for attr in ("pe_ttm", "pb", "dividend_yield_pct", "eps", "bps", "h_shares", "total_shares", "market_cap", "operating_cashflow", "free_cashflow", "total_revenue", "net_income"):
+                if getattr(quote, attr, None) is None and em_fin_ex.get(attr) is not None:
+                    setattr(quote, attr, em_fin_ex[attr])
+            if em_fin_ex.get("industry"):
+                ind_cn = em_fin_ex["industry"]
+                if not ticker.industry or not any("\u4e00" <= ch <= "\u9fff" for ch in ticker.industry):
+                    ticker.industry = ind_cn
+                    quote.industry = ind_cn
+
+        # K线优先 Yahoo -> 东方财富 -> 腾讯前复权（含美股 usfqkline 380日）
         kline = yf_res.get("kline") or []
-        if kline:
+        if len(kline) >= 30:
             sources["kline"] = f"Yahoo Finance({len(kline)}日)"
-        elif em_k:
+        elif len(em_k) >= 30:
             kline = em_k
             sources["kline"] = f"东方财富({len(kline)}日)"
         else:
-            kline = self.tencent.fetch_kline(ticker, history_days)
-            sources["kline"] = f"腾讯财经({len(kline)}日)" if kline else "无"
+            tc_k = self.tencent.fetch_kline(ticker, history_days)
+            if len(tc_k) >= len(kline):
+                kline = tc_k
+                sources["kline"] = f"腾讯财经({len(kline)}日)" if kline else "无"
+            else:
+                sources["kline"] = f"部分K线({len(kline)}日)" if kline else "无"
 
         financials = yf_res.get("financials") or []
-        sources["financials"] = f"Yahoo Finance({len(financials)}年报)" if financials else "无"
+        if financials:
+            sources["financials"] = f"Yahoo Finance({len(financials)}年报)"
+        elif em_fin_list:
+            financials = em_fin_list
+            sources["financials"] = f"东方财富F10({len(financials)}期)"
+        else:
+            sources["financials"] = "无"
 
         news = (yf_res.get("news") or []) + fh_news
         if fh_news:

@@ -75,19 +75,57 @@ class TencentProvider:
 
     def fetch_kline(self, ticker: ResolvedTicker, limit: int = 380) -> List[Dict[str, Any]]:
         code = ticker.tencent_code
-        try:
-            resp = requests.get(
-                "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
-                params={"param": f"{code},day,,,{limit},qfq"},
-                headers=self.headers,
-                timeout=self.timeout,
-            )
-            if resp.status_code != 200:
-                return []
-            payload = resp.json()
-            stock_node = (payload.get("data") or {}).get(code) or {}
-            rows = stock_node.get("qfqday") or stock_node.get("day") or []
-        except Exception:
+        rows: List[Any] = []
+        if ticker.market == "US":
+            # 腾讯美股前复权 K 线需使用 usfqkline 接口及交易所后缀 (.OQ / .N / .AM)
+            sym = ticker.symbol.upper()
+            cands: List[str] = []
+            try:
+                rq = requests.get(f"https://qt.gtimg.cn/q=us{sym}", headers=self.headers, timeout=min(self.timeout, 6))
+                if rq.status_code == 200 and "~" in rq.text:
+                    ps = rq.text.split('="', 1)[1].rsplit('"', 1)[0].split("~")
+                    if len(ps) > 2 and "." in ps[2]:
+                        cands.append("us" + ps[2].strip())
+            except Exception:
+                pass
+            for suf in (".OQ", ".N", ".AM"):
+                c = f"us{sym}{suf}"
+                if c not in cands:
+                    cands.append(c)
+            for tc in cands:
+                try:
+                    resp = requests.get(
+                        "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get",
+                        params={"param": f"{tc},day,,,{limit},qfq"},
+                        headers=self.headers,
+                        timeout=self.timeout,
+                    )
+                    if resp.status_code != 200:
+                        continue
+                    payload = resp.json()
+                    stock_node = (payload.get("data") or {}).get(tc) or {}
+                    got = stock_node.get("qfqday") or stock_node.get("day") or []
+                    if len(got) >= 5:
+                        rows = got
+                        break
+                except Exception:
+                    continue
+        else:
+            try:
+                resp = requests.get(
+                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+                    params={"param": f"{code},day,,,{limit},qfq"},
+                    headers=self.headers,
+                    timeout=self.timeout,
+                )
+                if resp.status_code == 200:
+                    payload = resp.json()
+                    stock_node = (payload.get("data") or {}).get(code) or {}
+                    rows = stock_node.get("qfqday") or stock_node.get("day") or []
+            except Exception:
+                rows = []
+
+        if not rows:
             return []
 
         records: List[Dict[str, Any]] = []

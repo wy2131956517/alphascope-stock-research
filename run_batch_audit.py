@@ -57,7 +57,7 @@ def extract_ths_equities(ths_json_path: Path, limit: int = 30) -> Tuple[List[str
                 skipped.append({"code": c, "market": m, "reason": mkt_labels.get(m, f"非正股(M={m})")})
             continue
 
-        code_fmt = c.zfill(5) if m == "177" else c
+        code_fmt = re.sub(r"^HK", "", c, flags=re.I).zfill(5) if m == "177" else c
         stocks.append(code_fmt)
         if len(stocks) >= limit:
             break
@@ -65,11 +65,17 @@ def extract_ths_equities(ths_json_path: Path, limit: int = 30) -> Tuple[List[str
     return stocks, skipped
 
 
-def _analyze_one_worker(payload: Tuple[Dict[str, Any], bool]) -> Dict[str, Any]:
-    """独立子进程分析单只标的（自带重试，保证 Baostock 与各网络源完全隔离）。"""
-    tk_dict, no_cache = payload
+def _analyze_one_worker(payload: Tuple[Dict[str, Any], bool, Dict[str, Any]]) -> Dict[str, Any]:
+    """独立子进程分析单只标的（复用主进程预拉取的大盘基准/情绪/板块轮动，自带重试）。"""
+    tk_dict, no_cache, shared_ctx = payload
     cfg = AppConfig.load()
     agg = DataAggregator(cfg)
+    if shared_ctx.get("breadth"):
+        agg._breadth_cache = shared_ctx["breadth"]
+    if shared_ctx.get("sector_rot"):
+        agg._sector_cache = shared_ctx["sector_rot"]
+    if shared_ctx.get("bench_cache"):
+        agg._bench_cache = dict(shared_ctx["bench_cache"])
     synth = ResearchSynthesizer(cfg)
     tk = ResolvedTicker(**tk_dict)
 
@@ -198,23 +204,57 @@ def main() -> int:
     codes, skipped = extract_ths_equities(Path(args.ths_json), limit=args.limit)
     print(f"[1/5] 已从自选股提取前 {len(codes)} 只正股（跳过 {len(skipped)} 个非正股：{skipped}）", flush=True)
 
-    # 顺序解析主标的 + 自动发现 A+H 关联标的
+    # 顺序解析主标的 + 自动发现 A+H / 港+美 关联标的（合并同公司重叠组）
     primary_list: List[ResolvedTicker] = []
     cross_groups: List[Tuple[str, List[Tuple[str, str]]]] = []
     queue_map: Dict[Tuple[str, str], ResolvedTicker] = {}
+    seen_group_keys: List[set] = []
 
     for idx, code in enumerate(codes, 1):
-        sibs = agg.resolver.resolve_with_siblings(code) if args.include_cross else [agg.resolver.resolve(code)]
+        try:
+            sibs = agg.resolver.resolve_with_siblings(code) if args.include_cross else [agg.resolver.resolve(code)]
+        except Exception as exc:
+            print(f"  [解析跳过] #{idx:03d} {code}: {exc}", flush=True)
+            continue
         primary_list.append(sibs[0])
         if len(sibs) > 1:
-            cross_groups.append((sibs[0].name, [(t.market, t.symbol) for t in sibs]))
-            print(f"  [A+H识别] #{idx:02d} {sibs[0].name}: " + " + ".join(f"{t.symbol}({t.market})" for t in sibs), flush=True)
+            g_keys = [(t.market, t.symbol) for t in sibs]
+            g_set = set(g_keys)
+            merged = False
+            for gi, existing_set in enumerate(seen_group_keys):
+                if existing_set & g_set:
+                    for k in g_keys:
+                        if k not in cross_groups[gi][1]:
+                            cross_groups[gi][1].append(k)
+                    existing_set |= g_set
+                    merged = True
+                    break
+            if not merged:
+                cross_groups.append((sibs[0].name, g_keys))
+                seen_group_keys.append(g_set)
+                print(f"  [跨市场识别] #{idx:03d} {sibs[0].name}: " + " + ".join(f"{t.symbol}({t.market})" for t in sibs), flush=True)
         for t in sibs:
             queue_map[(t.market, t.symbol)] = t
 
-    print(f"[2/5] 共需深度分析 {len(queue_map)} 个上市标的（主标的 {len(primary_list)} 只 + A+H 关联 {len(queue_map)-len(primary_list)} 只），启动 {args.workers} 进程并行执行...", flush=True)
+    # 预拉取全局共享的大盘温度、细分行业/概念轮动与 A/HK/US 基准指数（避免子进程重复请求）
+    print("[1.5/5] 预拉取全市场大盘温度、细分行业轮动与 A/HK/US 基准指数...", flush=True)
+    shared_ctx = {
+        "breadth": agg._get_market_breadth(),
+        "sector_rot": agg._get_sector_rotation(),
+        "bench_cache": {
+            "A": agg._get_benchmark("A"),
+            "HK": agg._get_benchmark("HK"),
+            "US": agg._get_benchmark("US"),
+        },
+    }
+    print(
+        f"  ✓ 基准就绪: A={len(shared_ctx['bench_cache']['A'][1])}日 / HK={len(shared_ctx['bench_cache']['HK'][1])}日 / US={len(shared_ctx['bench_cache']['US'][1])}日 | 细分行业={shared_ctx['sector_rot'].get('total_boards', 0)}",
+        flush=True,
+    )
 
-    tasks = [(t.__dict__, args.no_cache) for t in queue_map.values()]
+    print(f"[2/5] 共需深度分析 {len(queue_map)} 个上市标的（主标的 {len(primary_list)} 只 + 跨市场关联 {len(queue_map)-len(primary_list)} 只），启动 {args.workers} 进程并行执行...", flush=True)
+
+    tasks = [(t.__dict__, args.no_cache, shared_ctx) for t in queue_map.values()]
     done_results: Dict[Tuple[str, str], Dict[str, Any]] = {}
     failed: List[Dict[str, Any]] = []
 

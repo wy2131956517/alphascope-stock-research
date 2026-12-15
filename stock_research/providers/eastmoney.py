@@ -261,6 +261,153 @@ class EastmoneyProvider:
             )
         return periods
 
+    def fetch_financials_global(self, ticker: ResolvedTicker, limit: int = 8) -> tuple[List[FinancialPeriod], Dict[str, Any]]:
+        """拉取港股 (RPT_HKF10_FN_MAININDICATOR) 或美股 (RPT_USF10_FN_GMAININDICATOR) 多期财报与核心估值快照（国内高速零限流）。"""
+        periods: List[FinancialPeriod] = []
+        extra: Dict[str, Any] = {}
+        dc_url = "https://datacenter.eastmoney.com/securities/api/data/v1/get"
+
+        if ticker.market == "HK":
+            secucode = f"{ticker.symbol.zfill(5)}.HK"
+            payload = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPT_HKF10_FN_MAININDICATOR",
+                    "columns": "ALL",
+                    "filter": f'(SECUCODE="{secucode}")',
+                    "sortColumns": "REPORT_DATE",
+                    "sortTypes": "-1",
+                    "pageSize": str(limit),
+                },
+                retries=2,
+            )
+            rows = (((payload or {}).get("result") or {}).get("data")) or []
+            for idx, row in enumerate(rows):
+                rep_date = str(row.get("REPORT_DATE") or "")[:10]
+                rep_name = str(row.get("REPORT_TYPE") or rep_date)
+                rep_type = "annual" if ("年报" in rep_name or str(row.get("DATE_TYPE_CODE") or "") == "001") else ("interim" if "中报" in rep_name else "quarterly")
+                ocf = _safe_float(row.get("NETCASH_OPERATE"))
+                inv_cf = _safe_float(row.get("NETCASH_INVEST"))
+                fcf = (ocf + inv_cf) if (ocf is not None and inv_cf is not None and inv_cf < 0) else None
+                np_val = _safe_float(row.get("HOLDER_PROFIT"))
+                ocf_np = round(ocf / np_val, 2) if (ocf is not None and np_val and np_val > 0) else None
+                roe_v = _safe_float(row.get("ROE_YEARLY")) or _safe_float(row.get("ROE_AVG"))
+                periods.append(
+                    FinancialPeriod(
+                        period=rep_name,
+                        report_date=rep_date,
+                        report_type=rep_type,
+                        revenue=_safe_float(row.get("OPERATE_INCOME")),
+                        net_profit=np_val,
+                        revenue_yoy_pct=_safe_float(row.get("OPERATE_INCOME_YOY")),
+                        net_profit_yoy_pct=_safe_float(row.get("HOLDER_PROFIT_YOY")),
+                        eps=_safe_float(row.get("EPS_TTM")) or _safe_float(row.get("BASIC_EPS")),
+                        bps=_safe_float(row.get("BPS")),
+                        roe_pct=roe_v,
+                        roa_pct=_safe_float(row.get("ROA")),
+                        roic_pct=_safe_float(row.get("ROIC_YEARLY")),
+                        gross_margin_pct=_safe_float(row.get("GROSS_PROFIT_RATIO")),
+                        net_margin_pct=_safe_float(row.get("NET_PROFIT_RATIO")),
+                        debt_to_asset_pct=_safe_float(row.get("DEBT_ASSET_RATIO")),
+                        current_ratio=_safe_float(row.get("CURRENT_RATIO")),
+                        operating_cashflow=ocf,
+                        free_cashflow=fcf,
+                        ocf_to_net_profit=ocf_np,
+                        total_assets=_safe_float(row.get("TOTAL_ASSETS")),
+                        total_equity=_safe_float(row.get("TOTAL_PARENT_EQUITY")),
+                    )
+                )
+                if idx == 0:
+                    extra = {
+                        "pe_ttm": _safe_float(row.get("PE_TTM")),
+                        "pb": _safe_float(row.get("PB_TTM")),
+                        "dividend_yield_pct": _safe_float(row.get("DIVIDEND_RATE")),
+                        "eps": _safe_float(row.get("EPS_TTM")) or _safe_float(row.get("BASIC_EPS")),
+                        "bps": _safe_float(row.get("BPS")),
+                        "h_shares": _safe_float(row.get("HK_COMMON_SHARES")),
+                        "total_shares": _safe_float(row.get("ISSUED_COMMON_SHARES")),
+                        "market_cap": _safe_float(row.get("TOTAL_MARKET_CAP")),
+                        "operating_cashflow": ocf,
+                        "free_cashflow": fcf,
+                        "total_revenue": _safe_float(row.get("OPERATE_INCOME")),
+                        "net_income": np_val,
+                    }
+            # 补充港股行业（避免英文或缺失）
+            try:
+                p_org = self._get_json(
+                    dc_url,
+                    {"reportName": "RPT_HKF10_INFO_ORGPROFILE", "columns": "BELONG_INDUSTRY", "filter": f'(SECUCODE="{secucode}")', "pageSize": "1"},
+                    retries=1,
+                )
+                o_rows = (((p_org or {}).get("result") or {}).get("data")) or []
+                if o_rows and o_rows[0].get("BELONG_INDUSTRY"):
+                    extra["industry"] = str(o_rows[0]["BELONG_INDUSTRY"]).strip()
+            except Exception:
+                pass
+            return periods, extra
+
+        if ticker.market == "US":
+            sym = ticker.symbol.upper()
+            payload = self._get_json(
+                dc_url,
+                {
+                    "reportName": "RPT_USF10_FN_GMAININDICATOR",
+                    "columns": "ALL",
+                    "filter": f'(SECURITY_CODE="{sym}")',
+                    "sortColumns": "REPORT_DATE",
+                    "sortTypes": "-1",
+                    "pageSize": str(limit),
+                },
+                retries=2,
+            )
+            rows = (((payload or {}).get("result") or {}).get("data")) or []
+            for idx, row in enumerate(rows):
+                rep_date = str(row.get("REPORT_DATE") or "")[:10]
+                rep_name = str(row.get("REPORT_DATA_TYPE") or row.get("REPORT_TYPE") or rep_date).replace(" ", "")
+                rep_type = "annual" if ("年报" in rep_name or str(row.get("DATE_TYPE_CODE") or "") == "001") else ("interim" if "中报" in rep_name else "quarterly")
+                rev_v = _safe_float(row.get("OPERATE_INCOME"))
+                np_v = _safe_float(row.get("PARENT_HOLDER_NETPROFIT"))
+                periods.append(
+                    FinancialPeriod(
+                        period=rep_name,
+                        report_date=rep_date,
+                        report_type=rep_type,
+                        revenue=rev_v,
+                        net_profit=np_v,
+                        revenue_yoy_pct=_safe_float(row.get("OPERATE_INCOME_YOY")),
+                        net_profit_yoy_pct=_safe_float(row.get("PARENT_HOLDER_NETPROFIT_YOY")),
+                        eps=_safe_float(row.get("BASIC_EPS")),
+                        roe_pct=_safe_float(row.get("ROE_AVG")),
+                        roa_pct=_safe_float(row.get("ROA")),
+                        gross_margin_pct=_safe_float(row.get("GROSS_PROFIT_RATIO")),
+                        net_margin_pct=_safe_float(row.get("NET_PROFIT_RATIO")),
+                        debt_to_asset_pct=_safe_float(row.get("DEBT_ASSET_RATIO")),
+                        current_ratio=_safe_float(row.get("CURRENT_RATIO")),
+                        quick_ratio=_safe_float(row.get("SPEED_RATIO")),
+                    )
+                )
+                if idx == 0:
+                    extra = {
+                        "eps": _safe_float(row.get("BASIC_EPS")),
+                        "total_revenue": rev_v,
+                        "net_income": np_v,
+                    }
+            # 补充美股中文行业
+            try:
+                p_org = self._get_json(
+                    dc_url,
+                    {"reportName": "RPT_USF10_INFO_ORGPROFILE", "columns": "BELONG_INDUSTRY", "filter": f'(SECURITY_CODE="{sym}")', "pageSize": "1"},
+                    retries=1,
+                )
+                o_rows = (((p_org or {}).get("result") or {}).get("data")) or []
+                if o_rows and o_rows[0].get("BELONG_INDUSTRY"):
+                    extra["industry"] = str(o_rows[0]["BELONG_INDUSTRY"]).strip()
+            except Exception:
+                pass
+            return periods, extra
+
+        return periods, extra
+
     def fetch_capital_flow_a(self, ticker: ResolvedTicker, limit: int = 20) -> List[CapitalFlowItem]:
         """拉取 A股近 N 日主力/超大单/大单资金流向。"""
         if ticker.market != "A":
@@ -428,13 +575,18 @@ class EastmoneyProvider:
             except ValueError:
                 continue
 
-        # 降级：若东财指数接口超时/重置，自动通过腾讯 K 线拉取沪深300 / 恒生 / 标普
+        # 降级：若东财指数接口超时/重置，自动通过腾讯 K 线拉取沪深300 / 恒生ETF / 纳指100
         if len(records) < 30:
-            tc_map = {"A": "sh000300", "HK": "hkHSI", "US": "us.INX"}
-            tc_code = tc_map.get(market.upper(), "sh000300")
+            mkt_u = market.upper()
+            fb_map = {
+                "A": ("sh000300", "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get", "沪深300"),
+                "HK": ("hk02800", "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get", "恒生指数(02800.HK)"),
+                "US": ("usQQQ.OQ", "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get", "纳斯达克100(QQQ)"),
+            }
+            tc_code, tc_url, fb_name = fb_map.get(mkt_u, fb_map["A"])
             try:
                 resp = requests.get(
-                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+                    tc_url,
                     params={"param": f"{tc_code},day,,,{limit},qfq"},
                     headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
                     timeout=min(self.timeout, 10),
@@ -450,6 +602,7 @@ class EastmoneyProvider:
                             continue
                 if len(fb_recs) > len(records):
                     records = fb_recs
+                    bench_name = fb_name
             except Exception:
                 pass
         return bench_name, records

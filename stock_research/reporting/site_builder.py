@@ -46,7 +46,32 @@ _EN_INDUSTRY_MAP: Dict[str, str] = {
     "auto parts": "汽车·零部件",
     "auto manufacturers": "汽车·整车",
     "drug manufacturers - general": "医药·创新药",
+    "drug manufacturers - specialty & generic": "医药·化学制药",
     "biotechnology": "医药·生物科技",
+    "diagnostics & research": "医药·医疗服务",
+    "medical devices": "医药·医疗器械",
+    "medical instruments & supplies": "医药·医疗器械",
+    "internet retail": "科技·互联网电商",
+    "computer hardware": "电子·存储与硬件",
+    "communication equipment": "通信·通信设备",
+    "semiconductor equipment & materials": "电子·半导体设备",
+    "scientific & technical instruments": "电子·仪器仪表",
+    "electronic gaming & multimedia": "传媒·游戏互联网",
+    "entertainment": "传媒·文娱潮玩",
+    "leisure": "轻工·潮玩消费",
+    "specialty retail": "商贸·新消费",
+    "utilities - independent power producers": "公用事业·电力",
+    "utilities - renewable": "公用事业·清洁能源",
+    "utilities - regulated electric": "公用事业·电力",
+    "gold": "有色金属·贵金属",
+    "copper": "有色金属·工业金属",
+    "aluminum": "有色金属·工业金属",
+    "steel": "钢铁·特钢",
+    "building materials": "建筑材料·水泥",
+    "engineering & construction": "建筑装饰·基建",
+    "advertising agencies": "传媒·广告营销",
+    "credit services": "非银金融·多元金融",
+    "capital markets": "非银金融·证券",
 }
 
 
@@ -363,7 +388,7 @@ def _dedupe_latest_stock_jsons(
         try:
             ad = json.loads(audit_path.read_text(encoding="utf-8"))
             for row in ad.get("stocks") or []:
-                a_key = f"A:{row['symbol']}"
+                a_key = f"{row.get('market', 'A')}:{row['symbol']}"
                 watchlist_order[a_key] = int(row.get("order", 999))
                 hs = row.get("h_sibling")
                 if hs and hs.get("symbol"):
@@ -391,9 +416,11 @@ def _dedupe_latest_stock_jsons(
                 keys.append(k)
         for k in keys:
             cross_file_by_key.setdefault(k, cfile)
-        if len(keys) == 2:
+        if len(keys) >= 2:
             sibling_key_map.setdefault(keys[0], keys[1])
             sibling_key_map.setdefault(keys[1], keys[0])
+            for extra_k in keys[2:]:
+                sibling_key_map.setdefault(extra_k, keys[0])
 
     items: List[Dict[str, Any]] = []
     market_snapshot: Dict[str, Any] = {}
