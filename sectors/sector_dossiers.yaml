@@ -77,11 +77,19 @@ coal:
       unit: "元/吨"
       why: "决定吨煤售价与毛利，长协与现货双轨制下弹性不同"
       anchor: "长协价约700元/吨托底，现货800~1000元为常态区间"
+      manual: "动力煤期货（郑商所 ZC）已长期无成交，无免费实时源；按环渤海/秦皇岛现货月度人工录入"
     - id: coking_coal
-      label: 焦煤价格
+      label: 焦煤期货
       unit: "元/吨"
+      sina: nf_JM0
       why: "钢铁开工的直接映射，焦煤弹性大于动力煤"
       anchor: "受地产与基建开工影响，波动幅度显著大于动力煤"
+    - id: coke
+      label: 焦炭期货
+      unit: "元/吨"
+      sina: nf_J0
+      why: "焦企利润与钢厂补库强度的高频代理变量"
+      anchor: "焦炭与焦煤价差反映焦企吨焦利润，价差压缩到低位常伴随减产"
   valuation:
     primary: ["股息率", "PB", "吨煤储量价值"]
     avoid: ["单看PE", "成长股框架"]
@@ -225,15 +233,23 @@ steel:
   tagline: "需求看地产基建，利润看铁矿焦炭与钢价的剪刀差"
   drivers:
     - id: iron_ore
-      label: 铁矿石价格
-      unit: "元/吨 / 美元/吨"
-      why: "钢厂最大成本项，矿价与钢价剪刀差决定吨钢毛利"
-      anchor: "普氏62%指数80~120美元为常态区间"
-    - id: rebar
-      label: 螺纹钢价格
+      label: 铁矿石期货
       unit: "元/吨"
+      sina: nf_I0
+      why: "钢厂最大成本项，矿价与钢价剪刀差决定吨钢毛利"
+      anchor: "普氏62%指数80~120美元为常态区间，折算人民币约600~900元/吨"
+    - id: rebar
+      label: 螺纹钢期货
+      unit: "元/吨"
+      sina: nf_RB0
       why: "地产与基建需求的直接映射"
-      anchor: "电炉与高炉成本决定价格下沿"
+      anchor: "电炉与高炉成本决定价格下沿，3000元附近是高炉现金成本线"
+    - id: hot_rolled
+      label: 热卷期货
+      unit: "元/吨"
+      sina: nf_HC0
+      why: "板材对应制造业与出口需求，与长材周期常错位"
+      anchor: "热卷-螺纹价差走阔代表制造业强于地产基建"
   valuation:
     primary: ["PB", "吨钢市值", "股息率"]
     avoid: ["单看PE", "PEG"]
@@ -278,6 +294,30 @@ chemical:
       unit: "美元/百万英热"
       why: "海外气头化工与尿素成本的重要变量"
       anchor: "气价低位时气头化工成本优势显著"
+    - id: pta
+      label: PTA 期货
+      unit: "元/吨"
+      sina: nf_TA0
+      why: "聚酯产业链价差的核心变量，PX-PTA-涤纶长丝利润分配的高频代理"
+      anchor: "PTA 加工费压缩到300元/吨以下，行业普遍进入亏损减产"
+    - id: methanol
+      label: 甲醇期货
+      unit: "元/吨"
+      sina: nf_MA0
+      why: "煤化工与气化工成本竞争力的对比锚"
+      anchor: "煤制甲醇现金成本是价格下沿的主要约束"
+    - id: urea
+      label: 尿素期货
+      unit: "元/吨"
+      sina: nf_UR0
+      why: "农化景气与气头/煤头成本差的直接映射"
+      anchor: "出口政策与气价决定尿素内外价差"
+    - id: soda_ash
+      label: 纯碱期货
+      unit: "元/吨"
+      sina: nf_SA0
+      why: "光伏玻璃与建材需求的先行指标，也是纯碱企业利润核心"
+      anchor: "天然碱成本显著低于氨碱法，成本曲线左侧产能抗跌"
   valuation:
     primary: ["PB", "EV/EBITDA", "周期中枢PE"]
     avoid: ["单季PE年化", "PEG"]
@@ -432,8 +472,9 @@ auto:
   tagline: "销量定规模，折扣定利润，智驾定估值"
   drivers:
     - id: lithium
-      label: 碳酸锂价格（电池成本端）
-      unit: "万元/吨"
+      label: 碳酸锂期货
+      unit: "元/吨"
+      sina: nf_LC0
       why: "新能源车成本核心变量，锂价下行利好整车毛利"
       anchor: "锂价高位回落阶段，整车与电池厂毛利同步改善"
     - id: auto_sales
@@ -441,6 +482,7 @@ auto:
       unit: "万辆"
       why: "行业景气直接读数，需区分燃油与新能源"
       anchor: "新能源渗透率突破50%后，增速中枢自然下移"
+      manual: "乘联会月度零售数据无免费实时接口，按月人工录入"
   valuation:
     primary: ["PE", "PB", "PS（新势力）"]
     avoid: ["用交付量增速直接给估值"]
@@ -478,11 +520,19 @@ newenergy:
       unit: "元/公斤"
       why: "光伏产业链利润分配的核心开关"
       anchor: "硅料跌破现金成本时，全行业进入出清阶段"
+      manual: "多晶硅无期货合约，参考硅业分会周度致密料成交价人工录入"
     - id: lithium
-      label: 碳酸锂价格
-      unit: "万元/吨"
+      label: 碳酸锂期货
+      unit: "元/吨"
+      sina: nf_LC0
       why: "锂电池成本主变量，影响储能与动力电池毛利"
       anchor: "锂价低位时电池厂毛利改善、锂矿亏损"
+    - id: silicon_metal
+      label: 工业硅期货
+      unit: "元/吨"
+      sina: nf_SI0
+      why: "多晶硅与有机硅的共同上游，反映硅产业链成本端"
+      anchor: "工业硅现金成本曲线决定硅料价格下沿"
   valuation:
     primary: ["PB", "EV/EBITDA", "周期中枢PE"]
     avoid: ["高景气时的低PE", "PEG"]
@@ -863,6 +913,18 @@ media:
 agri:
   tagline: "猪价看产能去化，种植看天气与库存，成本看饲料"
   drivers:
+    - id: hogs_cn
+      label: 生猪期货
+      unit: "元/吨"
+      sina: nf_LH0
+      why: "国内猪周期最直接的定价读数，直接决定养殖利润"
+      anchor: "自繁自养完全成本约14~16元/公斤，跌破即进入去化"
+    - id: meal_cn
+      label: 豆粕期货
+      unit: "元/吨"
+      sina: nf_M0
+      why: "国内饲料成本主项，养殖成本的核心变量"
+      anchor: "豆粕占饲料成本比重高，与美豆价格联动但受汇率与关税影响"
     - id: corn
       label: 美国玉米
       sina: hf_C
@@ -875,6 +937,12 @@ agri:
       unit: "美分/蒲式耳"
       why: "豆粕来源，饲料成本核心"
       anchor: "南美天气与美豆出口决定价格中枢"
+    - id: sugar
+      label: 白糖期货
+      unit: "元/吨"
+      sina: nf_SR0
+      why: "糖周期与榨季利润的直接读数"
+      anchor: "国内糖价受进口配额与内外价差约束"
     - id: cotton
       label: 美国棉花
       sina: hf_CT

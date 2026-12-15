@@ -2,16 +2,24 @@
 # 商品价格敏感性模型参数
 # ----------------------------------------------------------------------------
 # 用途：把「原料价格」翻译成「净利 / PE / 股息率 / 分红临界价」。
-# 口径：净利 = k × (价格 − 单位成本)，k 由当期净利与实时价格校准。
-# 这是弹性估算，不是盈利预测。产量、成本、税率发生结构性变化时必须重校。
+# 方向由 role 决定，上下游绝不能套同一个模板：
+#   role: upstream   商品是收入项 → 价格涨，利润涨（油气、煤炭、金矿、硅料）
+#   role: downstream 商品是成本项 → 价格涨，利润跌（电池厂对锂价、电厂对煤价）
+#
+# 成本标定两种方式：
+#   cost_mode: fixed_cost           人工录入 cost_per_unit（公司披露口径，最准）
+#   cost_mode: derive_gross_margin  用当期毛利率反推：cost = 售价 × (1 − 毛利率)
+#                                   无需外部数字，但隐含「售价≈驱动价格」与「成本不随价格变」
+#
+# 参数缺失不会硬算：该标的会进入板块页的「待补参数」清单，绝不填猜测值。
 # ----------------------------------------------------------------------------
-# 新增公司：在对应板块的 companies 下加一个代码块即可，代码须与研报里的 symbol 一致。
-#   关键字段
-#     cost_per_unit      单位成本（与板块 unit 同量纲）
-#     payout_ratio       派息率，0~1
-#     dividend_target_yi 目标分红绝对额（亿元），用于反算临界价
-#     yield_target_pct   目标股息率（%），用于反算临界价
-#     scenarios          需要展示的价格情景
+# 字段速查
+#   driver         驱动指标代码（hf_ 外盘 / nf_ 国内期货 / manual:键名 取人工录入值）
+#   unit           驱动指标单位
+#   unit_factor    驱动单位 → 公司收入单位的换算系数（黄金：美元/盎司 → 元/克 ≈ 0.2154）
+#   cost_share_pct 仅 downstream 使用：该商品占营业成本比重
+#   payout_ratio   派息率 0~1，用于算分红与股息率情景
+#   scenarios      需展示的价格情景
 # ============================================================================
 
 oil:
@@ -21,15 +29,88 @@ oil:
   companies:
     "600938":
       name: 中国海油
+      role: upstream
       cost_per_unit: 30.57          # 桶油主要成本（美元/桶）
+      cost_note: 公司披露口径
       payout_ratio: 0.45            # 2025-2027 承诺派息率下限
       dividend_target_yi: 630       # 对应约 1400 亿净利下的分红规模
       yield_target_pct: 6
       scenarios: [55, 60, 65, 70, 75, 80, 85, 90, 100]
     "00883":
       name: 中国海洋石油(H)
+      role: upstream
       cost_per_unit: 30.57
+      cost_note: 公司披露口径
       payout_ratio: 0.45
       dividend_target_yi: 630
       yield_target_pct: 6
       scenarios: [55, 60, 65, 70, 75, 80, 85, 90, 100]
+
+coal:
+  label: 秦皇岛5500动力煤现货
+  unit: 元/吨
+  driver: manual:thermal_coal        # 动力煤期货已无成交，取人工录入的现货价
+  companies:
+    "600188":
+      name: 兖矿能源
+      role: upstream
+      cost_mode: derive_gross_margin
+      cost_note: 由合并毛利率反推（含煤化工业务），口径偏粗，录入吨煤成本后更准
+      scenarios: [550, 600, 650, 700, 750, 800, 850, 900]
+    "01171":
+      name: 兖矿能源(H)
+      role: upstream
+      cost_mode: derive_gross_margin
+      cost_note: 由合并毛利率反推（含煤化工业务），口径偏粗
+      scenarios: [550, 600, 650, 700, 750, 800, 850, 900]
+
+steel:
+  label: 螺纹钢期货
+  unit: 元/吨
+  driver: nf_RB0
+  # 自选池内没有纯钢企（600326 西藏天路属建筑施工），硬套会得出错误结论，故不配置。
+  # 纳入宝钢/华菱等钢企后按下面模板补：
+  #   "600019":
+  #     name: 宝钢股份
+  #     role: upstream
+  #     cost_per_unit: 待录入（吨钢营业成本，元/吨）
+  #     scenarios: [2500, 2800, 3000, 3200, 3500, 3800]
+  companies: {}
+
+metals:
+  label: 伦敦金现
+  unit: 美元/盎司
+  driver: hf_XAU
+  companies:
+    "001337":
+      name: 四川黄金
+      role: upstream
+      cost_mode: derive_gross_margin
+      unit_factor: 0.2154
+      unit_factor_note: 美元/盎司 → 元/克，按汇率 6.699 与 31.1035 克/盎司换算（2026-12-15）
+      scenarios: [3000, 3300, 3600, 3900, 4200, 4500]
+    "002155":
+      name: 湖南黄金
+      role: upstream
+      cost_mode: fixed_cost
+      cost_per_unit: null            # 待录入：合并毛利率仅约 6%，含锑与冶炼贸易，不能用它反推金价成本
+      cost_note: 需录入金矿单位成本（元/克）后启用
+      unit_factor: 0.2154
+      scenarios: [3000, 3300, 3600, 3900, 4200, 4500]
+
+newenergy:
+  label: 碳酸锂期货
+  unit: 元/吨
+  driver: nf_LC0
+  companies:
+    "300750":
+      name: 宁德时代
+      role: downstream              # 锂是成本项：锂价涨，电池厂利润受压
+      cost_share_pct: null          # 待录入：锂盐占营业成本比重（区间大致 20~35%）
+      payout_ratio: null
+      scenarios: [60000, 70000, 80000, 85000, 95000, 110000, 130000]
+    "301358":
+      name: 湖南裕能
+      role: downstream
+      cost_share_pct: null          # 待录入：正极材料中锂源成本占比更高
+      scenarios: [60000, 70000, 80000, 85000, 95000, 110000, 130000]

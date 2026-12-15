@@ -1,0 +1,248 @@
+# ============================================================================
+# 人工录入层（Manual Inputs）
+# ----------------------------------------------------------------------------
+# 为什么需要这一层：
+# 板块研究里有一批关键数据没有免费实时接口（净息差、批价、集采降幅、PMI、DRAM 现货…）。
+# 这些数据不能靠猜，也不该在页面上假装有值：本文件是它们的正式落点。
+#
+# 使用规则：
+#   1. value 为 null 时，页面显示「待录入」并给出数据源提示，绝不显示数字。
+#   2. 填入数字时必须同时填 as_of（数据所属期）与 source（出处），页面上会随值一起展示。
+#   3. 可被 commodity_models.yaml 引用：driver: manual:<该板块下的 id>
+#
+# 单项格式：
+#   - id: 唯一键（被模型引用时用这个名字）
+#     label: 展示名
+#     unit: 单位
+#     value: 数值（null = 待录入）
+#     as_of: 数据所属期（如 2026-09-30 或 2026-11）
+#     source: 出处（机构 + 报表/指数名称）
+#     source_hint: 去哪取（待录入时展示）
+# ============================================================================
+
+coal:
+  items:
+    - id: thermal_coal
+      label: 秦皇岛5500动力煤现货
+      unit: 元/吨
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "CCTD 中国煤炭市场网 / 中国煤炭资源网 周度现货价（长协与现货分列）"
+
+power:
+  items:
+    - id: coal_cost
+      label: 动力煤入炉标煤单价
+      unit: 元/吨
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "各公司季度经营数据公告；行业口径参考 CCTD 现货价"
+    - id: utilization
+      label: 火电平均利用小时
+      unit: 小时
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家能源局月度电力工业统计 / 中电联月报"
+
+semiconductor:
+  items:
+    - id: dram_price
+      label: DRAM 现货均价（DDR4 8Gb）
+      unit: 美元
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "TrendForce 集邦咨询现货价周报"
+    - id: foundry_util
+      label: 晶圆代工产能利用率
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "台积电/中芯国际季度法说会披露"
+
+software:
+  items:
+    - id: it_capex
+      label: 政企 IT 资本开支增速
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "工信部软件业统计 / 主要云厂商资本开支合计"
+
+machinery:
+  items:
+    - id: pmi
+      label: 制造业 PMI
+      unit: 指数
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家统计局每月 1 日发布"
+    - id: excavator
+      label: 挖掘机月度销量
+      unit: 台
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "中国工程机械工业协会月度快报"
+
+auto:
+  items:
+    - id: auto_sales
+      label: 乘用车月度零售
+      unit: 万辆
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "乘联会（CPCA）月度零售数据"
+
+consumer:
+  items:
+    - id: moutai_price
+      label: 飞天茅台散瓶批价
+      unit: 元/瓶
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "今日酒价 / 酒价参考等第三方批价跟踪（非官方披露）"
+    - id: retail_sales
+      label: 社会消费品零售总额增速
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家统计局月度社零数据"
+
+household:
+  items:
+    - id: housing_completion
+      label: 房屋竣工面积累计同比
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家统计局房地产开发投资与销售月报"
+
+pharma:
+  items:
+    - id: vbp
+      label: 最新一轮集采平均降幅
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家医保局集采公告 / 联采办公示"
+    - id: bd_deal
+      label: 创新药对外授权（BD）金额
+      unit: 亿美元
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "公司公告；行业统计参考医药魔方/药智网"
+
+bank:
+  items:
+    - id: nim
+      label: 商业银行净息差
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "金融监管总局季度银行业主要监管指标"
+    - id: npl
+      label: 商业银行不良贷款率
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "金融监管总局季度监管指标"
+    - id: bond_yield
+      label: 10年期国债收益率
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "中债登 / 中国货币网；亦可取 Wind、东财债券行情"
+
+nonbank:
+  items:
+    - id: turnover
+      label: 两市日均成交额
+      unit: 亿元
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "沪深交易所月度统计"
+    - id: margin_balance
+      label: 两融余额
+      unit: 亿元
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "沪深交易所融资融券每日数据"
+
+realestate:
+  items:
+    - id: new_start
+      label: 房屋新开工面积累计同比
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家统计局房地产开发投资月报"
+    - id: sales_area
+      label: 商品房销售面积累计同比
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家统计局房地产开发投资月报"
+
+transport:
+  items:
+    - id: freight_rate
+      label: 集运欧线运价指数（SCFI）
+      unit: 指数
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "上海航运交易所周度 SCFI / BDI"
+
+media:
+  items:
+    - id: box_office
+      label: 全国电影票房
+      unit: 亿元
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家电影局 / 猫眼专业版月度数据"
+    - id: ad_spend
+      label: 广告投放规模增速
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "CTR 媒介智讯月度广告市场报告"
+
+retail:
+  items:
+    - id: online_retail
+      label: 实物商品网上零售额增速
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "国家统计局月度社零中的网上零售分项"
+    - id: gmv
+      label: 主要平台 GMV 增速
+      unit: "%"
+      value: null
+      as_of: ""
+      source: ""
+      source_hint: "各公司财报；第三方参考 QuestMobile/星图数据"

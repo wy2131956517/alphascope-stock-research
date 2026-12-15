@@ -17,6 +17,15 @@ import yaml
 from ..sectors.engine import build_sector_snapshots
 from ..sectors.news import fetch_sector_feed
 from ..sectors.sensitivity import build_for_sector, load_models
+from ..sectors.inputs import (
+    build_peer_table,
+    load_fundamentals,
+    load_manual_inputs,
+    load_peer_compare,
+    manual_items,
+    manual_value,
+    missing_manual_count,
+)
 
 _CSS = """
 *,*::before,*::after{box-sizing:border-box}
@@ -517,6 +526,115 @@ def _render_sensitivity(items: List[Dict[str, Any]]) -> str:
     return "".join(blocks)
 
 
+def _render_peers(peers: Dict[str, Any]) -> str:
+    """渲染同业对比表：自动字段与人工录入字段在同一行但严格分列。"""
+    rows_in = peers.get("rows") or []
+    if not rows_in and not peers.get("external"):
+        return ""
+    metric_labels = peers.get("metric_labels") or []
+    head = (
+        "<th>公司</th><th>总市值(亿)</th><th>当期净利(亿)</th><th>PE</th><th>股息率</th>"
+        + "".join(
+            f"<th>{_esc(m.get('label') or '')}<br /><span style=\"font-weight:400;color:var(--muted);\">{_esc(m.get('unit') or '')}</span></th>"
+            for m in metric_labels
+        )
+    )
+    body = []
+    for row in rows_in:
+        cells = []
+        for mk in row.get("metrics") or []:
+            if mk.get("has_value"):
+                cells.append(
+                    f'<td class="num">{_fmt(mk.get("value"), 2)}'
+                    + (f'<br /><span style="font-size:10.5px;color:var(--muted);font-weight:400;">{_esc(mk.get("as_of"))}</span>' if mk.get("as_of") else "")
+                    + "</td>"
+                )
+            else:
+                cells.append('<td><span class="chip chip-warn">待录入</span></td>')
+        name_cell = f'<a href="../{_esc(row.get("href"))}">{_esc(row.get("name"))}</a>' if row.get("href") else _esc(row.get("name"))
+        if not row.get("in_pool"):
+            name_cell += ' <span class="muted" style="font-size:11px;">未在自选池</span>'
+        body.append(
+            f"""<tr>
+  <td>{name_cell}</td>
+  <td class="num">{_fmt(row.get('market_cap_yi'), 0) if row.get('market_cap_yi') else '—'}</td>
+  <td class="num">{_fmt(row.get('net_profit_yi'), 0) if row.get('net_profit_yi') else '—'}</td>
+  <td class="num">{_fmt(row.get('pe_ttm'), 1) if row.get('pe_ttm') else '—'}</td>
+  <td class="num">{(_fmt(row.get('dividend_yield_pct'), 2) + '%') if row.get('dividend_yield_pct') else '—'}</td>
+  {''.join(cells)}
+</tr>"""
+        )
+    ext_rows = []
+    for ext in peers.get("external") or []:
+        ext_rows.append(
+            f"""<tr>
+  <td>{_esc(ext.get('name'))} <span class="muted" style="font-size:11px;">（海外/未覆盖）</span></td>
+  <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+  {''.join('<td><span class="chip chip-warn">待录入</span></td>' for _ in metric_labels)}
+</tr>"""
+        )
+    hints = []
+    for row in rows_in:
+        for mk in row.get("metrics") or []:
+            if not mk.get("has_value") and mk.get("source_hint"):
+                hints.append(f"{row.get('name')}·{mk.get('label')}：{mk.get('source_hint')}")
+    for ext in peers.get("external") or []:
+        if ext.get("note"):
+            hints.append(f"{ext.get('name')}：{ext.get('note')}")
+    hint_html = ""
+    if hints:
+        hint_html = '<div class="assume" style="margin-top:10px;">' + "".join(f"· {_esc(h)}<br />" for h in hints) + "</div>"
+    note = _esc(peers.get("note") or "")
+    return f"""<div class="card">
+  <table class="sens-table">
+    <thead><tr>{head}</tr></thead>
+    <tbody>{''.join(body)}{''.join(ext_rows)}</tbody>
+  </table>
+  <div class="assume" style="margin-top:10px;">· 市值/净利/PE/股息率取自本系统最新研报，随构建刷新；「待录入」项为需外部口径的行业指标，不填则不显示数值</div>
+  {f'<div class="assume" style="margin-top:6px;color:var(--muted);">· {note}</div>' if note else ''}
+  {hint_html}
+</div>"""
+
+
+def _render_manual(items: List[Dict[str, Any]]) -> str:
+    """渲染人工录入清单：未录入的显示取数指引，不留空也不猜数。"""
+    if not items:
+        return ""
+    rows = []
+    for it in items:
+        if it.get("has_value"):
+            val = f'<span class="num" style="font-weight:800;">{_fmt(it.get("value_num"), 2)}</span>'
+            meta = " · ".join(x for x in [str(it.get("as_of") or ""), str(it.get("source") or "")] if x)
+            meta_html = f'<div style="font-size:11px;color:var(--muted);margin-top:2px;">{_esc(meta)}</div>' if meta else ""
+        else:
+            val = '<span class="chip chip-warn">待录入</span>'
+            meta_html = f'<div style="font-size:11px;color:var(--muted);margin-top:2px;">取数：{_esc(it.get("source_hint") or "—")}</div>'
+        rows.append(
+            f"""<tr>
+  <td>{_esc(it.get('label'))}</td>
+  <td class="num" style="color:var(--muted);">{_esc(it.get('unit') or '')}</td>
+  <td>{val}{meta_html}</td>
+</tr>"""
+        )
+    return f"""<div class="card">
+  <table class="sens-table">
+    <thead><tr><th>指标</th><th>单位</th><th>数值 / 状态</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody>
+  </table>
+  <div class="assume" style="margin-top:10px;">· 这些指标没有免费实时接口，统一在 sectors/manual_inputs.yaml 录入，填写时须同时填 as_of 与 source</div>
+</div>"""
+
+
+def _render_sensitivity_missing(missing: List[Dict[str, Any]], unit: str) -> str:
+    if not missing:
+        return ""
+    items = "".join(
+        f"· {_esc(m.get('name'))}（{_esc(m.get('symbol'))}）：{'、'.join(_esc(x) for x in (m.get('missing') or []))}<br />"
+        for m in missing
+    )
+    return f'<div class="card"><div style="font-size:12.5px;color:var(--ink-2);line-height:1.85;">缺少参数，暂不出表（不填猜测值）：<br />{items}</div></div>'
+
+
 def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
     """渲染单个板块详情页。"""
     color = snap.get("color") or "#2563eb"
@@ -554,11 +672,32 @@ def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
 </section>"""
 
     sens_sec = ""
-    if snap.get("sensitivity"):
+    if snap.get("sensitivity") or snap.get("sensitivity_missing") or snap.get("sensitivity_note"):
+        inner = _render_sensitivity(snap.get("sensitivity") or [])
+        inner += _render_sensitivity_missing(snap.get("sensitivity_missing") or [], "")
+        if snap.get("sensitivity_note"):
+            inner += f'<div class="card"><div style="font-size:12.5px;color:var(--ink-2);line-height:1.8;">{_esc(snap.get("sensitivity_note"))}</div></div>'
         sens_sec = f"""<section class="sec">
   <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">价格敏感性</h2>
   <span class="sec-note">按当期财务校准的弹性估算，非盈利预测</span></div>
-  {_render_sensitivity(snap.get('sensitivity') or [])}
+  {inner}
+</section>"""
+
+    peer_sec = ""
+    if snap.get("peers"):
+        peer_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">{_esc(snap['peers'].get('title') or '同业对比')}</h2>
+  <span class="sec-note">横向比较才谈得上贵与便宜</span></div>
+  {_render_peers(snap.get('peers') or {})}
+</section>"""
+
+    manual_sec = ""
+    if snap.get("manual"):
+        miss = snap.get("manual_missing") or 0
+        manual_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">人工录入数据</h2>
+  <span class="sec-note">无免费实时源的指标 · 待录入 {miss} 项</span></div>
+  {_render_manual(snap.get('manual') or [])}
 </section>"""
 
     playbook_sec = f"""<section class="sec">
@@ -620,7 +759,7 @@ def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
   {_render_members(members)}
 </section>"""
 
-    body = _header("../index.html", "返回工作台", "板块深度研究") + f'<main class="wrap">{hero}{drivers_sec}{sens_sec}{playbook_sec}{val_sec}{metrics_sec}{cols}{news_sec}{feed_sec}{events_sec}{members_sec}</main>'
+    body = _header("../index.html", "返回工作台", "板块深度研究") + f'<main class="wrap">{hero}{drivers_sec}{sens_sec}{peer_sec}{playbook_sec}{val_sec}{metrics_sec}{cols}{news_sec}{feed_sec}{manual_sec}{events_sec}{members_sec}</main>'
     return _page(f"{snap.get('name')} · 板块深度研究", body, color)
 
 
@@ -731,22 +870,57 @@ def build_sector_pages(
 
     models = load_models(cfg)
     news_kw = _load_news_keywords(cfg)
+    manual_raw = load_manual_inputs(cfg)
+    peers_raw = load_peer_compare(cfg)
+    fundamentals = load_fundamentals(cfg)
     for snap in snapshots:
         sid = str(snap.get("id") or "")
 
-        # 价格敏感性：按该板块模型声明的驱动代码取实时值
+        # 价格敏感性：驱动值支持三种来源——板块驱动（hf_/nf_ 实时值）、人工录入值（manual:键名）
         block = models.get(sid) or {}
         driver_code = str(block.get("driver") or "").strip()
         driver_value = None
-        if driver_code:
+        if driver_code.startswith("manual:"):
+            driver_value = manual_value(cfg, sid, driver_code.split(":", 1)[1], manual_raw)
+        elif driver_code:
             for drv in snap.get("drivers") or []:
                 if str(drv.get("sina") or "") == driver_code and drv.get("has_data"):
                     driver_value = drv.get("last")
                     break
         try:
-            snap["sensitivity"] = build_for_sector(cfg, sid, snap.get("members") or [], driver_value)
+            sens = build_for_sector(
+                cfg, sid, snap.get("members") or [], driver_value, fundamentals,
+                driver_label=str(block.get("label") or driver_code),
+            )
+            snap["sensitivity"] = sens.get("items") or []
+            snap["sensitivity_missing"] = sens.get("missing") or []
+            # 已建模型但自选池里没有口径适用的公司：说明原因，而不是留白
+            if block and not (block.get("companies") or {}):
+                snap["sensitivity_note"] = (
+                    f"该板块已配置驱动「{block.get('label') or driver_code}」，但自选池内没有口径适用的公司，"
+                    "暂不出敏感性表（硬套多业务公司会得出方向错误的结论，原因见 sectors/commodity_models.yaml 注释）"
+                )
+            else:
+                snap["sensitivity_note"] = ""
         except Exception:
             snap["sensitivity"] = []
+            snap["sensitivity_missing"] = []
+            snap["sensitivity_note"] = ""
+
+        # 同业对比（自动字段 + 人工录入字段）
+        try:
+            snap["peers"] = build_peer_table(sid, peers_raw.get(sid) or {}, snap.get("members") or [], peers_raw)
+        except Exception:
+            snap["peers"] = {}
+
+        # 人工录入清单（无免费实时源的指标）
+        try:
+            items = manual_items(cfg, sid, manual_raw)
+            snap["manual"] = items
+            snap["manual_missing"] = missing_manual_count(items)
+        except Exception:
+            snap["manual"] = []
+            snap["manual_missing"] = 0
 
         # 行业研报与财经新闻：按板块关键词筛选
         kws = news_kw.get(sid) or []

@@ -1,8 +1,13 @@
-"""板块驱动指标抓取：外盘商品/原料行情（新浪财经 hf_ 接口）+ 本地缓存与历史序列。
+"""板块驱动指标抓取：外盘商品（新浪 hf_）+ 国内期货（新浪 nf_）+ 本地缓存与历史序列。
 
 为什么单独做一层：
 个股研报只看公司自身财务与 K 线，无法回答「油价在哪」这类外生驱动问题。
 本模块把商品价格、板块指数动量等「外生变量」抽出来，供板块页与个股页引用。
+
+两套接口字段布局不同，必须分开解析：
+    hf_ 外盘：0=最新 4=高 5=低 6=时间 7=昨收 12=日期 13=名称
+    nf_ 国内：0=名称 1=时间 2=开 3=高 4=低 8=最新 10=昨结算 17=日期
+国内期货必须用连续合约（代码后缀 0，如 nf_RB0），不带 0 会返回空串。
 
 抓取失败一律降级为「无数据」并标注数据状态，绝不猜测数值。
 """
@@ -58,6 +63,47 @@ def _parse_payload(payload: str) -> Optional[Dict[str, Any]]:
         "date": fields[12].strip(),
         "name": fields[13].strip(),
     }
+
+
+def _parse_payload_nf(payload: str) -> Optional[Dict[str, Any]]:
+    """解析新浪 nf_ 国内期货字段：0=名称 1=时间 2=开 3=高 4=低 8=最新 10=昨结算 17=日期。
+
+    国内期货涨跌幅按「昨结算价」计算，与股票按昨收计算不同；缺失时退化为昨收。
+    """
+    fields = payload.split(",")
+    if len(fields) < 18 or not fields[0].strip():
+        return None
+    last = _safe_float(fields[8])
+    if not last:
+        return None
+    prev_close = _safe_float(fields[10]) or _safe_float(fields[6])
+    change_pct = None
+    if prev_close:
+        change_pct = round((last - prev_close) / prev_close * 100.0, 2)
+    raw_time = str(fields[1] or "").strip()
+    quote_time = f"{raw_time[:2]}:{raw_time[2:4]}" if len(raw_time) >= 4 and raw_time.isdigit() else raw_time
+    return {
+        "last": last,
+        "prev_close": prev_close,
+        "change_pct": change_pct,
+        "high": _safe_float(fields[3]),
+        "low": _safe_float(fields[4]),
+        "open": _safe_float(fields[2]),
+        "quote_time": quote_time,
+        "date": str(fields[17] or "").strip(),
+        "name": str(fields[16] or fields[0]).strip(),
+        "kind": "domestic_futures",
+    }
+
+
+def _parse_any(symbol: str, payload: str) -> Optional[Dict[str, Any]]:
+    """按代码前缀选择解析器。"""
+    if str(symbol).startswith("nf_"):
+        return _parse_payload_nf(payload)
+    parsed = _parse_payload(payload)
+    if parsed:
+        parsed["kind"] = "overseas"
+    return parsed
 
 
 def _safe_float(text: str) -> Optional[float]:
@@ -136,7 +182,7 @@ def fetch_driver_quotes(
     ttl: int = DEFAULT_TTL_SECONDS,
     timeout: Optional[float] = None,
 ) -> Dict[str, Dict[str, Any]]:
-    """批量抓取外盘驱动行情；带本地缓存，失败时返回空字典而不是抛错。"""
+    """批量抓取驱动行情（外盘 hf_ / 国内期货 nf_ 可混传）；带本地缓存，失败时返回空字典而不是抛错。"""
     symbols = [s for s in dict.fromkeys(str(x).strip() for x in sina_symbols) if s]
     if not symbols:
         return {}
@@ -161,7 +207,7 @@ def fetch_driver_quotes(
                 match = _LINE_RE.match(line.strip())
                 if not match:
                     continue
-                parsed = _parse_payload(match.group(2))
+                parsed = _parse_any(match.group(1), match.group(2))
                 if parsed:
                     fetched[match.group(1)] = parsed
     except Exception:
@@ -196,6 +242,8 @@ def merge_drivers(
             item["change_pct"] = quote.get("change_pct")
             item["high"] = quote.get("high")
             item["low"] = quote.get("low")
+            item["open"] = quote.get("open")
+            item["kind"] = quote.get("kind")
             item["quote_date"] = quote.get("date")
             item["quote_time"] = quote.get("quote_time")
             item["display_name"] = item.get("label") or quote.get("name")
