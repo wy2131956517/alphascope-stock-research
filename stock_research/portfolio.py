@@ -186,6 +186,82 @@ def _top_correlations(rets: pd.DataFrame, k: int = 12) -> List[Dict[str, Any]]:
     return [{"a": a, "b": b, "corr": round(c, 2)} for a, b, c in pairs[:k]]
 
 
+def _attribution(
+    weights: Dict[str, float],
+    meta: Dict[str, Dict[str, Any]],
+    rets_total: pd.Series,
+    label: str,
+) -> Dict[str, Any]:
+    """Brinson 归因：组合相对「池内等权」的差异，拆成板块配置、板块内选股、交互项。
+
+    参照基准刻意选池内等权而不是指数——因为拿不到指数成分股的权重，硬凑会得到假的分解。
+    用同一批股票的等权做参照，能干净回答一个问题：评分加权（或逆波动）超配了哪些板块、
+    这些板块本身涨跌如何、板块内部又选对了没有。
+    恒等式：Σ[(wp-wb)·rb] + Σ[wb·(rp-rb)] + Σ[(wp-wb)(rp-rb)] = 组合收益 − 等权收益
+    """
+    if not weights or rets_total.empty:
+        return {}
+    total_w = sum(weights.values()) or 1.0
+    syms = [s for s in weights if s in rets_total.index]
+    if len(syms) < 2:
+        return {}
+    n = len(syms)
+    buckets: Dict[str, Dict[str, float]] = {}
+    for sym in syms:
+        sector = str(meta.get(sym, {}).get("sector_name") or "未分类")
+        r = float(rets_total.get(sym, 0.0)) / 100.0
+        wp = weights[sym] / total_w
+        b = buckets.setdefault(sector, {"wp": 0.0, "wb": 0.0, "rp_num": 0.0, "rb_num": 0.0, "cnt": 0})
+        b["wp"] += wp
+        b["wb"] += 1.0 / n
+        b["rp_num"] += wp * r
+        b["rb_num"] += (1.0 / n) * r
+        b["cnt"] += 1
+
+    rows = []
+    alloc_total = sel_total = inter_total = 0.0
+    for sector, b in buckets.items():
+        wp, wb = b["wp"], b["wb"]
+        rp = b["rp_num"] / wp if wp > 0 else 0.0
+        rb = b["rb_num"] / wb if wb > 0 else 0.0
+        alloc = (wp - wb) * rb
+        sel = wb * (rp - rb)
+        inter = (wp - wb) * (rp - rb)
+        alloc_total += alloc
+        sel_total += sel
+        inter_total += inter
+        rows.append(
+            {
+                "sector": sector,
+                "portfolio_weight_pct": round(wp * 100, 2),
+                "bench_weight_pct": round(wb * 100, 2),
+                "weight_gap_pct": round((wp - wb) * 100, 2),
+                "sector_return_pct": round(rp * 100, 2),
+                "bench_sector_return_pct": round(rb * 100, 2),
+                "allocation_pct": round(alloc * 100, 3),
+                "selection_pct": round(sel * 100, 3),
+                "interaction_pct": round(inter * 100, 3),
+                "total_pct": round((alloc + sel + inter) * 100, 3),
+                "symbol_count": int(b["cnt"]),
+            }
+        )
+    rows.sort(key=lambda r: -abs(r["total_pct"]))
+    port_ret = sum(weights[s] / total_w * float(rets_total.get(s, 0.0)) for s in syms) / 100
+    bench_ret = sum(float(rets_total.get(s, 0.0)) / 100 for s in syms) / n
+    return {
+        "label": label,
+        "scheme": None,
+        "portfolio_return_pct": round(port_ret * 100, 2),
+        "benchmark_return_pct": round(bench_ret * 100, 2),
+        "active_return_pct": round((port_ret - bench_ret) * 100, 3),
+        "allocation_pct": round(alloc_total * 100, 3),
+        "selection_pct": round(sel_total * 100, 3),
+        "interaction_pct": round(inter_total * 100, 3),
+        "decomposition_check_pct": round((alloc_total + sel_total + inter_total) * 100, 3),
+        "sectors": rows,
+    }
+
+
 def build_portfolio(
     cfg: Any, market: Optional[str] = "A", href_map: Optional[Dict[str, str]] = None
 ) -> Dict[str, Any]:
@@ -240,31 +316,47 @@ def build_portfolio(
             fetch_index_close,
         )
 
-        idx_close = fetch_index_close(cfg, DEFAULT_BENCHMARK)
-        if not idx_close.empty:
+        # 单一大盘不够：池子偏防御还是偏成长，换个指数结论就变，所以一次给三个
+        for code in ("sh000300", "sh000905", "sz399006"):
+            idx_close = fetch_index_close(cfg, code)
+            if idx_close.empty:
+                continue
             bench_ret = idx_close.pct_change().dropna()
             stats = benchmark_stats(daily_map["equal"], bench_ret, risk_free=RISK_FREE, trading_days=TRADING_DAYS)
-            if stats and not stats.get("error"):
-                record = {
-                    "code": DEFAULT_BENCHMARK,
-                    "name": BENCHMARK_LABELS.get(DEFAULT_BENCHMARK, DEFAULT_BENCHMARK),
-                    "scheme": "equal",
-                    **stats,
-                }
+            if not stats or stats.get("error"):
+                continue
+            record = {
+                "code": code,
+                "name": BENCHMARK_LABELS.get(code, code),
+                "scheme": "equal",
+                **stats,
+            }
+            if code == DEFAULT_BENCHMARK:
                 series = benchmark_series(daily_map["equal"], idx_close, trading_days=TRADING_DAYS)
                 if series:
                     record["dates"] = series["dates"]
                     record["portfolio_nav"] = series["portfolio"]
                     record["benchmark_nav"] = series["benchmark"]
-                benchmark_records.append(record)
-                benchmark_note = (
-                    f"基准为{BENCHMARK_LABELS.get(DEFAULT_BENCHMARK, DEFAULT_BENCHMARK)}指数收盘价（价格指数，不含分红），"
-                    "与等权方案按重叠交易日对齐；alpha 为年化口径，未做风格因子归因。"
-                )
-            else:
-                benchmark_note = (stats or {}).get("error") or benchmark_note
+            benchmark_records.append(record)
+        if benchmark_records:
+            benchmark_note = (
+                "基准为指数收盘价（价格指数，不含分红），与等权方案按重叠交易日对齐；"
+                "alpha 为年化口径，未做风格因子归因。三个指数的差别本身就是信息："
+                "同期哪个风格占优，会让「超额」的符号反过来。"
+            )
     except Exception as exc:  # 基准缺失不得阻断组合页
         benchmark_note = f"指数基准计算失败：{type(exc).__name__}: {exc}"
+
+    # 归因：把「相对池内等权」的差异拆成板块配置与板块内选股
+    attribution: List[Dict[str, Any]] = []
+    for key, label in (("score", "评分加权"), ("inverse_vol", "逆波动加权")):
+        try:
+            item = _attribution(weight_tables[key], meta, rets_total, label)
+            if item:
+                item["scheme"] = key
+                attribution.append(item)
+        except Exception:
+            continue
 
     return {
         "ok": True,
@@ -277,6 +369,7 @@ def build_portfolio(
         "holdings": holdings,
         "benchmark_records": benchmark_records,
         "benchmark_note": benchmark_note,
+        "attribution": attribution,
         "sector_concentration": _sector_concentration(main_w, meta),
         "top_correlations": _top_correlations(rets),
         "rebalance_note": "权重按生成日的评分与波动计算，之后不再调整；真实组合需要定期再平衡，这里衡量的是分散效果而非择时能力。",

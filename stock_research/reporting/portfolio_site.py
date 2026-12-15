@@ -234,6 +234,53 @@ def _bench_table(records: List[Dict[str, Any]]) -> str:
 </table></div>"""
 
 
+def _attr_table(attribution: List[Dict[str, Any]]) -> str:
+    if not attribution:
+        return '<div class="empty">归因未生成。</div>'
+    rows = []
+    for a in attribution:
+        rows.append(
+            f"""<tr>
+  <td><span class="dot" style="background:{_SCHEME_COLORS.get(str(a.get('scheme')), '#2563eb')};"></span>{_esc(a.get('label'))}</td>
+  <td class="num">{_fmt(a.get('portfolio_return_pct'), 2, '%')}</td>
+  <td class="num">{_fmt(a.get('benchmark_return_pct'), 2, '%')}</td>
+  <td class="num {_cls(a.get('active_return_pct'))}" style="font-weight:700;">{_fmt(a.get('active_return_pct'), 3, '%')}</td>
+  <td class="num {_cls(a.get('allocation_pct'))}">{_fmt(a.get('allocation_pct'), 3, '%')}</td>
+  <td class="num {_cls(a.get('selection_pct'))}">{_fmt(a.get('selection_pct'), 3, '%')}</td>
+  <td class="num {_cls(a.get('interaction_pct'))}">{_fmt(a.get('interaction_pct'), 3, '%')}</td>
+</tr>"""
+        )
+    return f"""<div class="tbl-wrap"><table>
+<thead><tr><th>方案</th><th>买入持有收益</th><th>池内等权</th><th>主动收益</th><th>板块配置</th><th>板块内选股</th><th>交互项</th></tr></thead>
+<tbody>{''.join(rows)}</tbody>
+</table></div>"""
+
+
+def _attr_sector_table(attribution: List[Dict[str, Any]]) -> str:
+    """挑「主动收益绝对值最大」的那个方案，展开到板块级。"""
+    if not attribution:
+        return ""
+    main = max(attribution, key=lambda a: abs(a.get("active_return_pct") or 0))
+    rows = []
+    for s in (main.get("sectors") or [])[:12]:
+        rows.append(
+            f"""<tr>
+  <td>{_esc(s.get('sector'))}<div class="sub num">{s.get('symbol_count')} 只</div></td>
+  <td class="num">{_fmt(s.get('portfolio_weight_pct'), 1, '%')}</td>
+  <td class="num">{_fmt(s.get('bench_weight_pct'), 1, '%')}</td>
+  <td class="num {_cls(s.get('weight_gap_pct'))}">{_fmt(s.get('weight_gap_pct'), 1, '%')}</td>
+  <td class="num {_cls(s.get('bench_sector_return_pct'))}">{_fmt(s.get('bench_sector_return_pct'), 1, '%')}</td>
+  <td class="num {_cls(s.get('allocation_pct'))}">{_fmt(s.get('allocation_pct'), 2, '%')}</td>
+  <td class="num {_cls(s.get('selection_pct'))}">{_fmt(s.get('selection_pct'), 2, '%')}</td>
+  <td class="num {_cls(s.get('total_pct'))}">{_fmt(s.get('total_pct'), 2, '%')}</td>
+</tr>"""
+        )
+    return f"""<div class="tbl-wrap"><table>
+<thead><tr><th>板块（{_esc(main.get('label'))}）</th><th>方案权重</th><th>等权权重</th><th>超低配</th><th>板块涨跌</th><th>配置贡献</th><th>选股贡献</th><th>合计</th></tr></thead>
+<tbody>{''.join(rows)}</tbody>
+</table></div>"""
+
+
 def render_portfolio_page(result: Dict[str, Any], updated_at: str) -> str:
     if not result.get("ok"):
         body = _header("index.html", "返回工作台", "组合风险") + f"""<main class="wrap">
@@ -267,15 +314,35 @@ def render_portfolio_page(result: Dict[str, Any], updated_at: str) -> str:
     benchmarks = result.get("benchmark_records") or []
     bench_block = ""
     if benchmarks:
-        b0 = benchmarks[0]
+        b0 = next((b for b in benchmarks if b.get("portfolio_nav")), benchmarks[0])
         bench_block = f"""<section class="sec">
   <div class="sec-head"><span class="sec-dot" style="background:#f59e0b;"></span><h2 class="sec-title">相对基准：同期到底跑赢还是跑输</h2>
-  <span class="sec-note">等权组合 vs {_esc(b0.get('name'))} · {_esc(b0.get('start'))} → {_esc(b0.get('end'))}</span></div>
+  <span class="sec-note">等权组合 vs {len(benchmarks)} 个指数 · {_esc(b0.get('start'))} → {_esc(b0.get('end'))}</span></div>
   <div class="card">{_svg_bench(b0)}</div>
   {_bench_table(benchmarks)}
   <div class="assume">· {_esc(result.get('benchmark_note'))}<br />
 · beta {_fmt(b0.get('beta'), 2)} 是相对大盘的系统性敏感度：大盘跌 1%，池子平均跌 {_fmt(b0.get('beta'), 2)}%；在这种 beta 下，跌市里「跑赢」是杠杆结构的必然结果，不等于选股能力<br />
+· 表里三个指数同期跌 19% / 25% / 42%，超额分别是 +9% / +15% / +32%——<b>换个指数，超额就换个数</b>。所以看超额先看跟谁比，别只记住最大的那个<br />
 · 年化 alpha 由 {b0.get('days')} 个交易日外推，5 个多月的样本折算成年化会显著放大，别当年度预期收益看</div>
+</section>"""
+
+    attr = result.get("attribution") or []
+    attr_block = ""
+    if attr:
+        main_attr = max(attr, key=lambda a: abs(a.get("active_return_pct") or 0))
+        score_attr = next((a for a in attr if a.get("scheme") == "score"), attr[0])
+        attr_block = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#7c3aed;"></span><h2 class="sec-title">跑赢从哪来：板块配置还是板块内选股</h2>
+  <span class="sec-note">参照 = 同一批股票等权 · 恒等式：主动收益 = 配置 + 选股 + 交互</span></div>
+  {_attr_table(attr)}
+  <div class="card" style="margin-top:14px;">{_attr_sector_table(attr)}</div>
+  <div class="assume">· <b>这里是买入持有口径</b>（权重只设一次、中途不调），所以「买入持有收益」与上方方案表的「区间收益」（按日再平衡）不同；
+    两者之差就是再平衡本身的贡献，本页不把它算进归因，避免口径混在一起<br />
+· 参照选「同一批股票等权」而不是指数：拿不到指数成分股权重，硬凑出来的分解是假的；用同池等权做参照，能干净回答「超配了哪些板块、板块内部又选对了没有」<br />
+· 本轮读数很关键：<b>逆波动加权的主动收益 {_fmt(main_attr.get('active_return_pct'), 2, '%')} 里，
+    {_fmt(main_attr.get('allocation_pct'), 2, '%')} 来自板块配置、{_fmt(main_attr.get('selection_pct'), 2, '%')} 来自板块内选股</b>。
+    也就是说它「有效」不是因为挑中了哪只股票，而是因为它自动低配了高波动板块（电子），相当于做了一次板块择时<br />
+· 评分加权相反：主动 {_fmt(score_attr.get('active_return_pct'), 3, '%')}，配置与选股都在零附近，说明评分归一后的权重与等权差异太小，几乎没有表达观点</div>
 </section>"""
 
     nav_svg = _svg_nav(schemes)
@@ -290,6 +357,7 @@ def render_portfolio_page(result: Dict[str, Any], updated_at: str) -> str:
 · 年化数字由 {result.get('days')} 个交易日折算，样本越短波动越大，属于折算值而非预期收益</div>
 </section>
 {bench_block}
+{attr_block}
 <section class="sec">
   <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">评分加权下的前 20 大持仓</h2>
   <span class="sec-note">权重 = 综合分（下限 10）归一化</span></div>

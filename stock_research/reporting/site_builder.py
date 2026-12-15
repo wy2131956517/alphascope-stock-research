@@ -851,6 +851,14 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 }
                 for b in (portfolio_result.get("benchmark_records") or [])
             ],
+            "attribution": [
+                {
+                    k: a.get(k)
+                    for k in ("label", "scheme", "portfolio_return_pct", "benchmark_return_pct",
+                              "active_return_pct", "allocation_pct", "selection_pct", "interaction_pct")
+                }
+                for a in (portfolio_result.get("attribution") or [])
+            ],
             "schemes": [
                 {k: s.get(k) for k in ("scheme", "label", "total_return_pct", "ann_vol_pct", "sharpe", "max_drawdown_pct")}
                 for s in (portfolio_result.get("schemes") or [])
