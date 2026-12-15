@@ -430,11 +430,20 @@ def _dedupe_latest_stock_jsons(
         sup_list = t.get("support_levels") or []
         res_list = t.get("resistance_levels") or []
         td_lbl = (t.get("td_sequential") or {}).get("label", "")
+        tc = tk.get("tencent_code") or ""
+        if not tc:
+            if tk["market"] == "A":
+                tc = ("sh" if str(tk["symbol"]).startswith(("6", "9")) else ("bj" if str(tk["symbol"]).startswith(("8", "4", "92")) else "sz")) + str(tk["symbol"])
+            elif tk["market"] == "HK":
+                tc = "hk" + str(tk["symbol"]).zfill(5)
+            elif tk["market"] == "US":
+                tc = "us" + str(tk["symbol"]).upper()
 
         items.append(
             {
                 "key": key,
                 "symbol": tk["symbol"],
+                "tencent_code": tc,
                 "name": tk["name"],
                 "market": tk["market"],
                 "board": _board_tag(tk["market"], tk["symbol"]),
@@ -443,6 +452,10 @@ def _dedupe_latest_stock_jsons(
                 "industry": cn_ind,
                 "watchlist_order": watchlist_order.get(key, 999),
                 "price": q["price"],
+                "base_price": q["price"],
+                "base_pe_ttm": v.get("pe_ttm"),
+                "fair_value_mid": v.get("fair_value_mid"),
+                "ma20": t.get("ma20"),
                 "change_pct": q.get("change_pct"),
                 "market_cap_yi": mcap_yi,
                 "overall_score": data["overall_score"],
@@ -1117,6 +1130,8 @@ table.fin-table tbody td.center {{ text-align: center; }}
     </div>
 
     <div class="tb-actions">
+      <button id="live-toggle" class="icon-btn" type="button" title="每15秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
+      <button id="live-refresh" class="icon-btn" type="button" title="立即刷新最新实盘股价">🔄</button>
       <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
         <button class="seg-item active" data-view="table">📋 列表</button>
         <button class="seg-item" data-view="cards">🃏 卡片</button>
@@ -1221,7 +1236,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <section id="table-view" class="table-card">
       <div class="table-meta">
         <span id="count-hint" class="num">共显示 {len(stocks)} 只 · 点击整行进入深度研报，点击列头 <strong>▾</strong> 按 Excel 筛选</span>
-        <span class="num">实盘更新：{_esc(updated_at)}</span>
+        <span id="live-status" class="num">研报基准：{_esc(updated_at)}</span>
       </div>
       <div class="table-scroll">
         <table id="main-table" class="fin-table">
@@ -2120,6 +2135,95 @@ try {{
 }} catch (e) {{}}
 document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
 applyView(activeView, false);
+
+/* ================= 网页端 0-Token 盘中实时行情自动刷新 ================= */
+let liveAuto = true;
+let liveTimer = null;
+const LIVE_BASE_TIME = {json.dumps(updated_at)};
+
+function loadQtBatch(codes) {{
+  return new Promise(resolve => {{
+    if (!codes.length) {{ resolve(); return; }}
+    const sc = document.createElement('script');
+    sc.charset = 'gbk';
+    sc.src = 'https://qt.gtimg.cn/q=' + codes.join(',') + '&_t=' + Date.now();
+    sc.onload = () => {{ sc.remove(); resolve(); }};
+    sc.onerror = () => {{ sc.remove(); resolve(); }};
+    document.head.appendChild(sc);
+  }});
+}}
+
+async function fetchLiveQuotes(manual = false) {{
+  const statusEl = document.getElementById('live-status');
+  const codes = Array.from(new Set(STOCKS.map(s => s.tencent_code).filter(Boolean)));
+  if (!codes.length) return;
+  if (manual && statusEl) statusEl.textContent = '⏳ 正在拉取实盘最新报价...';
+
+  const batches = [];
+  for (let i = 0; i < codes.length; i += 25) batches.push(codes.slice(i, i + 25));
+  await Promise.all(batches.map(loadQtBatch));
+
+  let updatedCnt = 0;
+  STOCKS.forEach(s => {{
+    const raw = window['v_' + s.tencent_code];
+    if (!raw || typeof raw !== 'string') return;
+    const p = raw.split('~');
+    const livePx = parseFloat(p[3]);
+    const prevClose = parseFloat(p[4]);
+    if (!livePx || livePx <= 0 || Number.isNaN(livePx)) return;
+    s.price = livePx;
+    if (prevClose && prevClose > 0 && !Number.isNaN(prevClose)) {{
+      s.change_pct = Number((((livePx - prevClose) / prevClose) * 100).toFixed(2));
+    }}
+    if (s.fair_value_mid && s.fair_value_mid > 0) {{
+      s.upside_pct = Number((((s.fair_value_mid - livePx) / livePx) * 100).toFixed(1));
+    }}
+    if (s.base_pe_ttm && s.base_price && s.base_price > 0) {{
+      s.pe_ttm = Number((s.base_pe_ttm * (livePx / s.base_price)).toFixed(2));
+    }}
+    if (s.ma20 && s.ma20 > 0) {{
+      s.bias20_pct = Number((((livePx - s.ma20) / s.ma20) * 100).toFixed(2));
+    }}
+    updatedCnt += 1;
+  }});
+
+  if (updatedCnt > 0) {{
+    renderAll();
+    const nowStr = new Date().toTimeString().slice(0, 8);
+    if (statusEl) {{
+      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 实时行情已同步（${{updatedCnt}}只）</span> · ${{nowStr}} ｜ 研报基准：${{esc(LIVE_BASE_TIME)}}`;
+    }}
+  }}
+}}
+
+function syncLiveTimer() {{
+  if (liveTimer) {{ clearInterval(liveTimer); liveTimer = null; }}
+  const btn = document.getElementById('live-toggle');
+  if (btn) btn.textContent = liveAuto ? '🟢 实时: 开' : '⏸️ 实时: 关';
+  if (liveAuto) {{
+    liveTimer = setInterval(() => {{
+      if (!document.hidden) fetchLiveQuotes(false);
+    }}, 15000);
+  }}
+}}
+
+const liveToggleBtn = document.getElementById('live-toggle');
+if (liveToggleBtn) {{
+  liveToggleBtn.addEventListener('click', () => {{
+    liveAuto = !liveAuto;
+    try {{ localStorage.setItem('alphascope_live', liveAuto ? '1' : '0'); }} catch (e) {{}}
+    syncLiveTimer();
+    if (liveAuto) fetchLiveQuotes(true);
+  }});
+}}
+const liveRefBtn = document.getElementById('live-refresh');
+if (liveRefBtn) liveRefBtn.addEventListener('click', () => fetchLiveQuotes(true));
+
+try {{
+  if (localStorage.getItem('alphascope_live') === '0') liveAuto = false;
+}} catch (e) {{}}
+syncLiveTimer();
+if (liveAuto) setTimeout(() => fetchLiveQuotes(false), 300);
 </script>
 </body>
 </html>"""
