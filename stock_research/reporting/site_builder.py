@@ -323,7 +323,7 @@ def _extract_html_title(html_text: str, fallback: str) -> str:
 
 def _dedupe_latest_stock_jsons(
     reports_dir: Path, cross_file_by_sym: Dict[str, str]
-) -> Tuple[List[Dict[str, Any]], Dict[str, str], Dict[str, str]]:
+) -> Tuple[List[Dict[str, Any]], Dict[str, str], Dict[str, str], Dict[str, Any]]:
     """读取 reports/ 下每个标的最新 JSON 研报快照，并构建 A+H 配对关系与中文领域。"""
     latest_by_key: Dict[str, tuple[str, Dict[str, Any], Path]] = {}
     for jp in sorted(reports_dir.glob("*.json")):
@@ -402,6 +402,7 @@ def _dedupe_latest_stock_jsons(
             sibling_key_map.setdefault(keys[1], keys[0])
 
     items: List[Dict[str, Any]] = []
+    market_snapshot: Dict[str, Any] = {}
     for key, (_gen, data, html_peer) in latest_by_key.items():
         tk = data["ticker"]
         q = data["quote"]
@@ -411,6 +412,16 @@ def _dedupe_latest_stock_jsons(
         r = data["risk"]
         p = data["action_plan"]
         takeaways = data.get("quick_takeaways") or []
+        sf_ex_snap = (data.get("sentiment_flow") or {}).get("extras") or {}
+        if not market_snapshot and sf_ex_snap.get("sector_rotation"):
+            srot = sf_ex_snap["sector_rotation"]
+            b_list = sorted((srot.get("boards") or {}).values(), key=lambda x: float(x.get("chg_pct") or 0), reverse=True)
+            market_snapshot = {
+                "breadth": sf_ex_snap.get("market_breadth") or {},
+                "top_sectors": b_list[:8],
+                "bottom_sectors": list(reversed(b_list[-8:])) if len(b_list) >= 8 else [],
+                "total_boards": srot.get("total_boards") or len(b_list),
+            }
 
         raw_ind = tk.get("industry") or q.get("industry") or ""
         cn_ind = _normalize_industry(raw_ind, tk["market"], tk["symbol"], cn_ind_map, name_ind_map, tk["name"])
@@ -537,7 +548,7 @@ def _dedupe_latest_stock_jsons(
             }
         )
     items.sort(key=lambda x: x["overall_score"], reverse=True)
-    return items, sibling_key_map, cross_file_by_key
+    return items, sibling_key_map, cross_file_by_key, market_snapshot
 
 
 def _collect_comparison_pages(reports_dir: Path) -> List[Dict[str, str]]:
@@ -585,7 +596,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             if len(parts) >= 2:
                 cross_file_by_sym[parts[1]] = c["file"]
 
-    stocks, sibling_key_map, cross_file_by_key = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
+    stocks, sibling_key_map, cross_file_by_key, market_snapshot = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
     stock_by_key = {s["key"]: s for s in stocks}
 
     # 预先缓存每份 cross_*.html 提取出的核心卡片与图表数据
@@ -629,6 +640,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks),
         "comparison_count": 0,
+        "market_snapshot": market_snapshot,
         "stocks": stocks,
         "comparisons": [],
     }
@@ -638,7 +650,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
 
     index_path = out_root / "index.html"
     index_path.write_text(
-        _render_portal_index(stocks, comparisons, manifest["generated_at"]),
+        _render_portal_index(stocks, comparisons, manifest["generated_at"], market_snapshot),
         encoding="utf-8",
     )
     return index_path
@@ -648,6 +660,7 @@ def _render_portal_index(
     stocks: List[Dict[str, Any]],
     comparisons: List[Dict[str, str]],
     updated_at: str,
+    market_snapshot: Optional[Dict[str, Any]] = None,
 ) -> str:
     avg_score = round(sum(s["overall_score"] for s in stocks) / len(stocks), 1) if stocks else 0.0
     buy_cnt = sum(1 for s in stocks if s["rating"] in ("强烈推荐", "建议买入"))
@@ -1133,7 +1146,9 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <div class="logo"><span class="logo-mark">A</span>AlphaScope</div>
       <nav class="nav-tabs" role="tablist">
         <button class="ntab active" data-ptab="stocks">自选看盘</button>
-        <button class="ntab" data-ptab="monitor">📡 今日买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
+        <button class="ntab" data-ptab="monitor">📡 买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
+        <button class="ntab" data-ptab="analyze">🔍 即时诊股</button>
+        <button class="ntab" data-ptab="pk">⚖️ 多股PK <span id="pk-badge" class="ah-tag" style="margin-left:3px;display:none;">0</span></button>
         <button class="ntab" data-ptab="quad">质量×估值</button>
       </nav>
     </div>
@@ -1159,6 +1174,11 @@ table.fin-table tbody td.center {{ text-align: center; }}
 <main class="wrap">
   <!-- 面板 1：自选看盘主工作台 -->
   <div id="pp-stocks" class="ppanel active">
+    <!-- 1.5 全球主要指数实时温度条（随15秒行情同步） -->
+    <div id="idx-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0;padding:8px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:12px;box-shadow:var(--shadow);">
+      <span class="muted" style="font-weight:700;">🌍 实时大盘：</span>
+      <span id="idx-items" class="num" style="display:flex;gap:14px;flex-wrap:wrap;">加载中...</span>
+    </div>
     <!-- 2. 一目了然的 5 格决策信号卡（点哪格筛哪梯队） -->
     <section class="pulse-grid" id="rating-cards">
       <button type="button" class="pulse-card active" data-rating="ALL">
@@ -1204,6 +1224,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
             <button class="mpill" data-mkt="HK">港股 <span class="num">{hk_cnt}</span></button>
             <button class="mpill" data-mkt="US">美股 <span class="num">{us_cnt}</span></button>
             <button id="ah-only-btn" class="mpill mpill-ah" type="button">⚖️ 仅 A+H <span class="num">{ah_cnt}</span></button>
+            <button id="fav-only-btn" class="mpill" type="button" title="只看网页端收藏的自选股（点击列表左侧 ★ 收藏）">⭐ 我的自选 <span id="fav-cnt" class="num">0</span></button>
           </div>
           <div id="aboard-strip" class="aboard-strip">
             <span class="aboard-title">└ A股细分：</span>
@@ -1291,7 +1312,10 @@ table.fin-table tbody td.center {{ text-align: center; }}
           <strong style="font-size:16.5px;">📡 今日盘中买卖决策监控器</strong>
           <div class="muted" style="font-size:12.5px;margin-top:2px;">结合「15 秒实时股价 × 理想买区 × 短线止损/止盈 × 乖离过热 × K线形态」自动筛选当日最值得买卖的标的</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">买入最低分<input id="mon-min-sc" type="number" value="58" min="30" max="90" class="score-inp num" style="width:46px;"></label>
+          <label class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">过热BIAS≥<input id="mon-max-b20" type="number" value="14" min="5" max="35" class="score-inp num" style="width:46px;">%</label>
+          <button id="mon-sound-btn" class="icon-btn" type="button" title="触发买入或止损预警时播放提示音">🔇 提示音: 关</button>
           <button id="mon-notify-btn" class="icon-btn" type="button" title="开启后，当有新标的触及买入区间或跌破止损位时弹出浏览器桌面通知">🔔 桌面提醒: 关</button>
           <span id="mon-time" class="muted num" style="font-size:12px;">—</span>
         </div>
@@ -1300,10 +1324,53 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <div id="mon-kpi" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;"></div>
 
       <div id="mon-boards" style="display:flex;flex-direction:column;gap:16px;"></div>
+
+      <!-- 行业板块轮动热力榜 -->
+      <div id="sector-rot-box" style="margin-top:18px;"></div>
     </div>
   </div>
 
-  <!-- 面板 3：全景四象限 -->
+  <!-- 面板 3：🔍 网页端任意股票即时诊股（0 Token 直连K线与指标计算） -->
+  <div id="pp-analyze" class="ppanel">
+    <div class="panel" style="margin-top:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div>
+          <strong style="font-size:16.5px;">🔍 全市场任意股票即时诊股（A股 / 港股 / 美股 · 0 Token）</strong>
+          <div class="muted" style="font-size:12.5px;margin-top:2px;">输入任意代码或中文股名（如 <code>招商银行</code>、<code>300750</code>、<code>01810</code>、<code>NVDA</code>），浏览器直接拉取 150 日前复权 K 线计算技术指标与短线买卖信号</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <input id="qa-input" type="search" placeholder="输入股票代码或名称，例如：招商银行 / 宁德时代 / 01810 / NVDA" style="flex:1;min-width:240px;height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:13.5px;outline:none;" />
+        <button id="qa-run-btn" type="button" class="xl-btn primary" style="padding:0 18px;height:38px;font-size:13.5px;">立即诊股</button>
+        <button type="button" class="xl-btn" onclick="runQuickAnalyze('600036')" style="height:38px;">示例：招商银行</button>
+        <button type="button" class="xl-btn" onclick="runQuickAnalyze('300750')" style="height:38px;">示例：宁德时代</button>
+        <button type="button" class="xl-btn" onclick="runQuickAnalyze('01810')" style="height:38px;">示例：小米集团</button>
+      </div>
+      <div id="qa-result">
+        <div class="empty-box" style="padding:32px;">输入上方任意股票代码或名称，即可实时生成 150 日 K线+MACD 图表、技术参数与短线买卖点。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 面板 4：⚖️ 多股横向对比工作台（网页端自选 PK） -->
+  <div id="pp-pk" class="ppanel">
+    <div class="panel" style="margin-top:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div>
+          <strong style="font-size:16.5px;">⚖️ 多股横向对比工作台（PK 台）</strong>
+          <div class="muted" style="font-size:12.5px;margin-top:2px;">可在下方下拉选择或直接在「自选看盘」勾选最多 6 只股票进行同台对比</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="pk-add-sel" class="sort-sel" style="min-width:190px;"><option value="">+ 添加股票到对比...</option></select>
+          <button id="pk-clear-btn" type="button" class="xl-btn">清空对比</button>
+        </div>
+      </div>
+      <div id="pk-body"></div>
+      <div id="pk-chart" style="width:100%;height:340px;margin-top:14px;display:none;"></div>
+    </div>
+  </div>
+
+  <!-- 面板 5：全景四象限 -->
   <div id="pp-quad" class="ppanel">
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
@@ -1324,6 +1391,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
 <script>
 const STOCKS = {json.dumps(stocks, ensure_ascii=False)};
+const MARKET_SNAP = {json.dumps(market_snapshot or {}, ensure_ascii=False)};
 
 const COL_META = {{
   board: {{ label: '板块', type: 'cat', sortKey: 'symbol' }},
@@ -1356,6 +1424,7 @@ let activeMarket = 'ALL';
 let activeABoard = 'ALL';
 let activeRating = 'ALL';
 let activeAHOnly = false;
+let activeFavOnly = false;
 let activeView = 'table';
 let activeDensity = 'clean';   // 'clean' = 9列精简决策（默认）, 'dense' = 16列同花顺全列
 let sortCol = 'overall_score';
@@ -1363,6 +1432,27 @@ let sortDir = 'desc';
 let quadRendered = false;
 const colFilters = {{}};
 let openPopCol = null;
+const favSet = new Set((() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_favs') || '[]'); }} catch (e) {{ return []; }} }})());
+const pkKeys = (() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_pk') || '[]'); }} catch (e) {{ return []; }} }})()
+  .filter(k => STOCKS.some(s => s.key === k));
+if (!pkKeys.length && STOCKS.length >= 3) {{
+  pkKeys.push(STOCKS[0].key, STOCKS[1].key, STOCKS[2].key);
+}}
+function saveFavs() {{ try {{ localStorage.setItem('alphascope_favs', JSON.stringify(Array.from(favSet))); }} catch (e) {{}} }}
+function toggleFav(key, ev) {{
+  if (ev) ev.stopPropagation();
+  if (favSet.has(key)) favSet.delete(key); else favSet.add(key);
+  saveFavs(); renderAll();
+}}
+function togglePk(key, ev) {{
+  if (ev) ev.stopPropagation();
+  const idx = pkKeys.indexOf(key);
+  if (idx >= 0) pkKeys.splice(idx, 1);
+  else if (pkKeys.length < 6) pkKeys.push(key);
+  else alert('最多同时对比 6 只股票');
+  try {{ localStorage.setItem('alphascope_pk', JSON.stringify(pkKeys)); }} catch (e) {{}}
+  renderPk(); renderAll();
+}}
 
 const ratingLight = {{
   '强烈推荐': 'background:#ecfdf5;color:#059669;',
@@ -1442,6 +1532,7 @@ function getFilteredSorted(skipCol = null) {{
     if (activeMarket !== 'ALL' && s.market !== activeMarket) return false;
     if (activeMarket === 'A' && activeABoard !== 'ALL' && s.a_board !== activeABoard) return false;
     if (activeAHOnly && !s.has_cross) return false;
+    if (activeFavOnly && !favSet.has(s.key)) return false;
     if (!matchRating(s.rating)) return false;
     if (sMin !== null && Number(s.overall_score) < sMin) return false;
     if (sMax !== null && Number(s.overall_score) > sMax) return false;
@@ -1708,11 +1799,15 @@ function renderAll() {{
         const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
         const smMacd = shortMacd(s.macd_signal);
         const patHint = (s.top_pattern && s.top_pattern !== '常态震荡') ? ` · ${{s.top_pattern}}` : '';
+        const isFav = favSet.has(s.key);
+        const isPk = pkKeys.includes(s.key);
+        const starBtn = `<button type="button" onclick="toggleFav('${{esc(s.key)}}',event)" title="收藏到我的自选" style="border:none;background:transparent;cursor:pointer;padding:0 2px;font-size:13px;color:${{isFav ? '#f59e0b' : 'var(--muted-2)'}};">${{isFav ? '★' : '☆'}}</button>`;
+        const pkBtn = `<button type="button" onclick="togglePk('${{esc(s.key)}}',event)" title="加入/移出多股PK" style="border:1px solid ${{isPk ? 'var(--brand)' : 'var(--line)'}};background:${{isPk ? 'var(--brand-soft)' : 'transparent'}};color:${{isPk ? 'var(--brand)' : 'var(--muted)'}};border-radius:4px;font-size:10px;padding:0 4px;cursor:pointer;margin-left:3px;">${{isPk ? '✓PK' : '+PK'}}</button>`;
 
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
-          <td class="center num muted">${{rowNum}}</td>
+          <td class="center num muted">${{starBtn}}${{rowNum}}</td>
           <td class="left">
-            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}</div>
+            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}${{pkBtn}}</div>
             <div class="cell-sub num" style="display:flex;align-items:center;gap:5px;"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</div>
           </td>
           <td class="left"><span class="ind-tag" title="${{esc(s.industry)}}">${{esc(s.industry)}}</span></td>
@@ -1910,6 +2005,10 @@ function renderAll() {{
 
   renderActiveChips();
   renderMonitor();
+  const fc = document.getElementById('fav-cnt');
+  if (fc) fc.textContent = String(favSet.size);
+  const pkb = document.getElementById('pk-badge');
+  if (pkb) {{ pkb.textContent = String(pkKeys.length); pkb.style.display = pkKeys.length ? 'inline-flex' : 'none'; }}
 }}
 
 /* ================= Excel 列头筛选弹窗 ================= */
@@ -2073,6 +2172,14 @@ document.getElementById('ah-only-btn').addEventListener('click', function() {{
   this.classList.toggle('active', activeAHOnly);
   renderAll();
 }});
+const favBtn = document.getElementById('fav-only-btn');
+if (favBtn) {{
+  favBtn.addEventListener('click', function() {{
+    activeFavOnly = !activeFavOnly;
+    this.classList.toggle('active', activeFavOnly);
+    renderAll();
+  }});
+}}
 
 document.querySelectorAll('#rating-cards .pulse-card').forEach(btn => {{
   btn.addEventListener('click', () => {{
@@ -2100,6 +2207,8 @@ document.querySelectorAll('.ntab').forEach(btn => {{
         const el = document.getElementById('portal-quad');
         if (el && el.classList.contains('js-plotly-plot')) Plotly.Plots.resize(el);
       }});
+    }} else if (target === 'pk') {{
+      requestAnimationFrame(renderPk);
     }}
   }});
 }});
@@ -2123,13 +2232,30 @@ document.querySelectorAll('#view-switch .seg-item').forEach(btn => {{
 function applyDensity(d, save = true) {{
   activeDensity = (d === 'dense' || d === 'tech') ? d : 'clean';
   let monNotifyOn = false;
+let monSoundOn = false;
 const notifiedKeys = new Set();
+
+function playBeep() {{
+  try {{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.08;
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => {{ osc.stop(); ctx.close(); }}, 180);
+  }} catch (e) {{}}
+}}
 
 function evaluateMonitorSignals() {{
   const buyNow = [];
   const watchNear = [];
   const sellTp = [];
   const stopAlert = [];
+  const minBuySc = parseNumInput(document.getElementById('mon-min-sc')?.value) ?? 58;
+  const maxB20 = parseNumInput(document.getElementById('mon-max-b20')?.value) ?? 14;
 
   STOCKS.forEach(s => {{
     const px = Number(s.price || 0);
@@ -2142,7 +2268,7 @@ function evaluateMonitorSignals() {{
     const stTp = s.st_tp ? Number(s.st_tp) : null;
     const bh = s.buy_high ? Number(s.buy_high) : null;
     const bl = s.buy_low ? Number(s.buy_low) : null;
-    const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= 58);
+    const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= minBuySc);
     const isSellRating = (s.rating === '谨慎减持' || s.rating === '回避');
 
     // 1. 触发止损警报（优先级最高）
@@ -2161,7 +2287,7 @@ function evaluateMonitorSignals() {{
       sellTp.push({{ s, tag: '触及短线止盈', reason: `现价接近/突破短线止盈目标 ${{stTp.toFixed(2)}}，建议分批落袋` }});
       return;
     }}
-    if (b20 >= 14.0 || rsi >= 74.0 || j >= 100) {{
+    if (b20 >= maxB20 || rsi >= 74.0 || j >= 100) {{
       sellTp.push({{ s, tag: '短线过热高抛', reason: `20日乖离 ${{fmt(b20,'%',1,true)}} / RSI ${{rsi.toFixed(0)}} / J ${{j.toFixed(0)}}，严防回踩兑现` }});
       return;
     }}
@@ -2208,16 +2334,17 @@ function renderMonitor() {{
     strip.innerHTML = `<span class="t-pill t-bull">📡 今日可买/低吸 (${{buyNow.length}})</span><span>${{buyNames}}${{buyNow.length > 4 ? ' 等' : ''}}</span><span class="muted">|</span><span class="t-pill t-bear">高抛/止损预警 (${{sellTp.length + stopAlert.length}})</span><span>${{sellNames}}</span>`;
   }}
 
-  // 2. 桌面通知提醒（仅首次触发）
-  if (monNotifyOn && 'Notification' in window && Notification.permission === 'granted') {{
-    [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
-      const k = item.s.key + ':' + item.tag;
-      if (!notifiedKeys.has(k)) {{
-        notifiedKeys.add(k);
+  // 2. 桌面通知 & 提示音（仅首次触发）
+  [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
+    const k = item.s.key + ':' + item.tag;
+    if (!notifiedKeys.has(k)) {{
+      notifiedKeys.add(k);
+      if (monSoundOn) playBeep();
+      if (monNotifyOn && 'Notification' in window && Notification.permission === 'granted') {{
         try {{ new Notification(`AlphaScope 监控提醒：${{item.s.name}}`, {{ body: `${{item.tag}} · 现价 ${{item.s.price}} | ${{item.reason}}` }}); }} catch (e) {{}}
       }}
-    }});
-  }}
+    }}
+  }});
 
   const monTime = document.getElementById('mon-time');
   if (monTime) monTime.textContent = '监控刷新：' + new Date().toTimeString().slice(0, 8);
@@ -2262,7 +2389,31 @@ function renderMonitor() {{
     buildBoard('🟢 今日建议买入 / 触及买区 / 多头低吸', buyNow, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
     buildBoard('🔴 今日建议高抛止盈 / 过热防追高 / 减持池', sellTp, 't-warn', '当前暂无触发止盈或严重过热标的。') +
     buildBoard('🟡 临近击球区 / 变盘埋伏观察池', watchNear, 't-neu', '暂无临近买区或收口变盘标的。');
+
+  const srotEl = document.getElementById('sector-rot-box');
+  if (srotEl && MARKET_SNAP && (MARKET_SNAP.top_sectors || []).length) {{
+    const topB = (MARKET_SNAP.top_sectors || []).map(x => `<span class="t-pill t-bull" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}} (领涨:${{esc(x.leader_name || '—')}})</span>`).join('');
+    const botB = (MARKET_SNAP.bottom_sectors || []).map(x => `<span class="t-pill t-bear" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}}</span>`).join('');
+    srotEl.innerHTML = `<div style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface);">
+      <div style="font-weight:800;font-size:14.5px;margin-bottom:8px;">🔄 全市场行业板块轮动热力榜（共 ${{MARKET_SNAP.total_boards || 70}} 个行业）</div>
+      <div style="margin-bottom:6px;"><strong style="font-size:12px;color:var(--up);">🔥 领涨主线前8：</strong>${{topB}}</div>
+      <div><strong style="font-size:12px;color:var(--down);">❄️ 轮动走弱前8：</strong>${{botB}}</div>
+    </div>`;
+  }}
 }}
+
+const monSoundBtn = document.getElementById('mon-sound-btn');
+if (monSoundBtn) {{
+  monSoundBtn.addEventListener('click', () => {{
+    monSoundOn = !monSoundOn;
+    monSoundBtn.textContent = monSoundOn ? '🔊 提示音: 开' : '🔇 提示音: 关';
+    if (monSoundOn) playBeep();
+  }});
+}}
+['mon-min-sc', 'mon-max-b20'].forEach(id => {{
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', renderMonitor);
+}});
 
 const monNotifyBtn = document.getElementById('mon-notify-btn');
 if (monNotifyBtn) {{
@@ -2348,13 +2499,30 @@ try {{
   }}
 }} catch (e) {{}}
 let monNotifyOn = false;
+let monSoundOn = false;
 const notifiedKeys = new Set();
+
+function playBeep() {{
+  try {{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.08;
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => {{ osc.stop(); ctx.close(); }}, 180);
+  }} catch (e) {{}}
+}}
 
 function evaluateMonitorSignals() {{
   const buyNow = [];
   const watchNear = [];
   const sellTp = [];
   const stopAlert = [];
+  const minBuySc = parseNumInput(document.getElementById('mon-min-sc')?.value) ?? 58;
+  const maxB20 = parseNumInput(document.getElementById('mon-max-b20')?.value) ?? 14;
 
   STOCKS.forEach(s => {{
     const px = Number(s.price || 0);
@@ -2367,7 +2535,7 @@ function evaluateMonitorSignals() {{
     const stTp = s.st_tp ? Number(s.st_tp) : null;
     const bh = s.buy_high ? Number(s.buy_high) : null;
     const bl = s.buy_low ? Number(s.buy_low) : null;
-    const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= 58);
+    const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= minBuySc);
     const isSellRating = (s.rating === '谨慎减持' || s.rating === '回避');
 
     // 1. 触发止损警报（优先级最高）
@@ -2386,7 +2554,7 @@ function evaluateMonitorSignals() {{
       sellTp.push({{ s, tag: '触及短线止盈', reason: `现价接近/突破短线止盈目标 ${{stTp.toFixed(2)}}，建议分批落袋` }});
       return;
     }}
-    if (b20 >= 14.0 || rsi >= 74.0 || j >= 100) {{
+    if (b20 >= maxB20 || rsi >= 74.0 || j >= 100) {{
       sellTp.push({{ s, tag: '短线过热高抛', reason: `20日乖离 ${{fmt(b20,'%',1,true)}} / RSI ${{rsi.toFixed(0)}} / J ${{j.toFixed(0)}}，严防回踩兑现` }});
       return;
     }}
@@ -2433,16 +2601,17 @@ function renderMonitor() {{
     strip.innerHTML = `<span class="t-pill t-bull">📡 今日可买/低吸 (${{buyNow.length}})</span><span>${{buyNames}}${{buyNow.length > 4 ? ' 等' : ''}}</span><span class="muted">|</span><span class="t-pill t-bear">高抛/止损预警 (${{sellTp.length + stopAlert.length}})</span><span>${{sellNames}}</span>`;
   }}
 
-  // 2. 桌面通知提醒（仅首次触发）
-  if (monNotifyOn && 'Notification' in window && Notification.permission === 'granted') {{
-    [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
-      const k = item.s.key + ':' + item.tag;
-      if (!notifiedKeys.has(k)) {{
-        notifiedKeys.add(k);
+  // 2. 桌面通知 & 提示音（仅首次触发）
+  [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
+    const k = item.s.key + ':' + item.tag;
+    if (!notifiedKeys.has(k)) {{
+      notifiedKeys.add(k);
+      if (monSoundOn) playBeep();
+      if (monNotifyOn && 'Notification' in window && Notification.permission === 'granted') {{
         try {{ new Notification(`AlphaScope 监控提醒：${{item.s.name}}`, {{ body: `${{item.tag}} · 现价 ${{item.s.price}} | ${{item.reason}}` }}); }} catch (e) {{}}
       }}
-    }});
-  }}
+    }}
+  }});
 
   const monTime = document.getElementById('mon-time');
   if (monTime) monTime.textContent = '监控刷新：' + new Date().toTimeString().slice(0, 8);
@@ -2487,7 +2656,31 @@ function renderMonitor() {{
     buildBoard('🟢 今日建议买入 / 触及买区 / 多头低吸', buyNow, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
     buildBoard('🔴 今日建议高抛止盈 / 过热防追高 / 减持池', sellTp, 't-warn', '当前暂无触发止盈或严重过热标的。') +
     buildBoard('🟡 临近击球区 / 变盘埋伏观察池', watchNear, 't-neu', '暂无临近买区或收口变盘标的。');
+
+  const srotEl = document.getElementById('sector-rot-box');
+  if (srotEl && MARKET_SNAP && (MARKET_SNAP.top_sectors || []).length) {{
+    const topB = (MARKET_SNAP.top_sectors || []).map(x => `<span class="t-pill t-bull" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}} (领涨:${{esc(x.leader_name || '—')}})</span>`).join('');
+    const botB = (MARKET_SNAP.bottom_sectors || []).map(x => `<span class="t-pill t-bear" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}}</span>`).join('');
+    srotEl.innerHTML = `<div style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface);">
+      <div style="font-weight:800;font-size:14.5px;margin-bottom:8px;">🔄 全市场行业板块轮动热力榜（共 ${{MARKET_SNAP.total_boards || 70}} 个行业）</div>
+      <div style="margin-bottom:6px;"><strong style="font-size:12px;color:var(--up);">🔥 领涨主线前8：</strong>${{topB}}</div>
+      <div><strong style="font-size:12px;color:var(--down);">❄️ 轮动走弱前8：</strong>${{botB}}</div>
+    </div>`;
+  }}
 }}
+
+const monSoundBtn = document.getElementById('mon-sound-btn');
+if (monSoundBtn) {{
+  monSoundBtn.addEventListener('click', () => {{
+    monSoundOn = !monSoundOn;
+    monSoundBtn.textContent = monSoundOn ? '🔊 提示音: 开' : '🔇 提示音: 关';
+    if (monSoundOn) playBeep();
+  }});
+}}
+['mon-min-sc', 'mon-max-b20'].forEach(id => {{
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', renderMonitor);
+}});
 
 const monNotifyBtn = document.getElementById('mon-notify-btn');
 if (monNotifyBtn) {{
@@ -2529,7 +2722,7 @@ function loadQtBatch(codes) {{
 
 async function fetchLiveQuotes(manual = false) {{
   const statusEl = document.getElementById('live-status');
-  const codes = Array.from(new Set(STOCKS.map(s => s.tencent_code).filter(Boolean)));
+  const codes = Array.from(new Set(STOCKS.map(s => s.tencent_code).filter(Boolean).concat(['sh000001','sz399001','sz399006','hkHSI','usIXIC'])));
   if (!codes.length) return;
   if (manual && statusEl) statusEl.textContent = '⏳ 正在拉取实盘最新报价...';
 
@@ -2568,6 +2761,19 @@ async function fetchLiveQuotes(manual = false) {{
       statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 实时行情已同步（${{updatedCnt}}只）</span> · ${{nowStr}} ｜ 研报基准：${{esc(LIVE_BASE_TIME)}}`;
     }}
   }}
+  const idxDefs = [['sh000001','上证'],['sz399001','深成'],['sz399006','创业板'],['hkHSI','恒生'],['usIXIC','纳指']];
+  const idxEl = document.getElementById('idx-items');
+  if (idxEl) {{
+    idxEl.innerHTML = idxDefs.map(([c, nm]) => {{
+      const raw = window['v_' + c];
+      if (!raw) return `<span class="muted">${{nm}} —</span>`;
+      const p = raw.split('~');
+      const px = parseFloat(p[3]); const prev = parseFloat(p[4]);
+      const chg = prev > 0 ? ((px - prev) / prev * 100) : 0;
+      const cls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      return `<span><strong>${{nm}}</strong> <span class="${{cls}}">${{px.toFixed(2)}} (${{chg > 0 ? '+' : ''}}${{chg.toFixed(2)}}%)</span></span>`;
+    }}).join('');
+  }}
 }}
 
 function syncLiveTimer() {{
@@ -2598,6 +2804,273 @@ try {{
 }} catch (e) {{}}
 syncLiveTimer();
 if (liveAuto) setTimeout(() => fetchLiveQuotes(false), 300);
+
+/* ================= 网页端即时诊股（任意股票 0-Token） ================= */
+function loadScriptVar(src) {{
+  return new Promise(resolve => {{
+    const sc = document.createElement('script');
+    sc.charset = 'gbk';
+    sc.src = src + (src.includes('?') ? '&' : '?') + '_t=' + Date.now();
+    sc.onload = () => {{ sc.remove(); resolve(true); }};
+    sc.onerror = () => {{ sc.remove(); resolve(false); }};
+    document.head.appendChild(sc);
+  }});
+}}
+
+function calcEMA(arr, period) {{
+  const k = 2 / (period + 1);
+  const out = [];
+  let prev = arr[0];
+  for (let i = 0; i < arr.length; i++) {{
+    prev = i === 0 ? arr[0] : (arr[i] * k + prev * (1 - k));
+    out.push(prev);
+  }}
+  return out;
+}}
+
+function calcSMA(arr, period) {{
+  return arr.map((_, i) => {{
+    if (i + 1 < period) return null;
+    let s = 0;
+    for (let j = i - period + 1; j <= i; j++) s += arr[j];
+    return s / period;
+  }});
+}}
+
+window.runQuickAnalyze = async function(overrideQ = null) {{
+  const inp = document.getElementById('qa-input');
+  const q = (overrideQ || (inp ? inp.value : '') || '').trim();
+  const box = document.getElementById('qa-result');
+  if (!q || !box) return;
+  if (overrideQ && inp) inp.value = overrideQ;
+  box.innerHTML = `<div class="empty-box">⏳ 正在直连行情与 150 日 K 线计算「${{esc(q)}}」...</div>`;
+
+  let tc = '';
+  let dispName = q;
+  if (/^(sh|sz|hk|us)[A-Za-z0-9]+$/i.test(q)) {{
+    tc = q.toLowerCase();
+  }} else {{
+    await loadScriptVar('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q));
+    const hint = String(window.v_hint || '');
+    const first = hint.split('^')[0];
+    if (first && first.includes('~')) {{
+      const ps = first.split('~');
+      const mkt = ps[0]; const code = ps[1].split('.')[0];
+      dispName = ps[2] || code;
+      if (mkt === 'sh' || mkt === 'sz' || mkt === 'bj') tc = mkt + code;
+      else if (mkt === 'hk') tc = 'hk' + code.padStart(5, '0');
+      else if (mkt === 'us') tc = 'us' + code.toUpperCase();
+    }}
+  }}
+  if (!tc) {{
+    if (/^\d{{6}}$/.test(q)) tc = (q.startsWith('6') || q.startsWith('9') ? 'sh' : 'sz') + q;
+    else if (/^\d{{5}}$/.test(q)) tc = 'hk' + q;
+    else if (/^[A-Za-z]{{1,5}}$/.test(q)) tc = 'us' + q.toUpperCase();
+  }}
+  if (!tc) {{
+    box.innerHTML = `<div class="empty-box">未找到「${{esc(q)}}」，请尝试输入 6 位 A 股代码、5 位港股代码或美股代码。</div>`;
+    return;
+  }}
+
+  window.__qa_kline = null;
+  await Promise.all([
+    loadScriptVar('https://qt.gtimg.cn/q=' + tc),
+    loadScriptVar(`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${{tc}},day,,,150,qfq&_var=__qa_kline`),
+  ]);
+
+  const qraw = String(window['v_' + tc] || '').split('~');
+  const kroot = (window.__qa_kline && window.__qa_kline.data && window.__qa_kline.data[tc]) || {{}};
+  const krows = kroot.qfqday || kroot.day || [];
+  if (!krows.length) {{
+    box.innerHTML = `<div class="empty-box">未能拉取到 ${{esc(tc)}} 的历史 K 线数据（部分海外/退市代码不支持）。</div>`;
+    return;
+  }}
+
+  const name = (qraw[1] && qraw[1] !== '1') ? qraw[1] : dispName;
+  const sym = tc.slice(2);
+  const mkt = tc.startsWith('hk') ? 'HK' : (tc.startsWith('us') ? 'US' : 'A');
+  const dates = krows.map(r => r[0]);
+  const opens = krows.map(r => parseFloat(r[1]));
+  const closes = krows.map(r => parseFloat(r[2]));
+  const highs = krows.map(r => parseFloat(r[3]));
+  const lows = krows.map(r => parseFloat(r[4]));
+  const vols = krows.map(r => parseFloat(r[5] || 0));
+
+  const livePx = parseFloat(qraw[3]) || closes[closes.length - 1];
+  const prevClose = parseFloat(qraw[4]) || closes[closes.length - 2] || livePx;
+  const chgPct = prevClose > 0 ? ((livePx - prevClose) / prevClose * 100) : 0;
+
+  const ma5 = calcSMA(closes, 5); const ma10 = calcSMA(closes, 10); const ma20 = calcSMA(closes, 20); const ma60 = calcSMA(closes, 60);
+  const ema12 = calcEMA(closes, 12); const ema26 = calcEMA(closes, 26);
+  const dif = ema12.map((v, i) => v - ema26[i]);
+  const dea = calcEMA(dif, 9);
+  const hist = dif.map((v, i) => (v - dea[i]) * 2);
+
+  // RSI14 & KDJ9
+  let avgG = 0, avgL = 0;
+  for (let i = 1; i <= Math.min(14, closes.length - 1); i++) {{
+    const d = closes[i] - closes[i - 1];
+    if (d > 0) avgG += d; else avgL -= d;
+  }}
+  avgG /= 14; avgL /= 14;
+  for (let i = 15; i < closes.length; i++) {{
+    const d = closes[i] - closes[i - 1];
+    avgG = (avgG * 13 + Math.max(0, d)) / 14;
+    avgL = (avgL * 13 + Math.max(0, -d)) / 14;
+  }}
+  const rsi14 = avgL === 0 ? 100 : (100 - 100 / (1 + avgG / avgL));
+
+  let k = 50, d = 50;
+  for (let i = 0; i < closes.length; i++) {{
+    const lo9 = Math.min(...lows.slice(Math.max(0, i - 8), i + 1));
+    const hi9 = Math.max(...highs.slice(Math.max(0, i - 8), i + 1));
+    const rsv = hi9 > lo9 ? ((closes[i] - lo9) / (hi9 - lo9) * 100) : 50;
+    k = 2 / 3 * k + 1 / 3 * rsv;
+    d = 2 / 3 * d + 1 / 3 * k;
+  }}
+  const j = 3 * k - 2 * d;
+
+  const n = closes.length - 1;
+  const m5 = ma5[n], m10 = ma10[n], m20 = ma20[n], m60 = ma60[n];
+  const bias20 = m20 ? ((livePx - m20) / m20 * 100) : 0;
+  const sup20 = Math.min(...lows.slice(-20));
+  const res20 = Math.max(...highs.slice(-20));
+  const trend = (m5 && m10 && m20 && m5 > m10 && m10 > m20 && livePx >= m20) ? '多头排列' : ((m5 && m10 && m20 && m5 < m10 && m10 < m20 && livePx <= m20) ? '空头排列' : '震荡整理');
+  const macdTxt = dif[n] >= 0 ? (dif[n] >= dea[n] ? '零轴上方多头区' : '高位回调死叉区') : (dif[n] >= dea[n] ? '零轴下方反弹金叉区' : '零轴下方空头区');
+  const advice = bias20 >= 14 ? '短线乖离过高（防追高）' : (trend === '多头排列' ? '顺势低吸（回踩MA10参考）' : (j < 10 ? '极度超卖（轻仓博弈反弹）' : '震荡区间高抛低吸'));
+
+  const chgCls = chgPct > 0 ? 'up' : (chgPct < 0 ? 'down' : 'flat');
+  box.innerHTML = `
+    <div style="border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--surface-2);margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div>
+          <strong style="font-size:18px;">${{esc(name)}}</strong> <span class="muted num">${{esc(sym)}} · ${{mkt}}股</span>
+          <span class="${{chgCls}} num" style="font-size:20px;font-weight:800;margin-left:12px;">${{livePx.toFixed(2)}} (${{chgPct > 0 ? '+' : ''}}${{chgPct.toFixed(2)}}%)</span>
+        </div>
+        <button id="qa-add-btn" type="button" class="xl-btn primary">⭐ 加入我的监控列表</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;">
+        <div class="pulse-card" style="cursor:default;padding:10px 12px;"><div class="pulse-top">均线趋势</div><div style="font-weight:800;margin-top:4px;">${{trend}}</div><div class="pulse-sub num">BIAS20 ${{fmt(bias20,'%',1,true)}}</div></div>
+        <div class="pulse-card" style="cursor:default;padding:10px 12px;"><div class="pulse-top">MACD状态</div><div style="font-weight:800;margin-top:4px;">${{macdTxt}}</div><div class="pulse-sub num">柱 ${{hist[n].toFixed(3)}}</div></div>
+        <div class="pulse-card" style="cursor:default;padding:10px 12px;"><div class="pulse-top">KDJ (9,3,3)</div><div style="font-weight:800;margin-top:4px;">J = ${{j.toFixed(1)}}</div><div class="pulse-sub num">K=${{k.toFixed(1)}} D=${{d.toFixed(1)}}</div></div>
+        <div class="pulse-card" style="cursor:default;padding:10px 12px;"><div class="pulse-top">RSI(14)</div><div style="font-weight:800;margin-top:4px;">${{rsi14.toFixed(1)}}</div><div class="pulse-sub">${{rsi14 >= 70 ? '超买偏热' : (rsi14 <= 35 ? '超卖低位' : '中性区')}}</div></div>
+        <div class="pulse-card" style="cursor:default;padding:10px 12px;"><div class="pulse-top">20日支撑/阻力</div><div class="num" style="font-weight:800;margin-top:4px;">${{sup20.toFixed(2)}} / ${{res20.toFixed(2)}}</div><div class="pulse-sub num">MA20 ${{m20 ? m20.toFixed(2) : '—'}}</div></div>
+        <div class="pulse-card" style="cursor:default;padding:10px 12px;"><div class="pulse-top">短线策略</div><div style="font-weight:800;margin-top:4px;color:var(--brand);">${{advice}}</div><div class="pulse-sub">0-Token 即时计算</div></div>
+      </div>
+    </div>
+    <div id="qa-chart" style="width:100%;height:500px;"></div>
+  `;
+
+  document.getElementById('qa-add-btn').addEventListener('click', () => {{
+    const key = `${{mkt}}:${{sym}}`;
+    if (!STOCKS.some(s => s.key === key)) {{
+      STOCKS.unshift({{
+        key, symbol: sym, tencent_code: tc, name, market: mkt, board: mkt === 'HK' ? '港' : (mkt === 'US' ? '美' : 'A'),
+        a_board: 'main', currency: mkt === 'HK' ? 'HKD' : (mkt === 'US' ? 'USD' : 'CNY'), industry: '自选即时加入',
+        watchlist_order: 0, price: livePx, base_price: livePx, ma20: m20, change_pct: Number(chgPct.toFixed(2)),
+        overall_score: 60.0, rating: '逢低关注', action_label: advice, ideal_buy_zone: `${{sup20.toFixed(2)}} ~ ${{(m20 || livePx).toFixed(2)}}`,
+        buy_low: sup20, buy_high: m20 || livePx, stop_loss_price: Number((sup20 * 0.96).toFixed(2)),
+        st_stop: Number((sup20 * 0.96).toFixed(2)), st_tp: Number(res20.toFixed(2)),
+        tech_score: 60.0, trend_status: trend, macd_signal: macdTxt, kdj_j: Number(j.toFixed(1)),
+        rsi14: Number(rsi14.toFixed(1)), bias20_pct: Number(bias20.toFixed(1)), top_pattern: '即时诊股',
+        report_href: '#qa-added'
+      }});
+    }}
+    favSet.add(key);
+    saveFavs(); renderAll();
+    document.getElementById('qa-add-btn').textContent = '✓ 已加入监控与自选';
+  }});
+
+  if (typeof Plotly !== 'undefined') {{
+    const isDark = document.body.classList.contains('dark');
+    Plotly.newPlot('qa-chart', [
+      {{type:'candlestick', name:'日K', x:dates, open:opens, high:highs, low:lows, close:closes, increasing:{{line:{{color:'#dc2626'}}}}, decreasing:{{line:{{color:'#059669'}}}}, xaxis:'x', yaxis:'y'}},
+      {{type:'scatter', mode:'lines', name:'MA5', x:dates, y:ma5, line:{{color:'#f59e0b', width:1.2}}, xaxis:'x', yaxis:'y'}},
+      {{type:'scatter', mode:'lines', name:'MA20', x:dates, y:ma20, line:{{color:'#2563eb', width:1.5}}, xaxis:'x', yaxis:'y'}},
+      {{type:'scatter', mode:'lines', name:'MA60', x:dates, y:ma60, line:{{color:'#7c3aed', width:1.3}}, xaxis:'x', yaxis:'y'}},
+      {{type:'bar', name:'成交量', x:dates, y:vols, marker:{{color:closes.map((c,i) => c >= opens[i] ? 'rgba(220,38,38,0.45)' : 'rgba(5,150,105,0.45)')}}, xaxis:'x', yaxis:'y2'}},
+      {{type:'bar', name:'MACD柱', x:dates, y:hist, marker:{{color:hist.map(v => v >= 0 ? '#dc2626' : '#059669')}}, xaxis:'x', yaxis:'y3'}},
+      {{type:'scatter', mode:'lines', name:'DIF', x:dates, y:dif, line:{{color:'#2563eb', width:1.3}}, xaxis:'x', yaxis:'y3'}},
+      {{type:'scatter', mode:'lines', name:'DEA', x:dates, y:dea, line:{{color:'#f59e0b', width:1.3}}, xaxis:'x', yaxis:'y3'}}
+    ], {{
+      xaxis:{{rangeslider:{{visible:false}}, type:'category', nticks:8}},
+      yaxis:{{domain:[0.44, 1], title:'价格'}},
+      yaxis2:{{domain:[0.24, 0.40], title:'量'}},
+      yaxis3:{{domain:[0.0, 0.20], title:'MACD'}},
+      margin:{{t:24, b:32, l:50, r:16}}, legend:{{orientation:'h', y:1.06}},
+      paper_bgcolor:'transparent', plot_bgcolor: isDark ? '#141c2c' : '#fafbfd',
+      font:{{family:'PingFang SC, Microsoft YaHei, sans-serif', size:11.5, color: isDark ? '#cbd5e1' : '#334155'}}
+    }}, {{responsive:true, displaylogo:false}});
+  }}
+}};
+
+const qaBtn = document.getElementById('qa-run-btn');
+if (qaBtn) qaBtn.addEventListener('click', () => runQuickAnalyze());
+const qaInp = document.getElementById('qa-input');
+if (qaInp) qaInp.addEventListener('keydown', ev => {{ if (ev.key === 'Enter') runQuickAnalyze(); }});
+
+/* ================= ⚖️ 多股横向对比 PK 台 ================= */
+function renderPk() {{
+  const sel = document.getElementById('pk-add-sel');
+  if (sel && sel.options.length <= 1) {{
+    STOCKS.forEach(s => {{
+      const o = document.createElement('option');
+      o.value = s.key;
+      o.textContent = `${{s.name}} (${{s.symbol}} · ${{s.overall_score.toFixed(1)}}分)`;
+      sel.appendChild(o);
+    }});
+    sel.addEventListener('change', () => {{
+      if (sel.value) togglePk(sel.value);
+      sel.value = '';
+    }});
+  }}
+  const clrBtn = document.getElementById('pk-clear-btn');
+  if (clrBtn && !clrBtn.dataset.bound) {{
+    clrBtn.dataset.bound = '1';
+    clrBtn.addEventListener('click', () => {{
+      pkKeys.length = 0;
+      try {{ localStorage.setItem('alphascope_pk', '[]'); }} catch (e) {{}}
+      renderPk(); renderAll();
+    }});
+  }}
+
+  const body = document.getElementById('pk-body');
+  const chEl = document.getElementById('pk-chart');
+  if (!body || !chEl) return;
+  const list = pkKeys.map(k => STOCKS.find(s => s.key === k)).filter(Boolean);
+  if (!list.length) {{
+    body.innerHTML = '<div class="empty-box">暂未选择对比标的，可在上方下拉框添加或去「自选看盘」点击 +PK。</div>';
+    chEl.style.display = 'none';
+    return;
+  }}
+  const rows = [
+    ['行业领域', s => esc(s.industry)],
+    ['现价 / 涨跌', s => `${{Number(s.price).toFixed(2)}} (${{fmt(s.change_pct,'%',2,true)}})`],
+    ['综合评分 / 评级', s => `<strong>${{s.overall_score.toFixed(1)}}</strong> (${{esc(s.rating)}})`],
+    ['基本面 / 估值 / 技术', s => `${{fmt(s.fund_score,'',0)}} / ${{fmt(s.val_score,'',0)}} / ${{fmt(s.tech_score,'',0)}}`],
+    ['PE-TTM / 股息率', s => `${{fmt(s.pe_ttm,'x',1)}} / ${{fmt(s.dividend_yield_pct,'%',2)}}`],
+    ['估值空间', s => fmt(s.upside_pct,'%',1,true)],
+    ['ROE / 净利同比', s => `${{fmt(s.roe_pct,'%',1)}} / ${{fmt(s.profit_yoy_pct,'%',1,true)}}`],
+    ['均线 / MACD / RSI', s => `${{esc(s.trend_status)}} · ${{esc(shortMacd(s.macd_signal))}} · RSI ${{fmt(s.rsi14,'',0)}}`],
+    ['理想买区 / 短线止损', s => `${{esc(s.ideal_buy_zone)}} / ${{fmt(s.st_stop || s.stop_loss_price,'',2)}}`],
+  ];
+  body.innerHTML = `<div style="overflow-x:auto;"><table class="fin-table"><thead><tr><th class="left">对比维度</th>${{list.map(s => `<th class="center">${{esc(s.name)}} <button type="button" onclick="togglePk('${{esc(s.key)}}')" style="border:none;background:transparent;cursor:pointer;color:var(--muted);">×</button></th>`).join('')}}</tr></thead><tbody>${{rows.map(([lbl, fn]) => `<tr><td class="left"><strong>${{lbl}}</strong></td>${{list.map(s => `<td class="center num">${{fn(s)}}</td>`).join('')}}</tr>`).join('')}}</tbody></table></div>`;
+
+  if (typeof Plotly !== 'undefined') {{
+    chEl.style.display = 'block';
+    const isDark = document.body.classList.contains('dark');
+    Plotly.newPlot(chEl, [
+      {{type:'bar', name:'综合分', x:list.map(s=>s.name), y:list.map(s=>s.overall_score), marker:{{color:'#2563eb'}}}},
+      {{type:'bar', name:'基本面', x:list.map(s=>s.name), y:list.map(s=>s.fund_score), marker:{{color:'#059669'}}}},
+      {{type:'bar', name:'估值性价比', x:list.map(s=>s.name), y:list.map(s=>s.val_score), marker:{{color:'#d97706'}}}},
+      {{type:'bar', name:'技术面', x:list.map(s=>s.name), y:list.map(s=>s.tech_score), marker:{{color:'#7c3aed'}}}}
+    ], {{
+      barmode:'group', yaxis:{{range:[0,104], title:'得分'}}, legend:{{orientation:'h', y:1.12}},
+      margin:{{t:32, b:40, l:46, r:16}}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+      font:{{family:'PingFang SC, Microsoft YaHei, sans-serif', size:12, color: isDark ? '#cbd5e1' : '#334155'}}
+    }}, {{responsive:true, displaylogo:false}});
+  }}
+}}
 </script>
 </body>
 </html>"""
