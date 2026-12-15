@@ -580,20 +580,33 @@ class EastmoneyProvider:
         if len(records) < 30:
             mkt_u = market.upper()
             fb_map = {
-                "A": ("sh000300", "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get", "沪深300"),
-                "HK": ("hk02800", "https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get", "恒生指数(02800.HK)"),
-                "US": ("usQQQ.OQ", "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get", "纳斯达克100(QQQ)"),
+                "A": ("sh000300", "fqkline", "沪深300"),
+                "HK": ("hk02800", "hkfqkline", "恒生指数(02800.HK)"),
+                "US": ("usQQQ.OQ", "usfqkline", "纳斯达克100(QQQ)"),
             }
-            tc_code, tc_url, fb_name = fb_map.get(mkt_u, fb_map["A"])
+            tc_code, tc_path, fb_name = fb_map.get(mkt_u, fb_map["A"])
+            k_rows: List[Any] = []
+            # 主站 fqkline 会间歇返回 501，先试镜像站，再退主站
+            for k_host in (
+                f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/{tc_path}/get",
+                f"https://ifzq.gtimg.cn/appstock/app/{tc_path}/get",
+            ):
+                try:
+                    resp = requests.get(
+                        k_host,
+                        params={"param": f"{tc_code},day,,,{limit},qfq"},
+                        headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
+                        timeout=min(self.timeout, 10),
+                    )
+                    if resp.status_code != 200:
+                        continue
+                    d_root = ((resp.json() or {}).get("data") or {}).get(tc_code) or {}
+                    k_rows = d_root.get("qfqday") or d_root.get("day") or []
+                    if k_rows:
+                        break
+                except Exception:
+                    continue
             try:
-                resp = requests.get(
-                    tc_url,
-                    params={"param": f"{tc_code},day,,,{limit},qfq"},
-                    headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
-                    timeout=min(self.timeout, 10),
-                )
-                d_root = ((resp.json() or {}).get("data") or {}).get(tc_code) or {}
-                k_rows = d_root.get("qfqday") or d_root.get("day") or []
                 fb_recs: List[Dict[str, Any]] = []
                 for kr in k_rows:
                     if len(kr) >= 3:

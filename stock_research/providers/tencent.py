@@ -93,37 +93,50 @@ class TencentProvider:
                 if c not in cands:
                     cands.append(c)
             for tc in cands:
+                for k_host in (
+                    "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/usfqkline/get",
+                    "https://ifzq.gtimg.cn/appstock/app/usfqkline/get",
+                ):
+                    try:
+                        resp = requests.get(
+                            k_host,
+                            params={"param": f"{tc},day,,,{limit},qfq"},
+                            headers=self.headers,
+                            timeout=self.timeout,
+                        )
+                        if resp.status_code != 200:
+                            continue
+                        payload = resp.json()
+                        stock_node = (payload.get("data") or {}).get(tc) or {}
+                        got = stock_node.get("qfqday") or stock_node.get("day") or []
+                        if len(got) >= 5:
+                            rows = got
+                            break
+                    except Exception:
+                        continue
+                if rows:
+                    break
+        else:
+            # 主站 fqkline 会间歇返回 501，先试镜像站，再退主站
+            for k_host in (
+                "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get",
+                "https://ifzq.gtimg.cn/appstock/app/fqkline/get",
+            ):
                 try:
                     resp = requests.get(
-                        "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get",
-                        params={"param": f"{tc},day,,,{limit},qfq"},
+                        k_host,
+                        params={"param": f"{code},day,,,{limit},qfq"},
                         headers=self.headers,
                         timeout=self.timeout,
                     )
-                    if resp.status_code != 200:
-                        continue
-                    payload = resp.json()
-                    stock_node = (payload.get("data") or {}).get(tc) or {}
-                    got = stock_node.get("qfqday") or stock_node.get("day") or []
-                    if len(got) >= 5:
-                        rows = got
+                    if resp.status_code == 200:
+                        payload = resp.json()
+                        stock_node = (payload.get("data") or {}).get(code) or {}
+                        rows = stock_node.get("qfqday") or stock_node.get("day") or []
+                    if rows:
                         break
                 except Exception:
-                    continue
-        else:
-            try:
-                resp = requests.get(
-                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
-                    params={"param": f"{code},day,,,{limit},qfq"},
-                    headers=self.headers,
-                    timeout=self.timeout,
-                )
-                if resp.status_code == 200:
-                    payload = resp.json()
-                    stock_node = (payload.get("data") or {}).get(code) or {}
-                    rows = stock_node.get("qfqday") or stock_node.get("day") or []
-            except Exception:
-                rows = []
+                    rows = []
 
         if not rows:
             return []

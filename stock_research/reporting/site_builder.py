@@ -2904,16 +2904,32 @@ window.runQuickAnalyze = async function(overrideQ = null) {{
 
   let tc = '';
   let dispName = q;
-  if (/^(sh|sz|hk|us)[A-Za-z0-9]+$/i.test(q)) {{
-    tc = q.toLowerCase();
+  if (/^(sh|sz|hk|us)[A-Za-z0-9.]+$/i.test(q)) {{
+    const pfx = q.slice(0, 2).toLowerCase();
+    let body = q.slice(2);
+    if (pfx === 'us') {{
+      // 美股行情接口只认大写且不接受交易所后缀（usAAPL 可以，usapl / usAAPL.OQ 都会被判无匹配）
+      body = body.toUpperCase().replace(/\\.(OQ|N|A|AM|PK|US)$/, '');
+    }}
+    tc = pfx + body;
   }} else {{
     await loadScriptVar('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q));
     const hint = String(window.v_hint || '');
-    const first = hint.split('^')[0];
-    if (first && first.includes('~')) {{
-      const ps = first.split('~');
-      const mkt = ps[0]; const code = ps[1].split('.')[0];
-      dispName = ps[2] || code;
+    // 候选里混着指数、权证、分级、ETF，按类型与名称匹配度挑选，避免「腾讯」被解析成腾讯济安指数
+    const cands = hint.split('^').map(s => s.split('~')).filter(p => p.length >= 5 && p[1]);
+    let best = null, bestScore = -1e9;
+    for (const p of cands) {{
+      const type = String(p[4] || ''); const nm = String(p[2] || '');
+      let sc = 0;
+      if (type.indexOf('GP') === 0) sc += 100;
+      if (type === 'ZS' || type === 'QZ' || type === 'LOF' || type === 'FJ') sc -= 60;
+      if (nm === q) sc += 40; else if (nm.indexOf(q) >= 0) sc += 10;
+      if (/etf|购|沽|牛证|熊证|adr/i.test(nm)) sc -= 30;
+      if (sc > bestScore) {{ bestScore = sc; best = p; }}
+    }}
+    if (best) {{
+      const mkt = best[0]; const rawCode = best[1]; const code = rawCode.split('.')[0];
+      dispName = best[2] || code;
       if (mkt === 'sh' || mkt === 'sz' || mkt === 'bj') tc = mkt + code;
       else if (mkt === 'hk') tc = 'hk' + code.padStart(5, '0');
       else if (mkt === 'us') tc = 'us' + code.toUpperCase();
@@ -2930,14 +2946,31 @@ window.runQuickAnalyze = async function(overrideQ = null) {{
   }}
 
   window.__qa_kline = null;
-  await Promise.all([
-    loadScriptVar('https://qt.gtimg.cn/q=' + tc),
-    loadScriptVar(`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${{tc}},day,,,150,qfq&_var=__qa_kline`),
-  ]);
-
+  // 先取行情：美股 K 线必须用行情返回的带后缀代码（如 AAPL.OQ）才能拿到完整日线
+  await loadScriptVar('https://qt.gtimg.cn/q=' + tc);
   const qraw = String(window['v_' + tc] || '').split('~');
-  const kroot = (window.__qa_kline && window.__qa_kline.data && window.__qa_kline.data[tc]) || {{}};
-  const krows = kroot.qfqday || kroot.day || [];
+  let ktc = tc;
+  if (tc.indexOf('us') === 0 && qraw[2] && qraw[2].indexOf('.') > 0) ktc = 'us' + qraw[2].toUpperCase();
+  // K 线多源兜底：腾讯镜像 → 腾讯主站 → 主站不复权（主站 fqkline 会间歇返回 501，必须有退路）
+  const kcands = [];
+  if (ktc.indexOf('us') === 0) {{
+    kcands.push(['proxy.finance.qq.com/ifzqgtimg/appstock/app/usfqkline/get', ktc]);
+    kcands.push(['ifzq.gtimg.cn/appstock/app/usfqkline/get', ktc]);
+  }} else if (ktc.indexOf('hk') === 0) {{
+    kcands.push(['proxy.finance.qq.com/ifzqgtimg/appstock/app/hkfqkline/get', ktc]);
+    kcands.push(['ifzq.gtimg.cn/appstock/app/hkfqkline/get', ktc]);
+  }} else {{
+    kcands.push(['proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get', ktc]);
+    kcands.push(['ifzq.gtimg.cn/appstock/app/fqkline/get', ktc]);
+    kcands.push(['ifzq.gtimg.cn/appstock/app/kline/kline', ktc]);
+  }}
+  let krows = [];
+  for (let ci = 0; ci < kcands.length && !krows.length; ci++) {{
+    window.__qa_kline = null;
+    await loadScriptVar('https://' + kcands[ci][0] + '?param=' + kcands[ci][1] + ',day,,,150,qfq&_var=__qa_kline');
+    const kroot = (window.__qa_kline && window.__qa_kline.data && window.__qa_kline.data[kcands[ci][1]]) || {{}};
+    krows = kroot.qfqday || kroot.day || [];
+  }}
   if (!krows.length) {{
     box.innerHTML = `<div class="empty-box">未能拉取到 ${{esc(tc)}} 的历史 K 线数据（部分海外/退市代码不支持）。</div>`;
     return;
