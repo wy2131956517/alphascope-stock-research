@@ -1,6 +1,9 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+rem 优先使用项目内虚拟环境，缺失时回退到系统 python
+set "PY=python"
+if exist "%~dp0.venv\Scripts\python.exe" set "PY=%~dp0.venv\Scripts\python.exe"
 echo ============================================================
 echo   AlphaScope v4.0 · 一键更新同花顺自选股并上线 (0 Token)
 echo ============================================================
@@ -10,7 +13,7 @@ if "%LIMIT%"=="" set LIMIT=30
 echo.
 echo 正在调用本地完整引擎分析前 %LIMIT% 只自选股（含 A+H 联动、情绪/质押/两融/周期排雷）...
 echo.
-python -u publish_stocks.py --ths-auto --limit %LIMIT% --workers 4 --no-cache --push
+"%PY%" -u publish_stocks.py --ths-auto --limit %LIMIT% --workers 4 --no-cache --push
 echo.
 if %ERRORLEVEL% EQU 0 (
     echo [完成] 全部研报已更新并推送上线！

@@ -7,6 +7,38 @@
 
 ---
 
+## 零、环境准备（项目内 `.venv`，一次性）
+
+本仓库自带 `requirements.txt`，建议在项目内建独立环境，避免污染系统 Python：
+
+```powershell
+# 1. 建环境（推荐 Python 3.12；本机 uv 已自带 3.12.13）
+python -m venv .venv
+
+# 2. 装依赖（国内建议用镜像）
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+# 3. 之后所有命令都用这个解释器
+.\.venv\Scripts\python.exe build_site.py
+.\.venv\Scripts\python.exe run_batch_audit.py --ths-json "E:\同花顺\*\SelfStockInfo.json" --limit 30
+```
+
+四个 `.bat` 一键脚本已自动优先使用 `.venv\Scripts\python.exe`，找不到时才回退系统 `python`，双击即可直接跑。
+
+### 提交前隐私扫描
+
+`privacy_scan.py` 会拦截个人路径（同花顺账户目录、`C:\Users\<名字>`、`/home/<名字>`）与凭据（GitHub / `sk-` / AWS 令牌、私钥、应用密钥），命中即阻止提交，输出里敏感值一律打码。
+
+```powershell
+.\.venv\Scripts\python.exe privacy_scan.py             # 扫描全部已跟踪文件
+.\.venv\Scripts\python.exe privacy_scan.py --staged    # 只扫暂存区
+.\.venv\Scripts\python.exe privacy_scan.py --install-hook   # 装成 pre-commit 钩子，从此每次 commit 自动拦
+```
+
+通配探测写法（如 `E:\同花顺\*\SelfStockInfo.json`）视为合法，不会被误拦。
+
+---
+
 ## 一、三种网页使用方式（0 元免买域名）
 
 1. **直接分享静态投研门户（已部署 GitHub Pages）**：打开上方链接即可在手机或电脑查看全部已调研股票的交互式 K 线、估值足球场、五维雷达图与 A+H 溢价对比；在仓库 **Actions → Run Stock Research & Update Portal** 输入任意新股票名即可远程更新网页。
