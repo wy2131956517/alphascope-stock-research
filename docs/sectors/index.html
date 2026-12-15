@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>板块深度研究 · AlphaScope</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+</style>
+</head>
+<body style="--sector-color:#2563eb;">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
+    <span class="muted" style="font-size:12.5px;font-weight:600;">板块深度研究</span>
+    <a class="back-btn" href="../index.html">← 返回工作台</a>
+  </div>
+</header><main class="wrap">
+<section class="hero" style="--sector-color:#2563eb;">
+  <div class="hero-top">
+    <div>
+      <h1 class="hero-title">板块深度研究</h1>
+      <div class="hero-tag">每个板块一套独立的驱动指标、分析框架与估值口径。先判断行业在哪，再判断个股贵不贵。</div>
+    </div>
+  </div>
+  <div class="stat-row" style="grid-template-columns:repeat(4,1fr);">
+    <div class="stat"><div class="stat-k">覆盖板块</div><div class="stat-v num">20</div></div>
+    <div class="stat"><div class="stat-k">覆盖标的</div><div class="stat-v num">120</div></div>
+    <div class="stat"><div class="stat-k">已接实时驱动</div><div class="stat-v num">5</div></div>
+    <div class="stat"><div class="stat-k">在线驱动指标</div><div class="stat-v num">16</div></div>
+  </div>
+</section>
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#2563eb;"></span><h2 class="sec-title">全部板块</h2>
+  <span class="sec-note">更新于 2026-12-15 18:47</span></div>
+  <div class="grid"><a class="scard" href="oil.html" style="--sector-color:#b45309;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">石油石化</div>
+      <div class="scard-tag">油价定收入，成本定生死，资本开支定自由现金流</div>
+    </div>
+    <span class="pill pill-strong">强势配置区</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">4</div></div>
+    <div><div class="sk">均分</div><div class="sv num">70.2</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">9.8</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini">布伦特原油<span class="num chg-down">83.4</span><span class="num chg-down">-1.57%</span></span><span class="dmini">WTI原油<span class="num chg-down">76.6</span><span class="num chg-down">-1.15%</span></span><span class="dmini">美国天然气<span class="num chg-down">2.4</span><span class="num chg-down">-1.54%</span></span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：中国海洋石油 <span class="num">81.0</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="coal.html" style="--sector-color:#57534e;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">煤炭</div>
+      <div class="scard-tag">供给刚性遇上电力需求，长协价稳、现货价弹性大</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">2</div></div>
+    <div><div class="sk">均分</div><div class="sv num">65.4</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">12.6</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：兖矿能源 <span class="num">72.0</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="power.html" style="--sector-color:#0e7490;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">电力公用</div>
+      <div class="scard-tag">电量×电价－燃料成本，公用事业的稳定现金流</div>
+    </div>
+    <span class="pill pill-neutral">分化观望</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">1</div></div>
+    <div><div class="sk">均分</div><div class="sv num">51.8</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">22.9</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：长江电力 <span class="num">51.8</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="metals.html" style="--sector-color:#a16207;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">有色与贵金属</div>
+      <div class="scard-tag">全球定价的实物资产，价格由库存与金融属性共同决定</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">5</div></div>
+    <div><div class="sk">均分</div><div class="sv num">64.6</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">28.3</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini">伦铜<span class="num chg-down">11597.6</span><span class="num chg-down">-0.45%</span></span><span class="dmini">伦铝<span class="num chg-down">2667.8</span><span class="num chg-down">-0.93%</span></span><span class="dmini">伦锌<span class="num chg-down">3386.0</span><span class="num chg-down">-0.67%</span></span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：四川黄金 <span class="num">77.7</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="steel.html" style="--sector-color:#78716c;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">钢铁建材</div>
+      <div class="scard-tag">需求看地产基建，利润看铁矿焦炭与钢价的剪刀差</div>
+    </div>
+    <span class="pill pill-weak">偏弱待验证</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">1</div></div>
+    <div><div class="sk">均分</div><div class="sv num">41.8</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">—</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：西藏天路 <span class="num">41.8</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="chemical.html" style="--sector-color:#c2410c;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">基础化工</div>
+      <div class="scard-tag">成本看油价气价，价格看供需与库存周期</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">3</div></div>
+    <div><div class="sk">均分</div><div class="sv num">66.9</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">32.6</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini">布伦特原油（成本端）<span class="num chg-down">83.4</span><span class="num chg-down">-1.57%</span></span><span class="dmini">美国天然气（气头成本）<span class="num chg-down">2.4</span><span class="num chg-down">-1.54%</span></span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：盐湖股份 <span class="num">88.5</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="semiconductor.html" style="--sector-color:#4f46e5;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">半导体与电子</div>
+      <div class="scard-tag">库存周期定方向，资本开支定弹性，国产替代定估值</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">30</div></div>
+    <div><div class="sk">均分</div><div class="sv num">61.8</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">83.5</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：长鑫科技 <span class="num">81.2</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="software.html" style="--sector-color:#7c3aed;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">计算机与通信</div>
+      <div class="scard-tag">订单与续费决定收入质量，人力成本决定利润弹性</div>
+    </div>
+    <span class="pill pill-neutral">分化观望</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">13</div></div>
+    <div><div class="sk">均分</div><div class="sv num">54.1</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">101.3</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：中际旭创 <span class="num">69.1</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="machinery.html" style="--sector-color:#0369a1;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">机械与军工</div>
+      <div class="scard-tag">看开工与订单，通用设备跟PMI，专用设备跟下游资本开支</div>
+    </div>
+    <span class="pill pill-neutral">分化观望</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">11</div></div>
+    <div><div class="sk">均分</div><div class="sv num">51.3</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">161.7</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：五洲新春 <span class="num">70.3</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="auto.html" style="--sector-color:#0891b2;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">汽车与零部件</div>
+      <div class="scard-tag">销量定规模，折扣定利润，智驾定估值</div>
+    </div>
+    <span class="pill pill-bad">弱势回避区</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">1</div></div>
+    <div><div class="sk">均分</div><div class="sv num">37.2</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">398.4</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：特斯拉 <span class="num">37.2</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="newenergy.html" style="--sector-color:#059669;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">新能源</div>
+      <div class="scard-tag">产能周期决定价格，价格决定利润，技术迭代决定格局</div>
+    </div>
+    <span class="pill pill-neutral">分化观望</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">6</div></div>
+    <div><div class="sk">均分</div><div class="sv num">57.7</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">37.3</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：宁德时代 <span class="num">71.0</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="consumer.html" style="--sector-color:#be123c;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">食品饮料</div>
+      <div class="scard-tag">看动销与库存，看批价与渠道利润，看品牌能否提价</div>
+    </div>
+    <span class="pill pill-neutral">分化观望</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">8</div></div>
+    <div><div class="sk">均分</div><div class="sv num">57.1</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">24.7</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：贵州茅台 <span class="num">69.1</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="household.html" style="--sector-color:#db2777;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">家电与轻工</div>
+      <div class="scard-tag">内需看地产竣工与更新换代，外销看订单与关税</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">3</div></div>
+    <div><div class="sk">均分</div><div class="sv num">62.8</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">19.4</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini">伦铜（原材料成本）<span class="num chg-down">11597.6</span><span class="num chg-down">-0.45%</span></span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：泡泡玛特 <span class="num">69.2</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="retail.html" style="--sector-color:#c026d3;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">零售与电商</div>
+      <div class="scard-tag">用户与GMV决定规模，货币化率决定利润，履约效率决定壁垒</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">2</div></div>
+    <div><div class="sk">均分</div><div class="sv num">60.6</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">13.2</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：阿里巴巴w <span class="num">62.3</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="pharma.html" style="--sector-color:#0d9488;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">医药生物</div>
+      <div class="scard-tag">看产品周期与支付端，看集采与谈判，看临床数据读出</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">11</div></div>
+    <div><div class="sk">均分</div><div class="sv num">63.5</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">66.6</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：艾力斯 <span class="num">82.6</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="bank.html" style="--sector-color:#1d4ed8;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">银行</div>
+      <div class="scard-tag">息差决定收入，不良决定成本，资本决定扩张</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">6</div></div>
+    <div><div class="sk">均分</div><div class="sv num">58.9</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">10.5</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：工商银行 <span class="num">63.7</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="nonbank.html" style="--sector-color:#4338ca;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">非银金融</div>
+      <div class="scard-tag">券商看成交与自营，保险看利率与负债成本</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">7</div></div>
+    <div><div class="sk">均分</div><div class="sv num">58.1</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">17.3</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：新华保险 <span class="num">67.5</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="realestate.html" style="--sector-color:#92400e;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">地产与建筑</div>
+      <div class="scard-tag">销售定现金流，竣工定结算，政策定节奏</div>
+    </div>
+    <span class="pill pill-bad">弱势回避区</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">1</div></div>
+    <div><div class="sk">均分</div><div class="sv num">36.4</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">107.3</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：高新发展 <span class="num">36.4</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="media.html" style="--sector-color:#a21caf;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">传媒互联网</div>
+      <div class="scard-tag">流量与内容是资产，变现效率是利润，监管是边界</div>
+    </div>
+    <span class="pill pill-good">中性偏强</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">4</div></div>
+    <div><div class="sk">均分</div><div class="sv num">61.6</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">43.0</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：谷歌c <span class="num">74.3</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a><a class="scard" href="agri.html" style="--sector-color:#4d7c0f;">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">农林牧渔</div>
+      <div class="scard-tag">猪价看产能去化，种植看天气与库存，成本看饲料</div>
+    </div>
+    <span class="pill pill-bad">弱势回避区</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">1</div></div>
+    <div><div class="sk">均分</div><div class="sv num">34.3</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">101.7</div></div>
+  </div>
+  <div class="scard-drivers"><span class="dmini">美国玉米<span class="num chg-down">444.4</span><span class="num chg-down">-0.13%</span></span><span class="dmini">美国大豆<span class="num chg-down">1240.4</span><span class="num chg-down">-0.80%</span></span><span class="dmini">美国棉花<span class="num chg-down">90.0</span><span class="num chg-down">-1.13%</span></span></div>
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：海南橡胶 <span class="num">34.3</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a></div>
+</section>
+</main>
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎静态生成，驱动指标来自新浪财经外盘合约实时报价，个股数据来自已生成的研报快照。<br />
+    板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
+  </div>
+</footer>
+</body>
+</html>

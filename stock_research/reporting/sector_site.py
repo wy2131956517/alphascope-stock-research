@@ -1,0 +1,783 @@
+"""板块视图渲染：生成 docs/sectors/index.html 板块总览与 docs/sectors/<id>.html 板块详情页。
+
+设计要点：
+1. 完全静态生成，不依赖门户里的 JS 逻辑，单独打开或从门户跳转都能正常显示。
+2. 每个板块页 = 驱动指标 + 分析框架 + 估值方法 + 必看指标 + 风险 + 跟踪清单 + 成分股。
+3. 所有数字均来自个股报告 JSON 与实时驱动行情，缺失一律显示「—」，不做任何填充。
+"""
+
+from __future__ import annotations
+
+import html
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import yaml
+
+from ..sectors.engine import build_sector_snapshots
+from ..sectors.news import fetch_sector_feed
+from ..sectors.sensitivity import build_for_sector, load_models
+
+_CSS = """
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+"""
+
+
+def _esc(val: Any) -> str:
+    return html.escape(str(val if val is not None else ""))
+
+
+def _fmt(val: Any, digits: int = 2, suffix: str = "") -> str:
+    if val is None or val == "":
+        return "—"
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return _esc(val)
+    return f"{num:.{digits}f}{suffix}"
+
+
+def _chg_class(val: Any) -> str:
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return "chg-flat"
+    if num > 0:
+        return "chg-up"
+    if num < 0:
+        return "chg-down"
+    return "chg-flat"
+
+
+def _chg_text(val: Any) -> str:
+    if val is None:
+        return "—"
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{num:+.2f}%"
+
+
+_GRADE_CLASS = {
+    "strong": "pill-strong",
+    "good": "pill-good",
+    "neutral": "pill-neutral",
+    "weak": "pill-weak",
+    "bad": "pill-bad",
+}
+
+
+def _render_drivers(drivers: List[Dict[str, Any]]) -> str:
+    if not drivers:
+        return '<div class="empty">该板块暂未配置自动驱动指标，可在 sectors/sector_dossiers.yaml 中补充。</div>'
+    cards = []
+    for drv in drivers:
+        name = _esc(drv.get("display_name") or drv.get("label") or "未命名指标")
+        unit = _esc(drv.get("unit") or "")
+        why = _esc(drv.get("why") or "")
+        anchor = _esc(drv.get("anchor") or "")
+        if not drv.get("has_data"):
+            cards.append(
+                f"""<div class="driver driver-na">
+  <div class="driver-head"><span class="driver-name">{name}</span><span class="na-badge">人工跟踪</span></div>
+  <div class="driver-why">{why}</div>
+  {f'<div class="driver-anchor">{anchor}</div>' if anchor else ''}
+</div>"""
+            )
+            continue
+        chg = drv.get("change_pct")
+        chg5 = drv.get("change_5d_pct")
+        extra = (
+            f'<span class="driver-chg {_chg_class(chg5)}" style="font-size:11.5px;">5日 {_chg_text(chg5)}</span>'
+            if chg5 is not None
+            else ""
+        )
+        cards.append(
+            f"""<div class="driver">
+  <div class="driver-head"><span class="driver-name">{name}</span><span class="driver-unit">{unit}</span></div>
+  <div class="driver-val">
+    <span class="driver-price num">{_fmt(drv.get('last'), 2)}</span>
+    <span class="driver-chg {_chg_class(chg)}">{_chg_text(chg)}</span>
+    {extra}
+  </div>
+  <div class="driver-why">{why}</div>
+  {f'<div class="driver-anchor">参考锚：{anchor}</div>' if anchor else ''}
+</div>"""
+        )
+    return f'<div class="driver-grid">{"".join(cards)}</div>'
+
+
+def _render_playbook(playbook: List[Dict[str, Any]]) -> str:
+    if not playbook:
+        return '<div class="empty">该板块尚未建立分析框架。</div>'
+    items = []
+    for idx, step in enumerate(playbook, 1):
+        items.append(
+            f"""<div class="step">
+  <div class="step-no">{idx}</div>
+  <div class="step-body">
+    <div class="step-t">{_esc(step.get('title') or f'第{idx}步')}</div>
+    <div class="step-d">{_esc(step.get('detail') or '')}</div>
+  </div>
+</div>"""
+        )
+    return f'<div class="card"><div class="step-list">{"".join(items)}</div></div>'
+
+
+def _render_valuation(val: Dict[str, Any]) -> str:
+    if not val:
+        return ""
+    primary = "".join(f'<span class="chip chip-good">{_esc(x)}</span>' for x in (val.get("primary") or []))
+    avoid = "".join(f'<span class="chip chip-warn">{_esc(x)}</span>' for x in (val.get("avoid") or []))
+    note = _esc(val.get("note") or "")
+    body = []
+    if primary:
+        body.append(f'<div style="margin-bottom:8px;"><span class="muted" style="font-size:12px;font-weight:700;margin-right:8px;">适用</span>{primary}</div>')
+    if avoid:
+        body.append(f'<div style="margin-bottom:10px;"><span class="muted" style="font-size:12px;font-weight:700;margin-right:8px;">慎用</span>{avoid}</div>')
+    if note:
+        body.append(f'<div style="font-size:12.5px;color:var(--ink-2);line-height:1.75;">{note}</div>')
+    return '<div class="card">' + "".join(body) + "</div>"
+
+
+def _render_bullets(items: List[str], mark: str = "·") -> str:
+    if not items:
+        return '<div class="empty">暂无内容</div>'
+    rows = "".join(
+        f'<div class="bullet-item"><span class="bullet-mark">{_esc(mark)}</span><span>{_esc(x)}</span></div>' for x in items
+    )
+    return f'<div class="card"><div class="bullet">{rows}</div></div>'
+
+
+def _render_events(events: List[Dict[str, Any]]) -> str:
+    if not events:
+        return '<div class="card"><div class="muted" style="font-size:12.5px;">当前板块内未检测到质押、解禁、减持等事件预警。</div></div>'
+    rows = []
+    for ev in events:
+        stocks = "、".join(ev.get("stocks") or [])
+        rows.append(
+            f"""<div class="bullet-item">
+  <span class="bullet-mark" style="color:#b45309;">{int(ev.get('count') or 0)}</span>
+  <span><strong>{_esc(ev.get('alert'))}</strong>
+  <span class="muted" style="font-size:11.5px;">（{_esc(stocks)}）</span></span>
+</div>"""
+        )
+    return f'<div class="card"><div class="bullet">{"".join(rows)}</div></div>'
+
+
+def _render_members(members: List[Dict[str, Any]]) -> str:
+    if not members:
+        return '<div class="empty">该板块暂无已生成研报的标的。</div>'
+    rows = []
+    for idx, stk in enumerate(members, 1):
+        score = float(stk.get("overall_score") or 0)
+        rating = str(stk.get("rating") or "")
+        rating_cls = "pill-strong" if rating in ("强烈推荐", "建议买入") else (
+            "pill-good" if rating == "逢低关注" else ("pill-neutral" if rating == "中性观望" else "pill-bad")
+        )
+        ah_sub_pe = f'<div class="ah-sub">A+H {stk["pe_ttm_ah"]:.1f}</div>' if stk.get("pe_ttm_ah") else ""
+        ah_sub_pb = f'<div class="ah-sub">A+H {stk["pb_ah"]:.2f}</div>' if stk.get("pb_ah") else ""
+        prem = stk.get("ah_premium_pct")
+        rows.append(
+            f"""<tr>
+  <td class="num muted">{idx}</td>
+  <td><span class="stock-name">{_esc(stk.get('name'))}</span><span class="stock-code num">{_esc(stk.get('symbol'))} · {_esc(stk.get('market'))}</span></td>
+  <td class="num">{_fmt(stk.get('price'), 2)}</td>
+  <td class="num {_chg_class(stk.get('change_pct'))}">{_chg_text(stk.get('change_pct'))}</td>
+  <td><div class="score-cell"><span class="num" style="font-weight:800;">{score:.1f}</span><span class="score-bar"><span class="score-fill" style="width:{max(0, min(100, score))}%;"></span></span></div></td>
+  <td><span class="pill {rating_cls}">{_esc(rating)}</span></td>
+  <td class="num">{_fmt(stk.get('pe_ttm'), 1)}{ah_sub_pe}</td>
+  <td class="num">{_fmt(stk.get('pb'), 2)}{ah_sub_pb}</td>
+  <td class="num {_chg_class(stk.get('upside_pct'))}">{_fmt(stk.get('upside_pct'), 1, '%')}</td>
+  <td class="num">{_fmt(stk.get('tech_score'), 1)}</td>
+  <td class="num">{_fmt(stk.get('dividend_yield_pct'), 2, '%')}</td>
+  <td class="num {_chg_class(prem)}">{_fmt(prem, 1, '%')}</td>
+  <td class="muted" style="max-width:260px;white-space:normal;font-size:11.5px;">{_esc(stk.get('action_label') or stk.get('st_signal') or '')}</td>
+  <td><a class="go" href="../{_esc(stk.get('report_href') or '')}">研报 ›</a></td>
+</tr>"""
+        )
+    return f"""<div class="tbl-wrap"><table>
+<thead><tr>
+  <th>#</th><th>标的</th><th>现价</th><th>涨跌</th><th>综合分</th><th>评级</th>
+  <th>PE</th><th>PB</th><th>估值空间</th><th>技术分</th><th>股息率</th><th>A/H溢价</th><th>操作建议</th><th></th>
+</tr></thead>
+<tbody>{''.join(rows)}</tbody>
+</table></div>"""
+
+
+def _page(title: str, body: str, sector_color: str = "#2563eb") -> str:
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{_esc(title)}</title>
+<style>{_CSS}</style>
+</head>
+<body style="--sector-color:{sector_color};">
+{body}
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎静态生成，驱动指标来自新浪财经外盘合约实时报价，个股数据来自已生成的研报快照。<br />
+    板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
+  </div>
+</footer>
+</body>
+</html>"""
+
+
+def _header(back_href: str, back_text: str, subtitle: str) -> str:
+    return f"""<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
+    <span class="muted" style="font-size:12.5px;font-weight:600;">{_esc(subtitle)}</span>
+    <a class="back-btn" href="{_esc(back_href)}">← {_esc(back_text)}</a>
+  </div>
+</header>"""
+
+
+def _render_feed(feed: Dict[str, Any]) -> str:
+    """渲染行业研报与财经新闻（外链，新窗口打开）。"""
+    reports = (feed or {}).get("reports") or []
+    news = (feed or {}).get("news") or []
+    if not reports and not news:
+        return ""
+
+    def _block(items: List[Dict[str, Any]], empty_text: str) -> str:
+        if not items:
+            return f'<div class="muted" style="font-size:12.5px;">{empty_text}</div>'
+        rows = []
+        for it in items:
+            rows.append(
+                f"""<div class="feed-item">
+  <a class="feed-title" href="{_esc(it.get('url'))}" target="_blank" rel="noopener">{_esc(it.get('title'))}</a>
+  <div class="feed-meta"><span class="tag-mini">{_esc(it.get('source') or '—')}</span><span>{_esc(it.get('date') or '')}</span></div>
+</div>"""
+            )
+        return "".join(rows)
+
+    return f"""<div class="cols-2">
+  <div class="card">
+    <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">行业研报</div>
+    {_block(reports, '近 30 天无匹配研报')}
+  </div>
+  <div class="card">
+    <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">财经与产业新闻</div>
+    {_block(news, '暂无匹配新闻')}
+  </div>
+</div>"""
+
+
+def _render_sensitivity(items: List[Dict[str, Any]]) -> str:
+    """渲染商品价格敏感性表：各情景下的净利、PE、分红与股息率。"""
+    if not items:
+        return ""
+    blocks = []
+    for it in items:
+        rows = []
+        for row in it.get("rows") or []:
+            cls = ' class="is-current"' if row.get("is_current") else ""
+            pe = row.get("pe")
+            div = row.get("dividend_yi")
+            dy = row.get("dividend_yield_pct")
+            rows.append(
+                f"""<tr{cls}>
+  <td class="num">{row.get('price'):.2f}</td>
+  <td class="num">{row.get('profit_yi'):.0f}</td>
+  <td class="num">{('%.1f' % pe) if pe else '亏损'}</td>
+  <td class="num">{('%.0f' % div) if div is not None else '—'}</td>
+  <td class="num">{('%.2f%%' % dy) if dy is not None else '—'}</td>
+</tr>"""
+            )
+        chips = "".join(
+            f"""<div class="be-chip"><span class="be-k">{_esc(be.get('label'))}</span>
+<span class="be-v num">{_fmt(be.get('price'), 2)} {_esc(it.get('unit'))}</span>
+<span class="be-k">{_esc(be.get('detail'))}</span></div>"""
+            for be in (it.get("breakevens") or [])
+        )
+        assumptions = "".join(f"· {_esc(a)}<br />" for a in (it.get("assumptions") or []))
+        blocks.append(
+            f"""<div class="sens">
+  <div class="sens-head">
+    <span class="sens-name">{_esc(it.get('name'))}</span>
+    <span class="sens-sub">{_esc(it.get('symbol'))} · {_esc(it.get('market'))}股 · 总市值 {_fmt(it.get('market_cap_yi'), 0)} 亿 · 当期净利 {_fmt(it.get('net_profit_yi'), 0)} 亿</span>
+  </div>
+  <div class="sens-body">
+    <table class="sens-table">
+      <thead><tr><th>{_esc(it.get('label'))}（{_esc(it.get('unit'))}）</th><th>净利(亿)</th><th>PE</th><th>分红(亿)</th><th>股息率</th></tr></thead>
+      <tbody>{''.join(rows)}</tbody>
+    </table>
+    <div class="be-row">{chips}</div>
+    <div class="assume">{assumptions}</div>
+  </div>
+</div>"""
+        )
+    return "".join(blocks)
+
+
+def render_sector_detail(snap: Dict[str, Any], updated_at: str) -> str:
+    """渲染单个板块详情页。"""
+    color = snap.get("color") or "#2563eb"
+    grade = snap.get("grade") or {}
+    grade_cls = _GRADE_CLASS.get(grade.get("tone", "neutral"), "pill-neutral")
+    members = snap.get("members") or []
+
+    stats = [
+        ("成分标的", f"{snap.get('count') or 0}", ""),
+        ("板块均分", _fmt(snap.get("avg_score"), 1), ""),
+        ("建议买入", f"{snap.get('buy_cnt') or 0}", ""),
+        ("均 PE", _fmt(snap.get("avg_pe"), 1), ""),
+        ("均 PB", _fmt(snap.get("avg_pb"), 2), ""),
+        ("均估值空间", _fmt(snap.get("avg_upside"), 1), "%"),
+    ]
+    stat_html = "".join(
+        f'<div class="stat"><div class="stat-k">{_esc(k)}</div><div class="stat-v num">{_esc(v)}</div></div>' for k, v, _s in stats
+    )
+
+    hero = f"""<section class="hero">
+  <div class="hero-top">
+    <div style="min-width:0;">
+      <h1 class="hero-title">{_esc(snap.get('name'))}</h1>
+      <div class="hero-tag">{_esc(snap.get('tagline') or '该板块尚未建立研究档案')}</div>
+    </div>
+    <span class="pill {grade_cls}" style="margin-left:auto;">{_esc(grade.get('label') or '—')}</span>
+  </div>
+  <div class="stat-row">{stat_html}</div>
+</section>"""
+
+    drivers_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">驱动指标</h2>
+  <span class="sec-note">外盘合约实时报价 · {_esc(updated_at)}</span></div>
+  {_render_drivers(snap.get('drivers') or [])}
+</section>"""
+
+    sens_sec = ""
+    if snap.get("sensitivity"):
+        sens_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">价格敏感性</h2>
+  <span class="sec-note">按当期财务校准的弹性估算，非盈利预测</span></div>
+  {_render_sensitivity(snap.get('sensitivity') or [])}
+</section>"""
+
+    playbook_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">这个行业到底该看什么</h2>
+  <span class="sec-note">按顺序走完，再看结论</span></div>
+  {_render_playbook(snap.get('playbook') or [])}
+</section>"""
+
+    val_sec = ""
+    if snap.get("valuation"):
+        val_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">估值方法</h2></div>
+  {_render_valuation(snap.get('valuation') or {})}
+</section>"""
+
+    metrics_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">必看经营指标</h2>
+  <span class="sec-note">逐季核验，不看故事看数字</span></div>
+  {_render_bullets(snap.get('key_metrics') or [], '✓')}
+</section>"""
+
+    cols = f"""<section class="sec">
+  <div class="cols-2">
+    <div>
+      <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">结构性风险</h2></div>
+      {_render_bullets(snap.get('risks') or [], '!')}
+    </div>
+    <div>
+      <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">跟踪清单</h2></div>
+      {_render_bullets(snap.get('tracking') or [], '→')}
+    </div>
+  </div>
+</section>"""
+
+    news_sec = ""
+    if snap.get("news_watch"):
+        news_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">新闻与政策关注点</h2></div>
+  {_render_bullets(snap.get('news_watch') or [], '◎')}
+</section>"""
+
+    feed_sec = ""
+    if snap.get("feed"):
+        feed_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">行业研报与资讯</h2>
+  <span class="sec-note">按板块关键词自动筛选 · 点击跳转原文</span></div>
+  {_render_feed(snap.get('feed') or {})}
+</section>"""
+
+    events_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">板块内事件预警</h2>
+  <span class="sec-note">来自已生成研报的事件检测</span></div>
+  {_render_events(snap.get('events') or [])}
+</section>"""
+
+    members_sec = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">板块成分与评分</h2>
+  <span class="sec-note">共 {len(members)} 只 · 按综合评分排序</span></div>
+  {_render_members(members)}
+</section>"""
+
+    body = _header("../index.html", "返回工作台", "板块深度研究") + f'<main class="wrap">{hero}{drivers_sec}{sens_sec}{playbook_sec}{val_sec}{metrics_sec}{cols}{news_sec}{feed_sec}{events_sec}{members_sec}</main>'
+    return _page(f"{snap.get('name')} · 板块深度研究", body, color)
+
+
+def render_sector_overview(snapshots: List[Dict[str, Any]], updated_at: str, total_stocks: int = 0) -> str:
+    """渲染板块总览页：一屏看清每个板块的强弱、驱动与代表标的。"""
+    cards = []
+    for snap in snapshots:
+        color = snap.get("color") or "#2563eb"
+        grade = snap.get("grade") or {}
+        grade_cls = _GRADE_CLASS.get(grade.get("tone", "neutral"), "pill-neutral")
+        drivers = [d for d in (snap.get("drivers") or []) if d.get("has_data")][:3]
+        drv_html = ""
+        if drivers:
+            chips = "".join(
+                f'<span class="dmini">{_esc(d.get("display_name") or "")}'
+                f'<span class="num {_chg_class(d.get("change_pct"))}">{_fmt(d.get("last"), 1)}</span>'
+                f'<span class="num {_chg_class(d.get("change_pct"))}">{_chg_text(d.get("change_pct"))}</span></span>'
+                for d in drivers
+            )
+            drv_html = f'<div class="scard-drivers">{chips}</div>'
+        elif snap.get("dossier_ready"):
+            drv_html = '<div class="scard-drivers"><span class="dmini muted">该板块驱动指标需人工跟踪</span></div>'
+        top = (snap.get("top") or [])
+        top_name = _esc(top[0].get("name")) if top else "—"
+        top_score = _fmt(top[0].get("overall_score"), 1) if top else "—"
+        cards.append(
+            f"""<a class="scard" href="{_esc(snap.get('id'))}.html" style="--sector-color:{color};">
+  <div class="scard-top">
+    <div style="min-width:0;">
+      <div class="scard-name">{_esc(snap.get('name'))}</div>
+      <div class="scard-tag">{_esc(snap.get('tagline') or '暂无研究档案')}</div>
+    </div>
+    <span class="pill {grade_cls}">{_esc(grade.get('label') or '—')}</span>
+  </div>
+  <div class="scard-stats">
+    <div><div class="sk">标的</div><div class="sv num">{snap.get('count') or 0}</div></div>
+    <div><div class="sk">均分</div><div class="sv num">{_fmt(snap.get('avg_score'), 1)}</div></div>
+    <div><div class="sk">均 PE</div><div class="sv num">{_fmt(snap.get('avg_pe'), 1)}</div></div>
+  </div>
+  {drv_html}
+  <div class="scard-foot">
+    <span class="muted" style="font-size:11.5px;">代表：{top_name} <span class="num">{top_score}</span></span>
+    <span class="cta">板块研究 ›</span>
+  </div>
+</a>"""
+        )
+
+    total_sectors = len(snapshots)
+    with_drivers = sum(1 for s in snapshots if s.get("driver_ready"))
+    total_drivers = sum(len([d for d in (s.get("drivers") or []) if d.get("has_data")]) for s in snapshots)
+
+    hero = f"""<section class="hero" style="--sector-color:#2563eb;">
+  <div class="hero-top">
+    <div>
+      <h1 class="hero-title">板块深度研究</h1>
+      <div class="hero-tag">每个板块一套独立的驱动指标、分析框架与估值口径。先判断行业在哪，再判断个股贵不贵。</div>
+    </div>
+  </div>
+  <div class="stat-row" style="grid-template-columns:repeat(4,1fr);">
+    <div class="stat"><div class="stat-k">覆盖板块</div><div class="stat-v num">{total_sectors}</div></div>
+    <div class="stat"><div class="stat-k">覆盖标的</div><div class="stat-v num">{total_stocks}</div></div>
+    <div class="stat"><div class="stat-k">已接实时驱动</div><div class="stat-v num">{with_drivers}</div></div>
+    <div class="stat"><div class="stat-k">在线驱动指标</div><div class="stat-v num">{total_drivers}</div></div>
+  </div>
+</section>"""
+
+    body = _header("../index.html", "返回工作台", "板块深度研究") + f"""<main class="wrap">
+{hero}
+<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#2563eb;"></span><h2 class="sec-title">全部板块</h2>
+  <span class="sec-note">更新于 {_esc(updated_at)}</span></div>
+  <div class="grid">{''.join(cards) if cards else '<div class="empty">暂无板块数据，请先生成个股研报。</div>'}</div>
+</section>
+</main>"""
+    return _page("板块深度研究 · AlphaScope", body)
+
+
+def _load_news_keywords(cfg: Any) -> Dict[str, List[str]]:
+    """读取 sectors/news_keywords.yaml，缺失时返回空字典（页面隐藏资讯区块）。"""
+    path = Path(getattr(cfg, "root_dir", Path("."))) / "sectors" / "news_keywords.yaml"
+    if not path.exists():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): [str(x) for x in (v or [])] for k, v in data.items()}
+
+
+def build_sector_pages(
+    cfg: Any,
+    stocks: List[Dict[str, Any]],
+    out_root: Path,
+    ttl: int = 300,
+) -> Dict[str, Any]:
+    """生成板块总览与各板块详情页，返回构建结果摘要。"""
+    from datetime import datetime
+
+    if not stocks:
+        return {"sector_count": 0, "pages": 0}
+
+    out_dir = Path(out_root) / "sectors"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    snapshots = build_sector_snapshots(cfg, stocks, with_drivers=True, ttl=ttl)
+
+    models = load_models(cfg)
+    news_kw = _load_news_keywords(cfg)
+    for snap in snapshots:
+        sid = str(snap.get("id") or "")
+
+        # 价格敏感性：按该板块模型声明的驱动代码取实时值
+        block = models.get(sid) or {}
+        driver_code = str(block.get("driver") or "").strip()
+        driver_value = None
+        if driver_code:
+            for drv in snap.get("drivers") or []:
+                if str(drv.get("sina") or "") == driver_code and drv.get("has_data"):
+                    driver_value = drv.get("last")
+                    break
+        try:
+            snap["sensitivity"] = build_for_sector(cfg, sid, snap.get("members") or [], driver_value)
+        except Exception:
+            snap["sensitivity"] = []
+
+        # 行业研报与财经新闻：按板块关键词筛选
+        kws = news_kw.get(sid) or []
+        if kws:
+            try:
+                snap["feed"] = fetch_sector_feed(cfg, kws)
+            except Exception:
+                snap["feed"] = {}
+        else:
+            snap["feed"] = {}
+
+    updated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    # 清理已不存在的板块页
+    valid = {f"{s['id']}.html" for s in snapshots}
+    for old in out_dir.glob("*.html"):
+        if old.name not in valid and old.name != "index.html":
+            old.unlink(missing_ok=True)
+
+    for snap in snapshots:
+        (out_dir / f"{snap['id']}.html").write_text(
+            render_sector_detail(snap, updated_at), encoding="utf-8"
+        )
+
+    (out_dir / "index.html").write_text(
+        render_sector_overview(snapshots, updated_at, total_stocks=len(stocks)), encoding="utf-8"
+    )
+
+    return {
+        "sector_count": len(snapshots),
+        "pages": len(snapshots) + 1,
+        "with_drivers": sum(1 for s in snapshots if s.get("driver_ready")),
+        "updated_at": updated_at,
+    }

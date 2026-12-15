@@ -12,6 +12,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 
 from ..config import AppConfig
+from ..sectors.dual_listing import enrich_items
+from ..sectors.engine import summarize_sectors
+from ..sectors.taxonomy import classify_sector, sector_meta
+from .sector_site import build_sector_pages
 
 
 # 英文行业名 → 简洁中文领域映射（兜底港/美股及缓存未命中的标的）
@@ -448,6 +452,8 @@ def _dedupe_latest_stock_jsons(
 
         raw_ind = tk.get("industry") or q.get("industry") or ""
         cn_ind = _normalize_industry(raw_ind, tk["market"], tk["symbol"], cn_ind_map, name_ind_map, tk["name"])
+        sector_id = classify_sector(cn_ind, tk["name"], tk["market"], tk["symbol"])
+        sector_info = sector_meta(sector_id)
         buy_zone = str(p.get("ideal_buy_zone") or "—").replace(" CNY", "").replace(" HKD", "").replace(" USD", "")
         mcap_yi = round(float(q["market_cap"]) / 1e8, 1) if q.get("market_cap") else None
         has_cross = key in cross_file_by_key
@@ -490,6 +496,9 @@ def _dedupe_latest_stock_jsons(
                 "a_board": _a_board_key(tk["market"], tk["symbol"]),
                 "currency": tk["currency"],
                 "industry": cn_ind,
+                "sector_id": sector_id,
+                "sector_name": sector_info["name"],
+                "sector_color": sector_info["color"],
                 "watchlist_order": watchlist_order.get(key, 999),
                 "price": q["price"],
                 "base_price": q["price"],
@@ -629,6 +638,12 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     stocks, sibling_key_map, cross_file_by_key, market_snapshot = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
     stock_by_key = {s["key"]: s for s in stocks}
 
+    # A+H 双口径：还原公司整体市值与 PE/PB，并计算 A/H 溢价
+    try:
+        dual_info = enrich_items(stocks, sibling_key_map, cfg)
+    except Exception as exc:
+        dual_info = {"error": f"{type(exc).__name__}: {exc}"}
+
     # 预先缓存每份 cross_*.html 提取出的核心卡片与图表数据
     cross_embed_cache: Dict[str, Tuple[str, Optional[Dict[str, Any]]]] = {}
     for cfile in set(cross_file_by_key.values()):
@@ -666,11 +681,32 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         )
         (out_reports / s["report_file"]).write_text(injected, encoding="utf-8")
 
+    sector_summary = summarize_sectors(stocks)
+    try:
+        sector_build = build_sector_pages(cfg, stocks, out_root)
+    except Exception as exc:  # 板块层失败不得阻断门户主流程
+        sector_build = {"sector_count": 0, "pages": 0, "error": f"{type(exc).__name__}: {exc}"}
+
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks),
         "comparison_count": 0,
         "market_snapshot": market_snapshot,
+        "sector_build": sector_build,
+        "dual_caliber": dual_info,
+        "sectors": [
+            {
+                "id": s["id"],
+                "name": s["name"],
+                "color": s["color"],
+                "count": s["count"],
+                "avg_score": s["avg_score"],
+                "buy_cnt": s["buy_cnt"],
+                "grade": s["grade"],
+                "href": s["href"],
+            }
+            for s in sector_summary
+        ],
         "stocks": stocks,
         "comparisons": [],
     }
@@ -725,6 +761,41 @@ def _render_portal_index(
         if a_bse_cnt > 0
         else ""
     )
+
+    sector_rows = summarize_sectors(stocks)
+    sector_cards = "".join(
+        f"""<a class="cmp-card" href="{_esc(s['href'])}" style="border-left:4px solid {_esc(s['color'])};gap:7px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div class="cmp-title">{_esc(s['name'])}</div>
+              <div class="muted" style="font-size:11.5px;margin-top:3px;">{s['count']} 只 · 建议买入 {s['buy_cnt']}</div>
+            </div>
+            <span class="pill {'pill-blue' if s['grade']['tone'] in ('strong', 'good') else 'pill-purple'}">{_esc(s['grade']['label'])}</span>
+          </div>
+          <div style="display:flex;gap:16px;margin-top:2px;">
+            <div><div class="muted" style="font-size:11px;">板块均分</div><div class="num" style="font-size:16px;font-weight:800;">{s['avg_score']:.1f}</div></div>
+            <div><div class="muted" style="font-size:11px;">均 PE</div><div class="num" style="font-size:16px;font-weight:800;">{('%.1f' % s['avg_pe']) if s['avg_pe'] else '—'}</div></div>
+            <div><div class="muted" style="font-size:11px;">均估值空间</div><div class="num" style="font-size:16px;font-weight:800;">{('%.1f%%' % s['avg_upside']) if s['avg_upside'] is not None else '—'}</div></div>
+          </div>
+          <div class="cmp-cta">查看板块研究 ›</div>
+        </a>"""
+        for s in sector_rows
+    ) or '<div class="empty-box">暂无板块数据</div>'
+
+    sector_panel = f"""<div id="pp-sector" class="ppanel">
+    <section class="panel" style="margin-top:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:18px;font-weight:800;">🧭 板块研究</div>
+          <div class="muted" style="font-size:12.5px;margin-top:4px;">按驱动因子归并的同源板块，点开即看该行业的驱动指标、分析框架与估值口径。</div>
+        </div>
+        <a class="go-btn" href="sectors/index.html">打开完整板块总览 ›</a>
+      </div>
+      <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
+    </section>
+  </div>
+
+  """
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1180,6 +1251,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
         <button class="ntab" data-ptab="analyze">🔍 即时诊股</button>
         <button class="ntab" data-ptab="pk">⚖️ 多股PK <span id="pk-badge" class="ah-tag" style="margin-left:3px;display:none;">0</span></button>
         <button class="ntab" data-ptab="quad">质量×估值</button>
+        <button class="ntab" data-ptab="sector">🧭 板块研究</button>
       </nav>
     </div>
 
@@ -1202,6 +1274,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
 </header>
 
 <main class="wrap">
+  {sector_panel}
   <!-- 面板 1：自选看盘主工作台 -->
   <div id="pp-stocks" class="ppanel active">
     <!-- 1.5 全球主要指数实时温度条（随15秒行情同步） -->

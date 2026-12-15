@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>零售与电商 · 板块深度研究</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+</style>
+</head>
+<body style="--sector-color:#c026d3;">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
+    <span class="muted" style="font-size:12.5px;font-weight:600;">板块深度研究</span>
+    <a class="back-btn" href="../index.html">← 返回工作台</a>
+  </div>
+</header><main class="wrap"><section class="hero">
+  <div class="hero-top">
+    <div style="min-width:0;">
+      <h1 class="hero-title">零售与电商</h1>
+      <div class="hero-tag">用户与GMV决定规模，货币化率决定利润，履约效率决定壁垒</div>
+    </div>
+    <span class="pill pill-good" style="margin-left:auto;">中性偏强</span>
+  </div>
+  <div class="stat-row"><div class="stat"><div class="stat-k">成分标的</div><div class="stat-v num">2</div></div><div class="stat"><div class="stat-k">板块均分</div><div class="stat-v num">60.6</div></div><div class="stat"><div class="stat-k">建议买入</div><div class="stat-v num">0</div></div><div class="stat"><div class="stat-k">均 PE</div><div class="stat-v num">13.2</div></div><div class="stat"><div class="stat-k">均 PB</div><div class="stat-v num">1.21</div></div><div class="stat"><div class="stat-k">均估值空间</div><div class="stat-v num">-1.2</div></div></div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">驱动指标</h2>
+  <span class="sec-note">外盘合约实时报价 · 2026-12-15 18:47</span></div>
+  <div class="driver-grid"><div class="driver driver-na">
+  <div class="driver-head"><span class="driver-name">网上零售额增速</span><span class="na-badge">人工跟踪</span></div>
+  <div class="driver-why">电商大盘的增速上限，渗透率见顶后只能靠份额争夺</div>
+  <div class="driver-anchor">网上零售增速持续低于社零，说明渗透红利结束</div>
+</div><div class="driver driver-na">
+  <div class="driver-head"><span class="driver-name">平台GMV增速</span><span class="na-badge">人工跟踪</span></div>
+  <div class="driver-why">规模效应与议价能力的来源</div>
+  <div class="driver-anchor">必须与货币化率同看，单看GMV容易高估盈利</div>
+</div></div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">这个行业到底该看什么</h2>
+  <span class="sec-note">按顺序走完，再看结论</span></div>
+  <div class="card"><div class="step-list"><div class="step">
+  <div class="step-no">1</div>
+  <div class="step-body">
+    <div class="step-t">第一步：看用户与购买频次</div>
+    <div class="step-d">年度活跃买家只是基数，购买频次与ARPU才决定收入天花板。</div>
+  </div>
+</div><div class="step">
+  <div class="step-no">2</div>
+  <div class="step-body">
+    <div class="step-t">第二步：看货币化率</div>
+    <div class="step-d">广告与佣金收入占GMV的比例决定盈利质量，货币化率提升往往伴随商家负担加重，需看可持续性。</div>
+  </div>
+</div><div class="step">
+  <div class="step-no">3</div>
+  <div class="step-body">
+    <div class="step-t">第三步：看履约与补贴强度</div>
+    <div class="step-d">履约费用率与补贴投入直接压缩经营利润，即时零售与低价补贴战是当前最大变量。</div>
+  </div>
+</div></div></div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">估值方法</h2></div>
+  <div class="card"><div style="margin-bottom:8px;"><span class="muted" style="font-size:12px;font-weight:700;margin-right:8px;">适用</span><span class="chip chip-good">PS</span><span class="chip chip-good">PE</span><span class="chip chip-good">自由现金流收益率</span></div><div style="margin-bottom:10px;"><span class="muted" style="font-size:12px;font-weight:700;margin-right:8px;">慎用</span><span class="chip chip-warn">用GMV直接给估值</span><span class="chip chip-warn">忽略补贴后的经营利润</span></div><div style="font-size:12.5px;color:var(--ink-2);line-height:1.75;">电商估值核心是『GMV×货币化率』形成的经营利润，补贴换增长阶段用PS会系统性高估。</div></div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">必看经营指标</h2>
+  <span class="sec-note">逐季核验，不看故事看数字</span></div>
+  <div class="card"><div class="bullet"><div class="bullet-item"><span class="bullet-mark">✓</span><span>年度活跃买家与购买频次</span></div><div class="bullet-item"><span class="bullet-mark">✓</span><span>货币化率（广告+佣金）/GMV</span></div><div class="bullet-item"><span class="bullet-mark">✓</span><span>履约费用率与经营利润率</span></div><div class="bullet-item"><span class="bullet-mark">✓</span><span>补贴强度与单均亏损</span></div></div></div>
+</section><section class="sec">
+  <div class="cols-2">
+    <div>
+      <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">结构性风险</h2></div>
+      <div class="card"><div class="bullet"><div class="bullet-item"><span class="bullet-mark">!</span><span>价格战与补贴侵蚀利润</span></div><div class="bullet-item"><span class="bullet-mark">!</span><span>反垄断与平台监管</span></div><div class="bullet-item"><span class="bullet-mark">!</span><span>即时零售等新业态分流与重资产投入</span></div></div></div>
+    </div>
+    <div>
+      <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">跟踪清单</h2></div>
+      <div class="card"><div class="bullet"><div class="bullet-item"><span class="bullet-mark">→</span><span>季度GMV、货币化率与经营利润</span></div><div class="bullet-item"><span class="bullet-mark">→</span><span>社零与网上零售占比</span></div><div class="bullet-item"><span class="bullet-mark">→</span><span>商家数量与佣金率变化</span></div></div></div>
+    </div>
+  </div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">新闻与政策关注点</h2></div>
+  <div class="card"><div class="bullet"><div class="bullet-item"><span class="bullet-mark">◎</span><span>平台反垄断与『二选一』监管</span></div><div class="bullet-item"><span class="bullet-mark">◎</span><span>跨境电商关税与合规要求</span></div><div class="bullet-item"><span class="bullet-mark">◎</span><span>即时零售补贴战与骑手成本</span></div></div></div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">行业研报与资讯</h2>
+  <span class="sec-note">按板块关键词自动筛选 · 点击跳转原文</span></div>
+  <div class="cols-2">
+  <div class="card">
+    <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">行业研报</div>
+    <div class="muted" style="font-size:12.5px;">近 30 天无匹配研报</div>
+  </div>
+  <div class="card">
+    <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">财经与产业新闻</div>
+    <div class="feed-item">
+  <a class="feed-title" href="https://finance.sina.com.cn/tech/discovery/2026-12-15/doc-inkeevtp4398407.shtml" target="_blank" rel="noopener">刚接入阿里又迎来快手！字节即梦AI上线老对手可灵4.5</a>
+  <div class="feed-meta"><span class="tag-mini">快科技</span><span>2026-12-15 13:09</span></div>
+</div>
+  </div>
+</div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">板块内事件预警</h2>
+  <span class="sec-note">来自已生成研报的事件检测</span></div>
+  <div class="card"><div class="muted" style="font-size:12.5px;">当前板块内未检测到质押、解禁、减持等事件预警。</div></div>
+</section><section class="sec">
+  <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">板块成分与评分</h2>
+  <span class="sec-note">共 2 只 · 按综合评分排序</span></div>
+  <div class="tbl-wrap"><table>
+<thead><tr>
+  <th>#</th><th>标的</th><th>现价</th><th>涨跌</th><th>综合分</th><th>评级</th>
+  <th>PE</th><th>PB</th><th>估值空间</th><th>技术分</th><th>股息率</th><th>A/H溢价</th><th>操作建议</th><th></th>
+</tr></thead>
+<tbody><tr>
+  <td class="num muted">1</td>
+  <td><span class="stock-name">阿里巴巴w</span><span class="stock-code num">09988 · HK</span></td>
+  <td class="num">83.75</td>
+  <td class="num chg-down">-1.70%</td>
+  <td><div class="score-cell"><span class="num" style="font-weight:800;">62.3</span><span class="score-bar"><span class="score-fill" style="width:62.3%;"></span></span></div></td>
+  <td><span class="pill pill-good">逢低关注</span></td>
+  <td class="num">14.2</td>
+  <td class="num">1.21</td>
+  <td class="num chg-down">-3.2%</td>
+  <td class="num">50.0</td>
+  <td class="num">1.23%</td>
+  <td class="num chg-flat">—</td>
+  <td class="muted" style="max-width:260px;white-space:normal;font-size:11.5px;">轻仓试探 / 等待击球点</td>
+  <td><a class="go" href="../reports/09988_HK_20261215.html">研报 ›</a></td>
+</tr><tr>
+  <td class="num muted">2</td>
+  <td><span class="stock-name">阿里巴巴</span><span class="stock-code num">BABA · US</span></td>
+  <td class="num">85.35</td>
+  <td class="num chg-down">-2.14%</td>
+  <td><div class="score-cell"><span class="num" style="font-weight:800;">59.0</span><span class="score-bar"><span class="score-fill" style="width:59.0%;"></span></span></div></td>
+  <td><span class="pill pill-good">逢低关注</span></td>
+  <td class="num">12.1</td>
+  <td class="num">—</td>
+  <td class="num chg-up">0.8%</td>
+  <td class="num">30.5</td>
+  <td class="num">—</td>
+  <td class="num chg-flat">—</td>
+  <td class="muted" style="max-width:260px;white-space:normal;font-size:11.5px;">轻仓试探 / 等待击球点</td>
+  <td><a class="go" href="../reports/BABA_US_20261215.html">研报 ›</a></td>
+</tr></tbody>
+</table></div>
+</section></main>
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎静态生成，驱动指标来自新浪财经外盘合约实时报价，个股数据来自已生成的研报快照。<br />
+    板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
+  </div>
+</footer>
+</body>
+</html>
