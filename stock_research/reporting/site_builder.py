@@ -439,6 +439,11 @@ def _dedupe_latest_stock_jsons(
             elif tk["market"] == "US":
                 tc = "us" + str(tk["symbol"]).upper()
 
+        st_p = p.get("short_term_plan") or {}
+        buy_nums = re.findall(r"\d+(?:\.\d+)?", buy_zone)
+        buy_low_num = float(buy_nums[0]) if len(buy_nums) >= 1 else None
+        buy_high_num = float(buy_nums[1]) if len(buy_nums) >= 2 else buy_low_num
+
         items.append(
             {
                 "key": key,
@@ -462,8 +467,17 @@ def _dedupe_latest_stock_jsons(
                 "rating": data["rating"],
                 "action_label": p.get("action_label", ""),
                 "ideal_buy_zone": buy_zone,
+                "buy_low": buy_low_num,
+                "buy_high": buy_high_num,
                 "stop_loss_price": p.get("stop_loss_price"),
                 "target_price_base": p.get("target_price_base"),
+                "target_price_cons": p.get("target_price_conservative"),
+                "st_signal": st_p.get("signal", ""),
+                "st_pos": st_p.get("position_pct", ""),
+                "st_stop": st_p.get("stop_loss_price"),
+                "st_tp": st_p.get("take_profit_price"),
+                "st_entry": st_p.get("entry_trigger", ""),
+                "st_sector": st_p.get("sector_basis", ""),
                 "risk_reward_ratio": p.get("risk_reward_ratio"),
                 "risk_level": r.get("risk_level", ""),
                 "fund_score": f.get("score"),
@@ -1119,6 +1133,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <div class="logo"><span class="logo-mark">A</span>AlphaScope</div>
       <nav class="nav-tabs" role="tablist">
         <button class="ntab active" data-ptab="stocks">自选看盘</button>
+        <button class="ntab" data-ptab="monitor">📡 今日买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
         <button class="ntab" data-ptab="quad">质量×估值</button>
       </nav>
     </div>
@@ -1172,6 +1187,12 @@ table.fin-table tbody td.center {{ text-align: center; }}
         <div class="pulse-sub">业绩/估值预警 · 逢高降仓</div>
       </button>
     </section>
+
+    <!-- 2.5 今日盘中买卖监控速报条（随15秒实时行情动态刷新） -->
+    <div id="mon-strip" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12.5px;">
+      <div id="mon-strip-text" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">正在计算今日买卖监控信号...</div>
+      <button type="button" class="go-btn" onclick="document.querySelector('.ntab[data-ptab=&quot;monitor&quot;]').click()" style="border:none;cursor:pointer;font-family:inherit;">打开完整监控器 ›</button>
+    </div>
 
     <!-- 3. 市场 + A股板块细分 + 打分区间 + 排序与列模式 -->
     <section class="filter-bar">
@@ -1232,6 +1253,12 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <div id="active-chips" class="chips-bar"></div>
     </section>
 
+    <!-- 2.5 今日盘中买卖监控速报条（随15秒实时行情动态刷新） -->
+    <div id="mon-strip" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12.5px;">
+      <div id="mon-strip-text" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">正在计算今日买卖监控信号...</div>
+      <button type="button" class="go-btn" onclick="document.querySelector('.ntab[data-ptab=&quot;monitor&quot;]').click()" style="border:none;cursor:pointer;font-family:inherit;">打开完整监控器 ›</button>
+    </div>
+
     <!-- 4A. 列表视图（默认精简决策 9 列零滚动；一键切 16 列同花顺全列） -->
     <section id="table-view" class="table-card">
       <div class="table-meta">
@@ -1246,11 +1273,37 @@ table.fin-table tbody td.center {{ text-align: center; }}
       </div>
     </section>
 
+    <!-- 2.5 今日盘中买卖监控速报条（随15秒实时行情动态刷新） -->
+    <div id="mon-strip" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12.5px;">
+      <div id="mon-strip-text" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">正在计算今日买卖监控信号...</div>
+      <button type="button" class="go-btn" onclick="document.querySelector('.ntab[data-ptab=&quot;monitor&quot;]').click()" style="border:none;cursor:pointer;font-family:inherit;">打开完整监控器 ›</button>
+    </div>
+
     <!-- 4B. 卡片视图 -->
     <section id="card-view" class="card-grid" style="display:none;"></section>
   </div>
 
-  <!-- 面板 2：全景四象限 -->
+  <!-- 面板 2：今日盘中买卖监控器（随 15s 实时行情动态重算） -->
+  <div id="pp-monitor" class="ppanel">
+    <div class="panel" style="margin-top:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div>
+          <strong style="font-size:16.5px;">📡 今日盘中买卖决策监控器</strong>
+          <div class="muted" style="font-size:12.5px;margin-top:2px;">结合「15 秒实时股价 × 理想买区 × 短线止损/止盈 × 乖离过热 × K线形态」自动筛选当日最值得买卖的标的</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="mon-notify-btn" class="icon-btn" type="button" title="开启后，当有新标的触及买入区间或跌破止损位时弹出浏览器桌面通知">🔔 桌面提醒: 关</button>
+          <span id="mon-time" class="muted num" style="font-size:12px;">—</span>
+        </div>
+      </div>
+
+      <div id="mon-kpi" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;"></div>
+
+      <div id="mon-boards" style="display:flex;flex-direction:column;gap:16px;"></div>
+    </div>
+  </div>
+
+  <!-- 面板 3：全景四象限 -->
   <div id="pp-quad" class="ppanel">
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
@@ -1856,6 +1909,7 @@ function renderAll() {{
   }}
 
   renderActiveChips();
+  renderMonitor();
 }}
 
 /* ================= Excel 列头筛选弹窗 ================= */
@@ -2068,7 +2122,167 @@ document.querySelectorAll('#view-switch .seg-item').forEach(btn => {{
 
 function applyDensity(d, save = true) {{
   activeDensity = (d === 'dense' || d === 'tech') ? d : 'clean';
-  document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
+  let monNotifyOn = false;
+const notifiedKeys = new Set();
+
+function evaluateMonitorSignals() {{
+  const buyNow = [];
+  const watchNear = [];
+  const sellTp = [];
+  const stopAlert = [];
+
+  STOCKS.forEach(s => {{
+    const px = Number(s.price || 0);
+    if (!px) return;
+    const b20 = s.bias20_pct !== null && s.bias20_pct !== undefined ? Number(s.bias20_pct) : 0;
+    const rsi = s.rsi14 !== null && s.rsi14 !== undefined ? Number(s.rsi14) : 50;
+    const j = s.kdj_j !== null && s.kdj_j !== undefined ? Number(s.kdj_j) : 50;
+    const sc = Number(s.overall_score || 0);
+    const stStop = s.st_stop ? Number(s.st_stop) : (s.stop_loss_price ? Number(s.stop_loss_price) : null);
+    const stTp = s.st_tp ? Number(s.st_tp) : null;
+    const bh = s.buy_high ? Number(s.buy_high) : null;
+    const bl = s.buy_low ? Number(s.buy_low) : null;
+    const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= 58);
+    const isSellRating = (s.rating === '谨慎减持' || s.rating === '回避');
+
+    // 1. 触发止损警报（优先级最高）
+    if (stStop && px <= stStop) {{
+      const pct = ((px - stStop) / stStop * 100).toFixed(1);
+      stopAlert.push({{ s, tag: '跌破止损线', reason: `现价已低于短线风控止损位 ${{stStop.toFixed(2)}}（${{pct}}%），建议严格执行止损纪律`, priority: 1 }});
+      return;
+    }}
+
+    // 2. 今日建议止盈 / 过热防追高 / 减持评级
+    if (isSellRating) {{
+      sellTp.push({{ s, tag: s.rating, reason: `基本面/估值综合评级偏弱（${{sc.toFixed(1)}}分），建议逢反抽减仓置换` }});
+      return;
+    }}
+    if (stTp && px >= stTp * 0.992) {{
+      sellTp.push({{ s, tag: '触及短线止盈', reason: `现价接近/突破短线止盈目标 ${{stTp.toFixed(2)}}，建议分批落袋` }});
+      return;
+    }}
+    if (b20 >= 14.0 || rsi >= 74.0 || j >= 100) {{
+      sellTp.push({{ s, tag: '短线过热高抛', reason: `20日乖离 ${{fmt(b20,'%',1,true)}} / RSI ${{rsi.toFixed(0)}} / J ${{j.toFixed(0)}}，严防回踩兑现` }});
+      return;
+    }}
+
+    // 3. 今日建议买入 / 触及买区
+    if (isGoodRating && bh && px <= bh * 1.015) {{
+      const dist = ((px - bh) / bh * 100).toFixed(1);
+      const inZone = bl && px >= bl * 0.985 && px <= bh * 1.005;
+      const tag = inZone ? '已进入理想买区' : `贴近买区(${{Number(dist) >= 0 ? '+' : ''}}${{dist}}%)`;
+      const extra = j <= 10 ? ' + KDJ极度超卖' : (s.top_pattern && s.top_pattern !== '常态震荡' ? ` + ${{s.top_pattern}}` : '');
+      buyNow.push({{ s, tag, reason: `${{s.rating}}(${{sc.toFixed(1)}}分) · 估值空间 ${{fmt(s.upside_pct,'%',1,true)}}${{extra}}`, sortScore: sc + (inZone ? 15 : 8) }});
+      return;
+    }}
+    if (isGoodRating && (String(s.st_signal || '').includes('右侧趋势低吸') || (s.top_pattern_sig === '偏多' && b20 < 10))) {{
+      buyNow.push({{ s, tag: '右侧多头低吸', reason: `${{s.st_signal || s.trend_status}} · ${{s.top_pattern !== '常态震荡' ? s.top_pattern : s.macd_signal}}`, sortScore: sc + 5 }});
+      return;
+    }}
+
+    // 4. 临近观察 / 变盘埋伏
+    if (isGoodRating && bh && px <= bh * 1.065) {{
+      const dist = ((px - bh) / bh * 100).toFixed(1);
+      watchNear.push({{ s, tag: `距买区+${{dist}}%`, reason: `再回踩约 ${{dist}}% 即进入理想买区（${{esc(s.ideal_buy_zone)}}）` }});
+    }} else if (String(s.boll_status || '').includes('收口') || (j <= 8 && sc >= 55)) {{
+      watchNear.push({{ s, tag: j <= 8 ? '超跌待企稳' : '布林收口变盘', reason: `${{s.boll_status}} · 等待放量阳线站上均线确认` }});
+    }}
+  }});
+
+  buyNow.sort((a, b) => b.sortScore - a.sortScore);
+  return {{ buyNow, watchNear, sellTp, stopAlert }};
+}}
+
+function renderMonitor() {{
+  const res = evaluateMonitorSignals();
+  const {{ buyNow, watchNear, sellTp, stopAlert }} = res;
+  const totalAction = buyNow.length + sellTp.length + stopAlert.length;
+  const badge = document.getElementById('mon-badge');
+  if (badge) badge.textContent = String(totalAction);
+
+  // 1. 首页速报条
+  const strip = document.getElementById('mon-strip-text');
+  if (strip) {{
+    const buyNames = buyNow.slice(0, 4).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--up);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
+    const sellNames = [...stopAlert, ...sellTp].slice(0, 3).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--down);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
+    strip.innerHTML = `<span class="t-pill t-bull">📡 今日可买/低吸 (${{buyNow.length}})</span><span>${{buyNames}}${{buyNow.length > 4 ? ' 等' : ''}}</span><span class="muted">|</span><span class="t-pill t-bear">高抛/止损预警 (${{sellTp.length + stopAlert.length}})</span><span>${{sellNames}}</span>`;
+  }}
+
+  // 2. 桌面通知提醒（仅首次触发）
+  if (monNotifyOn && 'Notification' in window && Notification.permission === 'granted') {{
+    [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
+      const k = item.s.key + ':' + item.tag;
+      if (!notifiedKeys.has(k)) {{
+        notifiedKeys.add(k);
+        try {{ new Notification(`AlphaScope 监控提醒：${{item.s.name}}`, {{ body: `${{item.tag}} · 现价 ${{item.s.price}} | ${{item.reason}}` }}); }} catch (e) {{}}
+      }}
+    }});
+  }}
+
+  const monTime = document.getElementById('mon-time');
+  if (monTime) monTime.textContent = '监控刷新：' + new Date().toTimeString().slice(0, 8);
+
+  const kpiEl = document.getElementById('mon-kpi');
+  const boardsEl = document.getElementById('mon-boards');
+  if (!kpiEl || !boardsEl) return;
+
+  kpiEl.innerHTML = `
+    <div class="pulse-card" style="cursor:default;border-color:var(--up);"><div class="pulse-top"><span>🟢 今日建议买入 / 低吸</span></div><div class="pulse-val num up">${{buyNow.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">已入买区或右侧多头确认</div></div>
+    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🟡 临近买点 / 变盘埋伏</span></div><div class="pulse-val num" style="color:var(--brand);">${{watchNear.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">距买区≤6% 或布林极度收口</div></div>
+    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🔴 建议高抛止盈 / 减持</span></div><div class="pulse-val num down">${{sellTp.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">触及止盈/过热/评级走弱</div></div>
+    <div class="pulse-card" style="cursor:default;border-color:${{stopAlert.length ? '#dc2626' : 'var(--line)'}};"><div class="pulse-top"><span>🚨 跌破止损风控预警</span></div><div class="pulse-val num" style="color:${{stopAlert.length ? '#dc2626' : 'var(--muted)'}};">${{stopAlert.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">实时价跌破预设止损位</div></div>
+  `;
+
+  function buildBoard(title, items, badgeCls, emptyTxt) {{
+    if (!items.length) {{
+      return `<div style="border:1px solid var(--line);border-radius:12px;padding:14px 18px;background:var(--surface-2);"><strong style="font-size:14.5px;">${{title}}</strong><div class="muted" style="margin-top:6px;font-size:12.5px;">${{emptyTxt}}</div></div>`;
+    }}
+    const rows = items.map(({{ s, tag, reason }}) => {{
+      const chg = Number(s.change_pct || 0);
+      const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+      return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
+        <td class="left"><div class="stock-title"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a><span class="muted num" style="font-size:11.5px;">${{esc(s.symbol)}}</span></div></td>
+        <td class="num"><span class="${{chgCls}}" style="font-weight:800;">${{curPrefix}}${{Number(s.price).toFixed(2)}}</span> <span class="muted">(${{fmt(s.change_pct,'%',2,true)}})</span></td>
+        <td class="left"><span class="t-pill ${{badgeCls}}">${{esc(tag)}}</span></td>
+        <td class="left" style="white-space:normal;min-width:240px;font-size:12.5px;">${{esc(reason)}}</td>
+        <td class="num" style="font-size:12px;">买 ${{esc(s.ideal_buy_zone || '—')}}</td>
+        <td class="num" style="font-size:12px;"><span style="color:#dc2626;">止损 ${{fmt(s.st_stop || s.stop_loss_price,'',2)}}</span> / <span style="color:#059669;">目标 ${{fmt(s.st_tp || s.target_price_cons,'',2)}}</span></td>
+        <td class="center"><a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">决策 ›</a></td>
+      </tr>`;
+    }}).join('');
+    return `<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);">
+      <div style="padding:11px 16px;background:var(--th-bg);border-bottom:1px solid var(--line);font-weight:800;font-size:14.5px;">${{title}}（${{items.length}} 只）</div>
+      <div style="overflow-x:auto;"><table class="fin-table"><thead><tr><th class="left">股票</th><th>实时价/涨跌</th><th class="left">今日触发信号</th><th class="left">触发依据</th><th>理想买区</th><th>短线止损 / 目标</th><th class="center">研报</th></tr></thead><tbody>${{rows}}</tbody></table></div>
+    </div>`;
+  }}
+
+  boardsEl.innerHTML =
+    buildBoard('🚨 触发风控止损预警（优先处置）', stopAlert, 't-bear', '当前无标的跌破预设风控止损位。') +
+    buildBoard('🟢 今日建议买入 / 触及买区 / 多头低吸', buyNow, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
+    buildBoard('🔴 今日建议高抛止盈 / 过热防追高 / 减持池', sellTp, 't-warn', '当前暂无触发止盈或严重过热标的。') +
+    buildBoard('🟡 临近击球区 / 变盘埋伏观察池', watchNear, 't-neu', '暂无临近买区或收口变盘标的。');
+}}
+
+const monNotifyBtn = document.getElementById('mon-notify-btn');
+if (monNotifyBtn) {{
+  monNotifyBtn.addEventListener('click', async () => {{
+    if (!('Notification' in window)) {{ alert('当前浏览器不支持桌面通知'); return; }}
+    if (!monNotifyOn) {{
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (perm === 'granted') {{
+        monNotifyOn = true;
+        monNotifyBtn.textContent = '🔔 桌面提醒: 开';
+        renderMonitor();
+      }}
+    }} else {{
+      monNotifyOn = false;
+      monNotifyBtn.textContent = '🔔 桌面提醒: 关';
+    }}
+  }});
+}}
+
+document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
   if (save) {{ try {{ localStorage.setItem('alphascope_density', activeDensity); }} catch (e) {{}} }}
   renderAll();
 }}
@@ -2133,6 +2347,166 @@ try {{
     themeBtn.textContent = '☀️ 浅色盘面';
   }}
 }} catch (e) {{}}
+let monNotifyOn = false;
+const notifiedKeys = new Set();
+
+function evaluateMonitorSignals() {{
+  const buyNow = [];
+  const watchNear = [];
+  const sellTp = [];
+  const stopAlert = [];
+
+  STOCKS.forEach(s => {{
+    const px = Number(s.price || 0);
+    if (!px) return;
+    const b20 = s.bias20_pct !== null && s.bias20_pct !== undefined ? Number(s.bias20_pct) : 0;
+    const rsi = s.rsi14 !== null && s.rsi14 !== undefined ? Number(s.rsi14) : 50;
+    const j = s.kdj_j !== null && s.kdj_j !== undefined ? Number(s.kdj_j) : 50;
+    const sc = Number(s.overall_score || 0);
+    const stStop = s.st_stop ? Number(s.st_stop) : (s.stop_loss_price ? Number(s.stop_loss_price) : null);
+    const stTp = s.st_tp ? Number(s.st_tp) : null;
+    const bh = s.buy_high ? Number(s.buy_high) : null;
+    const bl = s.buy_low ? Number(s.buy_low) : null;
+    const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= 58);
+    const isSellRating = (s.rating === '谨慎减持' || s.rating === '回避');
+
+    // 1. 触发止损警报（优先级最高）
+    if (stStop && px <= stStop) {{
+      const pct = ((px - stStop) / stStop * 100).toFixed(1);
+      stopAlert.push({{ s, tag: '跌破止损线', reason: `现价已低于短线风控止损位 ${{stStop.toFixed(2)}}（${{pct}}%），建议严格执行止损纪律`, priority: 1 }});
+      return;
+    }}
+
+    // 2. 今日建议止盈 / 过热防追高 / 减持评级
+    if (isSellRating) {{
+      sellTp.push({{ s, tag: s.rating, reason: `基本面/估值综合评级偏弱（${{sc.toFixed(1)}}分），建议逢反抽减仓置换` }});
+      return;
+    }}
+    if (stTp && px >= stTp * 0.992) {{
+      sellTp.push({{ s, tag: '触及短线止盈', reason: `现价接近/突破短线止盈目标 ${{stTp.toFixed(2)}}，建议分批落袋` }});
+      return;
+    }}
+    if (b20 >= 14.0 || rsi >= 74.0 || j >= 100) {{
+      sellTp.push({{ s, tag: '短线过热高抛', reason: `20日乖离 ${{fmt(b20,'%',1,true)}} / RSI ${{rsi.toFixed(0)}} / J ${{j.toFixed(0)}}，严防回踩兑现` }});
+      return;
+    }}
+
+    // 3. 今日建议买入 / 触及买区
+    if (isGoodRating && bh && px <= bh * 1.015) {{
+      const dist = ((px - bh) / bh * 100).toFixed(1);
+      const inZone = bl && px >= bl * 0.985 && px <= bh * 1.005;
+      const tag = inZone ? '已进入理想买区' : `贴近买区(${{Number(dist) >= 0 ? '+' : ''}}${{dist}}%)`;
+      const extra = j <= 10 ? ' + KDJ极度超卖' : (s.top_pattern && s.top_pattern !== '常态震荡' ? ` + ${{s.top_pattern}}` : '');
+      buyNow.push({{ s, tag, reason: `${{s.rating}}(${{sc.toFixed(1)}}分) · 估值空间 ${{fmt(s.upside_pct,'%',1,true)}}${{extra}}`, sortScore: sc + (inZone ? 15 : 8) }});
+      return;
+    }}
+    if (isGoodRating && (String(s.st_signal || '').includes('右侧趋势低吸') || (s.top_pattern_sig === '偏多' && b20 < 10))) {{
+      buyNow.push({{ s, tag: '右侧多头低吸', reason: `${{s.st_signal || s.trend_status}} · ${{s.top_pattern !== '常态震荡' ? s.top_pattern : s.macd_signal}}`, sortScore: sc + 5 }});
+      return;
+    }}
+
+    // 4. 临近观察 / 变盘埋伏
+    if (isGoodRating && bh && px <= bh * 1.065) {{
+      const dist = ((px - bh) / bh * 100).toFixed(1);
+      watchNear.push({{ s, tag: `距买区+${{dist}}%`, reason: `再回踩约 ${{dist}}% 即进入理想买区（${{esc(s.ideal_buy_zone)}}）` }});
+    }} else if (String(s.boll_status || '').includes('收口') || (j <= 8 && sc >= 55)) {{
+      watchNear.push({{ s, tag: j <= 8 ? '超跌待企稳' : '布林收口变盘', reason: `${{s.boll_status}} · 等待放量阳线站上均线确认` }});
+    }}
+  }});
+
+  buyNow.sort((a, b) => b.sortScore - a.sortScore);
+  return {{ buyNow, watchNear, sellTp, stopAlert }};
+}}
+
+function renderMonitor() {{
+  const res = evaluateMonitorSignals();
+  const {{ buyNow, watchNear, sellTp, stopAlert }} = res;
+  const totalAction = buyNow.length + sellTp.length + stopAlert.length;
+  const badge = document.getElementById('mon-badge');
+  if (badge) badge.textContent = String(totalAction);
+
+  // 1. 首页速报条
+  const strip = document.getElementById('mon-strip-text');
+  if (strip) {{
+    const buyNames = buyNow.slice(0, 4).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--up);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
+    const sellNames = [...stopAlert, ...sellTp].slice(0, 3).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--down);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
+    strip.innerHTML = `<span class="t-pill t-bull">📡 今日可买/低吸 (${{buyNow.length}})</span><span>${{buyNames}}${{buyNow.length > 4 ? ' 等' : ''}}</span><span class="muted">|</span><span class="t-pill t-bear">高抛/止损预警 (${{sellTp.length + stopAlert.length}})</span><span>${{sellNames}}</span>`;
+  }}
+
+  // 2. 桌面通知提醒（仅首次触发）
+  if (monNotifyOn && 'Notification' in window && Notification.permission === 'granted') {{
+    [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
+      const k = item.s.key + ':' + item.tag;
+      if (!notifiedKeys.has(k)) {{
+        notifiedKeys.add(k);
+        try {{ new Notification(`AlphaScope 监控提醒：${{item.s.name}}`, {{ body: `${{item.tag}} · 现价 ${{item.s.price}} | ${{item.reason}}` }}); }} catch (e) {{}}
+      }}
+    }});
+  }}
+
+  const monTime = document.getElementById('mon-time');
+  if (monTime) monTime.textContent = '监控刷新：' + new Date().toTimeString().slice(0, 8);
+
+  const kpiEl = document.getElementById('mon-kpi');
+  const boardsEl = document.getElementById('mon-boards');
+  if (!kpiEl || !boardsEl) return;
+
+  kpiEl.innerHTML = `
+    <div class="pulse-card" style="cursor:default;border-color:var(--up);"><div class="pulse-top"><span>🟢 今日建议买入 / 低吸</span></div><div class="pulse-val num up">${{buyNow.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">已入买区或右侧多头确认</div></div>
+    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🟡 临近买点 / 变盘埋伏</span></div><div class="pulse-val num" style="color:var(--brand);">${{watchNear.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">距买区≤6% 或布林极度收口</div></div>
+    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🔴 建议高抛止盈 / 减持</span></div><div class="pulse-val num down">${{sellTp.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">触及止盈/过热/评级走弱</div></div>
+    <div class="pulse-card" style="cursor:default;border-color:${{stopAlert.length ? '#dc2626' : 'var(--line)'}};"><div class="pulse-top"><span>🚨 跌破止损风控预警</span></div><div class="pulse-val num" style="color:${{stopAlert.length ? '#dc2626' : 'var(--muted)'}};">${{stopAlert.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">实时价跌破预设止损位</div></div>
+  `;
+
+  function buildBoard(title, items, badgeCls, emptyTxt) {{
+    if (!items.length) {{
+      return `<div style="border:1px solid var(--line);border-radius:12px;padding:14px 18px;background:var(--surface-2);"><strong style="font-size:14.5px;">${{title}}</strong><div class="muted" style="margin-top:6px;font-size:12.5px;">${{emptyTxt}}</div></div>`;
+    }}
+    const rows = items.map(({{ s, tag, reason }}) => {{
+      const chg = Number(s.change_pct || 0);
+      const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+      const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
+      return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
+        <td class="left"><div class="stock-title"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a><span class="muted num" style="font-size:11.5px;">${{esc(s.symbol)}}</span></div></td>
+        <td class="num"><span class="${{chgCls}}" style="font-weight:800;">${{curPrefix}}${{Number(s.price).toFixed(2)}}</span> <span class="muted">(${{fmt(s.change_pct,'%',2,true)}})</span></td>
+        <td class="left"><span class="t-pill ${{badgeCls}}">${{esc(tag)}}</span></td>
+        <td class="left" style="white-space:normal;min-width:240px;font-size:12.5px;">${{esc(reason)}}</td>
+        <td class="num" style="font-size:12px;">买 ${{esc(s.ideal_buy_zone || '—')}}</td>
+        <td class="num" style="font-size:12px;"><span style="color:#dc2626;">止损 ${{fmt(s.st_stop || s.stop_loss_price,'',2)}}</span> / <span style="color:#059669;">目标 ${{fmt(s.st_tp || s.target_price_cons,'',2)}}</span></td>
+        <td class="center"><a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">决策 ›</a></td>
+      </tr>`;
+    }}).join('');
+    return `<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);">
+      <div style="padding:11px 16px;background:var(--th-bg);border-bottom:1px solid var(--line);font-weight:800;font-size:14.5px;">${{title}}（${{items.length}} 只）</div>
+      <div style="overflow-x:auto;"><table class="fin-table"><thead><tr><th class="left">股票</th><th>实时价/涨跌</th><th class="left">今日触发信号</th><th class="left">触发依据</th><th>理想买区</th><th>短线止损 / 目标</th><th class="center">研报</th></tr></thead><tbody>${{rows}}</tbody></table></div>
+    </div>`;
+  }}
+
+  boardsEl.innerHTML =
+    buildBoard('🚨 触发风控止损预警（优先处置）', stopAlert, 't-bear', '当前无标的跌破预设风控止损位。') +
+    buildBoard('🟢 今日建议买入 / 触及买区 / 多头低吸', buyNow, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
+    buildBoard('🔴 今日建议高抛止盈 / 过热防追高 / 减持池', sellTp, 't-warn', '当前暂无触发止盈或严重过热标的。') +
+    buildBoard('🟡 临近击球区 / 变盘埋伏观察池', watchNear, 't-neu', '暂无临近买区或收口变盘标的。');
+}}
+
+const monNotifyBtn = document.getElementById('mon-notify-btn');
+if (monNotifyBtn) {{
+  monNotifyBtn.addEventListener('click', async () => {{
+    if (!('Notification' in window)) {{ alert('当前浏览器不支持桌面通知'); return; }}
+    if (!monNotifyOn) {{
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (perm === 'granted') {{
+        monNotifyOn = true;
+        monNotifyBtn.textContent = '🔔 桌面提醒: 开';
+        renderMonitor();
+      }}
+    }} else {{
+      monNotifyOn = false;
+      monNotifyBtn.textContent = '🔔 桌面提醒: 关';
+    }}
+  }});
+}}
+
 document.querySelectorAll('#density-switch .seg-item').forEach(b => b.classList.toggle('active', b.dataset.density === activeDensity));
 applyView(activeView, false);
 
