@@ -139,6 +139,7 @@ def run_all_price(
     top_n: int = 10,
     rebalance: int = 5,
     min_history: int = 61,
+    index_ret: Optional[pd.Series] = None,
 ) -> List[Dict[str, Any]]:
     out = []
     for st in strategies:
@@ -148,4 +149,20 @@ def run_all_price(
             )
         except Exception as exc:
             out.append({"ok": False, "id": st.get("id"), "name": st.get("name"), "reason": f"{type(exc).__name__}: {exc}"})
+
+    # 再叠一层大盘对照：同池等权只说明「池内相对强弱」，指数才说明「绝对水平」
+    if index_ret is not None and not index_ret.empty:
+        for r in out:
+            if not r.get("ok"):
+                continue
+            try:
+                seg = index_ret.loc[str(r.get("eval_start")): str(r.get("eval_end"))]
+            except Exception:
+                seg = index_ret.iloc[0:0]
+            if seg is None or len(seg) == 0:
+                continue
+            idx_total = float((1 + seg).prod() - 1) * 100
+            r["index_total_pct"] = round(idx_total, 2)
+            r["vs_index_pct"] = round(float((r.get("strategy") or {}).get("total_return_pct", 0.0)) - idx_total, 2)
+            r["index_days"] = int(len(seg))
     return out

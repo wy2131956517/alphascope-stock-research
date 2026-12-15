@@ -740,7 +740,21 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         px, _px_meta = load_price_matrix(
             cfg, market="A", href_map={str(s["symbol"]): s.get("report_href") or "" for s in stocks}
         )
-        price_rows = run_all_price(px, PRICE_STRATEGIES, top_n=10, rebalance=5, min_history=61) if not px.empty else []
+        # 指数基准：让每条策略既能看「池内相对强弱」，也能看「相对大盘的绝对水平」
+        index_ret = None
+        try:
+            from ..providers.index_bridge import DEFAULT_BENCHMARK, fetch_index_close
+
+            _idx = fetch_index_close(cfg, DEFAULT_BENCHMARK)
+            if not _idx.empty:
+                index_ret = _idx.pct_change().dropna()
+        except Exception:
+            index_ret = None
+        price_rows = (
+            run_all_price(px, PRICE_STRATEGIES, top_n=10, rebalance=5, min_history=61, index_ret=index_ret)
+            if not px.empty
+            else []
+        )
         # 股息率补丁：研报快照里该字段基本为空，高股息类策略需要它才有意义
         if not universe.empty and not px.empty:
             try:
@@ -786,6 +800,8 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                     "name": r.get("name"),
                     "total_return_pct": (r.get("strategy") or {}).get("total_return_pct"),
                     "excess_pct": r.get("excess_pct"),
+                    "index_total_pct": r.get("index_total_pct"),
+                    "vs_index_pct": r.get("vs_index_pct"),
                     "periods": (r.get("strategy") or {}).get("periods"),
                     "win_rate_pct": (r.get("strategy") or {}).get("win_rate_pct"),
                     "max_drawdown_pct": (r.get("strategy") or {}).get("max_drawdown_pct"),
@@ -824,6 +840,17 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             "days": portfolio_result.get("days"),
             "start": portfolio_result.get("start"),
             "end": portfolio_result.get("end"),
+            "benchmark": [
+                {
+                    k: b.get(k)
+                    for k in (
+                        "code", "name", "days", "portfolio_total_pct", "benchmark_total_pct",
+                        "excess_total_pct", "beta", "alpha_ann_pct", "corr",
+                        "tracking_error_pct", "information_ratio",
+                    )
+                }
+                for b in (portfolio_result.get("benchmark_records") or [])
+            ],
             "schemes": [
                 {k: s.get(k) for k in ("scheme", "label", "total_return_pct", "ann_vol_pct", "sharpe", "max_drawdown_pct")}
                 for s in (portfolio_result.get("schemes") or [])

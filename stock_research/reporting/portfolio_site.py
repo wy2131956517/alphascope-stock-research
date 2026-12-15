@@ -70,12 +70,18 @@ def _svg_nav(schemes: List[Dict[str, Any]], width: int = 1000, height: int = 320
     parts.append(
         f'<line x1="{left}" y1="{base_y:.1f}" x2="{width - right}" y2="{base_y:.1f}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>'
     )
+    used_y: List[float] = []
     for s in valid:
         pts = " ".join(f"{px(i):.1f},{py(s['nav'][i]):.1f}" for i in range(n))
         color = _SCHEME_COLORS.get(str(s.get("scheme")), "#2563eb")
         parts.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.2" stroke-linejoin="round"/>')
+        # 末值标签防重叠：与已画标签过近时上下推开
+        ly = py(s["nav"][n - 1])
+        while any(abs(ly - y) < 11 for y in used_y):
+            ly += 11
+        used_y.append(ly)
         parts.append(
-            f'<text x="{px(n - 1) + 4:.1f}" y="{py(s["nav"][n - 1]) + 3:.1f}" font-size="10.5" fill="{color}" font-weight="700">{s["nav"][n - 1]:.2f}</text>'
+            f'<text x="{px(n - 1) + 4:.1f}" y="{ly + 3:.1f}" font-size="10.5" fill="{color}" font-weight="700">{s["nav"][n - 1]:.2f}</text>'
         )
     parts.append("</svg>")
     return "".join(parts)
@@ -153,6 +159,81 @@ def _corr_table(pairs: List[Dict[str, Any]], name_map: Dict[str, str]) -> str:
 </table></div>"""
 
 
+def _svg_bench(record: Dict[str, Any], width: int = 1000, height: int = 300) -> str:
+    """等权组合与基准指数的双曲线。"""
+    port = record.get("portfolio_nav") or []
+    bench = record.get("benchmark_nav") or []
+    n = min(len(port), len(bench))
+    if n < 2:
+        return '<div class="empty">基准序列不足，无法作图。</div>'
+    vals = list(port[:n]) + list(bench[:n])
+    lo, hi = min(vals), max(vals)
+    pad = (hi - lo) * 0.12 or 0.02
+    lo, hi = lo - pad, hi + pad
+    left, right, top, bottom = 52, 16, 16, 30
+    plot_w, plot_h = width - left - right, height - top - bottom
+
+    def px(i: int) -> float:
+        return left + plot_w * i / (n - 1)
+
+    def py(v: float) -> float:
+        return top + plot_h * (hi - v) / (hi - lo)
+
+    parts = [f'<svg viewBox="0 0 {width} {height}" width="100%" height="{height}" role="img">']
+    for k in range(5):
+        val = lo + (hi - lo) * k / 4
+        y = py(val)
+        parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{width - right}" y2="{y:.1f}" stroke="#e5e7eb" stroke-width="1"/>')
+        parts.append(f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="10.5" fill="#9ca3af">{val:.2f}</text>')
+    if lo <= 1 <= hi:
+        by = py(1.0)
+        parts.append(
+            f'<line x1="{left}" y1="{by:.1f}" x2="{width - right}" y2="{by:.1f}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>'
+        )
+    series = [
+        (port, "#0ea5e9", "等权组合"),
+        (bench, "#94a3b8", str(record.get("name") or "基准")),
+    ]
+    for data, color, label in series:
+        pts = " ".join(f"{px(i):.1f},{py(data[i]):.1f}" for i in range(n))
+        parts.append(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2.2" stroke-linejoin="round"/>')
+        parts.append(
+            f'<text x="{px(n - 1) + 4:.1f}" y="{py(data[n - 1]) + 3:.1f}" font-size="10.5" fill="{color}" font-weight="700">{data[n - 1]:.2f}</text>'
+        )
+    legend = [( "#0ea5e9", "等权组合"), ("#94a3b8", str(record.get("name") or "基准"))]
+    for i, (color, label) in enumerate(legend):
+        x = left + i * 130
+        parts.append(f'<rect x="{x}" y="{height - 16}" width="14" height="3" rx="1.5" fill="{color}"/>')
+        parts.append(f'<text x="{x + 19}" y="{height - 10}" font-size="11" fill="#64748b">{label}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _bench_table(records: List[Dict[str, Any]]) -> str:
+    if not records:
+        return '<div class="empty">暂未取到基准数据。</div>'
+    rows = []
+    for r in records:
+        rows.append(
+            f"""<tr>
+  <td>{_esc(r.get('name'))}<div class="sub num">{_esc(r.get('code'))}</div></td>
+  <td class="num">{_fmt(r.get('days'), 0)}</td>
+  <td class="num {_cls(r.get('portfolio_total_pct'))}">{_fmt(r.get('portfolio_total_pct'), 2, '%')}</td>
+  <td class="num {_cls(r.get('benchmark_total_pct'))}">{_fmt(r.get('benchmark_total_pct'), 2, '%')}</td>
+  <td class="num {_cls(r.get('excess_total_pct'))}">{_fmt(r.get('excess_total_pct'), 2, '%')}</td>
+  <td class="num">{_fmt(r.get('beta'), 2)}</td>
+  <td class="num {_cls(r.get('alpha_ann_pct'))}">{_fmt(r.get('alpha_ann_pct'), 2, '%')}</td>
+  <td class="num">{_fmt(r.get('corr'), 2)}</td>
+  <td class="num">{_fmt(r.get('tracking_error_pct'), 2, '%')}</td>
+  <td class="num {_cls(r.get('information_ratio'))}">{_fmt(r.get('information_ratio'), 2)}</td>
+</tr>"""
+        )
+    return f"""<div class="tbl-wrap"><table>
+<thead><tr><th>基准</th><th>重叠交易日</th><th>组合累计</th><th>基准累计</th><th>超额</th><th>beta</th><th>年化 alpha</th><th>相关系数</th><th>跟踪误差</th><th>信息比率</th></tr></thead>
+<tbody>{''.join(rows)}</tbody>
+</table></div>"""
+
+
 def render_portfolio_page(result: Dict[str, Any], updated_at: str) -> str:
     if not result.get("ok"):
         body = _header("index.html", "返回工作台", "组合风险") + f"""<main class="wrap">
@@ -183,6 +264,20 @@ def render_portfolio_page(result: Dict[str, Any], updated_at: str) -> str:
   </div>
 </section>"""
 
+    benchmarks = result.get("benchmark_records") or []
+    bench_block = ""
+    if benchmarks:
+        b0 = benchmarks[0]
+        bench_block = f"""<section class="sec">
+  <div class="sec-head"><span class="sec-dot" style="background:#f59e0b;"></span><h2 class="sec-title">相对基准：同期到底跑赢还是跑输</h2>
+  <span class="sec-note">等权组合 vs {_esc(b0.get('name'))} · {_esc(b0.get('start'))} → {_esc(b0.get('end'))}</span></div>
+  <div class="card">{_svg_bench(b0)}</div>
+  {_bench_table(benchmarks)}
+  <div class="assume">· {_esc(result.get('benchmark_note'))}<br />
+· beta {_fmt(b0.get('beta'), 2)} 是相对大盘的系统性敏感度：大盘跌 1%，池子平均跌 {_fmt(b0.get('beta'), 2)}%；在这种 beta 下，跌市里「跑赢」是杠杆结构的必然结果，不等于选股能力<br />
+· 年化 alpha 由 {b0.get('days')} 个交易日外推，5 个多月的样本折算成年化会显著放大，别当年度预期收益看</div>
+</section>"""
+
     nav_svg = _svg_nav(schemes)
     body = _header("index.html", "返回工作台", "组合风险") + f"""<main class="wrap">
 {hero}
@@ -194,6 +289,7 @@ def render_portfolio_page(result: Dict[str, Any], updated_at: str) -> str:
   <div class="assume">· 权重只在起点计算一次，之后不再调整；真实组合需定期再平衡，这里衡量的是分散效果，不含择时<br />
 · 年化数字由 {result.get('days')} 个交易日折算，样本越短波动越大，属于折算值而非预期收益</div>
 </section>
+{bench_block}
 <section class="sec">
   <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">评分加权下的前 20 大持仓</h2>
   <span class="sec-note">权重 = 综合分（下限 10）归一化</span></div>

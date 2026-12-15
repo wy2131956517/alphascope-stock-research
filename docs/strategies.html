@@ -251,7 +251,7 @@ tbody tr:hover{background:var(--surface-2)}
 .st-note{font-size:12.5px;color:#64748b;line-height:1.7;margin:0 0 14px;}
 .st-card{background:#fff;border:1px solid #e6eaf2;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04);}
 .st-scroll{overflow-x:auto;}
-table.st-t{border-collapse:collapse;width:100%;font-size:12.5px;min-width:1080px;}
+table.st-t{border-collapse:collapse;width:100%;font-size:12.5px;min-width:1150px;}
 table.st-t th{background:#f7f9fc;color:#64748b;font-weight:700;text-align:right;padding:10px 12px;white-space:nowrap;border-bottom:1px solid #e6eaf2;}
 table.st-t th:first-child,table.st-t th:nth-child(2){text-align:left;}
 table.st-t td{padding:11px 12px;border-bottom:1px solid #f1f4f9;text-align:right;vertical-align:middle;}
@@ -267,7 +267,7 @@ table.st-t tr:last-child td{border-bottom:none;}
 .st-badge.win{background:#fee2e2;color:#b91c1c;}
 .st-badge.lose{background:#d1fae5;color:#047857;}
 .st-badge.mid{background:#eef2f8;color:#475569;}
-.st-pills{display:flex;flex-wrap:wrap;gap:5px;max-width:300px;}
+.st-pills{display:flex;flex-wrap:wrap;gap:4px;max-width:250px;}
 .st-pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:7px;background:#f1f5fb;color:#334155;text-decoration:none;white-space:nowrap;border:1px solid #e6eaf2;}
 .st-pill:hover{background:#e2e8f5;}
 .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;}
@@ -302,80 +302,87 @@ table.st-t tr:last-child td{border-bottom:none;}
   <div class="st-h2"><span class="bar"></span>一、价格类策略　<span class="tag">无前视回测 · 每期取分数最高 10 只等权</span></div>
   <p class="st-note">
     所有策略统一预热 61 个交易日再开始第一笔，因此期数与基准完全相同，横向可比。
-    基准 = 同一时点全池等权持有同样天数，超额 = 策略累计 − 基准累计。
+    「同池等权」= 同一时点全池等权持有同样天数，「超额」= 策略累计 − 同池等权；
+    「沪深300」是同期指数涨跌，「vs 大盘」= 策略累计 − 指数。前者衡量池内择股，后者衡量绝对水平。
   </p>
   <div class="st-card"><div class="st-scroll">
     <table class="st-t">
       <thead><tr>
-        <th>策略 / 来源</th><th>净值曲线</th><th>累计</th><th>基准</th><th>超额</th>
-        <th>年化波动</th><th>最大回撤</th><th>胜率</th><th>本期判定</th><th>最近一期持仓（前 5）</th>
+        <th>策略 / 来源</th><th>净值曲线</th><th>累计</th><th>同池等权</th><th>超额</th>
+        <th>沪深300</th><th>vs 大盘</th><th>年化波动</th><th>最大回撤</th><th>胜率</th><th>最近一期持仓</th>
       </tr></thead>
       <tbody><tr>
-  <td><div class="st-nm">低波动</div><div class="st-src">低风险异象（low-volatility anomaly），zvt 因子库中的波动因子</div></td>
+  <td><div class="st-nm">低波动 <span class='st-badge win'>本期占优</span></div><div class="st-src">低风险异象（low-volatility anomaly），zvt 因子库中的波动因子</div></td>
   <td><svg viewBox='0 0 104 30' width='104' height='30' role='img'><line x1='0' y1='26.9' x2='104' y2='26.9' stroke='#e2e8f0' stroke-width='1' stroke-dasharray='3 3'/><polyline points='0.0,26.9 6.5,24.5 13.0,21.7 19.5,25.3 26.0,26.2 32.5,27.0 39.0,22.0 45.5,20.3 52.0,19.7 58.5,14.8 65.0,13.1 71.5,9.4 78.0,10.3 84.5,8.1 91.0,3.5 97.5,3.0 104.0,4.7' fill='none' stroke='#dc2626' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/></svg></td>
   <td class="st-num up">+13.64%</td>
   <td class="st-num flat">-9.69%</td>
   <td class="st-num up">+23.33%</td>
+  <td class="st-num flat">-15.54%</td>
+  <td class="st-num up">+29.18%</td>
   <td class="st-num flat">+10.50%</td>
   <td class="st-num down">-3.16%</td>
   <td class="st-num flat">68.8%</td>
-  <td><span class='st-badge win'>本期占优</span></td>
-  <td><div class="st-pills"><a class='st-pill' href='reports/600900_A_20261215.html'>600900 长江电力</a><a class='st-pill' href='reports/601818_A_20261215.html'>601818 光大银行</a><a class='st-pill' href='reports/601318_A_20261215.html'>601318 中国平安</a><a class='st-pill' href='reports/601169_A_20261215.html'>601169 北京银行</a><a class='st-pill' href='reports/601398_A_20261215.html'>601398 工商银行</a></div></td>
+  <td><div class="st-pills"><a class='st-pill' href='reports/600900_A_20261215.html'>600900 长江电力</a><a class='st-pill' href='reports/601818_A_20261215.html'>601818 光大银行</a><a class='st-pill' href='reports/601318_A_20261215.html'>601318 中国平安</a><a class='st-pill' href='reports/601169_A_20261215.html'>601169 北京银行</a></div></td>
 </tr><tr>
-  <td><div class="st-nm">三因子等权合成</div><div class="st-src">qlib 的线性因子合成思路（这里刻意不做权重拟合）</div></td>
+  <td><div class="st-nm">三因子等权合成 <span class='st-badge win'>本期占优</span></div><div class="st-src">qlib 的线性因子合成思路（这里刻意不做权重拟合）</div></td>
   <td><svg viewBox='0 0 104 30' width='104' height='30' role='img'><line x1='0' y1='17.4' x2='104' y2='17.4' stroke='#e2e8f0' stroke-width='1' stroke-dasharray='3 3'/><polyline points='0.0,17.4 6.5,21.1 13.0,16.4 19.5,22.0 26.0,27.0 32.5,26.9 39.0,20.5 45.5,15.1 52.0,12.0 58.5,12.5 65.0,13.6 71.5,9.8 78.0,11.5 84.5,13.6 91.0,5.2 97.5,3.0 104.0,4.6' fill='none' stroke='#dc2626' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/></svg></td>
   <td class="st-num up">+5.46%</td>
   <td class="st-num flat">-9.69%</td>
   <td class="st-num up">+15.15%</td>
+  <td class="st-num flat">-15.54%</td>
+  <td class="st-num up">+21.00%</td>
   <td class="st-num flat">+12.76%</td>
   <td class="st-num down">-4.53%</td>
   <td class="st-num flat">50.0%</td>
-  <td><span class='st-badge win'>本期占优</span></td>
-  <td><div class="st-pills"><a class='st-pill' href='reports/002557_A_20261215.html'>002557 洽洽食品</a><a class='st-pill' href='reports/600887_A_20261215.html'>600887 伊利股份</a><a class='st-pill' href='reports/600436_A_20261215.html'>600436 片仔癀</a><a class='st-pill' href='reports/600519_A_20261215.html'>600519 贵州茅台</a><a class='st-pill' href='reports/600329_A_20261215.html'>600329 达仁堂</a></div></td>
+  <td><div class="st-pills"><a class='st-pill' href='reports/002557_A_20261215.html'>002557 洽洽食品</a><a class='st-pill' href='reports/600887_A_20261215.html'>600887 伊利股份</a><a class='st-pill' href='reports/600436_A_20261215.html'>600436 片仔癀</a><a class='st-pill' href='reports/600519_A_20261215.html'>600519 贵州茅台</a></div></td>
 </tr><tr>
-  <td><div class="st-nm">短期反转</div><div class="st-src">qlib（REV 因子）、学术上的短期反转异象</div></td>
+  <td><div class="st-nm">短期反转 <span class='st-badge lose'>本期落后</span></div><div class="st-src">qlib（REV 因子）、学术上的短期反转异象</div></td>
   <td><svg viewBox='0 0 104 30' width='104' height='30' role='img'><line x1='0' y1='5.9' x2='104' y2='5.9' stroke='#e2e8f0' stroke-width='1' stroke-dasharray='3 3'/><polyline points='0.0,5.9 6.5,6.2 13.0,7.1 19.5,7.3 26.0,3.0 32.5,6.5 39.0,9.8 45.5,13.7 52.0,18.0 58.5,22.4 65.0,23.6 71.5,26.2 78.0,27.0 84.5,17.4 91.0,19.0 97.5,16.5 104.0,15.9' fill='none' stroke='#059669' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/></svg></td>
   <td class="st-num down">-13.14%</td>
   <td class="st-num flat">-9.69%</td>
   <td class="st-num down">-3.45%</td>
+  <td class="st-num flat">-15.54%</td>
+  <td class="st-num up">+2.40%</td>
   <td class="st-num flat">+41.88%</td>
   <td class="st-num down">-30.19%</td>
   <td class="st-num flat">25.0%</td>
-  <td><span class='st-badge lose'>本期落后</span></td>
-  <td><div class="st-pills"><a class='st-pill' href='reports/302132_A_20261215.html'>302132 中航成飞</a><a class='st-pill' href='reports/002258_A_20261215.html'>002258 利尔化学</a><a class='st-pill' href='reports/300750_A_20261215.html'>300750 宁德时代</a><a class='st-pill' href='reports/002636_A_20261215.html'>002636 金安国纪</a><a class='st-pill' href='reports/688049_A_20261215.html'>688049 炬芯科技</a></div></td>
+  <td><div class="st-pills"><a class='st-pill' href='reports/302132_A_20261215.html'>302132 中航成飞</a><a class='st-pill' href='reports/002258_A_20261215.html'>002258 利尔化学</a><a class='st-pill' href='reports/300750_A_20261215.html'>300750 宁德时代</a><a class='st-pill' href='reports/002636_A_20261215.html'>002636 金安国纪</a></div></td>
 </tr><tr>
-  <td><div class="st-nm">中期动量</div><div class="st-src">qlib（Alpha158 的 ROC 家族）+ Ashare 趋势跟随</div></td>
+  <td><div class="st-nm">中期动量 <span class='st-badge lose'>本期落后</span></div><div class="st-src">qlib（Alpha158 的 ROC 家族）+ Ashare 趋势跟随</div></td>
   <td><svg viewBox='0 0 104 30' width='104' height='30' role='img'><line x1='0' y1='3.0' x2='104' y2='3.0' stroke='#e2e8f0' stroke-width='1' stroke-dasharray='3 3'/><polyline points='0.0,3.0 6.5,7.8 13.0,14.5 19.5,18.7 26.0,17.4 32.5,18.5 39.0,14.1 45.5,15.9 52.0,15.1 58.5,21.4 65.0,20.7 71.5,25.5 78.0,27.0 84.5,24.1 91.0,24.3 97.5,24.2 104.0,23.7' fill='none' stroke='#059669' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/></svg></td>
   <td class="st-num down">-19.54%</td>
   <td class="st-num flat">-9.69%</td>
   <td class="st-num down">-9.85%</td>
+  <td class="st-num flat">-15.54%</td>
+  <td class="st-num down">-4.00%</td>
   <td class="st-num flat">+24.64%</td>
   <td class="st-num down">-22.62%</td>
   <td class="st-num flat">43.8%</td>
-  <td><span class='st-badge lose'>本期落后</span></td>
-  <td><div class="st-pills"><a class='st-pill' href='reports/300369_A_20261215.html'>300369 绿盟科技</a><a class='st-pill' href='reports/688169_A_20261215.html'>688169 石头科技</a><a class='st-pill' href='reports/003021_A_20261215.html'>003021 兆威机电</a><a class='st-pill' href='reports/600809_A_20261215.html'>600809 山西汾酒</a><a class='st-pill' href='reports/600887_A_20261215.html'>600887 伊利股份</a></div></td>
+  <td><div class="st-pills"><a class='st-pill' href='reports/300369_A_20261215.html'>300369 绿盟科技</a><a class='st-pill' href='reports/688169_A_20261215.html'>688169 石头科技</a><a class='st-pill' href='reports/003021_A_20261215.html'>003021 兆威机电</a><a class='st-pill' href='reports/600809_A_20261215.html'>600809 山西汾酒</a></div></td>
 </tr><tr>
-  <td><div class="st-nm">通道突破</div><div class="st-src">go-stock 盯盘条件、海龟法则（唐奇安通道）</div></td>
+  <td><div class="st-nm">通道突破 <span class='st-badge lose'>本期落后</span></div><div class="st-src">go-stock 盯盘条件、海龟法则（唐奇安通道）</div></td>
   <td><svg viewBox='0 0 104 30' width='104' height='30' role='img'><line x1='0' y1='3.0' x2='104' y2='3.0' stroke='#e2e8f0' stroke-width='1' stroke-dasharray='3 3'/><polyline points='0.0,3.0 6.5,6.0 13.0,7.0 19.5,8.3 26.0,9.8 32.5,17.1 39.0,16.4 45.5,15.2 52.0,15.2 58.5,19.3 65.0,19.0 71.5,21.6 78.0,22.5 84.5,22.6 91.0,27.0 97.5,25.3 104.0,25.9' fill='none' stroke='#059669' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/></svg></td>
   <td class="st-num down">-21.66%</td>
   <td class="st-num flat">-9.69%</td>
   <td class="st-num down">-11.97%</td>
+  <td class="st-num flat">-15.54%</td>
+  <td class="st-num down">-6.12%</td>
   <td class="st-num flat">+17.67%</td>
   <td class="st-num down">-22.73%</td>
   <td class="st-num flat">25.0%</td>
-  <td><span class='st-badge lose'>本期落后</span></td>
-  <td><div class="st-pills"><a class='st-pill' href='reports/603667_A_20261215.html'>603667 五洲新春</a><a class='st-pill' href='reports/600329_A_20261215.html'>600329 达仁堂</a><a class='st-pill' href='reports/600436_A_20261215.html'>600436 片仔癀</a><a class='st-pill' href='reports/000792_A_20261214.html'>000792 盐湖股份</a><a class='st-pill' href='reports/002557_A_20261215.html'>002557 洽洽食品</a></div></td>
+  <td><div class="st-pills"><a class='st-pill' href='reports/603667_A_20261215.html'>603667 五洲新春</a><a class='st-pill' href='reports/600329_A_20261215.html'>600329 达仁堂</a><a class='st-pill' href='reports/600436_A_20261215.html'>600436 片仔癀</a><a class='st-pill' href='reports/000792_A_20261214.html'>000792 盐湖股份</a></div></td>
 </tr><tr>
-  <td><div class="st-nm">均线偏离</div><div class="st-src">Ashare 双均线、技术面趋势跟随的通用做法</div></td>
+  <td><div class="st-nm">均线偏离 <span class='st-badge lose'>本期落后</span></div><div class="st-src">Ashare 双均线、技术面趋势跟随的通用做法</div></td>
   <td><svg viewBox='0 0 104 30' width='104' height='30' role='img'><line x1='0' y1='3.0' x2='104' y2='3.0' stroke='#e2e8f0' stroke-width='1' stroke-dasharray='3 3'/><polyline points='0.0,3.0 6.5,3.3 13.0,6.6 19.5,8.5 26.0,10.0 32.5,17.3 39.0,20.7 45.5,21.9 52.0,18.6 58.5,23.3 65.0,22.0 71.5,25.9 78.0,26.2 84.5,21.4 91.0,26.8 97.5,27.0 104.0,26.7' fill='none' stroke='#059669' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/></svg></td>
   <td class="st-num down">-23.49%</td>
   <td class="st-num flat">-9.69%</td>
   <td class="st-num down">-13.80%</td>
+  <td class="st-num flat">-15.54%</td>
+  <td class="st-num down">-7.95%</td>
   <td class="st-num flat">+26.34%</td>
   <td class="st-num down">-23.79%</td>
   <td class="st-num flat">25.0%</td>
-  <td><span class='st-badge lose'>本期落后</span></td>
-  <td><div class="st-pills"><a class='st-pill' href='reports/603667_A_20261215.html'>603667 五洲新春</a><a class='st-pill' href='reports/300369_A_20261215.html'>300369 绿盟科技</a><a class='st-pill' href='reports/603486_A_20261215.html'>603486 科沃斯</a><a class='st-pill' href='reports/688698_A_20261215.html'>688698 伟创电气</a><a class='st-pill' href='reports/688169_A_20261215.html'>688169 石头科技</a></div></td>
+  <td><div class="st-pills"><a class='st-pill' href='reports/603667_A_20261215.html'>603667 五洲新春</a><a class='st-pill' href='reports/300369_A_20261215.html'>300369 绿盟科技</a><a class='st-pill' href='reports/603486_A_20261215.html'>603486 科沃斯</a><a class='st-pill' href='reports/688698_A_20261215.html'>688698 伟创电气</a></div></td>
 </tr></tbody>
     </table>
   </div></div>
@@ -452,7 +459,7 @@ table.st-t tr:last-child td{border-bottom:none;}
       <li>用途：看某条思路在这段时间里是否出现<b>明显反向</b>，用来淘汰坏规则；不是用来挑选「下一个能赚钱的策略」。</li>
     </ol>
   </div>
-  <div class="st-foot">页面由本地量化引擎静态生成 · 数据来自已生成的研报快照与 akshare 桥接 · 2026-12-16 00:49</div>
+  <div class="st-foot">页面由本地量化引擎静态生成 · 数据来自已生成的研报快照与 akshare 桥接 · 2026-12-16 01:03</div>
 </div>
 
 <footer class="wrap" style="padding-top:0;">

@@ -26,7 +26,7 @@ _EXTRA_CSS = """
 .st-note{font-size:12.5px;color:#64748b;line-height:1.7;margin:0 0 14px;}
 .st-card{background:#fff;border:1px solid #e6eaf2;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04);}
 .st-scroll{overflow-x:auto;}
-table.st-t{border-collapse:collapse;width:100%;font-size:12.5px;min-width:1080px;}
+table.st-t{border-collapse:collapse;width:100%;font-size:12.5px;min-width:1150px;}
 table.st-t th{background:#f7f9fc;color:#64748b;font-weight:700;text-align:right;padding:10px 12px;white-space:nowrap;border-bottom:1px solid #e6eaf2;}
 table.st-t th:first-child,table.st-t th:nth-child(2){text-align:left;}
 table.st-t td{padding:11px 12px;border-bottom:1px solid #f1f4f9;text-align:right;vertical-align:middle;}
@@ -42,7 +42,7 @@ table.st-t tr:last-child td{border-bottom:none;}
 .st-badge.win{background:#fee2e2;color:#b91c1c;}
 .st-badge.lose{background:#d1fae5;color:#047857;}
 .st-badge.mid{background:#eef2f8;color:#475569;}
-.st-pills{display:flex;flex-wrap:wrap;gap:5px;max-width:300px;}
+.st-pills{display:flex;flex-wrap:wrap;gap:4px;max-width:250px;}
 .st-pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:7px;background:#f1f5fb;color:#334155;text-decoration:none;white-space:nowrap;border:1px solid #e6eaf2;}
 .st-pill:hover{background:#e2e8f5;}
 .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;}
@@ -122,21 +122,22 @@ def _price_row(row: Dict[str, Any], name_map: Dict[str, Dict[str, str]]) -> str:
         badge = "<span class='st-badge lose'>本期落后</span>"
     else:
         badge = "<span class='st-badge mid'>接近基准</span>"
-    holdings = ((row.get("holdings") or {}).get("symbols") or [])[:5]
+    holdings = ((row.get("holdings") or {}).get("symbols") or [])[:4]
     pills = "".join(
         f"<a class='st-pill' href='{_esc(name_map.get(sym, {}).get('href', '#'))}'>{_esc(sym)} {_esc(name_map.get(sym, {}).get('name', ''))}</a>"
         for sym in holdings
     ) or "<span class='flat' style='font-size:11px;'>无</span>"
     return f"""<tr>
-  <td><div class="st-nm">{_esc(row.get('name') or '')}</div><div class="st-src">{_esc(row.get('source') or '')}</div></td>
+  <td><div class="st-nm">{_esc(row.get('name') or '')} {badge}</div><div class="st-src">{_esc(row.get('source') or '')}</div></td>
   <td>{_spark(s.get('nav'))}</td>
   <td class="st-num {_num_cls(s.get('total_return_pct'))}">{_esc(_fmt(s.get('total_return_pct')))}</td>
   <td class="st-num flat">{_esc(_fmt(b.get('total_return_pct')))}</td>
   <td class="st-num {_num_cls(excess)}">{_esc(_fmt(excess))}</td>
+  <td class="st-num flat">{_esc(_fmt(row.get('index_total_pct')))}</td>
+  <td class="st-num {_num_cls(row.get('vs_index_pct'))}">{_esc(_fmt(row.get('vs_index_pct')))}</td>
   <td class="st-num flat">{_esc(_fmt(s.get('ann_vol_pct')))}</td>
   <td class="st-num {_num_cls(s.get('max_drawdown_pct'))}">{_esc(_fmt(s.get('max_drawdown_pct')))}</td>
   <td class="st-num flat">{_esc(f"{s.get('win_rate_pct')}%" if s.get('win_rate_pct') is not None else '—')}</td>
-  <td>{badge}</td>
   <td><div class="st-pills">{pills}</div></td>
 </tr>"""
 
@@ -222,13 +223,14 @@ def render_strategy_page(
   <div class="st-h2"><span class="bar"></span>一、价格类策略　<span class="tag">无前视回测 · 每期取分数最高 10 只等权</span></div>
   <p class="st-note">
     所有策略统一预热 61 个交易日再开始第一笔，因此期数与基准完全相同，横向可比。
-    基准 = 同一时点全池等权持有同样天数，超额 = 策略累计 − 基准累计。
+    「同池等权」= 同一时点全池等权持有同样天数，「超额」= 策略累计 − 同池等权；
+    「沪深300」是同期指数涨跌，「vs 大盘」= 策略累计 − 指数。前者衡量池内择股，后者衡量绝对水平。
   </p>
   <div class="st-card"><div class="st-scroll">
     <table class="st-t">
       <thead><tr>
-        <th>策略 / 来源</th><th>净值曲线</th><th>累计</th><th>基准</th><th>超额</th>
-        <th>年化波动</th><th>最大回撤</th><th>胜率</th><th>本期判定</th><th>最近一期持仓（前 5）</th>
+        <th>策略 / 来源</th><th>净值曲线</th><th>累计</th><th>同池等权</th><th>超额</th>
+        <th>沪深300</th><th>vs 大盘</th><th>年化波动</th><th>最大回撤</th><th>胜率</th><th>最近一期持仓</th>
       </tr></thead>
       <tbody>{rows_html}</tbody>
     </table>

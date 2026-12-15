@@ -198,10 +198,12 @@ def build_portfolio(
     schemes = [("equal", "等权"), ("score", "评分加权"), ("inverse_vol", "逆波动加权")]
     results = []
     weight_tables: Dict[str, Dict[str, float]] = {}
+    daily_map: Dict[str, pd.Series] = {}
     for key, label in schemes:
         w = build_weights(px, meta, key)
         weight_tables[key] = w
         daily = rets.mul(pd.Series(w), axis=1).sum(axis=1)
+        daily_map[key] = daily
         stat = _stats(daily, label)
         stat["scheme"] = key
         results.append(stat)
@@ -226,6 +228,44 @@ def build_portfolio(
             }
         )
 
+    # 指数基准：此前 benchmark_records 一直为空，组合只能跟自己比，谈不上超额与 beta
+    benchmark_records: List[Dict[str, Any]] = []
+    benchmark_note = "未取到指数数据，本页只做池内比较。"
+    try:
+        from .providers.index_bridge import (
+            BENCHMARK_LABELS,
+            DEFAULT_BENCHMARK,
+            benchmark_series,
+            benchmark_stats,
+            fetch_index_close,
+        )
+
+        idx_close = fetch_index_close(cfg, DEFAULT_BENCHMARK)
+        if not idx_close.empty:
+            bench_ret = idx_close.pct_change().dropna()
+            stats = benchmark_stats(daily_map["equal"], bench_ret, risk_free=RISK_FREE, trading_days=TRADING_DAYS)
+            if stats and not stats.get("error"):
+                record = {
+                    "code": DEFAULT_BENCHMARK,
+                    "name": BENCHMARK_LABELS.get(DEFAULT_BENCHMARK, DEFAULT_BENCHMARK),
+                    "scheme": "equal",
+                    **stats,
+                }
+                series = benchmark_series(daily_map["equal"], idx_close, trading_days=TRADING_DAYS)
+                if series:
+                    record["dates"] = series["dates"]
+                    record["portfolio_nav"] = series["portfolio"]
+                    record["benchmark_nav"] = series["benchmark"]
+                benchmark_records.append(record)
+                benchmark_note = (
+                    f"基准为{BENCHMARK_LABELS.get(DEFAULT_BENCHMARK, DEFAULT_BENCHMARK)}指数收盘价（价格指数，不含分红），"
+                    "与等权方案按重叠交易日对齐；alpha 为年化口径，未做风格因子归因。"
+                )
+            else:
+                benchmark_note = (stats or {}).get("error") or benchmark_note
+    except Exception as exc:  # 基准缺失不得阻断组合页
+        benchmark_note = f"指数基准计算失败：{type(exc).__name__}: {exc}"
+
     return {
         "ok": True,
         "market": market,
@@ -235,6 +275,8 @@ def build_portfolio(
         "end": str(px.index[-1].date()),
         "schemes": results,
         "holdings": holdings,
+        "benchmark_records": benchmark_records,
+        "benchmark_note": benchmark_note,
         "sector_concentration": _sector_concentration(main_w, meta),
         "top_correlations": _top_correlations(rets),
         "rebalance_note": "权重按生成日的评分与波动计算，之后不再调整；真实组合需要定期再平衡，这里衡量的是分散效果而非择时能力。",
