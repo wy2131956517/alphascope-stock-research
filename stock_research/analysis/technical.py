@@ -492,6 +492,7 @@ def analyze_technical(
         chip_profile=chip_profile, support_levels=support_levels, resistance_levels=resistance_levels,
         patterns=patterns,
     )
+    signal_backtest = _run_signal_backtest(df)
 
     score = round(float(np.clip(score, 5.0, 95.0)), 1)
     signal = "看多" if score >= 62 else ("看空" if score <= 40 else "中性")
@@ -578,6 +579,7 @@ def analyze_technical(
         fibonacci_levels=fib_levels,
         trend_story=trend_story,
         beginner_guide=beginner_guide,
+        signal_backtest=signal_backtest,
         highlights=highlights,
         chart_series=chart_series,
     )
@@ -1051,3 +1053,92 @@ def _build_beginner_guide(
             "action_tip": chip_tip,
         },
     ]
+
+
+def _run_signal_backtest(df: pd.DataFrame) -> Dict[str, Any]:
+    """基于本股近 1~1.5 年实盘日 K 线，对 4 类买卖技术信号执行独立无未来函数前瞻收益回测。"""
+    n = len(df)
+    if n < 60:
+        return {}
+    c = df["close"].to_numpy(dtype=float)
+    ma5 = df["ma5"].to_numpy(dtype=float)
+    ma20 = df["ma20"].to_numpy(dtype=float)
+    dif = df["macd_dif"].to_numpy(dtype=float)
+    dea = df["macd_dea"].to_numpy(dtype=float)
+    kdj_j = df["kdj_j"].to_numpy(dtype=float)
+    rsi = df["rsi14"].to_numpy(dtype=float)
+    bias20 = np.where((ma20 > 0) & np.isfinite(ma20), (c - ma20) / ma20 * 100.0, np.nan)
+
+    def _eval_mask(cond_arr: np.ndarray, horizon: int = 10, cooldown: int = 5) -> Dict[str, Any]:
+        rets: List[float] = []
+        last_idx = -999
+        for i in range(25, n - horizon):
+            if i - last_idx < cooldown:
+                continue
+            if cond_arr[i] and c[i] > 0 and c[i + horizon] > 0:
+                rets.append((c[i + horizon] - c[i]) / c[i] * 100.0)
+                last_idx = i
+        if not rets:
+            return {"count": 0, "win_rate_pct": None, "avg_ret_pct": None}
+        wins = sum(1 for x in rets if x > 0)
+        return {
+            "count": len(rets),
+            "win_rate_pct": round(wins / len(rets) * 100.0, 1),
+            "avg_ret_pct": round(float(np.mean(rets)), 2),
+        }
+
+    c_ma20 = (ma5 > ma20) & (bias20 >= -3.0) & (bias20 <= 4.0)
+    c_kdj = np.isfinite(kdj_j) & (kdj_j < 10.0)
+    prev_dif = np.roll(dif, 1)
+    prev_dea = np.roll(dea, 1)
+    c_macd = (dif > dea) & (prev_dif <= prev_dea)
+    c_macd[0] = False
+    c_overheat = ((np.isfinite(bias20) & (bias20 >= 14.0)) | (np.isfinite(rsi) & (rsi >= 75.0)))
+
+    strat_defs = [
+        ("均线多头回踩MA20", c_ma20, 10),
+        ("KDJ极度超卖(J<10)", c_kdj, 10),
+        ("MACD金叉买点", c_macd, 10),
+    ]
+    rows: List[Dict[str, Any]] = []
+    for name, mask, h in strat_defs:
+        r10 = _eval_mask(mask, horizon=h, cooldown=5)
+        r5 = _eval_mask(mask, horizon=5, cooldown=5)
+        rows.append(
+            {
+                "name": name,
+                "count": r10["count"],
+                "win_5d_pct": r5["win_rate_pct"],
+                "avg_5d_pct": r5["avg_ret_pct"],
+                "win_10d_pct": r10["win_rate_pct"],
+                "avg_10d_pct": r10["avg_ret_pct"],
+            }
+        )
+
+    oh_5 = _eval_mask(c_overheat, horizon=5, cooldown=5)
+    oh_drop_prob = round(100.0 - oh_5["win_rate_pct"], 1) if oh_5["win_rate_pct"] is not None else None
+    rows.append(
+        {
+            "name": "短线过热追高(BIAS20≥14/RSI≥75)",
+            "count": oh_5["count"],
+            "win_5d_pct": oh_5["win_rate_pct"],
+            "avg_5d_pct": oh_5["avg_ret_pct"],
+            "win_10d_pct": oh_drop_prob,  # 标注5日回撤风险参考
+            "avg_10d_pct": oh_5["avg_ret_pct"],
+            "is_warning": True,
+        }
+    )
+
+    valid_buy = [x for x in rows[:3] if x["count"] >= 3 and x["win_10d_pct"] is not None]
+    best = max(valid_buy, key=lambda x: (x["win_10d_pct"] or 0.0, x["avg_10d_pct"] or -99.0)) if valid_buy else None
+
+    return {
+        "sample_days": n,
+        "best_strategy": best["name"] if best else "",
+        "best_win_10d_pct": best["win_10d_pct"] if best else None,
+        "best_avg_10d_pct": best["avg_10d_pct"] if best else None,
+        "best_count": best["count"] if best else 0,
+        "overheat_count": oh_5["count"],
+        "overheat_drop_5d_prob_pct": oh_drop_prob,
+        "strategies": rows,
+    }

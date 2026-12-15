@@ -426,9 +426,9 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <p style="margin:0 0 10px;font-size:13.5px;color:#334155;"><strong>核心逻辑：</strong>{_esc(lt_p.get('core_thesis') or report.executive_summary)}</p>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;background:#fff;padding:10px 12px;border-radius:9px;border:1px solid #e2e8f0;">
             <div><div style="font-size:11.5px;color:var(--muted);">中长线理想买区</div><div class="num" style="font-weight:800;color:var(--green);">{_esc(lt_p.get('buy_zone') or p.ideal_buy_zone)}</div></div>
-            <div><div style="font-size:11.5px;color:var(--muted);">建议配置仓位</div><div class="num" style="font-weight:800;">{_esc(lt_p.get('position_pct') or p.suggested_position_pct)}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">建议仓位 / 盈亏比</div><div class="num" style="font-weight:800;">{_esc(lt_p.get('position_pct') or p.suggested_position_pct)} <span class="muted" style="font-weight:600;font-size:11.5px;">({_esc(_fn(p.risk_reward_ratio, ':1'))})</span></div></div>
             <div><div style="font-size:11.5px;color:var(--muted);">目标价（保守/乐观）</div><div class="num" style="font-weight:700;">{_esc(_fn(lt_p.get('target_conservative')))} / {_esc(_fn(lt_p.get('target_optimistic')))} {_esc(tk.currency)}</div></div>
-            <div><div style="font-size:11.5px;color:var(--muted);">风控止损/调仓线</div><div class="num" style="font-weight:700;color:var(--red);">{_esc(_fn(lt_p.get('stop_loss_price'), ' ' + tk.currency))}</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">风控止损/调仓线</div><div class="num" style="font-weight:700;color:var(--red);">{_esc(_fn(lt_p.get('stop_loss_price'), ' ' + tk.currency))} <span class="muted" style="font-size:11px;">({_esc(_fn(r.stop_loss_pct, '%', 1, True))})</span></div></div>
           </div>
           <ul class="clean-ul" style="font-size:13px;">{lt_steps}</ul>
         </div>
@@ -534,13 +534,42 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
     <details class="card" style="padding:0;">
       <summary style="cursor:pointer;padding:16px 22px;font-weight:800;font-size:15px;">🎓 小白实战看图教学（点击展开 · 结合当前股票实盘数据 4 步学会看图）</summary>
       <div style="padding:0 22px 18px;">
-      <div class="sec-head" style="display:none;">
-        <h2 class="sec-title"><span class="sec-dot"></span>小白实战看图教学（结合 { _esc(tk.name) } 当前实盘数据手把手拆解）</h2>
-        <span class="sec-sub">4 步学会自己看懂 K 线、均线、MACD/KDJ 与筹码止损</span>
-      </div>
       <div class="grid-2">{bg_cards}</div>
       </div>
     </details>"""
+
+    bt_data = getattr(t, "signal_backtest", None) or {}
+    backtest_card = ""
+    if bt_data and bt_data.get("strategies"):
+        bt_rows = "".join(
+            f"""<tr>
+              <td><strong>{_esc(st_r.get('name'))}</strong></td>
+              <td class="num">{int(st_r.get('count') or 0)} 次</td>
+              <td class="num">{_esc(_fn(st_r.get('win_5d_pct'), '%', 1))}</td>
+              <td class="num">{_esc(_fn(st_r.get('avg_5d_pct'), '%', 2, True))}</td>
+              <td class="num">{'回撤风险 ' + _esc(_fn(st_r.get('win_10d_pct'), '%', 1)) if st_r.get('is_warning') else _esc(_fn(st_r.get('win_10d_pct'), '%', 1))}</td>
+              <td class="num">{'—' if st_r.get('is_warning') else _esc(_fn(st_r.get('avg_10d_pct'), '%', 2, True))}</td>
+            </tr>"""
+            for st_r in bt_data["strategies"]
+        )
+        best_msg = (
+            f"近 {bt_data.get('sample_days')} 个交易日实盘回测：<strong>「{_esc(bt_data.get('best_strategy'))}」</strong> 10 日胜率 <strong>{bt_data.get('best_win_10d_pct')}%</strong>（均值 {bt_data.get('best_avg_10d_pct'):+.2f}%，触发 {bt_data.get('best_count')} 次）"
+            if bt_data.get("best_strategy")
+            else f"基于本股近 {bt_data.get('sample_days', 0)} 个交易日实盘前瞻回测（含 5 日冷却期去重）"
+        )
+        backtest_card = f"""
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>本股历史技术信号回测校验（去重前瞻实测）</h2>
+        <span class="sec-sub">{best_msg}</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>技术触发信号</th><th>近1年触发次数</th><th>5日上涨胜率</th><th>5日均值收益</th><th>10日胜率 / 过热回撤率</th><th>10日均值收益</th></tr></thead>
+          <tbody>{bt_rows}</tbody>
+        </table>
+      </div>
+    </div>"""
 
     # --- TAB 3：估值与情景测算 ---
     val_model_rows = "".join(
@@ -987,42 +1016,25 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
     {quick_html}
     {ai_block}
 
+    {dual_advice_card if dual_advice_card else f'''
     <div class="card">
       <div class="sec-head">
         <h2 class="sec-title"><span class="sec-dot"></span>可执行操作计划与价位锚点</h2>
         <span class="sec-sub">适配周期：{_esc(p.horizon)}</span>
       </div>
       <div class="grid-5">
-        <div class="kpi-tile" style="background:{theme['bg']};border-color:{theme['border']};">
+        <div class="kpi-tile" style="background:{theme["bg"]};border-color:{theme["border"]};">
           <div class="kpi-k">投资评级</div>
-          <div class="kpi-v" style="color:{theme['fg']};">{_esc(report.rating)}</div>
+          <div class="kpi-v" style="color:{theme["fg"]};">{_esc(report.rating)}</div>
           <div class="kpi-s">{_esc(p.action_label)}</div>
         </div>
-        <div class="kpi-tile">
-          <div class="kpi-k">理想买入区间</div>
-          <div class="kpi-v num" style="color:var(--green);">{_esc(p.ideal_buy_zone)}</div>
-          <div class="kpi-s">回踩支撑分批介入</div>
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-k">风控止损价</div>
-          <div class="kpi-v num" style="color:var(--red);">{_esc(_fn(p.stop_loss_price, ' ' + tk.currency))}</div>
-          <div class="kpi-s num">距现价 {_esc(_fn(r.stop_loss_pct, '%', 1, True))}</div>
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-k">目标价（保守 / 乐观）</div>
-          <div class="kpi-v num">{_esc(_fn(p.target_price_conservative))} / {_esc(_fn(p.target_price_optimistic))}</div>
-          <div class="kpi-s num">估值空间 {_esc(_fn(v.upside_pct, '%', 1, True))}</div>
-        </div>
-        <div class="kpi-tile">
-          <div class="kpi-k">建议仓位 / 盈亏比</div>
-          <div class="kpi-v num">{_esc(p.suggested_position_pct)}</div>
-          <div class="kpi-s num">盈亏比 {_esc(_fn(p.risk_reward_ratio, ' : 1'))}</div>
-        </div>
+        <div class="kpi-tile"><div class="kpi-k">理想买入区间</div><div class="kpi-v num" style="color:var(--green);">{_esc(p.ideal_buy_zone)}</div></div>
+        <div class="kpi-tile"><div class="kpi-k">风控止损价</div><div class="kpi-v num" style="color:var(--red);">{_esc(_fn(p.stop_loss_price, " " + tk.currency))}</div></div>
+        <div class="kpi-tile"><div class="kpi-k">目标价</div><div class="kpi-v num">{_esc(_fn(p.target_price_conservative))} / {_esc(_fn(p.target_price_optimistic))}</div></div>
+        <div class="kpi-tile"><div class="kpi-k">建议仓位</div><div class="kpi-v num">{_esc(p.suggested_position_pct)}</div></div>
       </div>
-      {"" if (lt_p or st_p) else '<ul class="clean-ul" style="margin-top:14px;">' + notes_li + "</ul>"}
-    </div>
-
-    {dual_advice_card}
+      <ul class="clean-ul" style="margin-top:14px;">{notes_li}</ul>
+    </div>'''}
 
     <div class="card">
       <div class="sec-head">
@@ -1116,6 +1128,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
 
     {tech_matrix_card}
     {trend_story_card}
+    {backtest_card}
     {beginner_guide_card}
 
     <div class="grid-2">

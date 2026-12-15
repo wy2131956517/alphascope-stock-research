@@ -240,6 +240,7 @@ class TechnicalAnalysisResult:
     fibonacci_levels: Dict[str, float] = field(default_factory=dict)     # 120日斐波那契回撤关键位
     trend_story: Dict[str, Any] = field(default_factory=dict)          # 短/中/长多周期K线走势结构与量价诊断
     beginner_guide: List[Dict[str, str]] = field(default_factory=list) # 结合本股实盘数据的K线/指标小白实战教学
+    signal_backtest: Dict[str, Any] = field(default_factory=dict)     # 近1年历史技术信号实盘回测胜率与均值收益
     highlights: List[str] = field(default_factory=list)
     chart_series: Dict[str, List[Any]] = field(default_factory=dict)
 

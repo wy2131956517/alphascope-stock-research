@@ -414,6 +414,8 @@ def _dedupe_latest_stock_jsons(
                 "breadth": sf_ex_snap.get("market_breadth") or {},
                 "top_sectors": b_list[:8],
                 "bottom_sectors": list(reversed(b_list[-8:])) if len(b_list) >= 8 else [],
+                "top_concepts": (srot.get("top_concepts") or [])[:8],
+                "all_boards": [{"n": x["name"], "c": x.get("chg_pct"), "r": x.get("rank_inflow"), "t": x.get("total_boards")} for x in b_list],
                 "total_boards": srot.get("total_boards") or len(b_list),
             }
 
@@ -445,6 +447,7 @@ def _dedupe_latest_stock_jsons(
                 tc = "us" + str(tk["symbol"]).upper()
 
         st_p = p.get("short_term_plan") or {}
+        bt = t.get("signal_backtest") or {}
         buy_nums = re.findall(r"\d+(?:\.\d+)?", buy_zone)
         buy_low_num = float(buy_nums[0]) if len(buy_nums) >= 1 else None
         buy_high_num = float(buy_nums[1]) if len(buy_nums) >= 2 else buy_low_num
@@ -483,6 +486,12 @@ def _dedupe_latest_stock_jsons(
                 "st_tp": st_p.get("take_profit_price"),
                 "st_entry": st_p.get("entry_trigger", ""),
                 "st_sector": st_p.get("sector_basis", ""),
+                "matched_board": st_p.get("matched_board", ""),
+                "bt_strategy": bt.get("best_strategy", ""),
+                "bt_win_10d": bt.get("best_win_10d_pct"),
+                "bt_avg_10d": bt.get("best_avg_10d_pct"),
+                "bt_cnt": bt.get("best_count", 0),
+                "bt_oh_drop": bt.get("overheat_drop_5d_prob_pct"),
                 "risk_reward_ratio": p.get("risk_reward_ratio"),
                 "risk_level": r.get("risk_level", ""),
                 "fund_score": f.get("score"),
@@ -1149,7 +1158,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
     <div class="tb-search">
       <span class="tb-search-ic">🔍</span>
-      <input id="search-box" type="search" placeholder="搜索 股名 / 代码 / 领域 / K线形态 / MACD..." />
+      <input id="search-box" type="search" placeholder="搜索 股名 / 代码 / 领域 / K线 / MACD" />
       <span class="tb-kbd">/</span>
     </div>
 
@@ -1272,7 +1281,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <section id="table-view" class="table-card">
       <div class="table-meta">
         <span id="count-hint" class="num">共显示 {len(stocks)} 只 · 点击整行进入深度研报，点击列头 <strong>▾</strong> 按 Excel 筛选</span>
-        <span id="live-status" class="num">研报基准：{_esc(updated_at)}</span>
+        <span id="live-status" class="num">🟢 15s实盘：现价/涨跌/动态PE/空间/持仓盈亏 ｜ 📅 基准日线：{_esc(updated_at)}</span>
       </div>
       <div class="table-scroll">
         <table id="main-table" class="fin-table">
@@ -1291,8 +1300,11 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <div class="panel" style="margin-top:16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div>
-          <strong style="font-size:16.5px;">📡 今日盘中买卖决策监控器</strong>
-          <div class="muted" style="font-size:12.5px;margin-top:2px;">结合「15 秒实时股价 × 理想买区 × 短线止损/止盈 × 乖离过热 × K线形态」自动筛选当日最值得买卖的标的</div>
+          <strong style="font-size:16.5px;">📡 今日盘中买卖决策监控器（持仓卖出体检 + 回测精选排序）</strong>
+          <div class="muted" style="font-size:12px;margin-top:2px;">
+            <span class="t-pill t-bull">🟢 15s 实盘触发</span> 现价 / 涨跌 / 买区距离 / 止盈止损 / 持仓盈亏　｜　
+            <span class="t-pill t-neu">📅 日线基准</span> MACD / KDJ / K线形态 / 近1年回测胜率（基准：{_esc(updated_at)}）
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <label class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">买入最低分<input id="mon-min-sc" type="number" value="58" min="30" max="90" class="score-inp num" style="width:46px;"></label>
@@ -1371,6 +1383,30 @@ table.fin-table tbody td.center {{ text-align: center; }}
 <!-- Excel 风格浮动列头筛选弹窗 -->
 <div id="xl-pop" class="xl-pop" role="dialog" aria-label="Excel列筛选器"></div>
 
+<!-- 💼 持仓成本与自定义板块编辑弹窗（本地浏览器存储） -->
+<div id="hold-modal" style="display:none;position:fixed;inset:0;z-index:400;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;">
+  <div style="width:100%;max-width:410px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:var(--pop-shadow);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <strong id="hm-title" style="font-size:15.5px;">💼 录入持仓成本与跟踪板块</strong>
+      <button type="button" onclick="closeHoldModal()" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:var(--muted);">×</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
+      <label>持仓股数（填 0 或留空则清除持仓）<input id="hm-shares" type="number" min="0" step="100" class="xl-search num" placeholder="例如：1000" style="margin:4px 0 0;" /></label>
+      <label>买入均价 / 成本价<input id="hm-cost" type="number" min="0" step="0.01" class="xl-search num" placeholder="例如：215.50" style="margin:4px 0 0;" /></label>
+      <label>自定义所属板块/概念（可选，覆盖默认板块轮动口径）
+        <select id="hm-sector" class="sort-sel" style="width:100%;margin-top:4px;"><option value="">沿用默认识别板块</option></select>
+      </label>
+    </div>
+    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px;">
+      <button type="button" class="xl-btn" onclick="clearHoldingItem()">清除持仓</button>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="xl-btn" onclick="closeHoldModal()">取消</button>
+        <button type="button" class="xl-btn primary" onclick="saveHoldingItem()">保存生效</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 const STOCKS = {json.dumps(stocks, ensure_ascii=False)};
 const MARKET_SNAP = {json.dumps(market_snapshot or {}, ensure_ascii=False)};
@@ -1407,6 +1443,7 @@ let activeABoard = 'ALL';
 let activeRating = 'ALL';
 let activeAHOnly = false;
 let activeFavOnly = false;
+let activeHoldOnly = false;
 let activeView = 'table';
 let activeDensity = 'clean';   // 'clean' = 9列精简决策（默认）, 'dense' = 16列同花顺全列
 let sortCol = 'overall_score';
@@ -1434,6 +1471,64 @@ function togglePk(key, ev) {{
   else alert('最多同时对比 6 只股票');
   try {{ localStorage.setItem('alphascope_pk', JSON.stringify(pkKeys)); }} catch (e) {{}}
   renderPk(); renderAll();
+}}
+
+// 💼 持仓成本管理 & 自定义细分板块覆盖 (localStorage 持久化)
+const holdingsMap = (() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_holdings') || '{{}}'); }} catch (e) {{ return {{}}; }} }})();
+const customSecMap = (() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_custom_sectors') || '{{}}'); }} catch (e) {{ return {{}}; }} }})();
+let editingHoldKey = null;
+
+function saveHoldings() {{
+  try {{
+    localStorage.setItem('alphascope_holdings', JSON.stringify(holdingsMap));
+    localStorage.setItem('alphascope_custom_sectors', JSON.stringify(customSecMap));
+  }} catch (e) {{}}
+}}
+
+function openHoldModal(key, ev) {{
+  if (ev) ev.stopPropagation();
+  const s = STOCKS.find(x => x.key === key);
+  if (!s) return;
+  editingHoldKey = key;
+  document.getElementById('hm-title').textContent = `💼 ${{s.name}} (${{s.symbol}}) · 持仓与板块设置`;
+  const h = holdingsMap[key] || {{}};
+  document.getElementById('hm-shares').value = h.shares || '';
+  document.getElementById('hm-cost').value = h.cost || '';
+  const sel = document.getElementById('hm-sector');
+  if (sel.options.length <= 1 && MARKET_SNAP) {{
+    (MARKET_SNAP.all_boards || []).forEach(b => {{
+      const o = document.createElement('option');
+      o.value = 'B:' + b.n;
+      o.textContent = `[行业] ${{b.n}} (${{fmt(b.c,'%',2,true)}})`;
+      sel.appendChild(o);
+    }});
+    (MARKET_SNAP.top_concepts || []).forEach(c => {{
+      const o = document.createElement('option');
+      o.value = 'C:' + c.name;
+      o.textContent = `[热门概念] ${{c.name}} (${{fmt(c.chg_pct,'%',2,true)}})`;
+      sel.appendChild(o);
+    }});
+  }}
+  sel.value = customSecMap[key] || '';
+  document.getElementById('hold-modal').style.display = 'flex';
+}}
+function closeHoldModal() {{ document.getElementById('hold-modal').style.display = 'none'; editingHoldKey = null; }}
+function saveHoldingItem() {{
+  if (!editingHoldKey) return;
+  const sh = parseNumInput(document.getElementById('hm-shares').value);
+  const co = parseNumInput(document.getElementById('hm-cost').value);
+  const sec = document.getElementById('hm-sector').value;
+  if (sh && sh > 0 && co && co > 0) holdingsMap[editingHoldKey] = {{ shares: sh, cost: co }};
+  else delete holdingsMap[editingHoldKey];
+  if (sec) customSecMap[editingHoldKey] = sec;
+  else delete customSecMap[editingHoldKey];
+  saveHoldings(); closeHoldModal(); renderAll();
+}}
+function clearHoldingItem() {{
+  if (!editingHoldKey) return;
+  delete holdingsMap[editingHoldKey];
+  delete customSecMap[editingHoldKey];
+  saveHoldings(); closeHoldModal(); renderAll();
 }}
 
 const ratingLight = {{
@@ -1515,6 +1610,7 @@ function getFilteredSorted(skipCol = null) {{
     if (activeMarket === 'A' && activeABoard !== 'ALL' && s.a_board !== activeABoard) return false;
     if (activeAHOnly && !s.has_cross) return false;
     if (activeFavOnly && !favSet.has(s.key)) return false;
+    if (activeHoldOnly && !holdingsMap[s.key]) return false;
     if (!matchRating(s.rating)) return false;
     if (sMin !== null && Number(s.overall_score) < sMin) return false;
     if (sMax !== null && Number(s.overall_score) > sMax) return false;
@@ -1651,6 +1747,8 @@ function renderActiveChips() {{
     chips.push({{ text: '市场: ' + mLabel, clear: () => {{ activeMarket = 'ALL'; activeABoard = 'ALL'; syncMarketUI(); }} }});
   }}
   if (activeAHOnly) chips.push({{ text: '仅 A+H 标的', clear: () => {{ activeAHOnly = false; document.getElementById('ah-only-btn').classList.remove('active'); }} }});
+  if (activeFavOnly) chips.push({{ text: '仅我的收藏', clear: () => {{ activeFavOnly = false; document.getElementById('fav-only-btn')?.classList.remove('active'); }} }});
+  if (activeHoldOnly) chips.push({{ text: '仅我的持仓', clear: () => {{ activeHoldOnly = false; document.getElementById('hold-only-btn')?.classList.remove('active'); }} }});
   if (activeRating !== 'ALL') {{
     const rMap = {{ BUY: '建议买入', SELL: '谨慎减持' }};
     chips.push({{ text: '评级: ' + (rMap[activeRating] || activeRating), clear: () => {{ activeRating = 'ALL'; document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL')); }} }});
@@ -1699,8 +1797,10 @@ function renderActiveChips() {{
 }}
 
 function resetAllFilters() {{
-  activeMarket = 'ALL'; activeABoard = 'ALL'; activeRating = 'ALL'; activeAHOnly = false;
+  activeMarket = 'ALL'; activeABoard = 'ALL'; activeRating = 'ALL'; activeAHOnly = false; activeFavOnly = false; activeHoldOnly = false;
   document.getElementById('ah-only-btn').classList.remove('active');
+  document.getElementById('fav-only-btn')?.classList.remove('active');
+  document.getElementById('hold-only-btn')?.classList.remove('active');
   document.getElementById('search-box').value = '';
   setScoreRange('', '', false);
   document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL'));
@@ -1785,11 +1885,14 @@ function renderAll() {{
         const isPk = pkKeys.includes(s.key);
         const starBtn = `<button type="button" onclick="toggleFav('${{esc(s.key)}}',event)" title="收藏到我的自选" style="border:none;background:transparent;cursor:pointer;padding:0 2px;font-size:13px;color:${{isFav ? '#f59e0b' : 'var(--muted-2)'}};">${{isFav ? '★' : '☆'}}</button>`;
         const pkBtn = `<button type="button" onclick="togglePk('${{esc(s.key)}}',event)" title="加入/移出多股PK" style="border:1px solid ${{isPk ? 'var(--brand)' : 'var(--line)'}};background:${{isPk ? 'var(--brand-soft)' : 'transparent'}};color:${{isPk ? 'var(--brand)' : 'var(--muted)'}};border-radius:4px;font-size:10px;padding:0 4px;cursor:pointer;margin-left:3px;">${{isPk ? '✓PK' : '+PK'}}</button>`;
+        const hInfo = holdingsMap[s.key];
+        const hPnlPct = (hInfo && hInfo.cost > 0) ? ((Number(s.price) - hInfo.cost) / hInfo.cost * 100) : null;
+        const holdBtn = `<button type="button" onclick="openHoldModal('${{esc(s.key)}}',event)" title="录入持仓成本或修改所属板块" style="border:1px solid ${{hInfo ? 'var(--amber)' : 'var(--line)'}};background:${{hInfo ? 'var(--amber-soft)' : 'transparent'}};color:${{hInfo ? 'var(--amber)' : 'var(--muted)'}};border-radius:4px;font-size:10px;padding:0 4px;cursor:pointer;margin-left:3px;">${{hInfo ? `持 ${{hPnlPct >= 0 ? '+' : ''}}${{hPnlPct.toFixed(1)}}%` : '+仓'}}</button>`;
 
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
           <td class="center num muted">${{starBtn}}${{rowNum}}</td>
           <td class="left">
-            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}${{pkBtn}}</div>
+            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}${{pkBtn}}${{holdBtn}}</div>
             <div class="cell-sub num" style="display:flex;align-items:center;gap:5px;"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</div>
           </td>
           <td class="left"><span class="ind-tag" title="${{esc(s.industry)}}">${{esc(s.industry)}}</span></td>
@@ -1989,6 +2092,8 @@ function renderAll() {{
   renderMonitor();
   const fc = document.getElementById('fav-cnt');
   if (fc) fc.textContent = String(favSet.size);
+  const hc = document.getElementById('hold-cnt');
+  if (hc) hc.textContent = String(Object.keys(holdingsMap).length);
   const pkb = document.getElementById('pk-badge');
   if (pkb) {{ pkb.textContent = String(pkKeys.length); pkb.style.display = pkKeys.length ? 'inline-flex' : 'none'; }}
 }}
@@ -2162,6 +2267,14 @@ if (favBtn) {{
     renderAll();
   }});
 }}
+const holdBtnEl = document.getElementById('hold-only-btn');
+if (holdBtnEl) {{
+  holdBtnEl.addEventListener('click', function() {{
+    activeHoldOnly = !activeHoldOnly;
+    this.classList.toggle('active', activeHoldOnly);
+    renderAll();
+  }});
+}}
 
 document.querySelectorAll('#rating-cards .pulse-card').forEach(btn => {{
   btn.addEventListener('click', () => {{
@@ -2297,12 +2410,29 @@ function playBeep() {{
 }}
 
 function evaluateMonitorSignals() {{
+  const heldAdvice = [];
   const buyNow = [];
   const watchNear = [];
   const sellTp = [];
   const stopAlert = [];
   const minBuySc = parseNumInput(document.getElementById('mon-min-sc')?.value) ?? 58;
   const maxB20 = parseNumInput(document.getElementById('mon-max-b20')?.value) ?? 14;
+
+  function getStockSectorText(s) {{
+    const custom = customSecMap[s.key];
+    if (custom && MARKET_SNAP) {{
+      const nm = custom.slice(2);
+      if (custom.startsWith('B:')) {{
+        const b = (MARKET_SNAP.all_boards || []).find(x => x.n === nm);
+        if (b) return `自定义板块「${{b.n}}」${{fmt(b.c,'%',2,true)}}（第${{b.r}}/${{b.t}}名）`;
+      }} else {{
+        const c = (MARKET_SNAP.top_concepts || []).find(x => x.name === nm);
+        if (c) return `自定义概念「${{c.name}}」${{fmt(c.chg_pct,'%',2,true)}}`;
+      }}
+      return `已绑定「${{nm}}」`;
+    }}
+    return s.matched_board ? `细分板块「${{s.matched_board}}」` : s.industry;
+  }}
 
   STOCKS.forEach(s => {{
     const px = Number(s.price || 0);
@@ -2317,72 +2447,108 @@ function evaluateMonitorSignals() {{
     const bl = s.buy_low ? Number(s.buy_low) : null;
     const isGoodRating = (s.rating === '强烈推荐' || s.rating === '建议买入' || s.rating === '逢低关注' || sc >= minBuySc);
     const isSellRating = (s.rating === '谨慎减持' || s.rating === '回避');
+    const secHint = getStockSectorText(s);
+    const btHint = (s.bt_win_10d !== null && s.bt_win_10d !== undefined && s.bt_cnt >= 3)
+      ? ` · 回测「${{s.bt_strategy}}」10日胜率 ${{s.bt_win_10d}}%` : '';
+
+    // 0. 💼 我的持仓卖出 / 持有专属体检（有成本才算得准）
+    const h = holdingsMap[s.key];
+    if (h && h.cost > 0 && h.shares > 0) {{
+      const pnlPct = (px - h.cost) / h.cost * 100;
+      const pnlAmt = (px - h.cost) * h.shares;
+      const pnlStr = `${{pnlPct >= 0 ? '+' : ''}}${{pnlPct.toFixed(1)}}% (${{pnlAmt >= 0 ? '+' : ''}}${{pnlAmt.toFixed(0)}})`;
+      let hTag = '持有观察', hReason = `成本 ${{h.cost.toFixed(2)}} / 盈亏 ${{pnlStr}} · ${{secHint}}`;
+      if (stStop && px <= stStop) {{
+        hTag = '触发止损清仓';
+        hReason = `成本 ${{h.cost.toFixed(2)}}（盈亏 ${{pnlStr}}），现价跌破止损 ${{stStop.toFixed(2)}}，建议优先止损控制回撤`;
+      }} else if ((pnlPct >= 12 && (b20 >= maxB20 || rsi >= 72)) || (stTp && px >= stTp)) {{
+        hTag = '持仓高抛止盈';
+        hReason = `持仓浮盈 ${{pnlStr}} 且触及短线过热/目标位 ${{fmt(stTp,'',2)}}，建议分批落袋锁盈`;
+      }} else if (isSellRating && pnlPct > -5) {{
+        hTag = '建议逢高置换';
+        hReason = `盈亏 ${{pnlStr}}，但基本面/估值走弱（${{sc.toFixed(1)}}分），建议趁反抽调仓换强`;
+      }} else if (pnlPct > 0) {{
+        hTag = '移动止盈持有';
+        hReason = `浮盈 ${{pnlStr}} · 上移止盈线至 MA20/第一支撑（${{fmt(s.support_1 || stStop,'',2)}}）继续持股`;
+      }} else if (isGoodRating && bh && px <= bh) {{
+        hTag = '被套近买区·可做T降本';
+        hReason = `浮亏 ${{pnlStr}}，现价已回落至低估买区（${{sc.toFixed(1)}}分），可底仓不动+日内差价降本`;
+      }}
+      heldAdvice.push({{ s, tag: hTag, reason: hReason, pnlPct }});
+    }}
 
     // 1. 触发止损警报（优先级最高）
     if (stStop && px <= stStop) {{
       const pct = ((px - stStop) / stStop * 100).toFixed(1);
-      stopAlert.push({{ s, tag: '跌破止损线', reason: `现价已低于短线风控止损位 ${{stStop.toFixed(2)}}（${{pct}}%），建议严格执行止损纪律`, priority: 1 }});
+      stopAlert.push({{ s, tag: '跌破止损线', reason: `现价低于短线止损位 ${{stStop.toFixed(2)}}（${{pct}}%），建议严格执行止损` }});
       return;
     }}
 
     // 2. 今日建议止盈 / 过热防追高 / 减持评级
     if (isSellRating) {{
-      sellTp.push({{ s, tag: s.rating, reason: `基本面/估值综合评级偏弱（${{sc.toFixed(1)}}分），建议逢反抽减仓置换` }});
+      sellTp.push({{ s, tag: s.rating, reason: `基本面/估值综合偏弱（${{sc.toFixed(1)}}分），建议逢反抽减仓置换` }});
       return;
     }}
     if (stTp && px >= stTp * 0.992) {{
-      sellTp.push({{ s, tag: '触及短线止盈', reason: `现价接近/突破短线止盈目标 ${{stTp.toFixed(2)}}，建议分批落袋` }});
+      sellTp.push({{ s, tag: '触及短线止盈', reason: `现价接近/突破短线目标 ${{stTp.toFixed(2)}} · ${{secHint}}，建议分批落袋` }});
       return;
     }}
     if (b20 >= maxB20 || rsi >= 74.0 || j >= 100) {{
-      sellTp.push({{ s, tag: '短线过热高抛', reason: `20日乖离 ${{fmt(b20,'%',1,true)}} / RSI ${{rsi.toFixed(0)}} / J ${{j.toFixed(0)}}，严防回踩兑现` }});
+      const ohRisk = s.bt_oh_drop !== null && s.bt_oh_drop !== undefined ? `（历史过热后5日回撤概率 ${{s.bt_oh_drop}}%）` : '';
+      sellTp.push({{ s, tag: '短线过热高抛', reason: `BIAS20 ${{fmt(b20,'%',1,true)}} / RSI ${{rsi.toFixed(0)}} / J ${{j.toFixed(0)}}${{ohRisk}}` }});
       return;
     }}
 
-    // 3. 今日建议买入 / 触及买区
+    // 3. 今日建议买入 / 触及买区（计算精选优先级分，只推最强 Top 5 为精选）
+    const btBonus = (s.bt_win_10d !== null && s.bt_win_10d !== undefined) ? (Number(s.bt_win_10d) * 0.35) : 15;
+    const upVal = s.upside_pct !== null && s.upside_pct !== undefined ? Math.min(45, Math.max(-10, Number(s.upside_pct))) : 0;
     if (isGoodRating && bh && px <= bh * 1.015) {{
       const dist = ((px - bh) / bh * 100).toFixed(1);
       const inZone = bl && px >= bl * 0.985 && px <= bh * 1.005;
-      const tag = inZone ? '已进入理想买区' : `贴近买区(${{Number(dist) >= 0 ? '+' : ''}}${{dist}}%)`;
+      const tag = inZone ? '已进理想买区' : `贴近买区(${{Number(dist) >= 0 ? '+' : ''}}${{dist}}%)`;
       const extra = j <= 10 ? ' + KDJ极度超卖' : (s.top_pattern && s.top_pattern !== '常态震荡' ? ` + ${{s.top_pattern}}` : '');
-      buyNow.push({{ s, tag, reason: `${{s.rating}}(${{sc.toFixed(1)}}分) · 估值空间 ${{fmt(s.upside_pct,'%',1,true)}}${{extra}}`, sortScore: sc + (inZone ? 15 : 8) }});
+      const conv = sc * 0.45 + upVal * 0.25 + btBonus + (inZone ? 14 : 7) + (j <= 10 ? 5 : 0);
+      buyNow.push({{ s, tag, reason: `${{s.rating}}(${{sc.toFixed(1)}}分) · 空间 ${{fmt(s.upside_pct,'%',1,true)}}${{extra}}${{btHint}}`, sortScore: conv }});
       return;
     }}
     if (isGoodRating && (String(s.st_signal || '').includes('右侧趋势低吸') || (s.top_pattern_sig === '偏多' && b20 < 10))) {{
-      buyNow.push({{ s, tag: '右侧多头低吸', reason: `${{s.st_signal || s.trend_status}} · ${{s.top_pattern !== '常态震荡' ? s.top_pattern : s.macd_signal}}`, sortScore: sc + 5 }});
+      const conv = sc * 0.45 + upVal * 0.25 + btBonus + 5;
+      buyNow.push({{ s, tag: '右侧多头低吸', reason: `${{s.st_signal || s.trend_status}} · ${{s.top_pattern !== '常态震荡' ? s.top_pattern : s.macd_signal}}${{btHint}}`, sortScore: conv }});
       return;
     }}
 
     // 4. 临近观察 / 变盘埋伏
     if (isGoodRating && bh && px <= bh * 1.065) {{
       const dist = ((px - bh) / bh * 100).toFixed(1);
-      watchNear.push({{ s, tag: `距买区+${{dist}}%`, reason: `再回踩约 ${{dist}}% 即进入理想买区（${{esc(s.ideal_buy_zone)}}）` }});
+      watchNear.push({{ s, tag: `距买区+${{dist}}%`, reason: `再回踩约 ${{dist}}% 即进买区（${{esc(s.ideal_buy_zone)}}）${{btHint}}` }});
     }} else if (String(s.boll_status || '').includes('收口') || (j <= 8 && sc >= 55)) {{
-      watchNear.push({{ s, tag: j <= 8 ? '超跌待企稳' : '布林收口变盘', reason: `${{s.boll_status}} · 等待放量阳线站上均线确认` }});
+      watchNear.push({{ s, tag: j <= 8 ? '超跌待企稳' : '布林收口变盘', reason: `${{s.boll_status}} · 等待放量阳线确认${{btHint}}` }});
     }}
   }});
 
   buyNow.sort((a, b) => b.sortScore - a.sortScore);
-  return {{ buyNow, watchNear, sellTp, stopAlert }};
+  return {{ heldAdvice, buyNow, watchNear, sellTp, stopAlert }};
 }}
 
 function renderMonitor() {{
   const res = evaluateMonitorSignals();
-  const {{ buyNow, watchNear, sellTp, stopAlert }} = res;
-  const totalAction = buyNow.length + sellTp.length + stopAlert.length;
+  const {{ heldAdvice, buyNow, watchNear, sellTp, stopAlert }} = res;
+  const top5Buy = buyNow.slice(0, 5);
+  const restBuy = buyNow.slice(5);
+  const totalAction = top5Buy.length + sellTp.length + stopAlert.length;
   const badge = document.getElementById('mon-badge');
   if (badge) badge.textContent = String(totalAction);
 
-  // 1. 首页速报条
+  // 1. 首页速报条（突出 Top 精选与止损）
   const strip = document.getElementById('mon-strip-text');
   if (strip) {{
-    const buyNames = buyNow.slice(0, 4).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--up);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
+    const buyNames = top5Buy.slice(0, 4).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--up);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
     const sellNames = [...stopAlert, ...sellTp].slice(0, 3).map(x => `<a href="${{esc(x.s.report_href)}}" style="color:var(--down);font-weight:700;text-decoration:none;">${{esc(x.s.name)}}</a>`).join('、') || '暂无';
-    strip.innerHTML = `<span class="t-pill t-bull">📡 今日可买/低吸 (${{buyNow.length}})</span><span>${{buyNames}}${{buyNow.length > 4 ? ' 等' : ''}}</span><span class="muted">|</span><span class="t-pill t-bear">高抛/止损预警 (${{sellTp.length + stopAlert.length}})</span><span>${{sellNames}}</span>`;
+    strip.innerHTML = `<span class="t-pill t-bull">🏆 今日精选买点 Top${{top5Buy.length}}</span><span>${{buyNames}}</span><span class="muted">|</span><span class="t-pill t-bear">高抛/止损预警 (${{sellTp.length + stopAlert.length}})</span><span>${{sellNames}}</span>`;
   }}
 
   // 2. 桌面通知 & 提示音（仅首次触发）
-  [...buyNow.slice(0, 3), ...stopAlert].forEach(item => {{
+  [...top5Buy.slice(0, 3), ...stopAlert].forEach(item => {{
     const k = item.s.key + ':' + item.tag;
     if (!notifiedKeys.has(k)) {{
       notifiedKeys.add(k);
@@ -2394,16 +2560,16 @@ function renderMonitor() {{
   }});
 
   const monTime = document.getElementById('mon-time');
-  if (monTime) monTime.textContent = '监控刷新：' + new Date().toTimeString().slice(0, 8);
+  if (monTime) monTime.textContent = '15s实盘刷新：' + new Date().toTimeString().slice(0, 8);
 
   const kpiEl = document.getElementById('mon-kpi');
   const boardsEl = document.getElementById('mon-boards');
   if (!kpiEl || !boardsEl) return;
 
   kpiEl.innerHTML = `
-    <div class="pulse-card" style="cursor:default;border-color:var(--up);"><div class="pulse-top"><span>🟢 今日建议买入 / 低吸</span></div><div class="pulse-val num up">${{buyNow.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">已入买区或右侧多头确认</div></div>
-    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🟡 临近买点 / 变盘埋伏</span></div><div class="pulse-val num" style="color:var(--brand);">${{watchNear.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">距买区≤6% 或布林极度收口</div></div>
-    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🔴 建议高抛止盈 / 减持</span></div><div class="pulse-val num down">${{sellTp.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">触及止盈/过热/评级走弱</div></div>
+    <div class="pulse-card" style="cursor:default;border-color:var(--up);"><div class="pulse-top"><span>🏆 今日最强精选买入</span></div><div class="pulse-val num up">${{top5Buy.length}} <span style="font-size:13px;color:var(--muted);">/ ${{buyNow.length}} 只</span></div><div class="pulse-sub">按综合分×空间×回测胜率排序</div></div>
+    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>💼 我的持仓体检</span></div><div class="pulse-val num" style="color:var(--amber);">${{heldAdvice.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">${{heldAdvice.length ? '基于持仓成本与实盘价测算' : '可在首页点 +仓 录入成本'}}</div></div>
+    <div class="pulse-card" style="cursor:default;"><div class="pulse-top"><span>🔴 高抛止盈 / 过热减持</span></div><div class="pulse-val num down">${{sellTp.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">触及止盈/过热/评级走弱</div></div>
     <div class="pulse-card" style="cursor:default;border-color:${{stopAlert.length ? '#dc2626' : 'var(--line)'}};"><div class="pulse-top"><span>🚨 跌破止损风控预警</span></div><div class="pulse-val num" style="color:${{stopAlert.length ? '#dc2626' : 'var(--muted)'}};">${{stopAlert.length}} <span style="font-size:13px;color:var(--muted);">只</span></div><div class="pulse-sub">实时价跌破预设止损位</div></div>
   `;
 
@@ -2431,9 +2597,18 @@ function renderMonitor() {{
     </div>`;
   }}
 
+  const heldHtml = heldAdvice.length
+    ? buildBoard('💼 我的持仓卖出 / 持有专属体检（基于你的实际成本）', heldAdvice, 't-warn', '')
+    : `<div style="border:1px dashed var(--line);border-radius:12px;padding:12px 16px;font-size:12.5px;" class="muted">💼 暂未录入持仓成本：可在「自选看盘」任意股票名旁点 <code>+仓</code> 录入股数与成本价，即可在此实时给出专属止盈/止损/做T建议。</div>`;
+  const restBuyHtml = restBuy.length
+    ? `<details style="border:1px solid var(--line);border-radius:12px;background:var(--surface-2);"><summary style="cursor:pointer;padding:11px 16px;font-weight:700;font-size:13px;">查看其余达标买区候选（${{restBuy.length}} 只，优先级低于 Top 5）</summary><div style="padding:0 12px 12px;">${{buildBoard('其余买区候选', restBuy, 't-neu', '')}}</div></details>`
+    : '';
+
   boardsEl.innerHTML =
+    heldHtml +
     buildBoard('🚨 触发风控止损预警（优先处置）', stopAlert, 't-bear', '当前无标的跌破预设风控止损位。') +
-    buildBoard('🟢 今日建议买入 / 触及买区 / 多头低吸', buyNow, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
+    buildBoard('🏆 今日最强精选买入（Top 5 最高胜率与赔率）', top5Buy, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
+    restBuyHtml +
     buildBoard('🔴 今日建议高抛止盈 / 过热防追高 / 减持池', sellTp, 't-warn', '当前暂无触发止盈或严重过热标的。') +
     buildBoard('🟡 临近击球区 / 变盘埋伏观察池', watchNear, 't-neu', '暂无临近买区或收口变盘标的。');
 
@@ -2441,9 +2616,11 @@ function renderMonitor() {{
   if (srotEl && MARKET_SNAP && (MARKET_SNAP.top_sectors || []).length) {{
     const topB = (MARKET_SNAP.top_sectors || []).map(x => `<span class="t-pill t-bull" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}} (领涨:${{esc(x.leader_name || '—')}})</span>`).join('');
     const botB = (MARKET_SNAP.bottom_sectors || []).map(x => `<span class="t-pill t-bear" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}}</span>`).join('');
+    const topC = (MARKET_SNAP.top_concepts || []).map(x => `<span class="t-pill t-warn" style="margin:2px;">${{esc(x.name)}} ${{fmt(x.chg_pct,'%',2,true)}}</span>`).join('');
     srotEl.innerHTML = `<div style="border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface);">
-      <div style="font-weight:800;font-size:14.5px;margin-bottom:8px;">🔄 全市场行业板块轮动热力榜（共 ${{MARKET_SNAP.total_boards || 70}} 个行业）</div>
-      <div style="margin-bottom:6px;"><strong style="font-size:12px;color:var(--up);">🔥 领涨主线前8：</strong>${{topB}}</div>
+      <div style="font-weight:800;font-size:14.5px;margin-bottom:8px;">🔄 全市场细分行业（${{MARKET_SNAP.total_boards || 49}}个）与热门概念轮动热力榜</div>
+      <div style="margin-bottom:6px;"><strong style="font-size:12px;color:var(--up);">🔥 领涨行业前8：</strong>${{topB}}</div>
+      ${{topC ? `<div style="margin-bottom:6px;"><strong style="font-size:12px;color:var(--amber);">⚡ 热门概念前8：</strong>${{topC}}</div>` : ''}}
       <div><strong style="font-size:12px;color:var(--down);">❄️ 轮动走弱前8：</strong>${{botB}}</div>
     </div>`;
   }}
@@ -2538,7 +2715,7 @@ async function fetchLiveQuotes(manual = false) {{
     renderAll();
     const nowStr = new Date().toTimeString().slice(0, 8);
     if (statusEl) {{
-      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 实时行情已同步（${{updatedCnt}}只）</span> · ${{nowStr}} ｜ 研报基准：${{esc(LIVE_BASE_TIME)}}`;
+      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 15s实盘同步(${{updatedCnt}}只) · ${{nowStr}}</span>（现价/涨跌/PE/空间/持仓盈亏）｜ <span class="muted">📅 日线基准：${{esc(LIVE_BASE_TIME)}}</span>`;
     }}
   }}
   const idxDefs = [['sh000001','上证'],['sz399001','深成'],['sz399006','创业板'],['hkHSI','恒生'],['usIXIC','纳指']];
@@ -2839,11 +3016,12 @@ function renderPk() {{
   if (typeof Plotly !== 'undefined') {{
     chEl.style.display = 'block';
     const isDark = document.body.classList.contains('dark');
+    const xLabels = list.map(s => `${{s.name}}(${{s.symbol}})`);
     Plotly.newPlot(chEl, [
-      {{type:'bar', name:'综合分', x:list.map(s=>s.name), y:list.map(s=>s.overall_score), marker:{{color:'#2563eb'}}}},
-      {{type:'bar', name:'基本面', x:list.map(s=>s.name), y:list.map(s=>s.fund_score), marker:{{color:'#059669'}}}},
-      {{type:'bar', name:'估值性价比', x:list.map(s=>s.name), y:list.map(s=>s.val_score), marker:{{color:'#d97706'}}}},
-      {{type:'bar', name:'技术面', x:list.map(s=>s.name), y:list.map(s=>s.tech_score), marker:{{color:'#7c3aed'}}}}
+      {{type:'bar', name:'综合分', x:xLabels, y:list.map(s=>s.overall_score), marker:{{color:'#2563eb'}}}},
+      {{type:'bar', name:'基本面', x:xLabels, y:list.map(s=>s.fund_score), marker:{{color:'#059669'}}}},
+      {{type:'bar', name:'估值性价比', x:xLabels, y:list.map(s=>s.val_score), marker:{{color:'#d97706'}}}},
+      {{type:'bar', name:'技术面', x:xLabels, y:list.map(s=>s.tech_score), marker:{{color:'#7c3aed'}}}}
     ], {{
       barmode:'group', yaxis:{{range:[0,104], title:'得分'}}, legend:{{orientation:'h', y:1.12}},
       margin:{{t:32, b:40, l:46, r:16}}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',

@@ -427,6 +427,31 @@ class EastmoneyProvider:
                 records.append({"date": parts[0], "close": float(parts[1])})
             except ValueError:
                 continue
+
+        # 降级：若东财指数接口超时/重置，自动通过腾讯 K 线拉取沪深300 / 恒生 / 标普
+        if len(records) < 30:
+            tc_map = {"A": "sh000300", "HK": "hkHSI", "US": "us.INX"}
+            tc_code = tc_map.get(market.upper(), "sh000300")
+            try:
+                resp = requests.get(
+                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+                    params={"param": f"{tc_code},day,,,{limit},qfq"},
+                    headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
+                    timeout=min(self.timeout, 10),
+                )
+                d_root = ((resp.json() or {}).get("data") or {}).get(tc_code) or {}
+                k_rows = d_root.get("qfqday") or d_root.get("day") or []
+                fb_recs: List[Dict[str, Any]] = []
+                for kr in k_rows:
+                    if len(kr) >= 3:
+                        try:
+                            fb_recs.append({"date": str(kr[0]), "close": float(kr[2])})
+                        except ValueError:
+                            continue
+                if len(fb_recs) > len(records):
+                    records = fb_recs
+            except Exception:
+                pass
         return bench_name, records
 
     def fetch_market_breadth_a(self) -> Dict[str, Any]:
@@ -537,58 +562,69 @@ class EastmoneyProvider:
                 "boards": boards,
             }
 
-        # 2. 降级至新浪财经全行业实时板块轮动接口（极高可用性）
-        try:
-            resp = requests.get(
-                "http://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry",
-                headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
-                timeout=min(self.timeout, 8),
-            )
-            if resp.status_code == 200 and "{" in resp.text:
-                import json as _json
-                resp.encoding = "gbk"
-                raw_json = resp.text[resp.text.index("{") : resp.text.rindex("}") + 1]
-                data_map = _json.loads(raw_json)
-                tmp = []
-                for _k, val_str in data_map.items():
-                    parts = str(val_str).split(",")
-                    if len(parts) < 13:
-                        continue
-                    name = parts[1].strip()
-                    cnt = int(float(parts[2] or 0))
-                    if cnt < 5:
-                        continue
-                    chg = _safe_float(parts[5])
-                    amt = _safe_float(parts[7])
-                    ldr_chg = _safe_float(parts[9])
-                    ldr_name = parts[12].strip()
-                    tmp.append({
-                        "name": name,
-                        "code": parts[0],
-                        "stock_count": cnt,
-                        "chg_pct": round(chg, 2) if chg is not None else 0.0,
-                        "amount_yi": round(amt / 1e8, 1) if amt is not None else None,
-                        "main_net_yi": None,
-                        "leader_name": ldr_name,
-                        "leader_chg_pct": round(ldr_chg, 2) if ldr_chg is not None else None,
-                    })
-                tmp.sort(key=lambda x: x["chg_pct"], reverse=True)
-                total = len(tmp)
-                for idx, item in enumerate(tmp, 1):
-                    item["rank_inflow"] = idx
-                    item["total_boards"] = total
-                    boards[item["name"]] = item
-                    ranked_list.append(item)
-                if total > 0:
-                    return {
-                        "source": "新浪行业轮动",
-                        "total_boards": total,
-                        "top_inflow": ranked_list[:5],
-                        "top_gainers": ranked_list[:5],
-                        "boards": boards,
-                    }
-        except Exception:
-            pass
+        # 2. 降级至新浪 49 细分行业（电子器件/酿酒/石油/制药等，远比证监会大类精准）+ 172 热门概念榜
+        def _parse_sina_board_url(url: str, min_cnt: int = 3) -> List[Dict[str, Any]]:
+            out_list: List[Dict[str, Any]] = []
+            try:
+                resp = requests.get(
+                    url,
+                    headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
+                    timeout=min(self.timeout, 8),
+                )
+                if resp.status_code == 200 and "{" in resp.text:
+                    import json as _json
+                    resp.encoding = "gbk"
+                    raw_json = resp.text[resp.text.index("{") : resp.text.rindex("}") + 1]
+                    data_map = _json.loads(raw_json)
+                    for _k, val_str in data_map.items():
+                        parts = str(val_str).split(",")
+                        if len(parts) < 13:
+                            continue
+                        name = parts[1].strip()
+                        cnt = int(float(parts[2] or 0))
+                        if cnt < min_cnt:
+                            continue
+                        chg = _safe_float(parts[5])
+                        amt = _safe_float(parts[7])
+                        ldr_chg = _safe_float(parts[9])
+                        ldr_name = parts[12].strip()
+                        out_list.append({
+                            "name": name,
+                            "code": parts[0],
+                            "stock_count": cnt,
+                            "chg_pct": round(chg, 2) if chg is not None else 0.0,
+                            "amount_yi": round(amt / 1e8, 1) if amt is not None else None,
+                            "main_net_yi": None,
+                            "leader_name": ldr_name,
+                            "leader_chg_pct": round(ldr_chg, 2) if ldr_chg is not None else None,
+                        })
+                    out_list.sort(key=lambda x: x["chg_pct"], reverse=True)
+                    tot_n = len(out_list)
+                    for idx, item in enumerate(out_list, 1):
+                        item["rank_inflow"] = idx
+                        item["total_boards"] = tot_n
+            except Exception:
+                pass
+            return out_list
+
+        concepts = _parse_sina_board_url("http://money.finance.sina.com.cn/q/view/newFLJK.php?param=class", min_cnt=3)
+        fine_inds = _parse_sina_board_url("http://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php", min_cnt=3)
+        if not fine_inds:
+            fine_inds = _parse_sina_board_url("http://money.finance.sina.com.cn/q/view/newFLJK.php?param=industry", min_cnt=5)
+
+        if fine_inds:
+            for item in fine_inds:
+                boards[item["name"]] = item
+                ranked_list.append(item)
+            return {
+                "source": "新浪细分行业+概念",
+                "total_boards": len(ranked_list),
+                "top_inflow": ranked_list[:5],
+                "top_gainers": ranked_list[:5],
+                "boards": boards,
+                "concepts": concepts[:40],
+                "top_concepts": concepts[:8],
+            }
         return {}
 
     def fetch_sentiment_signals_a(self, ticker: ResolvedTicker) -> Dict[str, Any]:
