@@ -54,6 +54,15 @@ python -m venv .venv
 - **币种口径**：港/美股无历史估值序列时 PE 留空，不用异币种净利润反算；报告分列「A股口径（主）」与「全市场口径」。
 - **产出**：`backtest/report.html`（IC 与分层表）、`backtest/summary.json`（可提交）、`backtest/scores_raw_*.json`（逐票明细，已 gitignore）。
 
+逐维度拆解（五维里哪一维真的有预测力）：
+
+```powershell
+.\.venv\Scripts\python.exe backtest_pillars.py            # 默认 A 股口径，读最新明细
+.\.venv\Scripts\python.exe backtest_pillars.py --horizons 10,20,60
+```
+
+判读标准：以「IC 均值 / 标准误」为 t 值，|t| < 2 说明该维度与噪声无法区分。
+
 ---
 
 ## 一、三种网页使用方式（0 元免买域名）
