@@ -531,13 +531,16 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
             for item in bg_list
         )
         beginner_guide_card = f"""
-    <div class="card">
-      <div class="sec-head">
+    <details class="card" style="padding:0;">
+      <summary style="cursor:pointer;padding:16px 22px;font-weight:800;font-size:15px;">🎓 小白实战看图教学（点击展开 · 结合当前股票实盘数据 4 步学会看图）</summary>
+      <div style="padding:0 22px 18px;">
+      <div class="sec-head" style="display:none;">
         <h2 class="sec-title"><span class="sec-dot"></span>小白实战看图教学（结合 { _esc(tk.name) } 当前实盘数据手把手拆解）</h2>
         <span class="sec-sub">4 步学会自己看懂 K 线、均线、MACD/KDJ 与筹码止损</span>
       </div>
       <div class="grid-2">{bg_cards}</div>
-    </div>"""
+      </div>
+    </details>"""
 
     # --- TAB 3：估值与情景测算 ---
     val_model_rows = "".join(
@@ -1016,7 +1019,7 @@ def render_html_report(report: ResearchReport, plotly_source: str = "cdn") -> st
           <div class="kpi-s num">盈亏比 {_esc(_fn(p.risk_reward_ratio, ' : 1'))}</div>
         </div>
       </div>
-      <ul class="clean-ul" style="margin-top:14px;">{notes_li}</ul>
+      {"" if (lt_p or st_p) else '<ul class="clean-ul" style="margin-top:14px;">' + notes_li + "</ul>"}
     </div>
 
     {dual_advice_card}
