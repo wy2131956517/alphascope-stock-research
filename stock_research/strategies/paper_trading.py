@@ -850,10 +850,12 @@ class MarketContext:
         universe: Dict[str, Dict[str, Any]],
         meta: Dict[str, Any],
         lhb_signals: Optional[Dict[str, Any]] = None,
+        start_date: Optional[str] = None,
     ):
         self.universe = universe
         self.meta = meta
         self.lhb_signals = lhb_signals or {"days": {}, "latest": []}
+        self.start_date = str(start_date or FETCH_START)
         extra_codes = {
             str(r.get("code") or "").zfill(6)
             for rows in (self.lhb_signals.get("days") or {}).values()
@@ -872,7 +874,7 @@ class MarketContext:
         if not rows_by:
             raise RuntimeError("行情缓存为空")
         dates = sorted({d for df in rows_by.values() for d in df.index})
-        dates = [d for d in dates if d >= FETCH_START]
+        dates = [d for d in dates if d >= self.start_date]
         self.dates: List[str] = dates
         self.date_to_i = {d: i for i, d in enumerate(dates)}
         self.codes: List[str] = [c for c in universe if c in rows_by]
@@ -1382,10 +1384,12 @@ def execute_orders(
     orders: List[Dict[str, Any]],
     i: int,
     universe: Dict[str, Dict[str, Any]],
+    cost_mult: float = 1.0,
 ) -> List[Dict[str, Any]]:
-    """在 T+1 开盘执行委托；返回本次成交记录（跳过/失败的订单不伪造成交）。"""
+    """在 T+1 开盘执行委托；返回本次成交记录（跳过/失败的订单不伪造成交）。cost_mult 用于成本压力测试。"""
     if not orders:
         return []
+    cm = max(0.0, float(cost_mult or 1.0))
     date = ctx.dates[i]
     row_open = ctx.open.iloc[i]
     row_vol = ctx.volume.iloc[i]
@@ -1421,9 +1425,9 @@ def execute_orders(
             # 跌停封死卖不出（除非开盘价不在跌停附近）
             if not math.isnan(pclose) and pclose > 0 and opx <= pclose * (1.0 - limit + 0.002):
                 continue
-            px = opx * (1.0 - SLIPPAGE)
+            px = opx * (1.0 - SLIPPAGE * cm)
             gross = shares * px
-            fee = max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE
+            fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE) * cm
             net = gross - fee
             cost_basis = shares * _safe_float(pos.get("cost_price"), 0.0)
             pnl = net - cost_basis
@@ -1460,7 +1464,7 @@ def execute_orders(
                     continue
                 if o.get("gap_max") is not None and gap >= float(o.get("gap_max")):
                     continue
-            px = opx * (1.0 + SLIPPAGE)
+            px = opx * (1.0 + SLIPPAGE * cm)
             budget = min(_safe_float(o.get("amount"), 0.0), _safe_float(account.get("cash"), 0.0))
             if budget < px * 100:
                 continue
@@ -1469,7 +1473,7 @@ def execute_orders(
                 continue
             while shares > 0:
                 gross = shares * px
-                fee = max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE
+                fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm
                 total = gross + fee
                 if total <= _safe_float(account.get("cash"), 0.0) + 1e-6:
                     break
@@ -1477,7 +1481,7 @@ def execute_orders(
             if shares <= 0:
                 continue
             gross = shares * px
-            fee = max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE
+            fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm
             total = gross + fee
             account["cash"] = _safe_float(account.get("cash"), 0.0) - total
             positions[code] = {
@@ -1657,8 +1661,9 @@ def make_lhb_orders(
     return orders
 
 
-def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int) -> List[Dict[str, Any]]:
+def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int, cost_mult: float = 1.0) -> List[Dict[str, Any]]:
     """龙虎榜持仓在买入后的下一个交易日收盘卖出（T+1 开盘买 → T+2 收盘卖）。"""
+    cm = max(0.0, float(cost_mult or 1.0))
     positions: Dict[str, Dict[str, Any]] = account.setdefault("positions", {})
     trades: List[Dict[str, Any]] = account.setdefault("trades", [])
     sold: List[Dict[str, Any]] = []
@@ -1676,9 +1681,9 @@ def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int) -> List[D
         if shares <= 0:
             del positions[code]
             continue
-        px = px_close * (1.0 - SLIPPAGE)
+        px = px_close * (1.0 - SLIPPAGE * cm)
         gross = shares * px
-        fee = max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE
+        fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE) * cm
         net = gross - fee
         cost_basis = shares * _safe_float(pos.get("cost_price"), 0.0)
         pnl = net - cost_basis
@@ -1705,7 +1710,13 @@ def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int) -> List[D
     return sold
 
 
-def simulate_lhb_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: str = HISTORY_START) -> Dict[str, Any]:
+def simulate_lhb_history(
+    ctx: MarketContext,
+    strategy: Dict[str, Any],
+    start_date: str = HISTORY_START,
+    cost_mult: float = 1.0,
+    include_trades: bool = False,
+) -> Dict[str, Any]:
     """龙虎榜策略历史回测：T 日收盘信号、T+1 开盘买、T+2 收盘卖。"""
     start_i = next((k for k, d in enumerate(ctx.dates) if d >= start_date), None)
     if start_i is None:
@@ -1716,9 +1727,9 @@ def simulate_lhb_history(ctx: MarketContext, strategy: Dict[str, Any], start_dat
     idxs = list(range(start_i, last_i + 1))
     for j, i in enumerate(idxs):
         if j > 0 and account["pending_orders"]:
-            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe)
+            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe, cost_mult=cost_mult)
             account["pending_orders"] = []
-        _sell_lhb_due(ctx, account, i)
+        _sell_lhb_due(ctx, account, i, cost_mult=cost_mult)
         equity = _mark_equity(ctx, account, i)
         equity_history.append(
             {
@@ -1738,7 +1749,7 @@ def simulate_lhb_history(ctx: MarketContext, strategy: Dict[str, Any], start_dat
     stats["trade_records"] = len(account["trades"])
     nav_curve = [{"date": p["date"], "nav": round(p["equity"] / INITIAL_CAPITAL, 4)} for p in equity_history]
     recent = account["trades"][-16:][::-1]
-    return {
+    out = {
         "metrics": stats,
         "equity": nav_curve,
         "monthly": _monthly_returns(equity_history),
@@ -1746,6 +1757,9 @@ def simulate_lhb_history(ctx: MarketContext, strategy: Dict[str, Any], start_dat
         "trade_count": len(account["trades"]),
         "equity_history": equity_history,
     }
+    if include_trades:
+        out["all_trades"] = list(account["trades"])
+    return out
 
 
 def _advance_lhb_live(
@@ -1773,9 +1787,15 @@ def _advance_lhb_live(
         acc["pending_orders"] = make_lhb_orders(ctx, acc, i, universe)
 
 
-def simulate_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: str = HISTORY_START) -> Dict[str, Any]:
+def simulate_history(
+    ctx: MarketContext,
+    strategy: Dict[str, Any],
+    start_date: str = HISTORY_START,
+    cost_mult: float = 1.0,
+    include_trades: bool = False,
+) -> Dict[str, Any]:
     if str(strategy.get("kind") or "factor") == "lhb":
-        return simulate_lhb_history(ctx, strategy, start_date)
+        return simulate_lhb_history(ctx, strategy, start_date, cost_mult=cost_mult, include_trades=include_trades)
     start_i = None
     for i, d in enumerate(ctx.dates):
         if d >= start_date:
@@ -1789,7 +1809,7 @@ def simulate_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: s
     idxs = list(range(start_i, last_i + 1))
     for j, i in enumerate(idxs):
         if j > 0 and account["pending_orders"]:
-            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe)
+            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe, cost_mult=cost_mult)
             account["pending_orders"] = []
         equity = _mark_equity(ctx, account, i)
         equity_history.append(
@@ -1811,7 +1831,7 @@ def simulate_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: s
     stats["trade_records"] = len(account["trades"])
     nav_curve = [{"date": p["date"], "nav": round(p["equity"] / INITIAL_CAPITAL, 4)} for p in equity_history]
     recent = account["trades"][-16:][::-1]
-    return {
+    out = {
         "metrics": stats,
         "equity": nav_curve,
         "monthly": _monthly_returns(equity_history),
@@ -1819,6 +1839,9 @@ def simulate_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: s
         "trade_count": len(account["trades"]),
         "equity_history": equity_history,
     }
+    if include_trades:
+        out["all_trades"] = list(account["trades"])
+    return out
 
 
 # ---------------------------------------------------------------------------

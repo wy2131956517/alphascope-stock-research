@@ -533,7 +533,7 @@ def _nav_key(subtitle: str) -> str:
         return "capital"
     if "龙虎榜" in s:
         return "lhb"
-    if "模拟盘" in s:
+    if "模拟盘" in s or "验证" in s or "闸门" in s:
         return "paper"
     if "历史复盘" in s:
         return "history"

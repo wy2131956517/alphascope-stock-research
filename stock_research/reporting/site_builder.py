@@ -1081,9 +1081,10 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     stock_opt_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
         from ..strategies.per_stock_opt import optimize_all
-        from .stock_opt_site import render_stock_opt_page
+        from .stock_opt_site import render_stock_opt_page, write_stock_opt_details
 
         stock_opt_report = optimize_all(stocks, cfg.root_dir, use_cache=True, jobs=1)
+        write_stock_opt_details(stock_opt_report, out_root)
         (out_root / "stock_opt.html").write_text(
             render_stock_opt_page(stock_opt_report, datetime.now().strftime("%Y-%m-%d %H:%M")),
             encoding="utf-8",

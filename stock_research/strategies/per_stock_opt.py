@@ -36,7 +36,7 @@ MIN_VALID_DAYS = WARMUP + TRAIN_LEN + MIN_TEST_TAIL
 TARGET_VOL = 0.20
 RISK_BUDGET = 0.02
 STOP_ATR_MULT = 2.0
-CACHE_VERSION = 5
+CACHE_VERSION = 7
 
 
 def _default_root() -> Path:
@@ -1288,7 +1288,7 @@ def optimize_all(
     results.sort(key=lambda r: (tier_rank.get((r.get("trust") or {}).get("tier"), 9), -(r.get("best") or {}).get("score", -999)))
     return {
         "ok": bool(results),
-        "generated_from": ".cache/long_kline/A_*.json（baostock 前复权日线）",
+        "generated_from": ".cache/long_kline/A_*.json（baostock / 新浪证券前复权日线）",
         "assumptions": {
             "cost_round_trip_pct": round(COST_ROUND_TRIP * 100.0, 2),
             "cash_annual_pct": round(CASH_ANNUAL * 100.0, 2),

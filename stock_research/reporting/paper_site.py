@@ -1096,6 +1096,12 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
     ]
     if rep.get("degraded"):
         body.append(f'<div class="pp-warnbox">当前展示的是仓库快照降级版本（原因：{_esc(rep.get("degraded_reason") or "本地行情缓存不可用")}），数据可能不是最新。</div>')
+    body.append(
+        '<div class="pp-warnbox" style="border-color:#fecaca;background:#fef2f2;color:#991b1b;">'
+        '先看验证再谈实盘：当前没有策略通过全部门槛（前向不足 60 日、股票池有幸存者偏差、做 T 缺少分钟线已关闭）。'
+        '<a href="validation.html" style="color:#991b1b;font-weight:800;text-decoration:underline;">打开策略验证与实盘闸门 →</a>'
+        '</div>'
+    )
     body.append(_render_kpis(rep))
     body.append(
         '<div class="pp-tools">'
@@ -1103,6 +1109,7 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         '<a href="#orders" style="font-size:12.5px;font-weight:800;color:#92400e;text-decoration:none;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:6px 12px;">📋 下日操作清单 ↓</a>'
         '<a href="#history" style="font-size:12.5px;font-weight:800;color:#1d4ed8;text-decoration:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:6px 12px;">🧪 历史回测对比 ↓</a>'
         '<a href="#selector" style="font-size:12.5px;font-weight:800;color:#6d28d9;text-decoration:none;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:999px;padding:6px 12px;">🔎 滚动样本外优选 ↓</a>'
+        '<a href="validation.html" style="font-size:12.5px;font-weight:800;color:#ffffff;text-decoration:none;background:#0f766e;border:1px solid #0f766e;border-radius:999px;padding:6px 12px;">🛡 策略验证与实盘闸门 →</a>'
         '</div>'
     )
     body.append(_render_live_cards(rep))

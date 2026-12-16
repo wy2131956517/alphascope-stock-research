@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>策略验证与实盘闸门 · AlphaScope</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:10px 22px 8px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+/* 统一功能导航：所有子页面共用，避免来回返回首页找入口 */
+.subnav{border-top:1px solid var(--line-soft);background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.subnav-in{max-width:1260px;margin:0 auto;padding:7px 22px;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
+.subnav-in::-webkit-scrollbar{display:none}
+.subnav-group{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;flex:0 0 auto}
+.subnav-k{font-size:10.5px;font-weight:800;color:var(--muted-2);margin-right:3px;letter-spacing:.04em}
+.subnav a{display:inline-block;font-size:12px;font-weight:700;color:var(--muted);padding:5px 10px;border-radius:7px;line-height:1.4;transition:all .12s;white-space:nowrap}
+.subnav a:hover{background:var(--surface-2);color:var(--ink)}
+.subnav a.on{background:var(--brand-soft);color:var(--brand);font-weight:800}
+.subnav-sep{width:1px;height:14px;background:var(--line);flex:0 0 auto}
+@media(max-width:760px){.topbar-in{padding:9px 14px 7px}.subnav-in{padding:6px 14px;gap:8px}}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+.chip-ok{background:#ecfdf5;border-color:transparent;color:#047857}
+.macro-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mchip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.up{color:#dc2626}
+.down{color:#16a34a}
+.sub{font-size:11px;color:var(--muted);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;}
+.bar-row{display:grid;grid-template-columns:110px 1fr 62px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px;}
+.bar-k{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{background:var(--surface-2);border-radius:6px;height:10px;overflow:hidden;}
+.bar-fill{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb);border-radius:6px;}
+.bar-v{text-align:right;color:var(--ink-2);font-weight:700;}
+.mchip .mk{font-size:11.5px;color:var(--muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchip .mv{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.mchip .mu{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px}
+.mchip .md{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.macro-row{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+@media (prefers-color-scheme: dark){.chip-ok{background:#12281f;color:#34d399}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+/* 全站可读性增强：长说明默认折叠，突出数据与操作 */
+.clarity-fold{max-height:5.4em;overflow:hidden;position:relative;transition:max-height .18s ease;line-height:1.75;-webkit-mask-image:linear-gradient(#000 58%,transparent);mask-image:linear-gradient(#000 58%,transparent)}
+.clarity-fold.cl-open{max-height:none;-webkit-mask-image:none;mask-image:none}
+.clarity-more{display:inline-flex;align-items:center;gap:4px;margin:5px 0 2px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.5}
+.clarity-more:hover{color:var(--brand);border-color:var(--brand)}
+.clarity-top{position:fixed;right:18px;bottom:18px;z-index:80;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);cursor:pointer;font-size:15px;display:none;align-items:center;justify-content:center}
+.clarity-top.show{display:flex}
+@media(max-width:640px){.clarity-fold{max-height:6.4em}}
+details.cp-foldbox{margin:8px 0 4px;border:1px solid #dbeafe;border-radius:12px;background:#fbfdff;}
+details.cp-foldbox>summary{cursor:pointer;padding:10px 12px;font-size:13px;font-weight:800;color:#0f172a;list-style:none;display:flex;align-items:center;gap:7px;}
+details.cp-foldbox>summary::-webkit-details-marker{display:none;}
+details.cp-foldbox>summary:before{content:'▸';color:#0f766e;font-weight:900;display:inline-block;width:10px;}
+details.cp-foldbox[open]>summary:before{content:'▾';}
+details.cp-foldbox>.foldbody{padding:0 12px 12px;}
+</style>
+</head>
+<body style="--sector-color:#2563eb;">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><a href="index.html" style="display:flex;align-items:center;gap:9px;"><span class="brand-mark">A</span>AlphaScope</a></div>
+    <span class="muted" style="font-size:12.5px;font-weight:700;">策略验证与实盘闸门</span>
+    <a class="back-btn" href="index.html">← 返回工作台</a>
+    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
+  </div>
+  <nav class="subnav" aria-label="功能导航"><div class="subnav-in"><a href="index.html">工作台</a><a href="screener.html">条件选股</a><a href="stock_calc.html">建仓做T</a><a href="capital.html">3000万方案</a><a href="paper.html" class="on">模拟盘</a><a href="sectors/index.html">板块</a></div></nav>
+</header>
+<style>
+.vt-hero .hero-title{font-size:27px}
+.vt-alert{margin-top:16px;padding:14px 16px;border-radius:12px;border:1px solid #fde68a;background:#fffbeb;color:#92400e;font-size:13px;line-height:1.75}
+.vt-alert.red{border-color:#fecaca;background:#fef2f2;color:#991b1b}
+.vt-alert.blue{border-color:#bfdbfe;background:#eff6ff;color:#1e40af}
+.vt-alert b{font-weight:800}
+@media (prefers-color-scheme: dark){
+  .vt-alert{background:#2c2312;color:#fde68a;border-color:#5b4518}
+  .vt-alert.red{background:#331416;color:#fca5a5;border-color:#5c2226}
+  .vt-alert.blue{background:#12233d;color:#bfdbfe;border-color:#1e3a63}
+}
+.vt-stats{grid-template-columns:repeat(6,1fr)}
+@media(max-width:980px){.vt-stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:540px){.vt-stats{grid-template-columns:repeat(2,1fr)}}
+.vt-steps{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:820px){.vt-steps{grid-template-columns:1fr}}
+.vt-step{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:14px 16px;box-shadow:var(--shadow);display:flex;gap:12px;align-items:flex-start}
+.vt-num{flex:0 0 30px;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);font-weight:800;font-size:13px}
+.vt-step-title{font-size:13.5px;font-weight:800;line-height:1.4}
+.vt-step-txt{font-size:12.2px;color:var(--ink-2);line-height:1.65;margin-top:5px}
+.vt-step-gap{font-size:11.8px;color:var(--muted);line-height:1.6;margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+.vt-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap}
+.vt-pass{background:#ecfdf5;color:#047857}
+.vt-watch{background:#eff6ff;color:#1d4ed8}
+.vt-weak{background:#fffbeb;color:#b45309}
+.vt-drop{background:#fef2f2;color:#b91c1c}
+.vt-na{background:#f1f5f9;color:#475569}
+.vt-done{background:#ecfdf5;color:#047857}
+.vt-partial{background:#fffbeb;color:#b45309}
+.vt-blocked{background:#f1f5f9;color:#475569}
+@media (prefers-color-scheme: dark){
+  .vt-pass,.vt-done{background:#0f2f26;color:#34d399}
+  .vt-watch{background:#13233d;color:#93c5fd}
+  .vt-weak,.vt-partial{background:#2c2312;color:#fbbf24}
+  .vt-drop{background:#331416;color:#fca5a5}
+  .vt-na,.vt-blocked{background:#1e293b;color:#cbd5e1}
+}
+.vt-grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:14px}
+@media(max-width:900px){.vt-grid2{grid-template-columns:1fr}}
+.vt-kv{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.vt-kv .it{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px;padding:9px 11px}
+.vt-kv .k{font-size:11px;color:var(--muted);font-weight:700}
+.vt-kv .v{font-size:15px;font-weight:800;margin-top:2px}
+.vt-note{font-size:12px;color:var(--ink-2);line-height:1.72}
+.vt-note ul{margin:6px 0 0;padding-left:18px}
+.vt-note li{margin:3px 0}
+.vt-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.vt{width:100%;border-collapse:collapse;font-size:12.4px;min-width:1120px;table-layout:fixed}
+.vt th{position:sticky;top:0;background:var(--surface-2);color:var(--muted);font-size:11.5px;font-weight:800;text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt td{padding:9px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top;word-break:break-word}
+.vt tr:last-child td{border-bottom:none}
+.vt tr:hover td{background:var(--surface-2)}
+.vt .name{font-weight:800;font-size:12.8px;line-height:1.4}
+.vt .sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
+.vt .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pos{color:var(--up);font-weight:800}
+.neg{color:var(--down);font-weight:800}
+.flat{color:var(--muted)}
+.vt-modal-btn{border:1px solid var(--line);background:var(--surface);color:var(--brand);font-family:inherit;font-weight:800;font-size:11.5px;border-radius:7px;padding:4px 8px;cursor:pointer;white-space:nowrap}
+.vt-modal-btn:hover{border-color:var(--brand);background:var(--brand-soft)}
+.vt-modal{display:none;position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.58);backdrop-filter:blur(2px);align-items:flex-start;justify-content:center;padding:6vh 12px;overflow-y:auto}
+.vt-modal.open{display:flex}
+.vt-modal-card{background:var(--surface);color:var(--ink);width:min(760px,96vw);max-height:86vh;overflow:auto;border-radius:15px;border:1px solid var(--line);box-shadow:0 24px 70px rgba(2,6,23,.4);padding:18px 20px;position:relative}
+.vt-modal-close{position:absolute;top:10px;right:12px;border:none;background:var(--surface-2);color:var(--ink-2);width:28px;height:28px;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer}
+.vt-modal-title{font-size:16px;font-weight:800;padding-right:30px}
+.vt-modal-body{font-size:12.4px;color:var(--ink-2);line-height:1.75;margin-top:8px}
+.vt-modal-body table{width:100%;border-collapse:collapse;margin-top:4px}
+.vt-modal-body td,.vt-modal-body th{border-bottom:1px dashed var(--line);padding:4px 5px;font-size:11.6px;text-align:left}
+.vt-modal-body .yrs{width:100%}
+.vt-flag{display:inline-block;font-size:10.8px;font-weight:800;padding:1px 6px;border-radius:5px;margin:2px 3px 0 0;white-space:nowrap}
+.vt-flag.ok{background:#ecfdf5;color:#047857}
+.vt-flag.no{background:#fef2f2;color:#b91c1c}
+@media (prefers-color-scheme: dark){
+ .vt-flag.ok{background:#0f2f2a;color:#34d399}
+ .vt-flag.no{background:#331416;color:#fca5a5}
+}
+.vt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:11px}
+.vt-card{border:1px solid var(--line);border-radius:12px;padding:13px 14px;background:var(--surface);box-shadow:var(--shadow)}
+.vt-role{font-size:10.8px;color:var(--muted);font-weight:700}
+.vt-cname{font-size:14px;font-weight:800;margin-top:3px}
+.vt-metrics{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--ink-2)}
+.vt-metrics b{display:block;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+.vt-list{font-size:11.8px;color:var(--muted);line-height:1.65;margin-top:8px}
+.vt-corr{width:100%;border-collapse:collapse;font-size:11.6px;min-width:520px}
+.vt-corr th,.vt-corr td{border:1px solid var(--line-soft);padding:7px 6px;text-align:center;font-variant-numeric:tabular-nums}
+.vt-corr th{background:var(--surface-2);font-weight:800;color:var(--ink-2)}
+.vt-corr td.hot{background:#fef2f2;color:#b91c1c;font-weight:800}
+.vt-ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+@media(max-width:960px){.vt-ladder{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.vt-ladder{grid-template-columns:1fr}}
+.vt-stage{border:1px solid var(--line);border-radius:13px;padding:13px 14px;background:var(--surface);position:relative}
+.vt-stage.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.vt-stage .s-cap{font-size:18px;font-weight:800;margin-top:4px}
+.vt-stage .s-gate{font-size:11.8px;color:var(--ink-2);line-height:1.6;margin-top:8px}
+.vt-stage .s-kill{font-size:11.3px;color:var(--muted);line-height:1.55;margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+.vt-stagelabel{position:absolute;top:10px;right:10px;font-size:10px;font-weight:800;color:var(--brand)}
+.vt-scrollwide{overflow-x:auto}
+.vt-blk{border-left:3px solid #f59e0b;background:var(--surface-2);border-radius:10px;padding:12px 14px;font-size:12.3px;line-height:1.7;color:var(--ink-2)}
+.vt-block-title{font-weight:800;color:var(--ink);margin-bottom:3px}
+.vt-muted{color:var(--muted);font-size:11.8px}
+.vt-mini{width:100%;border-collapse:collapse;font-size:12px}
+.vt-mini th,.vt-mini td{border-bottom:1px solid var(--line-soft);padding:7px 8px;text-align:left}
+.vt-mini th{color:var(--muted);font-size:11px;font-weight:800;background:var(--surface-2)}
+.vt-link{color:var(--brand);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+</style>
+<main class="wrap">
+<section class="hero vt-hero">
+  <div class="hero-top">
+    <div style="flex:1;min-width:260px;">
+      <div class="pill pill-good" style="margin-bottom:9px;">六步验证 · 真实历史数据 · 不伪造回填</div>
+      <h1 class="hero-title">策略验证与实盘闸门</h1>
+      <div class="hero-tag">把「能不能投、怎么放大资金」变成可检查的门槛：2015–2026 长周期价格回测、2 倍成本压力、参数扰动、显著性/稳健性/容量检验，以及 3000 万组合的历史压力测试。</div>
+      <div class="vt-muted" style="margin-top:8px;">数据截至 2026-12-16 · 策略回测窗口 2016-01-01 ~ 2026-12-16（约 11.9 年价格数据，回测约 10.9 年） · 基准 沪深300ETF · 生成于 2026-12-16 23:52</div>
+    </div>
+  </div>
+  <div class="stat-row vt-stats"><div class="stat"><div class="stat-k">策略总数</div><div class="stat-v num">32 套</div><div class="vt-muted" style="margin-top:3px;">32 套全量纳入验证</div></div><div class="stat"><div class="stat-k">通过</div><div class="stat-v num">0 套</div><div class="vt-muted" style="margin-top:3px;">全部门槛同时满足</div></div><div class="stat"><div class="stat-k">弱观察</div><div class="stat-v num">4 套</div><div class="vt-muted" style="margin-top:3px;">成本后为正但有多项未过</div></div><div class="stat"><div class="stat-k">淘汰</div><div class="stat-v num">9 套</div><div class="vt-muted" style="margin-top:3px;">10年成本后仍跑不赢</div></div><div class="stat"><div class="stat-k">不可验证</div><div class="stat-v num">19 套</div><div class="vt-muted" style="margin-top:3px;">有偏/无PIT/仅前向</div></div><div class="stat"><div class="stat-k">当前可投</div><div class="stat-v num">0元</div><div class="vt-muted" style="margin-top:3px;">阶段 0 · 前向 0/60 日</div></div></div>
+  <div class="vt-alert red"><b>结论：现在不能按 3000 万直接实盘。</b>32 套策略里 0 套通过全部门槛；当前资金放大阶段为 0（纯模拟阶段），可投金额 <b>0元</b>。前向模拟仅 0/60 个交易日；同时股票池仍有幸存者偏差、财务类 16 套缺少 PIT 数据、做 T 缺少分钟线（已硬性关闭）。 详细规则见 <a class="vt-link" href="#ladder">资金放大阶梯</a> 与 <a class="vt-link" href="#capital">3000万压力测试</a>。</div>
+  <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;"><a class="vt-link" href="paper.html">← 回 32 套模拟盘看前向表现</a><a class="vt-link" href="capital.html">看原 3000 万建仓方案</a><a class="vt-link" href="strategies.html">策略规则库</a></div>
+</section>
+
+<section class="sec" id="steps">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">六步完成情况</h2><div class="sec-note">已完成 3 步 · 部分完成 3 步 · 0 项被悄悄跳过</div></div>
+  <div class="vt-steps"><div class="vt-step">
+  <div class="vt-num">1</div>
+  <div style="min-width:0;flex:1;">
+    <div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div class="vt-step-title">扩展长周期真实历史数据（2015–2026）</div>
+      <span class="vt-badge vt-partial">部分完成</span>
+    </div>
+    <div class="vt-step-txt">已补齐 2015-01 至 2026-12-16 的前复权日线，覆盖 602 只当前 A 股 + 沪深300ETF；回测从 2016-01 起，约 11.9 年、2905 个交易日。</div>
+    <div class="vt-step-gap"><b>缺口/限制：</b>未含退市股/历史ST/历史指数成分与 PIT 财务；分红仅为前复权隐含；故数据闸门最高为『部分通过』。</div>
+  </div>
+</div><div class="vt-step">
+  <div class="vt-num">2</div>
+  <div style="min-width:0;flex:1;">
+    <div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div class="vt-step-title">统一回测与验证框架</div>
+      <span class="vt-badge vt-done">已完成</span>
+    </div>
+    <div class="vt-step-txt">13 套纯价格策略使用同一上下文与规则，跑 2 倍成本压力、2 组参数扰动、1 日延迟近似、剔除最赚 10% 交易、基准对比、t 检验+Bonferroni 校正、bootstrap 置信区间、滚动年度拆解、容量参与率。</div>
+    <div class="vt-step-gap"><b>缺口/限制：</b>PIT 财务、分钟级做T、历史ST涨跌停未纳入；信号延迟采用收益序列错位 1 日的保守近似。</div>
+  </div>
+</div><div class="vt-step">
+  <div class="vt-num">3</div>
+  <div style="min-width:0;flex:1;">
+    <div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div class="vt-step-title">逐策略验证评分卡与通过/观察/淘汰门槛</div>
+      <span class="vt-badge vt-done">已完成</span>
+    </div>
+    <div class="vt-step-txt">32 套全部打分：通过 0、候选观察 0、弱观察 4、淘汰 9、不可验证 19。</div>
+    <div class="vt-step-gap"><b>缺口/限制：</b>前向仅 0 日（门槛 60 日），因此今天不可能有策略达到『通过』。</div>
+  </div>
+</div><div class="vt-step">
+  <div class="vt-num">4</div>
+  <div style="min-width:0;flex:1;">
+    <div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div class="vt-step-title">精简为 3–5 套低相关策略并验证评分增量</div>
+      <span class="vt-badge vt-partial">部分完成</span>
+    </div>
+    <div class="vt-step-txt">已按相关性和验证分筛出 4 套观察候选；三视角/安全度的历史增量验证框架与控制变量设计已写入。</div>
+    <div class="vt-step-gap"><b>缺口/限制：</b>评分类 16 套缺少 PIT 历史，前向 0 日，无法证明三视角与财务安全度的增量信息；不凑数。</div>
+  </div>
+</div><div class="vt-step">
+  <div class="vt-num">5</div>
+  <div style="min-width:0;flex:1;">
+    <div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div class="vt-step-title">重做 3000 万方案：分散、分批、风险预算、硬止损与做T闸门</div>
+      <span class="vt-badge vt-partial">部分完成</span>
+    </div>
+    <div class="vt-step-txt">已用 2016–2026 与 2022–2026 真实价格压力测试原约束方案（四股各20%+现金20%）vs 10股80%+现金20%，比较一次性 vs 5批建仓，量化滚动1年亏损概率/最大回撤；给出硬性止损与仓位上限。</div>
+    <div class="vt-step-gap"><b>缺口/限制：</b>历史分钟线缺失，做 T 模块硬性关闭，不能用日线伪造验证；10股模板为静态压力测试，不是推荐。</div>
+  </div>
+</div><div class="vt-step">
+  <div class="vt-num">6</div>
+  <div style="min-width:0;flex:1;">
+    <div style="display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div class="vt-step-title">0→5%→15–20%→目标规模的资金放大计划</div>
+      <span class="vt-badge vt-done">已完成</span>
+    </div>
+    <div class="vt-step-txt">已生成四级资金闸门（0→150万→600万→3000万）的进入条件、观察期与降级/清仓规则。</div>
+    <div class="vt-step-gap"><b>缺口/限制：</b>当前前向 0/60 日，处于阶段 0（0 元），禁止直接投入 3000 万。</div>
+  </div>
+</div></div>
+</section>
+
+<section class="sec" id="audit">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">数据体检：哪些真做了，哪些还缺</h2><div class="sec-note">数据合规最高只能判「部分通过」</div></div>
+  <div class="vt-grid2">
+    <div class="card">
+      <div class="vt-kv"><div class="it"><div class="k">长历史起点</div><div class="v">2015-01-01</div></div><div class="it"><div class="k">策略回测起点</div><div class="v">2016-01-01</div></div><div class="it"><div class="k">最新日期</div><div class="v">2026-12-16</div></div><div class="it"><div class="k">交易日数</div><div class="v">2905 日</div></div><div class="it"><div class="k">覆盖 A 股数</div><div class="v">602 只（当前池）</div></div><div class="it"><div class="k">2016 前已有行情</div><div class="v">415 只</div></div><div class="it"><div class="k">≥2400 根日线</div><div class="v">433 只</div></div><div class="it"><div class="k">行情来源</div><div class="v">腾讯证券后复权日线 → 按与现有前复权重叠区间缩放为前复权</div></div></div>
+      <div class="vt-note" style="margin-top:10px;color:var(--muted);">缓存更新时间：2026-12-16 23:30:02 · 分红口径：前复权价格隐含分红调整（非逐笔现金分红事件回放）</div>
+    </div>
+    <div class="card">
+      <div class="vt-note"><b>为什么不能算完全通过：</b><ul><li>股票池为今日 602 只 A 股，未包含退市股和历史 ST 标记，存在幸存者偏差。</li><li>历史 ST/涨跌停制度按静态 10%/20% 规则近似，未逐日还原历史停牌与 ST 涨跌幅。</li><li>缺少按公告日对齐的 PIT 财务数据，因此财务/评分类 16 套策略不做历史回填，只做前向模拟。</li><li>缺少分钟级历史行情，做 T 模块不能用日线伪造验证，当前硬性关闭。</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="scorecard">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">逐策略评分卡（32 套全量）</h2><div class="sec-note">通过 0 · 候选观察 0 · 弱观察 4 · 淘汰 9 · 不可验证 19</div></div>
+  <div class="vt-alert blue" style="margin-top:0;margin-bottom:12px;"><b>门槛定义：</b>通过 = 数据合规 + ≥5年样本 + 2倍成本后正收益且正超额 + 多重检验显著 + 剔除Top10%交易仍正 + 延迟1日仍正 + 参数扰动全部为正 + 容量达标 + 前向≥60日；缺一项都不能标「通过」。验证分满分 100 只是排序工具，不等于可投资。</div>
+  <div class="vt-wrap">
+    <table class="vt">
+      <colgroup><col style="width:15%;"><col style="width:10%;"><col style="width:5%;"><col style="width:13%;"><col style="width:12%;"><col style="width:8%;"><col style="width:18%;"><col style="width:9%;"><col style="width:5%;"><col style="width:5%;"></colgroup>
+      <thead><tr><th>策略</th><th>结论</th><th>验证分</th><th>10年化 / 基准</th><th>2倍成本年化</th><th>最大回撤</th><th>稳健性</th><th>容量 p95</th><th>前向</th><th>明细</th></tr></thead>
+      <tbody><tr>
+  <td><div class="name">策略库·三因子组合</div><div class="sub">策略库·价格类</div></td>
+  <td><span class="vt-badge vt-weak">弱观察</span><div class="sub">核心门槛 3/6</div></td>
+  <td class="num"><b>60</b><div class="sub">/100</div></td>
+  <td class="num"><span class="pos num">+13.27%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="pos num">+10.32%</span></div></td>
+  <td class="num"><span class="pos num">+10.44%</span><div class="sub">超额 <span class="pos num">+7.49%</span></div></td>
+  <td class="num"><span class="neg num">-37.66%</span><div class="sub">波动 21.3%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag ok">✓ 延迟1日</span>
+    <span class="vt-flag ok">✓ 参数扰动</span>
+    <div class="sub">未过：不显著、依赖Top10%、容量不够</div>
+  </td>
+  <td class="num">39.1%<div class="sub">中位 4.51%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-lib_combo3')">明细</button></td>
+</tr><tr>
+  <td><div class="name">中线多因子</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-weak">弱观察</span><div class="sub">核心门槛 3/6</div></td>
+  <td class="num"><b>60</b><div class="sub">/100</div></td>
+  <td class="num"><span class="pos num">+11.38%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="pos num">+8.43%</span></div></td>
+  <td class="num"><span class="pos num">+7.38%</span><div class="sub">超额 <span class="pos num">+4.43%</span></div></td>
+  <td class="num"><span class="neg num">-41.69%</span><div class="sub">波动 19.9%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag ok">✓ 延迟1日</span>
+    <span class="vt-flag ok">✓ 参数扰动</span>
+    <div class="sub">未过：不显著、依赖Top10%、容量不够</div>
+  </td>
+  <td class="num">23.7%<div class="sub">中位 3.05%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-mid_multifactor')">明细</button></td>
+</tr><tr>
+  <td><div class="name">长线低波</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-weak">弱观察</span><div class="sub">核心门槛 3/6</div></td>
+  <td class="num"><b>60</b><div class="sub">/100</div></td>
+  <td class="num"><span class="pos num">+6.86%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="pos num">+3.91%</span></div></td>
+  <td class="num"><span class="pos num">+5.33%</span><div class="sub">超额 <span class="pos num">+2.38%</span></div></td>
+  <td class="num"><span class="neg num">-30.30%</span><div class="sub">波动 19.9%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag ok">✓ 延迟1日</span>
+    <span class="vt-flag ok">✓ 参数扰动</span>
+    <div class="sub">未过：不显著、依赖Top10%、容量不够</div>
+  </td>
+  <td class="num">27.3%<div class="sub">中位 3.08%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-long_lowvol')">明细</button></td>
+</tr><tr>
+  <td><div class="name">RSI 超跌反转</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-weak">弱观察</span><div class="sub">核心门槛 3/6</div></td>
+  <td class="num"><b>60</b><div class="sub">/100</div></td>
+  <td class="num"><span class="pos num">+4.60%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="pos num">+1.65%</span></div></td>
+  <td class="num"><span class="pos num">+3.33%</span><div class="sub">超额 <span class="pos num">+0.38%</span></div></td>
+  <td class="num"><span class="neg num">-15.84%</span><div class="sub">波动 8.1%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag ok">✓ 延迟1日</span>
+    <span class="vt-flag ok">✓ 参数扰动</span>
+    <div class="sub">未过：不显著、依赖Top10%、容量不够</div>
+  </td>
+  <td class="num">26.1%<div class="sub">中位 3.48%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-rsi_reversion')">明细</button></td>
+</tr><tr>
+  <td><div class="name">策略库·20日均线偏离</div><div class="sub">策略库·价格类</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 3/6</div></td>
+  <td class="num"><b>50</b><div class="sub">/100</div></td>
+  <td class="num"><span class="pos num">+4.32%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="pos num">+1.37%</span></div></td>
+  <td class="num"><span class="pos num">+2.41%</span><div class="sub">超额 <span class="neg num">-0.54%</span></div></td>
+  <td class="num"><span class="neg num">-66.16%</span><div class="sub">波动 36.3%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag ok">✓ 延迟1日</span>
+    <span class="vt-flag ok">✓ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%</div>
+  </td>
+  <td class="num">12.3%<div class="sub">中位 1.09%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-lib_ma_dev')">明细</button></td>
+</tr><tr>
+  <td><div class="name">策略库·60日动量</div><div class="sub">策略库·价格类</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 1/6</div></td>
+  <td class="num"><b>30</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-2.49%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-5.44%</span></div></td>
+  <td class="num"><span class="neg num">-4.30%</span><div class="sub">超额 <span class="neg num">-7.25%</span></div></td>
+  <td class="num"><span class="neg num">-74.52%</span><div class="sub">波动 39.5%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  </td>
+  <td class="num">7.2%<div class="sub">中位 0.45%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-lib_momentum')">明细</button></td>
+</tr><tr>
+  <td><div class="name">行业轮动</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 1/6</div></td>
+  <td class="num"><b>30</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-6.00%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-8.95%</span></div></td>
+  <td class="num"><span class="neg num">-8.77%</span><div class="sub">超额 <span class="neg num">-11.72%</span></div></td>
+  <td class="num"><span class="neg num">-71.33%</span><div class="sub">波动 28.6%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  </td>
+  <td class="num">6.3%<div class="sub">中位 0.56%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-sector_rotation')">明细</button></td>
+</tr><tr>
+  <td><div class="name">策略库·20日突破</div><div class="sub">策略库·价格类</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 1/6</div></td>
+  <td class="num"><b>30</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-8.04%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-10.99%</span></div></td>
+  <td class="num"><span class="neg num">-9.84%</span><div class="sub">超额 <span class="neg num">-12.79%</span></div></td>
+  <td class="num"><span class="neg num">-70.13%</span><div class="sub">波动 30.7%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  </td>
+  <td class="num">11.4%<div class="sub">中位 0.97%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-lib_breakout')">明细</button></td>
+</tr><tr>
+  <td><div class="name">海龟突破</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 1/6</div></td>
+  <td class="num"><b>30</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-12.78%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-15.73%</span></div></td>
+  <td class="num"><span class="neg num">-15.82%</span><div class="sub">超额 <span class="neg num">-18.77%</span></div></td>
+  <td class="num"><span class="neg num">-83.44%</span><div class="sub">波动 29.8%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  </td>
+  <td class="num">6.2%<div class="sub">中位 0.55%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-turtle_breakout')">明细</button></td>
+</tr><tr>
+  <td><div class="name">短线动量</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 1/6</div></td>
+  <td class="num"><b>30</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-12.47%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-15.42%</span></div></td>
+  <td class="num"><span class="neg num">-15.91%</span><div class="sub">超额 <span class="neg num">-18.86%</span></div></td>
+  <td class="num"><span class="neg num">-87.44%</span><div class="sub">波动 35.6%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  </td>
+  <td class="num">5.7%<div class="sub">中位 0.29%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-short_momentum')">明细</button></td>
+</tr><tr>
+  <td><div class="name">策略库·60日低波</div><div class="sub">策略库·价格类</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 0/6</div></td>
+  <td class="num"><b>20</b><div class="sub">/100</div></td>
+  <td class="num"><span class="pos num">+2.67%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-0.28%</span></div></td>
+  <td class="num"><span class="pos num">+1.74%</span><div class="sub">超额 <span class="neg num">-1.21%</span></div></td>
+  <td class="num"><span class="neg num">-20.37%</span><div class="sub">波动 9.8%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳、容量不够</div>
+  </td>
+  <td class="num">39.1%<div class="sub">中位 3.65%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-lib_lowvol')">明细</button></td>
+</tr><tr>
+  <td><div class="name">策略库·20日反转</div><div class="sub">策略库·价格类</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 0/6</div></td>
+  <td class="num"><b>20</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-1.88%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-4.83%</span></div></td>
+  <td class="num"><span class="neg num">-3.81%</span><div class="sub">超额 <span class="neg num">-6.76%</span></div></td>
+  <td class="num"><span class="neg num">-54.38%</span><div class="sub">波动 30.0%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳、容量不够</div>
+  </td>
+  <td class="num">20.9%<div class="sub">中位 2.13%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-lib_reversal')">明细</button></td>
+</tr><tr>
+  <td><div class="name">RSRS 趋势</div><div class="sub">核心量化策略</div></td>
+  <td><span class="vt-badge vt-drop">淘汰</span><div class="sub">核心门槛 0/6</div></td>
+  <td class="num"><b>20</b><div class="sub">/100</div></td>
+  <td class="num"><span class="neg num">-1.10%</span><div class="sub">基准 <span class="pos num">+2.95%</span><br>超额 <span class="neg num">-4.05%</span></div></td>
+  <td class="num"><span class="neg num">-4.90%</span><div class="sub">超额 <span class="neg num">-7.85%</span></div></td>
+  <td class="num"><span class="neg num">-58.30%</span><div class="sub">波动 23.1%</div></td>
+  <td>
+    <span class="vt-flag no">✗ 显著</span>
+    <span class="vt-flag no">✗ 剔Top10%</span>
+    <span class="vt-flag no">✗ 延迟1日</span>
+    <span class="vt-flag no">✗ 参数扰动</span>
+    <div class="sub">未过：成本压力、不显著、依赖Top10%、延迟失效、参数不稳、容量不够</div>
+  </td>
+  <td class="num">15.5%<div class="sub">中位 1.93%</div></td>
+  <td class="num">0/60<div class="sub">日</div></td>
+  <td><button type="button" class="vt-modal-btn" onclick="openVtModal('m-rsrs_trend')">明细</button></td>
+</tr></tbody>
+    </table>
+  </div>
+  <div class="vt-grid2" style="margin-top:14px;">
+    <div class="card">
+      <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">有偏、不能做历史回测（3 套）</div>
+      <div class="vt-cards"><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">龙虎榜精英跟单</div><div class="vt-role">核心量化策略</div></div><span class="vt-badge vt-na">有偏不可测</span></div><div class="vt-list">精英席位按近一年战绩筛选，历史回测存在后视镜与幸存者偏差；该策略只做模拟复盘，不代表未来收益。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">行研精选</div><div class="vt-role">核心量化策略</div></div><span class="vt-badge vt-na">有偏不可测</span></div><div class="vt-list">行研池和评分为当前快照，回看过去一年存在明显后视镜/入选偏差，历史收益不代表策略未来表现；只有前向模拟盘才反映真实使用效果。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">红利价值</div><div class="vt-role">核心量化策略</div></div><span class="vt-badge vt-na">有偏不可测</span></div><div class="vt-list">股息率/ROE/PE 使用当前快照回填历史，存在后视镜偏差；分红或财务字段缺失的股票会被排除。</div></div></div>
+    </div>
+    <div class="card">
+      <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">仅前向模拟、无 PIT 历史（16 套）</div>
+      <div class="vt-cards"><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·质量价值</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·格雷厄姆</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·高股息</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·F分数</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·超跌反转</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·量价齐升</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·小市值</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·龙虎榜净买</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">策略库·板块轮动</div><div class="vt-role">策略库·财务与事件</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">三视角·短期评分</div><div class="vt-role">三视角评分</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">三视角·中期评分</div><div class="vt-role">三视角评分</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">三视角·长期评分</div><div class="vt-role">三视角评分</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">安全度·收益Top10</div><div class="vt-role">因子验证三方案</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">安全度·胜率Top20</div><div class="vt-role">因子验证三方案</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">安全度·长期Top30</div><div class="vt-role">因子验证三方案</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div><div class="vt-card" style="padding:11px 13px;box-shadow:none;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div><div class="vt-cname" style="font-size:13px;margin-top:0;">3000万四股组合</div><div class="vt-role">固定大资金方案</div></div><span class="vt-badge vt-na">仅前向</span></div><div class="vt-list">依赖当前快照评分/静态池，不能回填历史。</div></div></div>
+      <div class="vt-muted" style="margin-top:9px;">这 16 套已纳入模拟盘各 100 万，但从 2026-12-16 才开始，不能把今日评分回填成历史收益。</div>
+    </div>
+  </div>
+  <div class="vt-modal" id="m-lib_combo3" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">策略库·三因子组合 · <span class="vt-badge vt-weak">弱观察</span> <span class="vt-muted">验证分 60/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="pos num">+13.27%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="pos num">+10.32%</span>）· 年化波动 21.3% · Sharpe 0.53 · 最大回撤 <span class="neg num">-37.66%</span></div>
+  <div><b>统计检验：</b>t=1.557 · p原始=0.1196 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-3.12%</span>, <span class="pos num">+22.42%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="pos num">+10.44%</span> · 超额 <span class="pos num">+7.49%</span> · 最大回撤 <span class="neg num">-40.87%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+14.45%</span> / 超额 <span class="pos num">+11.50%</span>；调仓周期 20→30日: 年化 <span class="pos num">+8.89%</span> / 超额 <span class="pos num">+5.94%</span>（最差超额 <span class="pos num">+5.94%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="pos num">+10.37%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,514,657 元（Top10%占已实现盈利 231%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 4.51% · p95 39.14% · 未过门槛：不显著、依赖Top10%、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="pos num">+31.07%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="pos num">+34.47%</span></td></tr><tr><td>2017</td><td><span class="pos num">+14.80%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-7.06%</span></td></tr><tr><td>2018</td><td><span class="neg num">-24.12%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-1.54%</span></td></tr><tr><td>2019</td><td><span class="pos num">+5.38%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-29.47%</span></td></tr><tr><td>2020</td><td><span class="neg num">-3.02%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-29.59%</span></td></tr><tr><td>2021</td><td><span class="pos num">+56.67%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+60.33%</span></td></tr><tr><td>2022</td><td><span class="neg num">-10.79%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+7.39%</span></td></tr><tr><td>2023</td><td><span class="pos num">+32.08%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+40.45%</span></td></tr><tr><td>2024</td><td><span class="pos num">+88.30%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="pos num">+73.90%</span></td></tr><tr><td>2025</td><td><span class="neg num">-3.74%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-23.80%</span></td></tr><tr><td>2026</td><td><span class="neg num">-4.59%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+7.49%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-mid_multifactor" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">中线多因子 · <span class="vt-badge vt-weak">弱观察</span> <span class="vt-muted">验证分 60/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="pos num">+11.38%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="pos num">+8.43%</span>）· 年化波动 19.9% · Sharpe 0.47 · 最大回撤 <span class="neg num">-41.69%</span></div>
+  <div><b>统计检验：</b>t=1.362 · p原始=0.1731 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-4.12%</span>, <span class="pos num">+19.67%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="pos num">+7.38%</span> · 超额 <span class="pos num">+4.43%</span> · 最大回撤 <span class="neg num">-46.29%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+13.54%</span> / 超额 <span class="pos num">+10.59%</span>；调仓周期 10→15日: 年化 <span class="pos num">+6.15%</span> / 超额 <span class="pos num">+3.20%</span>（最差超额 <span class="pos num">+3.20%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="pos num">+8.54%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,874,740 元（Top10%占已实现盈利 285%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 3.05% · p95 23.75% · 未过门槛：不显著、依赖Top10%、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-0.54%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="pos num">+2.86%</span></td></tr><tr><td>2017</td><td><span class="pos num">+20.37%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-1.50%</span></td></tr><tr><td>2018</td><td><span class="neg num">-19.41%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="pos num">+3.17%</span></td></tr><tr><td>2019</td><td><span class="neg num">-0.93%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-35.78%</span></td></tr><tr><td>2020</td><td><span class="neg num">-8.25%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-34.82%</span></td></tr><tr><td>2021</td><td><span class="pos num">+66.93%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+70.58%</span></td></tr><tr><td>2022</td><td><span class="pos num">+3.02%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+21.21%</span></td></tr><tr><td>2023</td><td><span class="pos num">+10.06%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+18.43%</span></td></tr><tr><td>2024</td><td><span class="pos num">+60.73%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="pos num">+46.32%</span></td></tr><tr><td>2025</td><td><span class="pos num">+8.57%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-11.48%</span></td></tr><tr><td>2026</td><td><span class="pos num">+7.73%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+19.80%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-long_lowvol" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">长线低波 · <span class="vt-badge vt-weak">弱观察</span> <span class="vt-muted">验证分 60/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="pos num">+6.86%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="pos num">+3.91%</span>）· 年化波动 19.9% · Sharpe 0.24 · 最大回撤 <span class="neg num">-30.30%</span></div>
+  <div><b>统计检验：</b>t=0.648 · p原始=0.5171 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-7.23%</span>, <span class="pos num">+15.78%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="pos num">+5.33%</span> · 超额 <span class="pos num">+2.38%</span> · 最大回撤 <span class="neg num">-33.30%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+4.27%</span> / 超额 <span class="pos num">+1.32%</span>；调仓周期 20→30日: 年化 <span class="pos num">+4.97%</span> / 超额 <span class="pos num">+2.02%</span>（最差超额 <span class="pos num">+1.32%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="pos num">+3.95%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -2,179,924 元（Top10%占已实现盈利 317%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 3.08% · p95 27.35% · 未过门槛：不显著、依赖Top10%、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="pos num">+9.71%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="pos num">+13.11%</span></td></tr><tr><td>2017</td><td><span class="pos num">+38.03%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="pos num">+16.16%</span></td></tr><tr><td>2018</td><td><span class="neg num">-16.20%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="pos num">+6.38%</span></td></tr><tr><td>2019</td><td><span class="pos num">+1.96%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-32.89%</span></td></tr><tr><td>2020</td><td><span class="pos num">+4.80%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-21.76%</span></td></tr><tr><td>2021</td><td><span class="pos num">+53.12%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+56.78%</span></td></tr><tr><td>2022</td><td><span class="neg num">-11.49%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+6.70%</span></td></tr><tr><td>2023</td><td><span class="pos num">+23.67%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+32.05%</span></td></tr><tr><td>2024</td><td><span class="pos num">+0.88%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-13.52%</span></td></tr><tr><td>2025</td><td><span class="neg num">-12.70%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-32.75%</span></td></tr><tr><td>2026</td><td><span class="pos num">+0.67%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+12.74%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-rsi_reversion" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">RSI 超跌反转 · <span class="vt-badge vt-weak">弱观察</span> <span class="vt-muted">验证分 60/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="pos num">+4.60%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="pos num">+1.65%</span>）· 年化波动 8.1% · Sharpe 0.32 · 最大回撤 <span class="neg num">-15.84%</span></div>
+  <div><b>统计检验：</b>t=0.073 · p原始=0.9414 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-10.13%</span>, <span class="pos num">+11.22%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="pos num">+3.33%</span> · 超额 <span class="pos num">+0.38%</span> · 最大回撤 <span class="neg num">-18.84%</span></div>
+  <div><b>参数扰动：</b>持仓数 4→3: 年化 <span class="pos num">+4.71%</span> / 超额 <span class="pos num">+1.76%</span>；调仓周期 5→8日: 年化 <span class="pos num">+3.95%</span> / 超额 <span class="pos num">+1.00%</span>（最差超额 <span class="pos num">+1.00%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="pos num">+1.65%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -670,347 元（Top10%占已实现盈利 210%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 3.48% · p95 26.07% · 未过门槛：不显著、依赖Top10%、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="pos num">+2.31%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="pos num">+5.71%</span></td></tr><tr><td>2017</td><td><span class="pos num">+12.36%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-9.51%</span></td></tr><tr><td>2018</td><td><span class="pos num">+9.21%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="pos num">+31.79%</span></td></tr><tr><td>2019</td><td><span class="pos num">+3.82%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-31.03%</span></td></tr><tr><td>2020</td><td><span class="pos num">+11.87%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-14.69%</span></td></tr><tr><td>2021</td><td><span class="pos num">+15.03%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+18.69%</span></td></tr><tr><td>2022</td><td><span class="neg num">-3.71%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+14.48%</span></td></tr><tr><td>2023</td><td><span class="pos num">+3.60%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+11.98%</span></td></tr><tr><td>2024</td><td><span class="neg num">-8.86%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-23.26%</span></td></tr><tr><td>2025</td><td><span class="pos num">+0.27%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-19.79%</span></td></tr><tr><td>2026</td><td><span class="pos num">+5.16%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+17.23%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-lib_ma_dev" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">策略库·20日均线偏离 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 50/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="pos num">+4.32%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="pos num">+1.37%</span>）· 年化波动 36.3% · Sharpe 0.06 · 最大回撤 <span class="neg num">-66.16%</span></div>
+  <div><b>统计检验：</b>t=0.618 · p原始=0.5365 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-15.71%</span>, <span class="pos num">+26.95%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="pos num">+2.41%</span> · 超额 <span class="neg num">-0.54%</span> · 最大回撤 <span class="neg num">-67.87%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+7.92%</span> / 超额 <span class="pos num">+4.97%</span>；调仓周期 20→30日: 年化 <span class="pos num">+4.71%</span> / 超额 <span class="pos num">+1.76%</span>（最差超额 <span class="pos num">+1.76%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="pos num">+1.39%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -7,532,112 元（Top10%占已实现盈利 1,478%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 1.09% · p95 12.30% · 未过门槛：成本压力、不显著、依赖Top10%</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-24.47%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-21.07%</span></td></tr><tr><td>2017</td><td><span class="neg num">-3.78%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-25.65%</span></td></tr><tr><td>2018</td><td><span class="neg num">-32.37%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-9.79%</span></td></tr><tr><td>2019</td><td><span class="pos num">+61.44%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="pos num">+26.59%</span></td></tr><tr><td>2020</td><td><span class="pos num">+96.97%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="pos num">+70.41%</span></td></tr><tr><td>2021</td><td><span class="pos num">+69.19%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+72.85%</span></td></tr><tr><td>2022</td><td><span class="neg num">-38.48%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="neg num">-20.29%</span></td></tr><tr><td>2023</td><td><span class="pos num">+12.44%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+20.81%</span></td></tr><tr><td>2024</td><td><span class="neg num">-17.50%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-31.90%</span></td></tr><tr><td>2025</td><td><span class="neg num">-17.03%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-37.08%</span></td></tr><tr><td>2026</td><td><span class="pos num">+24.81%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+36.88%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-lib_momentum" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">策略库·60日动量 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 30/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-2.49%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-5.44%</span>）· 年化波动 39.5% · Sharpe -0.11 · 最大回撤 <span class="neg num">-74.52%</span></div>
+  <div><b>统计检验：</b>t=0.075 · p原始=0.9404 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-21.38%</span>, <span class="pos num">+22.32%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-4.30%</span> · 超额 <span class="neg num">-7.25%</span> · 最大回撤 <span class="neg num">-77.54%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="neg num">-5.21%</span> / 超额 <span class="neg num">-8.16%</span>；调仓周期 20→30日: 年化 <span class="neg num">-1.56%</span> / 超额 <span class="neg num">-4.51%</span>（最差超额 <span class="neg num">-8.16%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-5.35%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,003,463 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 0.45% · p95 7.25% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-18.92%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-15.52%</span></td></tr><tr><td>2017</td><td><span class="pos num">+4.83%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-17.04%</span></td></tr><tr><td>2018</td><td><span class="neg num">-50.83%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-28.25%</span></td></tr><tr><td>2019</td><td><span class="pos num">+10.47%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-24.38%</span></td></tr><tr><td>2020</td><td><span class="pos num">+18.23%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-8.34%</span></td></tr><tr><td>2021</td><td><span class="pos num">+15.26%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+18.91%</span></td></tr><tr><td>2022</td><td><span class="neg num">-41.46%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="neg num">-23.28%</span></td></tr><tr><td>2023</td><td><span class="pos num">+26.55%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+34.93%</span></td></tr><tr><td>2024</td><td><span class="neg num">-26.81%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-41.21%</span></td></tr><tr><td>2025</td><td><span class="pos num">+58.90%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="pos num">+38.85%</span></td></tr><tr><td>2026</td><td><span class="pos num">+41.42%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+53.49%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-sector_rotation" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">行业轮动 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 30/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-6.00%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-8.95%</span>）· 年化波动 28.6% · Sharpe -0.28 · 最大回撤 <span class="neg num">-71.33%</span></div>
+  <div><b>统计检验：</b>t=-0.758 · p原始=0.4482 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-24.44%</span>, <span class="pos num">+10.52%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-8.77%</span> · 超额 <span class="neg num">-11.72%</span> · 最大回撤 <span class="neg num">-77.43%</span></div>
+  <div><b>参数扰动：</b>持仓数 4→3: 年化 <span class="neg num">-0.58%</span> / 超额 <span class="neg num">-3.53%</span>；调仓周期 10→15日: 年化 <span class="pos num">+6.18%</span> / 超额 <span class="pos num">+3.23%</span>（最差超额 <span class="neg num">-3.53%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-9.00%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -2,688,112 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 0.56% · p95 6.29% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-39.19%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-35.80%</span></td></tr><tr><td>2017</td><td><span class="neg num">-4.65%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-26.52%</span></td></tr><tr><td>2018</td><td><span class="neg num">-0.65%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="pos num">+21.93%</span></td></tr><tr><td>2019</td><td><span class="pos num">+0.58%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-34.27%</span></td></tr><tr><td>2020</td><td><span class="pos num">+23.00%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-3.57%</span></td></tr><tr><td>2021</td><td><span class="pos num">+7.20%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+10.86%</span></td></tr><tr><td>2022</td><td><span class="neg num">-11.93%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+6.25%</span></td></tr><tr><td>2023</td><td><span class="neg num">-34.09%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="neg num">-25.71%</span></td></tr><tr><td>2024</td><td><span class="neg num">-24.16%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-38.57%</span></td></tr><tr><td>2025</td><td><span class="pos num">+12.59%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-7.46%</span></td></tr><tr><td>2026</td><td><span class="pos num">+37.50%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+49.57%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-lib_breakout" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">策略库·20日突破 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 30/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-8.04%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-10.99%</span>）· 年化波动 30.7% · Sharpe -0.33 · 最大回撤 <span class="neg num">-70.13%</span></div>
+  <div><b>统计检验：</b>t=-0.953 · p原始=0.3405 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-23.29%</span>, <span class="pos num">+7.13%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-9.84%</span> · 超额 <span class="neg num">-12.79%</span> · 最大回撤 <span class="neg num">-71.95%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="neg num">-5.43%</span> / 超额 <span class="neg num">-8.38%</span>；调仓周期 20→30日: 年化 <span class="neg num">-8.29%</span> / 超额 <span class="neg num">-11.24%</span>（最差超额 <span class="neg num">-11.24%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-10.85%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,857,312 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 0.97% · p95 11.38% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-15.62%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-12.22%</span></td></tr><tr><td>2017</td><td><span class="pos num">+15.78%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-6.08%</span></td></tr><tr><td>2018</td><td><span class="neg num">-50.41%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-27.83%</span></td></tr><tr><td>2019</td><td><span class="pos num">+5.20%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-29.64%</span></td></tr><tr><td>2020</td><td><span class="pos num">+7.50%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-19.06%</span></td></tr><tr><td>2021</td><td><span class="pos num">+66.31%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+69.96%</span></td></tr><tr><td>2022</td><td><span class="neg num">-19.95%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="neg num">-1.76%</span></td></tr><tr><td>2023</td><td><span class="pos num">+25.90%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+34.28%</span></td></tr><tr><td>2024</td><td><span class="neg num">-29.44%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-43.84%</span></td></tr><tr><td>2025</td><td><span class="neg num">-17.11%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-37.16%</span></td></tr><tr><td>2026</td><td><span class="neg num">-23.13%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="neg num">-11.06%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-turtle_breakout" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">海龟突破 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 30/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-12.78%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-15.73%</span>）· 年化波动 29.8% · Sharpe -0.50 · 最大回撤 <span class="neg num">-83.44%</span></div>
+  <div><b>统计检验：</b>t=-1.591 · p原始=0.1117 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-30.07%</span>, <span class="pos num">+5.60%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-15.82%</span> · 超额 <span class="neg num">-18.77%</span> · 最大回撤 <span class="neg num">-87.76%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="neg num">-8.30%</span> / 超额 <span class="neg num">-11.25%</span>；调仓周期 10→15日: 年化 <span class="neg num">-13.36%</span> / 超额 <span class="neg num">-16.31%</span>（最差超额 <span class="neg num">-16.31%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-15.78%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,086,093 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 0.55% · p95 6.24% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-23.10%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-19.70%</span></td></tr><tr><td>2017</td><td><span class="neg num">-22.39%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-44.26%</span></td></tr><tr><td>2018</td><td><span class="neg num">-39.17%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-16.58%</span></td></tr><tr><td>2019</td><td><span class="neg num">-5.78%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-40.63%</span></td></tr><tr><td>2020</td><td><span class="pos num">+65.11%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="pos num">+38.54%</span></td></tr><tr><td>2021</td><td><span class="pos num">+34.96%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+38.62%</span></td></tr><tr><td>2022</td><td><span class="neg num">-33.42%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="neg num">-15.24%</span></td></tr><tr><td>2023</td><td><span class="neg num">-39.22%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="neg num">-30.85%</span></td></tr><tr><td>2024</td><td><span class="neg num">-22.82%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-37.22%</span></td></tr><tr><td>2025</td><td><span class="neg num">-24.81%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-44.86%</span></td></tr><tr><td>2026</td><td><span class="pos num">+31.86%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+43.93%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-short_momentum" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">短线动量 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 30/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-12.47%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-15.42%</span>）· 年化波动 35.6% · Sharpe -0.41 · 最大回撤 <span class="neg num">-87.44%</span></div>
+  <div><b>统计检验：</b>t=-1.069 · p原始=0.2851 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-32.33%</span>, <span class="pos num">+10.43%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-15.91%</span> · 超额 <span class="neg num">-18.86%</span> · 最大回撤 <span class="neg num">-91.64%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="neg num">-9.44%</span> / 超额 <span class="neg num">-12.39%</span>；调仓周期 5→8日: 年化 <span class="neg num">-2.09%</span> / 超额 <span class="neg num">-5.04%</span>（最差超额 <span class="neg num">-12.39%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-15.43%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,595,896 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 0.29% · p95 5.71% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-21.74%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-18.34%</span></td></tr><tr><td>2017</td><td><span class="neg num">-6.18%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-28.05%</span></td></tr><tr><td>2018</td><td><span class="neg num">-40.68%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-18.09%</span></td></tr><tr><td>2019</td><td><span class="neg num">-4.88%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-39.72%</span></td></tr><tr><td>2020</td><td><span class="neg num">-20.35%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-46.92%</span></td></tr><tr><td>2021</td><td><span class="pos num">+22.06%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+25.72%</span></td></tr><tr><td>2022</td><td><span class="neg num">-25.21%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="neg num">-7.02%</span></td></tr><tr><td>2023</td><td><span class="neg num">-12.92%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="neg num">-4.55%</span></td></tr><tr><td>2024</td><td><span class="neg num">-28.61%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-43.01%</span></td></tr><tr><td>2025</td><td><span class="neg num">-14.80%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-34.86%</span></td></tr><tr><td>2026</td><td><span class="pos num">+53.61%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+65.69%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-lib_lowvol" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">策略库·60日低波 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 20/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="pos num">+2.67%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-0.28%</span>）· 年化波动 9.8% · Sharpe 0.07 · 最大回撤 <span class="neg num">-20.37%</span></div>
+  <div><b>统计检验：</b>t=-0.294 · p原始=0.7687 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-9.96%</span>, <span class="pos num">+8.28%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="pos num">+1.74%</span> · 超额 <span class="neg num">-1.21%</span> · 最大回撤 <span class="neg num">-21.47%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+2.20%</span> / 超额 <span class="neg num">-0.75%</span>；调仓周期 20→30日: 年化 <span class="pos num">+3.82%</span> / 超额 <span class="pos num">+0.87%</span>（最差超额 <span class="neg num">-0.75%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-0.18%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -353,269 元（Top10%占已实现盈利 216%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 3.65% · p95 39.11% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="pos num">+5.28%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="pos num">+8.68%</span></td></tr><tr><td>2017</td><td><span class="pos num">+16.45%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-5.41%</span></td></tr><tr><td>2018</td><td><span class="neg num">-6.73%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="pos num">+15.86%</span></td></tr><tr><td>2019</td><td><span class="pos num">+8.33%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-26.52%</span></td></tr><tr><td>2020</td><td><span class="neg num">-9.60%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-36.16%</span></td></tr><tr><td>2021</td><td><span class="pos num">+1.31%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+4.97%</span></td></tr><tr><td>2022</td><td><span class="pos num">+0.69%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+18.88%</span></td></tr><tr><td>2023</td><td><span class="pos num">+9.44%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+17.82%</span></td></tr><tr><td>2024</td><td><span class="pos num">+17.41%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="pos num">+3.01%</span></td></tr><tr><td>2025</td><td><span class="neg num">-11.46%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-31.51%</span></td></tr><tr><td>2026</td><td><span class="pos num">+1.61%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+13.68%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-lib_reversal" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">策略库·20日反转 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 20/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-1.88%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-4.83%</span>）· 年化波动 30.0% · Sharpe -0.13 · 最大回撤 <span class="neg num">-54.38%</span></div>
+  <div><b>统计检验：</b>t=-0.237 · p原始=0.8127 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-16.34%</span>, <span class="pos num">+14.96%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-3.81%</span> · 超额 <span class="neg num">-6.76%</span> · 最大回撤 <span class="neg num">-57.00%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+1.30%</span> / 超额 <span class="neg num">-1.65%</span>；调仓周期 20→30日: 年化 <span class="neg num">-9.54%</span> / 超额 <span class="neg num">-12.49%</span>（最差超额 <span class="neg num">-12.49%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-5.04%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,815,186 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 2.13% · p95 20.93% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-17.44%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-14.04%</span></td></tr><tr><td>2017</td><td><span class="neg num">-1.52%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-23.39%</span></td></tr><tr><td>2018</td><td><span class="pos num">+17.70%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="pos num">+40.28%</span></td></tr><tr><td>2019</td><td><span class="pos num">+17.98%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-16.87%</span></td></tr><tr><td>2020</td><td><span class="neg num">-2.10%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-28.66%</span></td></tr><tr><td>2021</td><td><span class="pos num">+7.74%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="pos num">+11.40%</span></td></tr><tr><td>2022</td><td><span class="neg num">-0.07%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="pos num">+18.11%</span></td></tr><tr><td>2023</td><td><span class="neg num">-9.64%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="neg num">-1.27%</span></td></tr><tr><td>2024</td><td><span class="neg num">-22.15%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="neg num">-36.55%</span></td></tr><tr><td>2025</td><td><span class="pos num">+18.84%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-1.21%</span></td></tr><tr><td>2026</td><td><span class="neg num">-17.69%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="neg num">-5.62%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div><div class="vt-modal" id="m-rsrs_trend" aria-hidden="true"><div class="vt-modal-card"><button type="button" class="vt-modal-close" onclick="closeVtModal()" aria-label="关闭">×</button>
+<div class="vt-modal-title">RSRS 趋势 · <span class="vt-badge vt-drop">淘汰</span> <span class="vt-muted">验证分 20/100</span></div>
+<div class="vt-modal-body">
+  <div><b>结论：</b>10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。</div>
+  <div><b>数据：</b>部分通过（幸存者偏差） · 2015–2026价格序列真实可得；但股票池为当前602只A股，未含退市/历史ST。</div>
+  <div style="margin-top:6px;"><b>收益风险：</b>10年年化 <span class="neg num">-1.10%</span>（基准 <span class="pos num">+2.95%</span>，超额 <span class="neg num">-4.05%</span>）· 年化波动 23.1% · Sharpe -0.13 · 最大回撤 <span class="neg num">-58.30%</span></div>
+  <div><b>统计检验：</b>t=-0.438 · p原始=0.6613 · p校正（32套Bonferroni）=1.0 · bootstrap 95% 超额区间 [<span class="neg num">-15.45%</span>, <span class="pos num">+8.69%</span>]</div>
+  <div><b>2倍成本压力：</b>年化 <span class="neg num">-4.90%</span> · 超额 <span class="neg num">-7.85%</span> · 最大回撤 <span class="neg num">-67.72%</span></div>
+  <div><b>参数扰动：</b>持仓数 5→4: 年化 <span class="pos num">+0.07%</span> / 超额 <span class="neg num">-2.88%</span>；调仓周期 10→15日: 年化 <span class="neg num">-6.38%</span> / 超额 <span class="neg num">-9.33%</span>（最差超额 <span class="neg num">-9.33%</span>）</div>
+  <div><b>延迟1日近似：</b>超额 <span class="neg num">-4.01%</span> · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 -3,550,125 元（Top10%占已实现盈利 —%）</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 1.93% · p95 15.46% · 未过门槛：成本压力、不显著、依赖Top10%、延迟失效、参数不稳、容量不够</div>
+  <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
+  <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody><tr><td>2016</td><td><span class="neg num">-3.48%</span></td><td><span class="neg num">-3.40%</span></td><td><span class="neg num">-0.08%</span></td></tr><tr><td>2017</td><td><span class="pos num">+17.45%</span></td><td><span class="pos num">+21.87%</span></td><td><span class="neg num">-4.42%</span></td></tr><tr><td>2018</td><td><span class="neg num">-40.18%</span></td><td><span class="neg num">-22.58%</span></td><td><span class="neg num">-17.60%</span></td></tr><tr><td>2019</td><td><span class="neg num">-3.92%</span></td><td><span class="pos num">+34.85%</span></td><td><span class="neg num">-38.77%</span></td></tr><tr><td>2020</td><td><span class="pos num">+23.44%</span></td><td><span class="pos num">+26.56%</span></td><td><span class="neg num">-3.12%</span></td></tr><tr><td>2021</td><td><span class="neg num">-6.29%</span></td><td><span class="neg num">-3.66%</span></td><td><span class="neg num">-2.63%</span></td></tr><tr><td>2022</td><td><span class="neg num">-31.06%</span></td><td><span class="neg num">-18.19%</span></td><td><span class="neg num">-12.87%</span></td></tr><tr><td>2023</td><td><span class="pos num">+4.73%</span></td><td><span class="neg num">-8.37%</span></td><td><span class="pos num">+13.10%</span></td></tr><tr><td>2024</td><td><span class="pos num">+33.95%</span></td><td><span class="pos num">+14.40%</span></td><td><span class="pos num">+19.55%</span></td></tr><tr><td>2025</td><td><span class="pos num">+16.77%</span></td><td><span class="pos num">+20.05%</span></td><td><span class="neg num">-3.28%</span></td></tr><tr><td>2026</td><td><span class="pos num">+4.58%</span></td><td><span class="neg num">-12.07%</span></td><td><span class="pos num">+16.66%</span></td></tr></tbody></table>
+  <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 0/60 个交易日。</div>
+</div></div></div>
+  
+<script>
+function openVtModal(id){var m=document.getElementById(id); if(m){m.classList.add('open');m.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';}}
+function closeVtModal(){document.querySelectorAll('.vt-modal.open').forEach(function(m){m.classList.remove('open');m.setAttribute('aria-hidden','true');});document.body.style.overflow='';}
+document.addEventListener('click',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('vt-modal'))closeVtModal();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeVtModal();});
+</script>
+</section>
+
+<section class="sec" id="shortlist">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">低相关观察池与评分增量验证</h2><div class="sec-note">当前仅 4 套弱观察 · 不足 3–5 套合格策略</div></div>
+  <div class="vt-alert" style="margin-top:0;margin-bottom:12px;"><b>注意：</b>从历史验证为『候选观察/弱观察』的策略中，按验证分排序并剔除两两相关性&gt;0.85 的重复暴露，最多保留 5 套。 现在 4 套都只是「弱观察」，均未通过显著性、剔除Top10%交易和前向≥60日，不能作为实盘推荐。</div>
+  <div class="vt-cards"><div class="vt-card">
+  <div class="vt-role">策略库·价格类 · 验证分 60/100</div>
+  <div class="vt-cname">策略库·三因子组合</div>
+  <div class="vt-metrics">
+    <div>年化<b><span class="pos num">+13.27%</span></b></div>
+    <div>2倍成本超额<b><span class="pos num">+7.49%</span></b></div>
+    <div>最大回撤<b><span class="neg num">-37.66%</span></b></div>
+    <div>p校正<b>1.0</b></div>
+  </div>
+  <div class="vt-list"><b>未过门槛：</b>显著性未过、依赖Top10%交易、容量不足、前向未满60日<br><b>定性：</b>弱观察，成本后仍为正但证据不足，禁止当实盘名单。</div>
+</div><div class="vt-card">
+  <div class="vt-role">核心量化策略 · 验证分 60/100</div>
+  <div class="vt-cname">中线多因子</div>
+  <div class="vt-metrics">
+    <div>年化<b><span class="pos num">+11.38%</span></b></div>
+    <div>2倍成本超额<b><span class="pos num">+4.43%</span></b></div>
+    <div>最大回撤<b><span class="neg num">-41.69%</span></b></div>
+    <div>p校正<b>1.0</b></div>
+  </div>
+  <div class="vt-list"><b>未过门槛：</b>显著性未过、依赖Top10%交易、容量不足、前向未满60日<br><b>定性：</b>弱观察，成本后仍为正但证据不足，禁止当实盘名单。</div>
+</div><div class="vt-card">
+  <div class="vt-role">核心量化策略 · 验证分 60/100</div>
+  <div class="vt-cname">长线低波</div>
+  <div class="vt-metrics">
+    <div>年化<b><span class="pos num">+6.86%</span></b></div>
+    <div>2倍成本超额<b><span class="pos num">+2.38%</span></b></div>
+    <div>最大回撤<b><span class="neg num">-30.30%</span></b></div>
+    <div>p校正<b>1.0</b></div>
+  </div>
+  <div class="vt-list"><b>未过门槛：</b>显著性未过、依赖Top10%交易、容量不足、前向未满60日<br><b>定性：</b>弱观察，成本后仍为正但证据不足，禁止当实盘名单。</div>
+</div><div class="vt-card">
+  <div class="vt-role">核心量化策略 · 验证分 60/100</div>
+  <div class="vt-cname">RSI 超跌反转</div>
+  <div class="vt-metrics">
+    <div>年化<b><span class="pos num">+4.60%</span></b></div>
+    <div>2倍成本超额<b><span class="pos num">+0.38%</span></b></div>
+    <div>最大回撤<b><span class="neg num">-15.84%</span></b></div>
+    <div>p校正<b>1.0</b></div>
+  </div>
+  <div class="vt-list"><b>未过门槛：</b>显著性未过、依赖Top10%交易、容量不足、前向未满60日<br><b>定性：</b>弱观察，成本后仍为正但证据不足，禁止当实盘名单。</div>
+</div></div>
+  <div class="card" style="margin-top:12px;">
+  <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">观察池日收益相关性（两两 ≤0.85 才同时保留）</div>
+  <div class="vt-scrollwide"><table class="vt-corr"><thead><tr><th>策略</th><th>策略库·三因子组合</th><th>中线多因子</th><th>长线低波</th><th>RSI 超跌反转</th></tr></thead><tbody><tr><th>策略库·三因子组合</th><td class="num">1.00</td><td class="num">0.51</td><td class="num">0.71</td><td class="num">0.17</td></tr><tr><th>中线多因子</th><td class="num">0.51</td><td class="num">1.00</td><td class="num">0.40</td><td class="num">0.12</td></tr><tr><th>长线低波</th><td class="num">0.71</td><td class="num">0.40</td><td class="num">1.00</td><td class="num">0.15</td></tr><tr><th>RSI 超跌反转</th><td class="num">0.17</td><td class="num">0.12</td><td class="num">0.15</td><td class="num">1.00</td></tr></tbody></table></div>
+  <div class="vt-muted" style="margin-top:8px;">相关性用 2016–2026 对齐后的日收益计算；高相关不代表同方向，负相关也会被剔除。</div>
+</div>
+  
+  <div class="vt-blk" style="margin-top:14px;">
+    <div class="vt-block-title">三视角评分与财务安全度增量信息 <span class="vt-badge vt-blocked">阻塞</span></div>
+    <div><b>为什么现在测不了：</b>缺少按公告日对齐的历史财务面板与历史股票池；当前三视角/安全度评分为今日快照，回填历史会产生前视偏差。现有前向模拟盘创建于 2026-12-16，尚无足够前向交易日。</div>
+    <div style="margin-top:4px;"><b>已有：</b>已把 3 套三视角评分 + 3 套安全度方案纳入 32 套前向模拟盘（各 100 万），可按日观察其相对基准与纯价格策略的增量。</div>
+    <div style="margin-top:4px;"><b>补齐后的检验设计：</b><ul><li>数据：补齐按公告日可得的 ROE/PE/PB/分红/F 分数等 PIT 面板，每月末形成横截面。</li><li>统计：计算三视角/安全度对下月收益的 Rank IC、ICIR、十分位多空；再在控制动量/低波后检验增量 IC。</li><li>前向：至少累计 60 / 250 个交易日，比较含评分组合与不含评分组合的超额、回撤、换手。</li><li>门槛：增量 IC 均值为正且 t&gt;2；前向组合超额为正、最大回撤不劣于纯价格池，否则剔除评分因子。</li></ul></div>
+  </div>
+</section>
+
+<section class="sec" id="capital">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">3000万方案：历史压力测试与硬性规则</h2><div class="sec-note">目标「年化10%且持有期间不亏损」不能保证</div></div>
+  <div class="vt-alert red" style="margin-top:0;margin-bottom:12px;"><b>先说结论：</b>没有任何权益组合能保证「持有期间不亏损」。10 年分散模板年化 <span class="pos num">+10.49%</span> 看似达标，但最大回撤 <span class="neg num">-20.57%</span>、滚动 1 年亏损概率 <span class="pos num">+18.14%</span>；原四股约束方案（2022-04 起）年化 <span class="pos num">+7.23%</span>，最大回撤 <span class="neg num">-14.64%</span>，同样没达到 10%。</div>
+  <div class="vt-wrap">
+    <table class="vt" style="min-width:920px;">
+      <colgroup><col style="width:31%;"><col style="width:11%;"><col style="width:11%;"><col style="width:14%;"><col style="width:11%;"><col style="width:11%;"><col style="width:11%;"></colgroup>
+      <thead><tr><th>方案</th><th>年化收益</th><th>最大回撤</th><th>滚动1年亏损概率</th><th>最差滚动1年</th><th>滚动1年5%分位</th><th>10%目标</th></tr></thead>
+      <tbody><tr>
+  <td><b>原约束：四股各20% + 现金20%</b><div class="sub">每20日调仓、单边成本0.1%；共同区间自2022-04-21（中国海油上市后）起</div></td>
+  <td class="num"><span class="pos num">+7.23%</span></td>
+  <td class="num"><span class="neg num">-14.64%</span></td>
+  <td class="num"><span class="pos num">+8.09%</span></td>
+  <td class="num"><span class="neg num">-6.91%</span></td>
+  <td class="num"><span class="neg num">-1.12%</span></td>
+  <td><span class="vt-badge vt-drop">未达</span></td>
+</tr><tr>
+  <td><b>分散模板·同窗口</b><div class="sub">10股80% + 现金20%，同 2022-04 起点</div></td>
+  <td class="num"><span class="pos num">+7.73%</span></td>
+  <td class="num"><span class="neg num">-11.78%</span></td>
+  <td class="num"><span class="pos num">+2.51%</span></td>
+  <td class="num"><span class="neg num">-3.82%</span></td>
+  <td class="num"><span class="pos num">+1.06%</span></td>
+  <td><span class="vt-badge vt-drop">未达</span></td>
+</tr><tr>
+  <td><b>分散模板·10年</b><div class="sub">10股80% + 现金20%，2016-01 起</div></td>
+  <td class="num"><span class="pos num">+10.49%</span></td>
+  <td class="num"><span class="neg num">-20.57%</span></td>
+  <td class="num"><span class="pos num">+18.14%</span></td>
+  <td class="num"><span class="neg num">-16.39%</span></td>
+  <td class="num"><span class="neg num">-7.93%</span></td>
+  <td><span class="vt-badge vt-pass">达标</span></td>
+</tr></tbody>
+    </table>
+  </div>
+  <div class="vt-note" style="margin-top:8px;color:var(--muted);">口径：前复权日线（隐含分红调整）、每 20 个交易日调回目标权重、单边成本 0.1%；原四股从中国海油上市后的 2022-04-21 起才有完整共同区间。分散模板为静态压力测试名单（按今日大盘蓝筹选定，仍有选择偏差），不是最终推荐。</div>
+
+  <div class="vt-grid2" style="margin-top:14px;">
+    <div class="card">
+      <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">分批建仓 vs 一次性投入（历史滚动1年窗口）</div>
+      <div class="vt-wrap"><table class="vt-mini">
+        <thead><tr><th>样本</th><th>一次性：平均收益 / 亏损概率</th><th>分5批：平均收益 / 亏损概率</th><th>5%分位：一次→分批</th><th>最差：一次→分批</th></tr></thead>
+        <tbody>
+          <tr>
+  <td><b>分散模板·10年</b><div class="sub">滚动窗口 117 个</div></td>
+  <td class="num"><span class="pos num">+11.33%</span> / <span class="pos num">+18.80%</span></td>
+  <td class="num"><span class="pos num">+9.33%</span> / <span class="pos num">+21.37%</span></td>
+  <td class="num"><span class="neg num">-8.06%</span> → <span class="neg num">-7.14%</span></td>
+  <td class="num"><span class="neg num">-12.40%</span> → <span class="neg num">-11.95%</span></td>
+</tr>
+          <tr>
+  <td><b>原约束四股·2022起</b><div class="sub">滚动窗口 40 个</div></td>
+  <td class="num"><span class="pos num">+7.98%</span> / <span class="pos num">+7.50%</span></td>
+  <td class="num"><span class="pos num">+6.63%</span> / <span class="pos num">+7.50%</span></td>
+  <td class="num"><span class="neg num">-1.29%</span> → <span class="neg num">-0.73%</span></td>
+  <td class="num"><span class="neg num">-6.68%</span> → <span class="neg num">-8.06%</span></td>
+</tr>
+        </tbody>
+      </table></div>
+      <div class="vt-note" style="margin-top:8px;"><b>真实结果：</b>分批没有消除亏损，在这组样本里平均收益还更低、亏损概率未下降，只略微改善了 5% 分位尾部；它能降低「一次性买在山顶」的后悔，不是保本工具。</div>
+    </div>
+    <div class="card">
+      <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">做 T 验证：<span class="vt-badge vt-blocked">硬性关闭</span></div>
+      <div class="vt-note"><b>做 T 模块验证：</b>当前仅有日线高低价，做 T 需要分钟级历史数据验证成交价、滑点和时段可得性；用日线模拟做 T 会引入前视/不可成交假设，因此硬性关闭。</div>
+      <div class="vt-note" style="margin-top:6px;"><b>补齐条件：</b>接入可回放的历史分钟线（至少近 3 年）+ 逐笔成交/盘口滑点数据后，按真实规则回测。</div>
+      <div class="vt-block-title" style="margin-top:12px;">硬性止损与仓位规则</div>
+      <div class="vt-note"><ul><li>禁止把「确保持有期间不亏损」当作可实现目标：任何权益组合都存在回撤；用滚动1年亏损概率和最大回撤做风险预算。</li><li>单只股票/单一策略不超过总资金 10%（原方案 20% 在验证通过前不允许）。</li><li>组合自高点回撤 -12% 降仓至 50%，-18% 清仓并暂停；单股自成本 -15% 必须减半/退出，禁止补仓摊平。</li><li>未通过前向 60 个交易日与成本/容量闸门前，做 T、融资、加杠杆全部禁用。</li><li>所有再投资（分红/做T收益）只回到通过闸门的标的，不再投入被淘汰策略。</li></ul></div>
+    </div>
+  </div>
+  <details style="margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;">
+    <summary style="cursor:pointer;font-weight:800;font-size:13px;">展开：10 股压力测试模板名单（8%×10 + 现金 20%）</summary>
+    <div class="vt-wrap" style="margin-top:10px;"><table class="vt-mini"><thead><tr><th>代码</th><th>名称</th><th>行业</th><th>目标权重</th></tr></thead><tbody><tr><td>600519</td><td>贵州茅台</td><td>消费</td><td class="num">8%</td></tr><tr><td>600036</td><td>招商银行</td><td>银行</td><td class="num">8%</td></tr><tr><td>601318</td><td>中国平安</td><td>保险</td><td class="num">8%</td></tr><tr><td>600900</td><td>长江电力</td><td>公用事业</td><td class="num">8%</td></tr><tr><td>601088</td><td>中国神华</td><td>能源</td><td class="num">8%</td></tr><tr><td>600028</td><td>中国石化</td><td>能源</td><td class="num">8%</td></tr><tr><td>000333</td><td>美的集团</td><td>家电</td><td class="num">8%</td></tr><tr><td>000651</td><td>格力电器</td><td>家电</td><td class="num">8%</td></tr><tr><td>600276</td><td>恒瑞医药</td><td>医药</td><td class="num">8%</td></tr><tr><td>601398</td><td>工商银行</td><td>银行</td><td class="num">8%</td></tr></tbody></table></div>
+    <div class="vt-muted" style="margin-top:6px;">这是用于检验风险预算的静态模板，不是最终推荐名单；成分按今日大盘蓝筹选定，仍有选择偏差。</div>
+  </details>
+</section>
+
+<section class="sec" id="ladder">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">资金放大阶梯：0 → 5% → 20% → 3000万</h2><div class="sec-note">当前：阶段 0 · 0元 · 前向 0/60 日</div></div>
+  <div class="vt-ladder"><div class="vt-stage on">
+  <div class="vt-stagelabel">当前阶段</div>
+  <div class="vt-role">阶段 0 · 资金 0%</div>
+  <div class="s-cap">纯模拟阶段</div>
+  <div class="s-cap" style="font-size:15px;color:var(--brand);">0 元</div>
+  <div class="s-gate"><b>进入闸门：</b>前向 ≥60 个交易日；至少 1 套低相关候选；模拟盘成交与滑点无异常；人工复核数据偏差</div>
+  <div class="s-kill"><b>降级/止损：</b>忽略模拟盘、手动改单、或未满 60 日 → 继续 0 元</div>
+</div><div class="vt-stage">
+  
+  <div class="vt-role">阶段 1 · 资金 5%</div>
+  <div class="s-cap">小额试运行</div>
+  <div class="s-cap" style="font-size:15px;color:var(--brand);">150万</div>
+  <div class="s-gate"><b>进入闸门：</b>满 60 日后：候选前向超额 &gt;0、最大回撤 ≤5%、实际滑点偏差 ≤0.2%；至少 3 套低相关策略</div>
+  <div class="s-kill"><b>降级/止损：</b>模拟累计超额 &lt; -2% 或回撤 &gt;5% → 回到阶段 0</div>
+</div><div class="vt-stage">
+  
+  <div class="vt-role">阶段 2 · 资金 20%</div>
+  <div class="s-cap">扩展验证</div>
+  <div class="s-cap" style="font-size:15px;color:var(--brand);">600万</div>
+  <div class="s-gate"><b>进入闸门：</b>总前向 ≥180 个交易日：实盘/模拟一致性通过、最大回撤 ≤8%、容量测试 p95 参与率 ≤10%</div>
+  <div class="s-kill"><b>降级/止损：</b>累计超额 &lt; -3% 或回撤 &gt;10% → 降到阶段 1 或 0</div>
+</div><div class="vt-stage">
+  
+  <div class="vt-role">阶段 3 · 资金 100%</div>
+  <div class="s-cap">目标资金</div>
+  <div class="s-cap" style="font-size:15px;color:var(--brand);">3,000万</div>
+  <div class="s-gate"><b>进入闸门：</b>总前向 ≥250 个交易日且阶段 1–2 全部通过；6–10 个标的/ETF+现金分散；单标的 ≤10%</div>
+  <div class="s-kill"><b>降级/止损：</b>组合回撤 -12% 降至 50%、-18% 清仓；季度复核不通过则降级</div>
+</div></div>
+  <div class="vt-blk" style="margin-top:12px;">
+    <div class="vt-block-title">当前为什么停在阶段 0：</div>
+    <ul style="margin:4px 0 0;padding-left:18px;"><li>前向仅 0 个交易日，未满 60 日</li><li>尚无策略通过全部门槛（数据/成本/显著性/稳健性/容量/前向）</li></ul>
+    <div class="vt-muted" style="margin-top:6px;">即使交易日达到门槛，系统也只给「可进入下一阶段复核」的提示；必须人工核对前向超额、回撤与滑点后，才允许投入下一档资金。</div>
+  </div>
+</section>
+<div class="vt-muted" style="margin-top:18px;line-height:1.7;">本页是验证与闸门，不是投资建议；所有「通过」必须同时满足数据、历史门槛与前向样本，当前没有任何策略满足全部条件。</div></main>
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎基于 2015–2026 真实日线缓存离线生成；验证通过不等于未来不亏损，不构成投资建议。<br />
+    缺少 PIT 财务、历史退市/ST 与分钟级数据的地方已明确标注，不用当前快照或日线伪造验证结果。
+  </div>
+</footer>
+<script>
+(function(){
+  function enhance(){
+    var sels=['.cp-lead','.cp-warn','.cp-lim','.cp-note','.cp-calc .hint','.st-lead','.st-note','.st-lim','.op-lead','.op-warn','.op-sub','.op-note','.op-lim','.hz-lead','.hz-warn','.hz-note','.hz-lim','.st-gap','.lhb-warnbox','.hs-lead','.hs-warn','.cp-box>.cp-sub'];
+    sels.forEach(function(sel){
+      document.querySelectorAll(sel).forEach(function(el){
+        if(el.dataset.clFold || el.closest('details')) return;
+        var txt=(el.textContent||'').replace(/\s+/g,' ').trim();
+        if(txt.length < 190) return;
+        // 只折叠纯说明文字块，不含表格/按钮/输入控件
+        if(el.querySelector('table,button,input,select,canvas,svg')) return;
+        el.dataset.clFold='1';
+        el.classList.add('clarity-fold');
+        var btn=document.createElement('button');
+        btn.type='button'; btn.className='clarity-more'; btn.textContent='展开全文 ↓';
+        btn.addEventListener('click', function(){
+          var open=el.classList.toggle('cl-open');
+          btn.textContent=open?'收起 ↑':'展开全文 ↓';
+        });
+        el.parentNode.insertBefore(btn, el.nextSibling);
+      });
+    });
+    var top=document.createElement('button');
+    top.type='button'; top.className='clarity-top'; top.title='回到顶部'; top.innerHTML='↑';
+    top.addEventListener('click', function(){ window.scrollTo({top:0,behavior:'smooth'}); });
+    document.body.appendChild(top);
+    window.addEventListener('scroll', function(){ top.classList.toggle('show', window.scrollY>600); }, {passive:true});
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', enhance); else enhance();
+})();
+</script>
+
+<style>
+.gs-open-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:9px;border:1px solid var(--line,#e5e9f0);background:var(--surface,#fff);color:var(--ink-2,#334155);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .14s;}
+.gs-open-btn:hover{border-color:var(--brand,#2563eb);color:var(--brand,#2563eb);}
+#gs-mask{display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);align-items:flex-start;justify-content:center;padding:7vh 12px 12px;}
+#gs-mask.gs-on{display:flex;}
+#gs-panel{width:min(680px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#0f172a);border-radius:16px;box-shadow:0 24px 70px rgba(2,6,23,.45);overflow:hidden;border:1px solid var(--line,#e5e9f0);}
+#gs-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line,#e5e9f0);}
+#gs-ic{font-size:15px;flex:none;}
+#gs-input{flex:1;min-width:0;height:40px;border:none;outline:none;background:transparent;color:inherit;font-size:15px;font-family:inherit;font-weight:600;}
+#gs-input::placeholder{color:var(--muted-2,#94a3b8);font-weight:500;font-size:13px;}
+#gs-close{flex:none;border:none;background:var(--surface-2,#f1f5f9);color:inherit;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}
+#gs-close:hover{background:rgba(239,68,68,.16);color:#ef4444;}
+#gs-body{overflow-y:auto;padding:4px 8px 10px;min-height:120px;}
+.gs-sec{font-size:11.5px;font-weight:800;color:var(--muted,#64748b);padding:8px 8px 4px;letter-spacing:.02em;}
+.gs-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;text-decoration:none;color:inherit;}
+.gs-row:hover{background:rgba(37,99,235,.10);}
+.gs-badge{flex:none;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;}
+.gs-b-in{background:rgba(22,163,74,.15);color:#15803d;}
+.gs-b-a{background:rgba(37,99,235,.15);color:#1d4ed8;}
+.gs-b-hk{background:rgba(217,119,6,.17);color:#b45309;}
+.gs-b-us{background:rgba(124,58,237,.15);color:#6d28d9;}
+.gs-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gs-code{font-size:12px;color:var(--muted,#64748b);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gs-meta{font-size:12px;color:var(--muted,#64748b);margin-left:auto;white-space:nowrap;}
+.gs-arrow{flex:none;font-size:12px;font-weight:700;color:#2563eb;white-space:nowrap;}
+.gs-empty{padding:20px 14px;text-align:center;font-size:13px;color:var(--muted,#64748b);line-height:1.75;}
+.gs-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px 6px;}
+.gs-chip{border:none;background:var(--surface-2,#f1f5f9);color:inherit;font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:8px;cursor:pointer;}
+.gs-chip:hover{background:rgba(37,99,235,.15);color:#2563eb;}
+.gs-chip .gs-code{margin-left:2px;font-weight:500;}
+#gs-foot{padding:8px 14px;border-top:1px solid var(--line,#e5e9f0);font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;}
+@media (max-width:560px){.gs-meta{display:none;}}
+</style>
+
+<div id="gs-mask" aria-hidden="true">
+  <div id="gs-panel" role="dialog" aria-label="全市场股票搜索">
+    <div id="gs-head">
+      <span id="gs-ic">🔎</span>
+      <input id="gs-input" type="search" autocomplete="off" spellcheck="false"
+             placeholder="输入 股票名称 / 代码 / 拼音首字母，如 邮储银行、601658、00700、NVDA、ycyh" />
+      <button id="gs-close" type="button" title="关闭 (Esc)">✕</button>
+    </div>
+    <div id="gs-body"></div>
+    <div id="gs-foot">池内标的 → 直达研报页；池外任意 A / 港 / 美股 → 进首页「即时诊股」按实时行情现场计算 · <a id="gs-cloud-link" href="cloud_report.html" style="font-weight:800;">☁️ 云端生成完整研报</a> · 快捷键 Ctrl / ⌘ + K</div>
+  </div>
+</div>
+
+<script>window.__AS_POOL=[{"n":"中远海特","s":"600428","m":"A","h":"reports/600428_A_20261216.html","r":"强烈推荐","sc":88.8},{"n":"巨人网络","s":"002558","m":"A","h":"reports/002558_A_20261216.html","r":"强烈推荐","sc":88.6},{"n":"天山铝业","s":"002532","m":"A","h":"reports/002532_A_20261216.html","r":"强烈推荐","sc":88.2},{"n":"卫星化学","s":"002648","m":"A","h":"reports/002648_A_20261216.html","r":"强烈推荐","sc":87.5},{"n":"紫金矿业","s":"601899","m":"A","h":"reports/601899_A_20261216.html","r":"强烈推荐","sc":87.5},{"n":"盐湖股份","s":"000792","m":"A","h":"reports/000792_A_20261216.html","r":"强烈推荐","sc":87.3},{"n":"世纪华通","s":"002602","m":"A","h":"reports/002602_A_20261216.html","r":"强烈推荐","sc":86.8},{"n":"吉比特","s":"603444","m":"A","h":"reports/603444_A_20261216.html","r":"强烈推荐","sc":86.5},{"n":"兆易创新","s":"603986","m":"A","h":"reports/603986_A_20261216.html","r":"强烈推荐","sc":86.1},{"n":"中国铝业","s":"601600","m":"A","h":"reports/601600_A_20261216.html","r":"强烈推荐","sc":85.6},{"n":"亚钾国际","s":"000893","m":"A","h":"reports/000893_A_20261216.html","r":"强烈推荐","sc":85.4},{"n":"荣昌生物","s":"688331","m":"A","h":"reports/688331_A_20261216.html","r":"强烈推荐","sc":84.9},{"n":"新和成","s":"002001","m":"A","h":"reports/002001_A_20261216.html","r":"强烈推荐","sc":84.6},{"n":"恺英网络","s":"002517","m":"A","h":"reports/002517_A_20261216.html","r":"强烈推荐","sc":84.6},{"n":"长鑫科技","s":"688825","m":"A","h":"reports/688825_A_20261216.html","r":"强烈推荐","sc":84.4},{"n":"涛涛车业","s":"301345","m":"A","h":"reports/301345_A_20261216.html","r":"强烈推荐","sc":84.2},{"n":"若羽臣","s":"003010","m":"A","h":"reports/003010_A_20261216.html","r":"强烈推荐","sc":83.8},{"n":"宝丰能源","s":"600989","m":"A","h":"reports/600989_A_20261216.html","r":"强烈推荐","sc":83.7},{"n":"迪哲医药U","s":"688192","m":"A","h":"reports/688192_A_20261216.html","r":"强烈推荐","sc":83.7},{"n":"兆易创新","s":"03986","m":"HK","h":"reports/03986_HK_20261216.html","r":"强烈推荐","sc":83.5},{"n":"华峰化学","s":"002064","m":"A","h":"reports/002064_A_20261216.html","r":"强烈推荐","sc":83.1},{"n":"天齐锂业","s":"002466","m":"A","h":"reports/002466_A_20261216.html","r":"强烈推荐","sc":83.0},{"n":"四川黄金","s":"001337","m":"A","h":"reports/001337_A_20261216.html","r":"强烈推荐","sc":82.8},{"n":"申通快递","s":"002468","m":"A","h":"reports/002468_A_20261216.html","r":"强烈推荐","sc":82.7},{"n":"艾力斯","s":"688578","m":"A","h":"reports/688578_A_20261216.html","r":"强烈推荐","sc":82.6},{"n":"深圳机场","s":"000089","m":"A","h":"reports/000089_A_20261216.html","r":"强烈推荐","sc":82.4},{"n":"美光科技","s":"MU","m":"US","h":"reports/MU_US_20261216.html","r":"强烈推荐","sc":82.3},{"n":"华安证券","s":"600909","m":"A","h":"reports/600909_A_20261216.html","r":"强烈推荐","sc":82.1},{"n":"天赐材料","s":"002709","m":"A","h":"reports/002709_A_20261216.html","r":"强烈推荐","sc":81.8},{"n":"安集科技","s":"688019","m":"A","h":"reports/688019_A_20261216.html","r":"强烈推荐","sc":81.7},{"n":"中国船舶","s":"600150","m":"A","h":"reports/600150_A_20261216.html","r":"强烈推荐","sc":81.4},{"n":"东鹏饮料","s":"605499","m":"A","h":"reports/605499_A_20261216.html","r":"强烈推荐","sc":81.3},{"n":"中际旭创","s":"300308","m":"A","h":"reports/300308_A_20261216.html","r":"强烈推荐","sc":81.1},{"n":"兴业银锡","s":"000426","m":"A","h":"reports/000426_A_20261216.html","r":"强烈推荐","sc":80.9},{"n":"电投能源","s":"002128","m":"A","h":"reports/002128_A_20261216.html","r":"强烈推荐","sc":80.2},{"n":"中科环保","s":"301175","m":"A","h":"reports/301175_A_20261216.html","r":"强烈推荐","sc":80.1},{"n":"金诚信","s":"603979","m":"A","h":"reports/603979_A_20261216.html","r":"强烈推荐","sc":80.1},{"n":"山金国际","s":"000975","m":"A","h":"reports/000975_A_20261216.html","r":"强烈推荐","sc":80.0},{"n":"蓝特光学","s":"688127","m":"A","h":"reports/688127_A_20261216.html","r":"强烈推荐","sc":80.0},{"n":"洛阳钼业","s":"603993","m":"A","h":"reports/603993_A_20261216.html","r":"强烈推荐","sc":79.9},{"n":"闪迪","s":"SNDK","m":"US","h":"reports/SNDK_US_20261216.html","r":"强烈推荐","sc":79.7},{"n":"粤桂股份","s":"000833","m":"A","h":"reports/000833_A_20261216.html","r":"强烈推荐","sc":79.6},{"n":"云铝股份","s":"000807","m":"A","h":"reports/000807_A_20261216.html","r":"强烈推荐","sc":79.5},{"n":"西部矿业","s":"601168","m":"A","h":"reports/601168_A_20261216.html","r":"强烈推荐","sc":79.5},{"n":"中金黄金","s":"600489","m":"A","h":"reports/600489_A_20261216.html","r":"强烈推荐","sc":79.3},{"n":"圆通速递","s":"600233","m":"A","h":"reports/600233_A_20261216.html","r":"强烈推荐","sc":79.1},{"n":"东方精工","s":"002611","m":"A","h":"reports/002611_A_20261216.html","r":"强烈推荐","sc":78.9},{"n":"神火股份","s":"000933","m":"A","h":"reports/000933_A_20261216.html","r":"强烈推荐","sc":78.8},{"n":"快手w","s":"01024","m":"HK","h":"reports/01024_HK_20261216.html","r":"强烈推荐","sc":78.8},{"n":"万辰集团","s":"300972","m":"A","h":"reports/300972_A_20261216.html","r":"强烈推荐","sc":78.6},{"n":"天华新能","s":"300390","m":"A","h":"reports/300390_A_20261216.html","r":"强烈推荐","sc":78.5},{"n":"陕西煤业","s":"601225","m":"A","h":"reports/601225_A_20261216.html","r":"强烈推荐","sc":78.4},{"n":"高能时代","s":"603588","m":"A","h":"reports/603588_A_20261216.html","r":"强烈推荐","sc":78.4},{"n":"藏格矿业","s":"000408","m":"A","h":"reports/000408_A_20261216.html","r":"强烈推荐","sc":78.3},{"n":"融捷股份","s":"002192","m":"A","h":"reports/002192_A_20261216.html","r":"强烈推荐","sc":78.2},{"n":"盛屯矿业","s":"600711","m":"A","h":"reports/600711_A_20261216.html","r":"强烈推荐","sc":78.1},{"n":"宇通客车","s":"600066","m":"A","h":"reports/600066_A_20261216.html","r":"建议买入","sc":77.8},{"n":"燕京啤酒","s":"000729","m":"A","h":"reports/000729_A_20261216.html","r":"建议买入","sc":77.7},{"n":"金钼股份","s":"601958","m":"A","h":"reports/601958_A_20261216.html","r":"建议买入","sc":77.7},{"n":"华正新材","s":"603186","m":"A","h":"reports/603186_A_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"ONC","m":"US","h":"reports/ONC_US_20261216.html","r":"建议买入","sc":77.6},{"n":"海康威视","s":"002415","m":"A","h":"reports/002415_A_20261216.html","r":"建议买入","sc":77.5},{"n":"军信股份","s":"301109","m":"A","h":"reports/301109_A_20261216.html","r":"建议买入","sc":77.4},{"n":"百济神州","s":"688235","m":"A","h":"reports/688235_A_20261216.html","r":"建议买入","sc":77.3},{"n":"万华化学","s":"600309","m":"A","h":"reports/600309_A_20261216.html","r":"建议买入","sc":77.0},{"n":"中微公司","s":"688012","m":"A","h":"reports/688012_A_20261216.html","r":"建议买入","sc":77.0},{"n":"百隆东方","s":"601339","m":"A","h":"reports/601339_A_20261216.html","r":"建议买入","sc":76.9},{"n":"赤峰黄金","s":"600988","m":"A","h":"reports/600988_A_20261216.html","r":"建议买入","sc":76.8},{"n":"广电计量","s":"002967","m":"A","h":"reports/002967_A_20261216.html","r":"建议买入","sc":76.7},{"n":"中际旭创","s":"03308","m":"HK","h":"reports/03308_HK_20261216.html","r":"建议买入","sc":76.6},{"n":"锦江酒店","s":"600754","m":"A","h":"reports/600754_A_20261216.html","r":"建议买入","sc":76.6},{"n":"中谷物流","s":"603565","m":"A","h":"reports/603565_A_20261216.html","r":"建议买入","sc":76.6},{"n":"嘉友国际","s":"603871","m":"A","h":"reports/603871_A_20261216.html","r":"建议买入","sc":76.6},{"n":"宁德时代","s":"300750","m":"A","h":"reports/300750_A_20261216.html","r":"建议买入","sc":76.5},{"n":"潮宏基","s":"002345","m":"A","h":"reports/002345_A_20261216.html","r":"建议买入","sc":76.3},{"n":"东阿阿胶","s":"000423","m":"A","h":"reports/000423_A_20261216.html","r":"建议买入","sc":76.1},{"n":"盐津铺子","s":"002847","m":"A","h":"reports/002847_A_20261216.html","r":"建议买入","sc":75.9},{"n":"中国海油","s":"600938","m":"A","h":"reports/600938_A_20261216.html","r":"建议买入","sc":75.9},{"n":"药明康德","s":"603259","m":"A","h":"reports/603259_A_20261216.html","r":"建议买入","sc":75.9},{"n":"华友钴业","s":"603799","m":"A","h":"reports/603799_A_20261216.html","r":"建议买入","sc":75.9},{"n":"深信服","s":"300454","m":"A","h":"reports/300454_A_20261216.html","r":"建议买入","sc":75.8},{"n":"亚翔集成","s":"603929","m":"A","h":"reports/603929_A_20261216.html","r":"建议买入","sc":75.8},{"n":"澜起科技","s":"06809","m":"HK","h":"reports/06809_HK_20261216.html","r":"建议买入","sc":75.6},{"n":"澜起科技","s":"688008","m":"A","h":"reports/688008_A_20261216.html","r":"建议买入","sc":75.6},{"n":"西部黄金","s":"601069","m":"A","h":"reports/601069_A_20261216.html","r":"建议买入","sc":75.0},{"n":"江波龙","s":"301308","m":"A","h":"reports/301308_A_20261216.html","r":"建议买入","sc":74.9},{"n":"新华保险","s":"601336","m":"A","h":"reports/601336_A_20261216.html","r":"建议买入","sc":74.9},{"n":"韵达股份","s":"002120","m":"A","h":"reports/002120_A_20261216.html","r":"建议买入","sc":74.8},{"n":"广发证券","s":"000776","m":"A","h":"reports/000776_A_20261216.html","r":"建议买入","sc":74.7},{"n":"百济神州","s":"06160","m":"HK","h":"reports/06160_HK_20261216.html","r":"建议买入","sc":74.6},{"n":"南方传媒","s":"601900","m":"A","h":"reports/601900_A_20261216.html","r":"建议买入","sc":74.6},{"n":"宏桥控股","s":"002379","m":"A","h":"reports/002379_A_20261216.html","r":"建议买入","sc":74.5},{"n":"赣锋锂业","s":"002460","m":"A","h":"reports/002460_A_20261216.html","r":"建议买入","sc":74.5},{"n":"恩捷股份","s":"002812","m":"A","h":"reports/002812_A_20261216.html","r":"建议买入","sc":74.2},{"n":"中国海洋石油","s":"00883","m":"HK","h":"reports/00883_HK_20261216.html","r":"建议买入","sc":74.1},{"n":"安迪苏","s":"600299","m":"A","h":"reports/600299_A_20261216.html","r":"建议买入","sc":74.1},{"n":"中钨高新","s":"000657","m":"A","h":"reports/000657_A_20261216.html","r":"建议买入","sc":73.8},{"n":"君正股份","s":"300223","m":"A","h":"reports/300223_A_20261216.html","r":"建议买入","sc":73.8},{"n":"华鲁恒升","s":"600426","m":"A","h":"reports/600426_A_20261216.html","r":"建议买入","sc":73.8},{"n":"宁波华翔","s":"002048","m":"A","h":"reports/002048_A_20261216.html","r":"建议买入","sc":73.6},{"n":"药明康德","s":"02359","m":"HK","h":"reports/02359_HK_20261216.html","r":"建议买入","sc":73.6},{"n":"宁德时代","s":"03750","m":"HK","h":"reports/03750_HK_20261216.html","r":"建议买入","sc":73.5},{"n":"华润三九","s":"000999","m":"A","h":"reports/000999_A_20261216.html","r":"建议买入","sc":73.4},{"n":"益丰药房","s":"603939","m":"A","h":"reports/603939_A_20261216.html","r":"建议买入","sc":73.3},{"n":"鼎龙股份","s":"300054","m":"A","h":"reports/300054_A_20261216.html","r":"建议买入","sc":73.2},{"n":"香农芯创","s":"300475","m":"A","h":"reports/300475_A_20261216.html","r":"建议买入","sc":73.2},{"n":"厦门钨业","s":"600549","m":"A","h":"reports/600549_A_20261216.html","r":"建议买入","sc":73.2},{"n":"京沪高铁","s":"601816","m":"A","h":"reports/601816_A_20261216.html","r":"建议买入","sc":73.2},{"n":"百奥赛图","s":"688796","m":"A","h":"reports/688796_A_20261216.html","r":"建议买入","sc":73.2},{"n":"恒力石化","s":"600346","m":"A","h":"reports/600346_A_20261216.html","r":"建议买入","sc":73.1},{"n":"春风动力","s":"603129","m":"A","h":"reports/603129_A_20261216.html","r":"建议买入","sc":73.1},{"n":"中金公司","s":"601995","m":"A","h":"reports/601995_A_20261216.html","r":"建议买入","sc":73.0},{"n":"中山公用","s":"000685","m":"A","h":"reports/000685_A_20261216.html","r":"建议买入","sc":72.9},{"n":"安通控股","s":"600179","m":"A","h":"reports/600179_A_20261216.html","r":"建议买入","sc":72.8},{"n":"贵州茅台","s":"600519","m":"A","h":"reports/600519_A_20261216.html","r":"建议买入","sc":72.8},{"n":"招商证券","s":"600999","m":"A","h":"reports/600999_A_20261216.html","r":"建议买入","sc":72.7},{"n":"东山精密","s":"002384","m":"A","h":"reports/002384_A_20261216.html","r":"建议买入","sc":72.5},{"n":"湖南裕能","s":"301358","m":"A","h":"reports/301358_A_20261216.html","r":"建议买入","sc":72.4},{"n":"锡业股份","s":"000960","m":"A","h":"reports/000960_A_20261216.html","r":"建议买入","sc":72.3},{"n":"腾讯控股","s":"00700","m":"HK","h":"reports/00700_HK_20261216.html","r":"建议买入","sc":72.3},{"n":"正泰电器","s":"601877","m":"A","h":"reports/601877_A_20261216.html","r":"建议买入","sc":72.3},{"n":"杭州银行","s":"600926","m":"A","h":"reports/600926_A_20261216.html","r":"建议买入","sc":72.2},{"n":"佛塑科技","s":"000973","m":"A","h":"reports/000973_A_20261216.html","r":"建议买入","sc":72.0},{"n":"中远海能","s":"600026","m":"A","h":"reports/600026_A_20261216.html","r":"建议买入","sc":71.9},{"n":"鄂尔多斯","s":"600295","m":"A","h":"reports/600295_A_20261216.html","r":"建议买入","sc":71.9},{"n":"中远海控","s":"601919","m":"A","h":"reports/601919_A_20261216.html","r":"建议买入","sc":71.9},{"n":"盛达资源","s":"000603","m":"A","h":"reports/000603_A_20261216.html","r":"建议买入","sc":71.8},{"n":"新华保险","s":"01336","m":"HK","h":"reports/01336_HK_20261216.html","r":"建议买入","sc":71.8},{"n":"通富微电","s":"002156","m":"A","h":"reports/002156_A_20261216.html","r":"建议买入","sc":71.7},{"n":"华新建材","s":"600801","m":"A","h":"reports/600801_A_20261216.html","r":"建议买入","sc":71.7},{"n":"中信金属","s":"601061","m":"A","h":"reports/601061_A_20261216.html","r":"建议买入","sc":71.7},{"n":"先导智能","s":"300450","m":"A","h":"reports/300450_A_20261216.html","r":"建议买入","sc":71.6},{"n":"浙富控股","s":"002266","m":"A","h":"reports/002266_A_20261216.html","r":"建议买入","sc":71.5},{"n":"复星医药","s":"600196","m":"A","h":"reports/600196_A_20261216.html","r":"建议买入","sc":71.5},{"n":"桐昆股份","s":"601233","m":"A","h":"reports/601233_A_20261216.html","r":"建议买入","sc":71.5},{"n":"招商轮船","s":"601872","m":"A","h":"reports/601872_A_20261216.html","r":"建议买入","sc":71.3},{"n":"中信证券","s":"600030","m":"A","h":"reports/600030_A_20261216.html","r":"建议买入","sc":71.1},{"n":"永兴股份","s":"601033","m":"A","h":"reports/601033_A_20261216.html","r":"建议买入","sc":71.1},{"n":"三峰环境","s":"601827","m":"A","h":"reports/601827_A_20261216.html","r":"建议买入","sc":71.1},{"n":"中原高速","s":"600020","m":"A","h":"reports/600020_A_20261216.html","r":"建议买入","sc":71.0},{"n":"瀚蓝环境","s":"600323","m":"A","h":"reports/600323_A_20261216.html","r":"建议买入","sc":71.0},{"n":"西方石油","s":"OXY","m":"US","h":"reports/OXY_US_20261216.html","r":"建议买入","sc":71.0},{"n":"石药创新","s":"300765","m":"A","h":"reports/300765_A_20261216.html","r":"建议买入","sc":70.9},{"n":"中煤能源","s":"601898","m":"A","h":"reports/601898_A_20261216.html","r":"建议买入","sc":70.9},{"n":"维谛技术","s":"VRT","m":"US","h":"reports/VRT_US_20261216.html","r":"建议买入","sc":70.9},{"n":"江苏银行","s":"600919","m":"A","h":"reports/600919_A_20261216.html","r":"建议买入","sc":70.8},{"n":"瑞芯微","s":"603893","m":"A","h":"reports/603893_A_20261216.html","r":"建议买入","sc":70.8},{"n":"首旅酒店","s":"600258","m":"A","h":"reports/600258_A_20261216.html","r":"建议买入","sc":70.6},{"n":"利通电子","s":"603629","m":"A","h":"reports/603629_A_20261216.html","r":"建议买入","sc":70.6},{"n":"通策医疗","s":"600763","m":"A","h":"reports/600763_A_20261216.html","r":"建议买入","sc":70.5},{"n":"中炬高新","s":"600872","m":"A","h":"reports/600872_A_20261216.html","r":"建议买入","sc":70.5},{"n":"胜宏科技","s":"300476","m":"A","h":"reports/300476_A_20261216.html","r":"建议买入","sc":70.3},{"n":"海油发展","s":"600968","m":"A","h":"reports/600968_A_20261216.html","r":"建议买入","sc":70.3},{"n":"青岛啤酒","s":"600600","m":"A","h":"reports/600600_A_20261216.html","r":"建议买入","sc":70.2},{"n":"英伟达","s":"NVDA","m":"US","h":"reports/NVDA_US_20261216.html","r":"建议买入","sc":70.2},{"n":"上海机场","s":"600009","m":"A","h":"reports/600009_A_20261216.html","r":"建议买入","sc":70.1},{"n":"成都银行","s":"601838","m":"A","h":"reports/601838_A_20261216.html","r":"建议买入","sc":70.0},{"n":"浙江荣泰","s":"603119","m":"A","h":"reports/603119_A_20261216.html","r":"建议买入","sc":70.0},{"n":"安费诺","s":"APH","m":"US","h":"reports/APH_US_20261216.html","r":"建议买入","sc":70.0},{"n":"益生股份","s":"002458","m":"A","h":"reports/002458_A_20261216.html","r":"建议买入","sc":69.9},{"n":"上港集团","s":"600018","m":"A","h":"reports/600018_A_20261216.html","r":"建议买入","sc":69.9},{"n":"伯特利","s":"603596","m":"A","h":"reports/603596_A_20261216.html","r":"建议买入","sc":69.9},{"n":"德业股份","s":"605117","m":"A","h":"reports/605117_A_20261216.html","r":"建议买入","sc":69.9},{"n":"微软","s":"MSFT","m":"US","h":"reports/MSFT_US_20261216.html","r":"建议买入","sc":69.9},{"n":"一心堂","s":"002727","m":"A","h":"reports/002727_A_20261216.html","r":"建议买入","sc":69.8},{"n":"创业环保","s":"600874","m":"A","h":"reports/600874_A_20261216.html","r":"建议买入","sc":69.8},{"n":"马矿股份","s":"601123","m":"A","h":"reports/601123_A_20261216.html","r":"建议买入","sc":69.8},{"n":"巨星科技","s":"002444","m":"A","h":"reports/002444_A_20261216.html","r":"建议买入","sc":69.6},{"n":"迪安诊断","s":"300244","m":"A","h":"reports/300244_A_20261216.html","r":"建议买入","sc":69.6},{"n":"金力永磁","s":"300748","m":"A","h":"reports/300748_A_20261216.html","r":"建议买入","sc":69.6},{"n":"山煤国际","s":"600546","m":"A","h":"reports/600546_A_20261216.html","r":"建议买入","sc":69.6},{"n":"绿色动力","s":"601330","m":"A","h":"reports/601330_A_20261216.html","r":"建议买入","sc":69.6},{"n":"九号公司WD","s":"689009","m":"A","h":"reports/689009_A_20261216.html","r":"建议买入","sc":69.6},{"n":"中天科技","s":"600522","m":"A","h":"reports/600522_A_20261216.html","r":"建议买入","sc":69.5},{"n":"中原传媒","s":"000719","m":"A","h":"reports/000719_A_20261216.html","r":"建议买入","sc":69.4},{"n":"招商南油","s":"601975","m":"A","h":"reports/601975_A_20261216.html","r":"建议买入","sc":69.4},{"n":"迎驾贡酒","s":"603198","m":"A","h":"reports/603198_A_20261216.html","r":"建议买入","sc":69.4},{"n":"华测检测","s":"300012","m":"A","h":"reports/300012_A_20261216.html","r":"建议买入","sc":69.3},{"n":"怡合达","s":"301029","m":"A","h":"reports/301029_A_20261216.html","r":"建议买入","sc":69.2},{"n":"巨化股份","s":"600160","m":"A","h":"reports/600160_A_20261216.html","r":"建议买入","sc":69.0},{"n":"兖矿能源","s":"01171","m":"HK","h":"reports/01171_HK_20261216.html","r":"建议买入","sc":68.8},{"n":"顺丰控股","s":"002352","m":"A","h":"reports/002352_A_20261216.html","r":"建议买入","sc":68.7},{"n":"新乳业","s":"002946","m":"A","h":"reports/002946_A_20261216.html","r":"建议买入","sc":68.7},{"n":"大参林","s":"603233","m":"A","h":"reports/603233_A_20261216.html","r":"建议买入","sc":68.7},{"n":"科沃斯","s":"603486","m":"A","h":"reports/603486_A_20261216.html","r":"建议买入","sc":68.7},{"n":"节能环境","s":"300140","m":"A","h":"reports/300140_A_20261216.html","r":"建议买入","sc":68.6},{"n":"富瀚微","s":"300613","m":"A","h":"reports/300613_A_20261216.html","r":"建议买入","sc":68.6},{"n":"东航物流","s":"601156","m":"A","h":"reports/601156_A_20261216.html","r":"建议买入","sc":68.6},{"n":"谷歌c","s":"GOOG","m":"US","h":"reports/GOOG_US_20261216.html","r":"建议买入","sc":68.6},{"n":"盾安环境","s":"002011","m":"A","h":"reports/002011_A_20261216.html","r":"建议买入","sc":68.5},{"n":"潍柴动力","s":"000338","m":"A","h":"reports/000338_A_20261216.html","r":"建议买入","sc":68.4},{"n":"承德露露","s":"000848","m":"A","h":"reports/000848_A_20261216.html","r":"建议买入","sc":68.4},{"n":"皖通高速","s":"600012","m":"A","h":"reports/600012_A_20261216.html","r":"建议买入","sc":68.4},{"n":"财通证券","s":"601108","m":"A","h":"reports/601108_A_20261216.html","r":"建议买入","sc":68.4},{"n":"科达利","s":"002850","m":"A","h":"reports/002850_A_20261216.html","r":"建议买入","sc":68.3},{"n":"菜百股份","s":"605599","m":"A","h":"reports/605599_A_20261216.html","r":"建议买入","sc":68.3},{"n":"金山办公","s":"688111","m":"A","h":"reports/688111_A_20261216.html","r":"建议买入","sc":68.2},{"n":"以岭药业","s":"002603","m":"A","h":"reports/002603_A_20261216.html","r":"建议买入","sc":68.1},{"n":"昭衍新药","s":"603127","m":"A","h":"reports/603127_A_20261216.html","r":"建议买入","sc":68.1},{"n":"招商银行","s":"600036","m":"A","h":"reports/600036_A_20261216.html","r":"建议买入","sc":68.0},{"n":"国投资本","s":"600061","m":"A","h":"reports/600061_A_20261216.html","r":"建议买入","sc":68.0},{"n":"宏和科技","s":"603256","m":"A","h":"reports/603256_A_20261216.html","r":"建议买入","sc":68.0},{"n":"雷赛智能","s":"002979","m":"A","h":"reports/002979_A_20261216.html","r":"建议买入","sc":67.9},{"n":"亨通光电","s":"600487","m":"A","h":"reports/600487_A_20261216.html","r":"建议买入","sc":67.9},{"n":"泡泡玛特","s":"09992","m":"HK","h":"reports/09992_HK_20261216.html","r":"建议买入","sc":67.8},{"n":"深圳燃气","s":"601139","m":"A","h":"reports/601139_A_20261216.html","r":"建议买入","sc":67.7},{"n":"杭叉集团","s":"603298","m":"A","h":"reports/603298_A_20261216.html","r":"建议买入","sc":67.7},{"n":"东莞控股","s":"000828","m":"A","h":"reports/000828_A_20261216.html","r":"建议买入","sc":67.6},{"n":"沪电股份","s":"002463","m":"A","h":"reports/002463_A_20261216.html","r":"建议买入","sc":67.6},{"n":"中国巨石","s":"600176","m":"A","h":"reports/600176_A_20261216.html","r":"建议买入","sc":67.6},{"n":"福耀玻璃","s":"600660","m":"A","h":"reports/600660_A_20261216.html","r":"建议买入","sc":67.6},{"n":"海天味业","s":"603288","m":"A","h":"reports/603288_A_20261216.html","r":"建议买入","sc":67.6},{"n":"分众传媒","s":"002027","m":"A","h":"reports/002027_A_20261216.html","r":"建议买入","sc":67.5},{"n":"贵阳银行","s":"601997","m":"A","h":"reports/601997_A_20261216.html","r":"建议买入","sc":67.5},{"n":"华东医药","s":"000963","m":"A","h":"reports/000963_A_20261216.html","r":"建议买入","sc":67.4},{"n":"中国石油股份","s":"00857","m":"HK","h":"reports/00857_HK_20261216.html","r":"建议买入","sc":67.3},{"n":"福建高速","s":"600033","m":"A","h":"reports/600033_A_20261216.html","r":"建议买入","sc":67.3},{"n":"福斯特","s":"603806","m":"A","h":"reports/603806_A_20261216.html","r":"建议买入","sc":67.3},{"n":"同花顺","s":"300033","m":"A","h":"reports/300033_A_20261216.html","r":"建议买入","sc":67.2},{"n":"浙江龙盛","s":"600352","m":"A","h":"reports/600352_A_20261216.html","r":"建议买入","sc":67.1},{"n":"洽洽食品","s":"002557","m":"A","h":"reports/002557_A_20261216.html","r":"建议买入","sc":67.0},{"n":"森马服饰","s":"002563","m":"A","h":"reports/002563_A_20261216.html","r":"建议买入","sc":66.9},{"n":"中国银河","s":"601881","m":"A","h":"reports/601881_A_20261216.html","r":"建议买入","sc":66.9},{"n":"兴蓉环境","s":"000598","m":"A","h":"reports/000598_A_20261216.html","r":"建议买入","sc":66.8},{"n":"宇信科技","s":"300674","m":"A","h":"reports/300674_A_20261216.html","r":"建议买入","sc":66.8},{"n":"兖矿能源","s":"600188","m":"A","h":"reports/600188_A_20261216.html","r":"建议买入","sc":66.8},{"n":"青岛港","s":"601298","m":"A","h":"reports/601298_A_20261216.html","r":"建议买入","sc":66.8},{"n":"罗莱生活","s":"002293","m":"A","h":"reports/002293_A_20261216.html","r":"建议买入","sc":66.6},{"n":"广深铁路","s":"601333","m":"A","h":"reports/601333_A_20261216.html","r":"建议买入","sc":66.6},{"n":"五洲新春","s":"603667","m":"A","h":"reports/603667_A_20261216.html","r":"建议买入","sc":66.6},{"n":"中粮资本","s":"002423","m":"A","h":"reports/002423_A_20261216.html","r":"建议买入","sc":66.5},{"n":"固高科技","s":"301510","m":"A","h":"reports/301510_A_20261216.html","r":"建议买入","sc":66.5},{"n":"东山精密","s":"02384","m":"HK","h":"reports/02384_HK_20261216.html","r":"建议买入","sc":66.4},{"n":"雅戈尔","s":"600177","m":"A","h":"reports/600177_A_20261216.html","r":"建议买入","sc":66.4},{"n":"山西汾酒","s":"600809","m":"A","h":"reports/600809_A_20261216.html","r":"建议买入","sc":66.4},{"n":"中海油服","s":"601808","m":"A","h":"reports/601808_A_20261216.html","r":"建议买入","sc":66.4},{"n":"外服控股","s":"600662","m":"A","h":"reports/600662_A_20261216.html","r":"建议买入","sc":66.2},{"n":"中国石油","s":"601857","m":"A","h":"reports/601857_A_20261216.html","r":"建议买入","sc":66.2},{"n":"盐田港","s":"000088","m":"A","h":"reports/000088_A_20261216.html","r":"建议买入","sc":66.0},{"n":"五粮液","s":"000858","m":"A","h":"reports/000858_A_20261216.html","r":"建议买入","sc":66.0},{"n":"中国动力","s":"600482","m":"A","h":"reports/600482_A_20261216.html","r":"建议买入","sc":66.0},{"n":"中国化学","s":"601117","m":"A","h":"reports/601117_A_20261216.html","r":"建议买入","sc":66.0},{"n":"珠江啤酒","s":"002461","m":"A","h":"reports/002461_A_20261216.html","r":"逢低关注","sc":65.9},{"n":"浦发银行","s":"600000","m":"A","h":"reports/600000_A_20261216.html","r":"逢低关注","sc":65.9},{"n":"海南矿业","s":"601969","m":"A","h":"reports/601969_A_20261216.html","r":"逢低关注","sc":65.9},{"n":"美的集团","s":"000333","m":"A","h":"reports/000333_A_20261216.html","r":"逢低关注","sc":65.8},{"n":"新大陆","s":"000997","m":"A","h":"reports/000997_A_20261216.html","r":"逢低关注","sc":65.7},{"n":"鼎泰高科","s":"301377","m":"A","h":"reports/301377_A_20261216.html","r":"逢低关注","sc":65.6},{"n":"湖南黄金","s":"002155","m":"A","h":"reports/002155_A_20261216.html","r":"逢低关注","sc":65.4},{"n":"中国汽研","s":"601965","m":"A","h":"reports/601965_A_20261216.html","r":"逢低关注","sc":65.4},{"n":"成都先导","s":"688222","m":"A","h":"reports/688222_A_20261216.html","r":"逢低关注","sc":65.4},{"n":"东方财富","s":"300059","m":"A","h":"reports/300059_A_20261216.html","r":"逢低关注","sc":65.3},{"n":"新集能源","s":"601918","m":"A","h":"reports/601918_A_20261216.html","r":"逢低关注","sc":65.3},{"n":"重庆啤酒","s":"600132","m":"A","h":"reports/600132_A_20261216.html","r":"逢低关注","sc":65.2},{"n":"道恩股份","s":"002838","m":"A","h":"reports/002838_A_20261216.html","r":"逢低关注","sc":65.1},{"n":"中国国贸","s":"600007","m":"A","h":"reports/600007_A_20261216.html","r":"逢低关注","sc":65.1},{"n":"晋控煤业","s":"601001","m":"A","h":"reports/601001_A_20261216.html","r":"逢低关注","sc":65.1},{"n":"隆鑫通用","s":"603766","m":"A","h":"reports/603766_A_20261216.html","r":"逢低关注","sc":65.1},{"n":"徐工机械","s":"000425","m":"A","h":"reports/000425_A_20261216.html","r":"逢低关注","sc":64.7},{"n":"普冉股份","s":"688766","m":"A","h":"reports/688766_A_20261216.html","r":"逢低关注","sc":64.7},{"n":"安井食品","s":"603345","m":"A","h":"reports/603345_A_20261216.html","r":"逢低关注","sc":64.6},{"n":"金域医学","s":"603882","m":"A","h":"reports/603882_A_20261216.html","r":"逢低关注","sc":64.6},{"n":"华厦眼科","s":"301267","m":"A","h":"reports/301267_A_20261216.html","r":"逢低关注","sc":64.5},{"n":"伟星股份","s":"002003","m":"A","h":"reports/002003_A_20261216.html","r":"逢低关注","sc":64.4},{"n":"恒瑞医药","s":"600276","m":"A","h":"reports/600276_A_20261216.html","r":"逢低关注","sc":64.2},{"n":"宇树科技W","s":"688836","m":"A","h":"reports/688836_A_20261216.html","r":"逢低关注","sc":64.2},{"n":"比音勒芬","s":"002832","m":"A","h":"reports/002832_A_20261216.html","r":"逢低关注","sc":64.1},{"n":"海尔智家","s":"600690","m":"A","h":"reports/600690_A_20261216.html","r":"逢低关注","sc":64.1},{"n":"中联重科","s":"000157","m":"A","h":"reports/000157_A_20261216.html","r":"逢低关注","sc":64.0},{"n":"招商公路","s":"001965","m":"A","h":"reports/001965_A_20261216.html","r":"逢低关注","sc":64.0},{"n":"信达生物","s":"01801","m":"HK","h":"reports/01801_HK_20261216.html","r":"逢低关注","sc":64.0},{"n":"药康生物","s":"688046","m":"A","h":"reports/688046_A_20261216.html","r":"逢低关注","sc":63.9},{"n":"时代电气","s":"688187","m":"A","h":"reports/688187_A_20261216.html","r":"逢低关注","sc":63.9},{"n":"华阳股份","s":"600348","m":"A","h":"reports/600348_A_20261216.html","r":"逢低关注","sc":63.7},{"n":"中南传媒","s":"601098","m":"A","h":"reports/601098_A_20261216.html","r":"逢低关注","sc":63.7},{"n":"三一重工","s":"600031","m":"A","h":"reports/600031_A_20261216.html","r":"逢低关注","sc":63.6},{"n":"南山铝业","s":"600219","m":"A","h":"reports/600219_A_20261216.html","r":"逢低关注","sc":63.4},{"n":"云天化","s":"600096","m":"A","h":"reports/600096_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"恒生电子","s":"600570","m":"A","h":"reports/600570_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"中科曙光","s":"603019","m":"A","h":"reports/603019_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"仙鹤股份","s":"603733","m":"A","h":"reports/603733_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"中创智领","s":"601717","m":"A","h":"reports/601717_A_20261216.html","r":"逢低关注","sc":63.2},{"n":"炬芯科技","s":"688049","m":"A","h":"reports/688049_A_20261216.html","r":"逢低关注","sc":63.2},{"n":"震裕科技","s":"300953","m":"A","h":"reports/300953_A_20261216.html","r":"逢低关注","sc":63.1},{"n":"新媒股份","s":"300770","m":"A","h":"reports/300770_A_20261216.html","r":"逢低关注","sc":63.0},{"n":"礼来","s":"LLY","m":"US","h":"reports/LLY_US_20261216.html","r":"逢低关注","sc":63.0},{"n":"洪城环境","s":"600461","m":"A","h":"reports/600461_A_20261216.html","r":"逢低关注","sc":62.8},{"n":"宁波港","s":"601018","m":"A","h":"reports/601018_A_20261216.html","r":"逢低关注","sc":62.8},{"n":"广东宏大","s":"002683","m":"A","h":"reports/002683_A_20261216.html","r":"逢低关注","sc":62.7},{"n":"四川成渝","s":"601107","m":"A","h":"reports/601107_A_20261216.html","r":"逢低关注","sc":62.6},{"n":"伟测科技","s":"688372","m":"A","h":"reports/688372_A_20261216.html","r":"逢低关注","sc":62.6},{"n":"金安国纪","s":"002636","m":"A","h":"reports/002636_A_20261216.html","r":"逢低关注","sc":62.5},{"n":"富乐德","s":"301297","m":"A","h":"reports/301297_A_20261216.html","r":"逢低关注","sc":62.5},{"n":"领先股份","s":"603991","m":"A","h":"reports/603991_A_20261216.html","r":"逢低关注","sc":62.5},{"n":"华域汽车","s":"600741","m":"A","h":"reports/600741_A_20261216.html","r":"逢低关注","sc":62.4},{"n":"国泰海通","s":"601211","m":"A","h":"reports/601211_A_20261216.html","r":"逢低关注","sc":62.4},{"n":"莲花控股","s":"600186","m":"A","h":"reports/600186_A_20261216.html","r":"逢低关注","sc":62.3},{"n":"赛轮轮胎","s":"601058","m":"A","h":"reports/601058_A_20261216.html","r":"逢低关注","sc":62.3},{"n":"冰轮环境","s":"000811","m":"A","h":"reports/000811_A_20261216.html","r":"逢低关注","sc":62.1},{"n":"中策橡胶","s":"603049","m":"A","h":"reports/603049_A_20261216.html","r":"逢低关注","sc":62.1},{"n":"百润股份","s":"002568","m":"A","h":"reports/002568_A_20261216.html","r":"逢低关注","sc":61.8},{"n":"新天然气","s":"603393","m":"A","h":"reports/603393_A_20261216.html","r":"逢低关注","sc":61.8},{"n":"思源电气","s":"002028","m":"A","h":"reports/002028_A_20261216.html","r":"逢低关注","sc":61.7},{"n":"迈瑞医疗","s":"300760","m":"A","h":"reports/300760_A_20261216.html","r":"逢低关注","sc":61.7},{"n":"安琪酵母","s":"600298","m":"A","h":"reports/600298_A_20261216.html","r":"逢低关注","sc":61.7},{"n":"晓程科技","s":"300139","m":"A","h":"reports/300139_A_20261216.html","r":"逢低关注","sc":61.6},{"n":"中国中免","s":"601888","m":"A","h":"reports/601888_A_20261216.html","r":"逢低关注","sc":61.6},{"n":"大族激光","s":"002008","m":"A","h":"reports/002008_A_20261216.html","r":"逢低关注","sc":61.5},{"n":"陆家嘴","s":"600663","m":"A","h":"reports/600663_A_20261216.html","r":"逢低关注","sc":61.4},{"n":"上海环境","s":"601200","m":"A","h":"reports/601200_A_20261216.html","r":"逢低关注","sc":61.4},{"n":"渝农商行","s":"601077","m":"A","h":"reports/601077_A_20261216.html","r":"逢低关注","sc":61.3},{"n":"中信特钢","s":"000708","m":"A","h":"reports/000708_A_20261216.html","r":"逢低关注","sc":61.2},{"n":"长江传媒","s":"600757","m":"A","h":"reports/600757_A_20261216.html","r":"逢低关注","sc":61.2},{"n":"云南白药","s":"000538","m":"A","h":"reports/000538_A_20261216.html","r":"逢低关注","sc":61.1},{"n":"三花智控","s":"002050","m":"A","h":"reports/002050_A_20261216.html","r":"逢低关注","sc":61.1},{"n":"江苏国泰","s":"002091","m":"A","h":"reports/002091_A_20261216.html","r":"逢低关注","sc":61.1},{"n":"金风科技","s":"002202","m":"A","h":"reports/002202_A_20261216.html","r":"逢低关注","sc":61.1},{"n":"云南锗业","s":"002428","m":"A","h":"reports/002428_A_20261216.html","r":"逢低关注","sc":61.1},{"n":"海油工程","s":"600583","m":"A","h":"reports/600583_A_20261216.html","r":"逢低关注","sc":61.1},{"n":"海澜之家","s":"600398","m":"A","h":"reports/600398_A_20261216.html","r":"逢低关注","sc":61.0},{"n":"东方电气","s":"600875","m":"A","h":"reports/600875_A_20261216.html","r":"逢低关注","sc":60.8},{"n":"国药一致","s":"000028","m":"A","h":"reports/000028_A_20261216.html","r":"逢低关注","sc":60.7},{"n":"晨光股份","s":"603899","m":"A","h":"reports/603899_A_20261216.html","r":"逢低关注","sc":60.6},{"n":"白云机场","s":"600004","m":"A","h":"reports/600004_A_20261216.html","r":"逢低关注","sc":60.4},{"n":"陕西能源","s":"001286","m":"A","h":"reports/001286_A_20261216.html","r":"逢低关注","sc":60.3},{"n":"百普赛斯","s":"301080","m":"A","h":"reports/301080_A_20261216.html","r":"逢低关注","sc":60.3},{"n":"南网科技","s":"688248","m":"A","h":"reports/688248_A_20261216.html","r":"逢低关注","sc":60.3},{"n":"平安银行","s":"000001","m":"A","h":"reports/000001_A_20261216.html","r":"逢低关注","sc":60.2},{"n":"义翘神州","s":"301047","m":"A","h":"reports/301047_A_20261216.html","r":"逢低关注","sc":60.2},{"n":"工商银行","s":"01398","m":"HK","h":"reports/01398_HK_20261216.html","r":"逢低关注","sc":60.0},{"n":"南网能源","s":"003035","m":"A","h":"reports/003035_A_20261216.html","r":"逢低关注","sc":59.9},{"n":"博迁新材","s":"605376","m":"A","h":"reports/605376_A_20261216.html","r":"逢低关注","sc":59.9},{"n":"康宁","s":"GLW","m":"US","h":"reports/GLW_US_20261216.html","r":"逢低关注","sc":59.9},{"n":"稳健医疗","s":"300888","m":"A","h":"reports/300888_A_20261216.html","r":"逢低关注","sc":59.8},{"n":"广汇能源","s":"600256","m":"A","h":"reports/600256_A_20261216.html","r":"逢低关注","sc":59.8},{"n":"粤高速A","s":"000429","m":"A","h":"reports/000429_A_20261216.html","r":"逢低关注","sc":59.7},{"n":"中国中车","s":"601766","m":"A","h":"reports/601766_A_20261216.html","r":"逢低关注","sc":59.7},{"n":"顾家家居","s":"603816","m":"A","h":"reports/603816_A_20261216.html","r":"逢低关注","sc":59.7},{"n":"格林美","s":"002340","m":"A","h":"reports/002340_A_20261216.html","r":"逢低关注","sc":59.5},{"n":"涪陵榨菜","s":"002507","m":"A","h":"reports/002507_A_20261216.html","r":"逢低关注","sc":59.5},{"n":"中国太保","s":"601601","m":"A","h":"reports/601601_A_20261216.html","r":"逢低关注","sc":59.4},{"n":"中材科技","s":"002080","m":"A","h":"reports/002080_A_20261216.html","r":"逢低关注","sc":59.2},{"n":"阿里巴巴w","s":"09988","m":"HK","h":"reports/09988_HK_20261216.html","r":"逢低关注","sc":59.1},{"n":"汇川技术","s":"300124","m":"A","h":"reports/300124_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"东方证券","s":"600958","m":"A","h":"reports/600958_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"恒立液压","s":"601100","m":"A","h":"reports/601100_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"浙版传媒","s":"601921","m":"A","h":"reports/601921_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"电科思仪","s":"301689","m":"A","h":"reports/301689_A_20261216.html","r":"逢低关注","sc":58.9},{"n":"皓元医药","s":"688131","m":"A","h":"reports/688131_A_20261216.html","r":"逢低关注","sc":58.9},{"n":"交通银行","s":"601328","m":"A","h":"reports/601328_A_20261216.html","r":"逢低关注","sc":58.7},{"n":"阿里巴巴","s":"BABA","m":"US","h":"reports/BABA_US_20261216.html","r":"逢低关注","sc":58.6},{"n":"山东黄金","s":"600547","m":"A","h":"reports/600547_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"山东出版","s":"601019","m":"A","h":"reports/601019_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"邮储银行","s":"601658","m":"A","h":"reports/601658_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"江河集团","s":"601886","m":"A","h":"reports/601886_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"菲利华","s":"300395","m":"A","h":"reports/300395_A_20261216.html","r":"逢低关注","sc":58.4},{"n":"今世缘","s":"603369","m":"A","h":"reports/603369_A_20261216.html","r":"逢低关注","sc":58.4},{"n":"华泰证券","s":"601688","m":"A","h":"reports/601688_A_20261216.html","r":"逢低关注","sc":58.3},{"n":"双环传动","s":"002472","m":"A","h":"reports/002472_A_20261216.html","r":"逢低关注","sc":58.2},{"n":"伊利股份","s":"600887","m":"A","h":"reports/600887_A_20261216.html","r":"逢低关注","sc":58.2},{"n":"爱柯迪","s":"600933","m":"A","h":"reports/600933_A_20261216.html","r":"逢低关注","sc":58.2},{"n":"格力电器","s":"000651","m":"A","h":"reports/000651_A_20261216.html","r":"逢低关注","sc":58.1},{"n":"招商积余","s":"001914","m":"A","h":"reports/001914_A_20261216.html","r":"逢低关注","sc":58.1},{"n":"中兴通讯","s":"00763","m":"HK","h":"reports/00763_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"中国太保","s":"02601","m":"HK","h":"reports/02601_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"国际复材","s":"301526","m":"A","h":"reports/301526_A_20261216.html","r":"逢低关注","sc":58.1},{"n":"北方华创","s":"002371","m":"A","h":"reports/002371_A_20261216.html","r":"逢低关注","sc":58.0},{"n":"北京银行","s":"601169","m":"A","h":"reports/601169_A_20261216.html","r":"逢低关注","sc":58.0},{"n":"山西焦煤","s":"000983","m":"A","h":"reports/000983_A_20261216.html","r":"逢低关注","sc":57.8},{"n":"招商港口","s":"001872","m":"A","h":"reports/001872_A_20261216.html","r":"逢低关注","sc":57.8},{"n":"华夏银行","s":"600015","m":"A","h":"reports/600015_A_20261216.html","r":"逢低关注","sc":57.7},{"n":"华工科技","s":"000988","m":"A","h":"reports/000988_A_20261216.html","r":"逢低关注","sc":57.6},{"n":"鸿路钢构","s":"002541","m":"A","h":"reports/002541_A_20261216.html","r":"逢低关注","sc":57.6},{"n":"深高速","s":"600548","m":"A","h":"reports/600548_A_20261216.html","r":"逢低关注","sc":57.6},{"n":"九丰能源","s":"605090","m":"A","h":"reports/605090_A_20261216.html","r":"逢低关注","sc":57.5},{"n":"中国石化","s":"600028","m":"A","h":"reports/600028_A_20261216.html","r":"逢低关注","sc":57.4},{"n":"会稽山","s":"601579","m":"A","h":"reports/601579_A_20261216.html","r":"逢低关注","sc":57.4},{"n":"国茂股份","s":"603915","m":"A","h":"reports/603915_A_20261216.html","r":"逢低关注","sc":57.4},{"n":"中国光大银行","s":"06818","m":"HK","h":"reports/06818_HK_20261216.html","r":"逢低关注","sc":57.1},{"n":"国电南瑞","s":"600406","m":"A","h":"reports/600406_A_20261216.html","r":"逢低关注","sc":57.0},{"n":"康龙化成","s":"300759","m":"A","h":"reports/300759_A_20261216.html","r":"逢低关注","sc":56.9},{"n":"国药股份","s":"600511","m":"A","h":"reports/600511_A_20261216.html","r":"逢低关注","sc":56.9},{"n":"工商银行","s":"601398","m":"A","h":"reports/601398_A_20261216.html","r":"逢低关注","sc":56.9},{"n":"中国神华","s":"601088","m":"A","h":"reports/601088_A_20261216.html","r":"逢低关注","sc":56.8},{"n":"君正集团","s":"601216","m":"A","h":"reports/601216_A_20261216.html","r":"逢低关注","sc":56.8},{"n":"奥瑞金","s":"002701","m":"A","h":"reports/002701_A_20261216.html","r":"逢低关注","sc":56.4},{"n":"步科股份","s":"688160","m":"A","h":"reports/688160_A_20261216.html","r":"逢低关注","sc":56.4},{"n":"禾川科技","s":"688320","m":"A","h":"reports/688320_A_20261216.html","r":"逢低关注","sc":56.4},{"n":"华盛昌","s":"002980","m":"A","h":"reports/002980_A_20261216.html","r":"逢低关注","sc":56.3},{"n":"智度股份","s":"000676","m":"A","h":"reports/000676_A_20261216.html","r":"逢低关注","sc":56.2},{"n":"汤臣倍健","s":"300146","m":"A","h":"reports/300146_A_20261216.html","r":"逢低关注","sc":56.1},{"n":"石头科技","s":"688169","m":"A","h":"reports/688169_A_20261216.html","r":"逢低关注","sc":56.1},{"n":"埃斯顿","s":"002747","m":"A","h":"reports/002747_A_20261216.html","r":"逢低关注","sc":56.0},{"n":"邮储银行","s":"01658","m":"HK","h":"reports/01658_HK_20261216.html","r":"逢低关注","sc":56.0},{"n":"物产中大","s":"600704","m":"A","h":"reports/600704_A_20261216.html","r":"逢低关注","sc":56.0},{"n":"兆威机电","s":"02692","m":"HK","h":"reports/02692_HK_20261216.html","r":"中性观望","sc":55.9},{"n":"达仁堂","s":"600329","m":"A","h":"reports/600329_A_20261216.html","r":"中性观望","sc":55.8},{"n":"农产品","s":"000061","m":"A","h":"reports/000061_A_20261216.html","r":"中性观望","sc":55.7},{"n":"中国人寿","s":"601628","m":"A","h":"reports/601628_A_20261216.html","r":"中性观望","sc":55.7},{"n":"奥普特","s":"688686","m":"A","h":"reports/688686_A_20261216.html","r":"中性观望","sc":55.7},{"n":"川仪股份","s":"603100","m":"A","h":"reports/603100_A_20261216.html","r":"中性观望","sc":55.5},{"n":"兔宝宝","s":"002043","m":"A","h":"reports/002043_A_20261216.html","r":"中性观望","sc":55.3},{"n":"拓斯达","s":"300607","m":"A","h":"reports/300607_A_20261216.html","r":"中性观望","sc":55.1},{"n":"浙商银行","s":"601916","m":"A","h":"reports/601916_A_20261216.html","r":"中性观望","sc":55.1},{"n":"腾远钴业","s":"301219","m":"A","h":"reports/301219_A_20261216.html","r":"中性观望","sc":55.0},{"n":"北新建材","s":"000786","m":"A","h":"reports/000786_A_20261216.html","r":"中性观望","sc":54.8},{"n":"杰瑞股份","s":"002353","m":"A","h":"reports/002353_A_20261216.html","r":"中性观望","sc":54.8},{"n":"迈威尔科技","s":"MRVL","m":"US","h":"reports/MRVL_US_20261216.html","r":"中性观望","sc":54.7},{"n":"完美世界","s":"002624","m":"A","h":"reports/002624_A_20261216.html","r":"中性观望","sc":54.6},{"n":"裕同科技","s":"002831","m":"A","h":"reports/002831_A_20261216.html","r":"中性观望","sc":54.5},{"n":"思特威W","s":"688213","m":"A","h":"reports/688213_A_20261216.html","r":"中性观望","sc":54.5},{"n":"安泰科技","s":"000969","m":"A","h":"reports/000969_A_20261216.html","r":"中性观望","sc":54.4},{"n":"震安科技","s":"300767","m":"A","h":"reports/300767_A_20261216.html","r":"中性观望","sc":54.4},{"n":"中国通号","s":"688009","m":"A","h":"reports/688009_A_20261216.html","r":"中性观望","sc":54.1},{"n":"光迅科技","s":"002281","m":"A","h":"reports/002281_A_20261216.html","r":"中性观望","sc":53.9},{"n":"宋城演艺","s":"300144","m":"A","h":"reports/300144_A_20261216.html","r":"中性观望","sc":53.9},{"n":"光大银行","s":"601818","m":"A","h":"reports/601818_A_20261216.html","r":"中性观望","sc":53.9},{"n":"双汇发展","s":"000895","m":"A","h":"reports/000895_A_20261216.html","r":"中性观望","sc":53.8},{"n":"国恩股份","s":"002768","m":"A","h":"reports/002768_A_20261216.html","r":"中性观望","sc":53.8},{"n":"洁美科技","s":"002859","m":"A","h":"reports/002859_A_20261216.html","r":"中性观望","sc":53.8},{"n":"大唐发电","s":"601991","m":"A","h":"reports/601991_A_20261216.html","r":"中性观望","sc":53.7},{"n":"北部湾港","s":"000582","m":"A","h":"reports/000582_A_20261216.html","r":"中性观望","sc":53.6},{"n":"正海磁材","s":"300224","m":"A","h":"reports/300224_A_20261216.html","r":"中性观望","sc":53.6},{"n":"苹果","s":"AAPL","m":"US","h":"reports/AAPL_US_20261216.html","r":"中性观望","sc":53.6},{"n":"三七互娱","s":"002555","m":"A","h":"reports/002555_A_20261216.html","r":"中性观望","sc":53.4},{"n":"三全食品","s":"002216","m":"A","h":"reports/002216_A_20261216.html","r":"中性观望","sc":53.0},{"n":"首创环保","s":"600008","m":"A","h":"reports/600008_A_20261216.html","r":"中性观望","sc":53.0},{"n":"浙江东方","s":"600120","m":"A","h":"reports/600120_A_20261216.html","r":"中性观望","sc":53.0},{"n":"上海电气","s":"601727","m":"A","h":"reports/601727_A_20261216.html","r":"中性观望","sc":52.9},{"n":"四川路桥","s":"600039","m":"A","h":"reports/600039_A_20261216.html","r":"中性观望","sc":52.8},{"n":"中国人保","s":"601319","m":"A","h":"reports/601319_A_20261216.html","r":"中性观望","sc":52.8},{"n":"宁沪高速","s":"600377","m":"A","h":"reports/600377_A_20261216.html","r":"中性观望","sc":52.7},{"n":"老百姓","s":"603883","m":"A","h":"reports/603883_A_20261216.html","r":"中性观望","sc":52.7},{"n":"匠心家居","s":"301061","m":"A","h":"reports/301061_A_20261216.html","r":"中性观望","sc":52.5},{"n":"浙数文化","s":"600633","m":"A","h":"reports/600633_A_20261216.html","r":"中性观望","sc":52.5},{"n":"东睦股份","s":"600114","m":"A","h":"reports/600114_A_20261216.html","r":"中性观望","sc":52.3},{"n":"兴业银行","s":"601166","m":"A","h":"reports/601166_A_20261216.html","r":"中性观望","sc":52.3},{"n":"永新光学","s":"603297","m":"A","h":"reports/603297_A_20261216.html","r":"中性观望","sc":52.3},{"n":"电投水电","s":"600292","m":"A","h":"reports/600292_A_20261216.html","r":"中性观望","sc":52.2},{"n":"华利集团","s":"300979","m":"A","h":"reports/300979_A_20261216.html","r":"中性观望","sc":52.1},{"n":"长城汽车","s":"601633","m":"A","h":"reports/601633_A_20261216.html","r":"中性观望","sc":52.1},{"n":"凤凰传媒","s":"601928","m":"A","h":"reports/601928_A_20261216.html","r":"中性观望","sc":52.1},{"n":"TCL科技","s":"000100","m":"A","h":"reports/000100_A_20261216.html","r":"中性观望","sc":52.0},{"n":"渤海租赁","s":"000415","m":"A","h":"reports/000415_A_20261216.html","r":"中性观望","sc":52.0},{"n":"陕国投A","s":"000563","m":"A","h":"reports/000563_A_20261216.html","r":"中性观望","sc":52.0},{"n":"铜陵有色","s":"000630","m":"A","h":"reports/000630_A_20261216.html","r":"中性观望","sc":52.0},{"n":"国城矿业","s":"000688","m":"A","h":"reports/000688_A_20261216.html","r":"中性观望","sc":52.0},{"n":"恒逸石化","s":"000703","m":"A","h":"reports/000703_A_20261216.html","r":"中性观望","sc":52.0},{"n":"新兴铸管","s":"000778","m":"A","h":"reports/000778_A_20261216.html","r":"中性观望","sc":52.0},{"n":"浪潮信息","s":"000977","m":"A","h":"reports/000977_A_20261216.html","r":"中性观望","sc":52.0},{"n":"越秀资本","s":"000987","m":"A","h":"reports/000987_A_20261216.html","r":"中性观望","sc":52.0},{"n":"中电港","s":"001287","m":"A","h":"reports/001287_A_20261216.html","r":"中性观望","sc":52.0},{"n":"传化智联","s":"002010","m":"A","h":"reports/002010_A_20261216.html","r":"中性观望","sc":52.0},{"n":"美年健康","s":"002044","m":"A","h":"reports/002044_A_20261216.html","r":"中性观望","sc":52.0},{"n":"太阳纸业","s":"002078","m":"A","h":"reports/002078_A_20261216.html","r":"中性观望","sc":52.0},{"n":"歌尔股份","s":"002241","m":"A","h":"reports/002241_A_20261216.html","r":"中性观望","sc":52.0},{"n":"九安医疗","s":"002432","m":"A","h":"reports/002432_A_20261216.html","r":"中性观望","sc":52.0},{"n":"立讯精密","s":"002475","m":"A","h":"reports/002475_A_20261216.html","r":"中性观望","sc":52.0},{"n":"大金重工","s":"002487","m":"A","h":"reports/002487_A_20261216.html","r":"中性观望","sc":52.0},{"n":"荣盛石化","s":"002493","m":"A","h":"reports/002493_A_20261216.html","r":"中性观望","sc":52.0},{"n":"佛燃能源","s":"002911","m":"A","h":"reports/002911_A_20261216.html","r":"中性观望","sc":52.0},{"n":"优必选","s":"09880","m":"HK","h":"reports/09880_HK_20261216.html","r":"中性观望","sc":52.0},{"n":"亿纬锂能","s":"300014","m":"A","h":"reports/300014_A_20261216.html","r":"中性观望","sc":52.0},{"n":"润泽科技","s":"300442","m":"A","h":"reports/300442_A_20261216.html","r":"中性观望","sc":52.0},{"n":"商络电子","s":"300975","m":"A","h":"reports/300975_A_20261216.html","r":"中性观望","sc":52.0},{"n":"华大九天","s":"301269","m":"A","h":"reports/301269_A_20261216.html","r":"中性观望","sc":52.0},{"n":"宝钢股份","s":"600019","m":"A","h":"reports/600019_A_20261216.html","r":"中性观望","sc":52.0},{"n":"广州发展","s":"600098","m":"A","h":"reports/600098_A_20261216.html","r":"中性观望","sc":52.0},{"n":"金发科技","s":"600143","m":"A","h":"reports/600143_A_20261216.html","r":"中性观望","sc":52.0},{"n":"紫江企业","s":"600210","m":"A","h":"reports/600210_A_20261216.html","r":"中性观望","sc":52.0},{"n":"中稀有色","s":"600259","m":"A","h":"reports/600259_A_20261216.html","r":"中性观望","sc":52.0},{"n":"南钢股份","s":"600282","m":"A","h":"reports/600282_A_20261216.html","r":"中性观望","sc":52.0},{"n":"振华重工","s":"600320","m":"A","h":"reports/600320_A_20261216.html","r":"中性观望","sc":52.0},{"n":"江西铜业","s":"600362","m":"A","h":"reports/600362_A_20261216.html","r":"中性观望","sc":52.0},{"n":"五矿资本","s":"600390","m":"A","h":"reports/600390_A_20261216.html","r":"中性观望","sc":52.0},{"n":"小商品城","s":"600415","m":"A","h":"reports/600415_A_20261216.html","r":"中性观望","sc":52.0},{"n":"国网英大","s":"600517","m":"A","h":"reports/600517_A_20261216.html","r":"中性观望","sc":52.0},{"n":"辽宁成大","s":"600739","m":"A","h":"reports/600739_A_20261216.html","r":"中性观望","sc":52.0},{"n":"建元信托","s":"600816","m":"A","h":"reports/600816_A_20261216.html","r":"中性观望","sc":52.0},{"n":"百联股份","s":"600827","m":"A","h":"reports/600827_A_20261216.html","r":"中性观望","sc":52.0},{"n":"淮北矿业","s":"600985","m":"A","h":"reports/600985_A_20261216.html","r":"中性观望","sc":52.0},{"n":"春秋航空","s":"601021","m":"A","h":"reports/601021_A_20261216.html","r":"中性观望","sc":52.0},{"n":"工业富联","s":"601138","m":"A","h":"reports/601138_A_20261216.html","r":"中性观望","sc":52.0},{"n":"三六零","s":"601360","m":"A","h":"reports/601360_A_20261216.html","r":"中性观望","sc":52.0},{"n":"潞安环能","s":"601699","m":"A","h":"reports/601699_A_20261216.html","r":"中性观望","sc":52.0},{"n":"新凤鸣","s":"603225","m":"A","h":"reports/603225_A_20261216.html","r":"中性观望","sc":52.0},{"n":"恒力重工","s":"603268","m":"A","h":"reports/603268_A_20261216.html","r":"中性观望","sc":52.0},{"n":"国联股份","s":"603613","m":"A","h":"reports/603613_A_20261216.html","r":"中性观望","sc":52.0},{"n":"绿的谐波","s":"688017","m":"A","h":"reports/688017_A_20261216.html","r":"中性观望","sc":52.0},{"n":"晶晨股份","s":"688099","m":"A","h":"reports/688099_A_20261216.html","r":"中性观望","sc":52.0},{"n":"联影医疗","s":"688271","m":"A","h":"reports/688271_A_20261216.html","r":"中性观望","sc":52.0},{"n":"华秦科技","s":"688281","m":"A","h":"reports/688281_A_20261216.html","r":"中性观望","sc":52.0},{"n":"中无人机","s":"688297","m":"A","h":"reports/688297_A_20261216.html","r":"中性观望","sc":52.0},{"n":"川大智胜","s":"002253","m":"A","h":"reports/002253_A_20261216.html","r":"中性观望","sc":51.7},{"n":"海螺水泥","s":"600585","m":"A","h":"reports/600585_A_20261216.html","r":"中性观望","sc":51.7},{"n":"中国外运","s":"601598","m":"A","h":"reports/601598_A_20261216.html","r":"中性观望","sc":51.7},{"n":"养元饮品","s":"603156","m":"A","h":"reports/603156_A_20261216.html","r":"中性观望","sc":51.7},{"n":"网宿科技","s":"300017","m":"A","h":"reports/300017_A_20261216.html","r":"中性观望","sc":51.6},{"n":"拓普集团","s":"601689","m":"A","h":"reports/601689_A_20261216.html","r":"中性观望","sc":51.6},{"n":"滨江集团","s":"002244","m":"A","h":"reports/002244_A_20261216.html","r":"中性观望","sc":51.5},{"n":"厦门国贸","s":"600755","m":"A","h":"reports/600755_A_20261216.html","r":"中性观望","sc":51.5},{"n":"中鼎股份","s":"000887","m":"A","h":"reports/000887_A_20261216.html","r":"中性观望","sc":51.3},{"n":"川投能源","s":"600674","m":"A","h":"reports/600674_A_20261216.html","r":"中性观望","sc":51.3},{"n":"圣农发展","s":"002299","m":"A","h":"reports/002299_A_20261216.html","r":"中性观望","sc":51.2},{"n":"奥普光电","s":"002338","m":"A","h":"reports/002338_A_20261216.html","r":"中性观望","sc":51.2},{"n":"泸州老窖","s":"000568","m":"A","h":"reports/000568_A_20261216.html","r":"中性观望","sc":51.1},{"n":"药石科技","s":"300725","m":"A","h":"reports/300725_A_20261216.html","r":"中性观望","sc":51.1},{"n":"利尔化学","s":"002258","m":"A","h":"reports/002258_A_20261216.html","r":"中性观望","sc":51.0},{"n":"爱尔眼科","s":"300015","m":"A","h":"reports/300015_A_20261216.html","r":"中性观望","sc":51.0},{"n":"老凤祥","s":"600612","m":"A","h":"reports/600612_A_20261216.html","r":"中性观望","sc":50.8},{"n":"隧道股份","s":"600820","m":"A","h":"reports/600820_A_20261216.html","r":"中性观望","sc":50.8},{"n":"乖宝宠物","s":"301498","m":"A","h":"reports/301498_A_20261216.html","r":"中性观望","sc":50.6},{"n":"长江电力","s":"600900","m":"A","h":"reports/600900_A_20261216.html","r":"中性观望","sc":50.3},{"n":"新城控股","s":"601155","m":"A","h":"reports/601155_A_20261216.html","r":"中性观望","sc":50.3},{"n":"比亚迪","s":"002594","m":"A","h":"reports/002594_A_20261216.html","r":"中性观望","sc":49.8},{"n":"凯莱英","s":"002821","m":"A","h":"reports/002821_A_20261216.html","r":"中性观望","sc":49.8},{"n":"绿盟科技","s":"300369","m":"A","h":"reports/300369_A_20261216.html","r":"中性观望","sc":49.8},{"n":"智谱","s":"02513","m":"HK","h":"reports/02513_HK_20261216.html","r":"中性观望","sc":49.7},{"n":"科伦药业","s":"002422","m":"A","h":"reports/002422_A_20261216.html","r":"中性观望","sc":49.5},{"n":"上海医药","s":"601607","m":"A","h":"reports/601607_A_20261216.html","r":"中性观望","sc":49.5},{"n":"中国广核","s":"003816","m":"A","h":"reports/003816_A_20261216.html","r":"中性观望","sc":49.4},{"n":"梅花生物","s":"600873","m":"A","h":"reports/600873_A_20261216.html","r":"中性观望","sc":49.4},{"n":"森麒麟","s":"002984","m":"A","h":"reports/002984_A_20261216.html","r":"中性观望","sc":49.2},{"n":"蓝色光标","s":"300058","m":"A","h":"reports/300058_A_20261216.html","r":"中性观望","sc":49.2},{"n":"中科创达","s":"300496","m":"A","h":"reports/300496_A_20261216.html","r":"中性观望","sc":49.2},{"n":"中船特气","s":"688146","m":"A","h":"reports/688146_A_20261216.html","r":"中性观望","sc":49.2},{"n":"华丰科技","s":"688629","m":"A","h":"reports/688629_A_20261216.html","r":"中性观望","sc":49.1},{"n":"国投电力","s":"600886","m":"A","h":"reports/600886_A_20261216.html","r":"中性观望","sc":49.0},{"n":"新奥股份","s":"600803","m":"A","h":"reports/600803_A_20261216.html","r":"中性观望","sc":48.9},{"n":"伟明环保","s":"603568","m":"A","h":"reports/603568_A_20261216.html","r":"中性观望","sc":48.8},{"n":"中国移动","s":"600941","m":"A","h":"reports/600941_A_20261216.html","r":"中性观望","sc":48.6},{"n":"新天绿能","s":"600956","m":"A","h":"reports/600956_A_20261216.html","r":"中性观望","sc":48.6},{"n":"重百集团","s":"600729","m":"A","h":"reports/600729_A_20261216.html","r":"中性观望","sc":48.5},{"n":"创世纪","s":"300083","m":"A","h":"reports/300083_A_20261216.html","r":"中性观望","sc":48.4},{"n":"国货航","s":"001391","m":"A","h":"reports/001391_A_20261216.html","r":"中性观望","sc":48.0},{"n":"新华文轩","s":"601811","m":"A","h":"reports/601811_A_20261216.html","r":"中性观望","sc":48.0},{"n":"上海银行","s":"601229","m":"A","h":"reports/601229_A_20261216.html","r":"中性观望","sc":47.8},{"n":"飞亚达","s":"000026","m":"A","h":"reports/000026_A_20261216.html","r":"中性观望","sc":47.5},{"n":"山西焦化","s":"600740","m":"A","h":"reports/600740_A_20261216.html","r":"中性观望","sc":47.5},{"n":"行云科技","s":"300209","m":"A","h":"reports/300209_A_20261216.html","r":"中性观望","sc":47.4},{"n":"上汽集团","s":"600104","m":"A","h":"reports/600104_A_20261216.html","r":"中性观望","sc":47.0},{"n":"华菱钢铁","s":"000932","m":"A","h":"reports/000932_A_20261216.html","r":"中性观望","sc":46.8},{"n":"民生银行","s":"600016","m":"A","h":"reports/600016_A_20261216.html","r":"中性观望","sc":46.8},{"n":"保利发展","s":"600048","m":"A","h":"reports/600048_A_20261216.html","r":"中性观望","sc":46.8},{"n":"中国建筑","s":"601668","m":"A","h":"reports/601668_A_20261216.html","r":"中性观望","sc":46.8},{"n":"宏达股份","s":"600331","m":"A","h":"reports/600331_A_20261216.html","r":"中性观望","sc":46.7},{"n":"包钢股份","s":"600010","m":"A","h":"reports/600010_A_20261216.html","r":"中性观望","sc":46.6},{"n":"中国平安","s":"601318","m":"A","h":"reports/601318_A_20261216.html","r":"中性观望","sc":46.3},{"n":"九州通","s":"600998","m":"A","h":"reports/600998_A_20261216.html","r":"中性观望","sc":46.0},{"n":"中国平安","s":"02318","m":"HK","h":"reports/02318_HK_20261216.html","r":"中性观望","sc":45.9},{"n":"大秦铁路","s":"601006","m":"A","h":"reports/601006_A_20261216.html","r":"中性观望","sc":45.9},{"n":"万向钱潮","s":"000559","m":"A","h":"reports/000559_A_20261216.html","r":"中性观望","sc":45.7},{"n":"凯赛生物","s":"688065","m":"A","h":"reports/688065_A_20261216.html","r":"中性观望","sc":45.7},{"n":"隆平高科","s":"000998","m":"A","h":"reports/000998_A_20261216.html","r":"中性观望","sc":45.6},{"n":"南京高科","s":"600064","m":"A","h":"reports/600064_A_20261216.html","r":"中性观望","sc":45.6},{"n":"深圳华强","s":"000062","m":"A","h":"reports/000062_A_20261216.html","r":"中性观望","sc":45.5},{"n":"河钢股份","s":"000709","m":"A","h":"reports/000709_A_20261216.html","r":"中性观望","sc":45.4},{"n":"白云山","s":"600332","m":"A","h":"reports/600332_A_20261216.html","r":"中性观望","sc":45.4},{"n":"佳驰科技","s":"688708","m":"A","h":"reports/688708_A_20261216.html","r":"中性观望","sc":45.4},{"n":"海兴电力","s":"603556","m":"A","h":"reports/603556_A_20261216.html","r":"中性观望","sc":45.2},{"n":"片仔癀","s":"600436","m":"A","h":"reports/600436_A_20261216.html","r":"中性观望","sc":45.1},{"n":"中国中铁","s":"601390","m":"A","h":"reports/601390_A_20261216.html","r":"谨慎减持","sc":44.9},{"n":"中粮糖业","s":"600737","m":"A","h":"reports/600737_A_20261216.html","r":"谨慎减持","sc":44.8},{"n":"欧派家居","s":"603833","m":"A","h":"reports/603833_A_20261216.html","r":"谨慎减持","sc":44.8},{"n":"兆威机电","s":"003021","m":"A","h":"reports/003021_A_20261216.html","r":"谨慎减持","sc":44.7},{"n":"华林证券","s":"002945","m":"A","h":"reports/002945_A_20261216.html","r":"谨慎减持","sc":44.5},{"n":"石化油服","s":"600871","m":"A","h":"reports/600871_A_20261216.html","r":"谨慎减持","sc":44.4},{"n":"欧林生物","s":"688319","m":"A","h":"reports/688319_A_20261216.html","r":"谨慎减持","sc":44.4},{"n":"金龙鱼","s":"300999","m":"A","h":"reports/300999_A_20261216.html","r":"谨慎减持","sc":44.3},{"n":"苏垦农发","s":"601952","m":"A","h":"reports/601952_A_20261216.html","r":"谨慎减持","sc":44.3},{"n":"美诺华","s":"603538","m":"A","h":"reports/603538_A_20261216.html","r":"谨慎减持","sc":44.2},{"n":"阳光电源","s":"300274","m":"A","h":"reports/300274_A_20261216.html","r":"谨慎减持","sc":44.1},{"n":"华翔股份","s":"603112","m":"A","h":"reports/603112_A_20261216.html","r":"谨慎减持","sc":44.0},{"n":"中国电信","s":"601728","m":"A","h":"reports/601728_A_20261216.html","r":"谨慎减持","sc":43.9},{"n":"大中矿业","s":"001203","m":"A","h":"reports/001203_A_20261216.html","r":"谨慎减持","sc":43.8},{"n":"中文在线","s":"300364","m":"A","h":"reports/300364_A_20261216.html","r":"谨慎减持","sc":43.8},{"n":"伟创电气","s":"688698","m":"A","h":"reports/688698_A_20261216.html","r":"谨慎减持","sc":43.8},{"n":"神州泰岳","s":"300002","m":"A","h":"reports/300002_A_20261216.html","r":"谨慎减持","sc":43.6},{"n":"上海临港","s":"600848","m":"A","h":"reports/600848_A_20261216.html","r":"谨慎减持","sc":43.2},{"n":"中国电建","s":"601669","m":"A","h":"reports/601669_A_20261216.html","r":"谨慎减持","sc":43.1},{"n":"中巨芯U","s":"688549","m":"A","h":"reports/688549_A_20261216.html","r":"谨慎减持","sc":43.1},{"n":"厦门象屿","s":"600057","m":"A","h":"reports/600057_A_20261216.html","r":"谨慎减持","sc":43.0},{"n":"老白干酒","s":"600559","m":"A","h":"reports/600559_A_20261216.html","r":"谨慎减持","sc":42.8},{"n":"航发动力","s":"600893","m":"A","h":"reports/600893_A_20261216.html","r":"谨慎减持","sc":42.4},{"n":"华电国际","s":"600027","m":"A","h":"reports/600027_A_20261216.html","r":"谨慎减持","sc":42.2},{"n":"古井贡酒","s":"000596","m":"A","h":"reports/000596_A_20261216.html","r":"谨慎减持","sc":41.5},{"n":"英特尔","s":"INTC","m":"US","h":"reports/INTC_US_20261216.html","r":"谨慎减持","sc":41.5},{"n":"华能国际","s":"600011","m":"A","h":"reports/600011_A_20261216.html","r":"谨慎减持","sc":41.4},{"n":"华电新能","s":"600930","m":"A","h":"reports/600930_A_20261216.html","r":"谨慎减持","sc":41.4},{"n":"东方明珠","s":"600637","m":"A","h":"reports/600637_A_20261216.html","r":"谨慎减持","sc":41.1},{"n":"长盈精密","s":"300115","m":"A","h":"reports/300115_A_20261216.html","r":"谨慎减持","sc":40.9},{"n":"英科医疗","s":"300677","m":"A","h":"reports/300677_A_20261216.html","r":"谨慎减持","sc":40.9},{"n":"中储股份","s":"600787","m":"A","h":"reports/600787_A_20261216.html","r":"谨慎减持","sc":40.8},{"n":"奇安信U","s":"688561","m":"A","h":"reports/688561_A_20261216.html","r":"谨慎减持","sc":40.5},{"n":"中国交建","s":"601800","m":"A","h":"reports/601800_A_20261216.html","r":"谨慎减持","sc":40.4},{"n":"京东方A","s":"000725","m":"A","h":"reports/000725_A_20261216.html","r":"谨慎减持","sc":40.2},{"n":"立华股份","s":"300761","m":"A","h":"reports/300761_A_20261216.html","r":"谨慎减持","sc":40.0},{"n":"西藏天路","s":"600326","m":"A","h":"reports/600326_A_20261216.html","r":"谨慎减持","sc":40.0},{"n":"中国铁建","s":"601186","m":"A","h":"reports/601186_A_20261216.html","r":"谨慎减持","sc":39.8},{"n":"中国中冶","s":"601618","m":"A","h":"reports/601618_A_20261216.html","r":"谨慎减持","sc":39.6},{"n":"海大集团","s":"002311","m":"A","h":"reports/002311_A_20261216.html","r":"谨慎减持","sc":39.5},{"n":"特变电工","s":"600089","m":"A","h":"reports/600089_A_20261216.html","r":"谨慎减持","sc":39.3},{"n":"张江高科","s":"600895","m":"A","h":"reports/600895_A_20261216.html","r":"谨慎减持","sc":39.2},{"n":"国新健康","s":"000503","m":"A","h":"reports/000503_A_20261216.html","r":"谨慎减持","sc":39.1},{"n":"山东高速","s":"600350","m":"A","h":"reports/600350_A_20261216.html","r":"谨慎减持","sc":39.1},{"n":"口子窖","s":"603589","m":"A","h":"reports/603589_A_20261216.html","r":"谨慎减持","sc":39.1},{"n":"久立特材","s":"002318","m":"A","h":"reports/002318_A_20261216.html","r":"谨慎减持","sc":38.9},{"n":"芒果超媒","s":"300413","m":"A","h":"reports/300413_A_20261216.html","r":"谨慎减持","sc":38.6},{"n":"有研新材","s":"600206","m":"A","h":"reports/600206_A_20261216.html","r":"谨慎减持","sc":38.3},{"n":"中国联通","s":"600050","m":"A","h":"reports/600050_A_20261216.html","r":"谨慎减持","sc":38.2},{"n":"上海建工","s":"600170","m":"A","h":"reports/600170_A_20261216.html","r":"谨慎减持","sc":38.0},{"n":"华光环能","s":"600475","m":"A","h":"reports/600475_A_20261216.html","r":"谨慎减持","sc":38.0},{"n":"光启技术","s":"002625","m":"A","h":"reports/002625_A_20261216.html","r":"谨慎减持","sc":37.9},{"n":"柏诚股份","s":"601133","m":"A","h":"reports/601133_A_20261216.html","r":"谨慎减持","sc":37.9},{"n":"德龙汇能","s":"000593","m":"A","h":"reports/000593_A_20261216.html","r":"谨慎减持","sc":37.7},{"n":"地铁设计","s":"003013","m":"A","h":"reports/003013_A_20261216.html","r":"谨慎减持","sc":37.7},{"n":"金石资源","s":"603505","m":"A","h":"reports/603505_A_20261216.html","r":"谨慎减持","sc":37.5},{"n":"神州数码","s":"000034","m":"A","h":"reports/000034_A_20261216.html","r":"谨慎减持","sc":37.2},{"n":"中国能建","s":"601868","m":"A","h":"reports/601868_A_20261216.html","r":"谨慎减持","sc":37.0},{"n":"华数传媒","s":"000156","m":"A","h":"reports/000156_A_20261216.html","r":"谨慎减持","sc":36.7},{"n":"中航沈飞","s":"600760","m":"A","h":"reports/600760_A_20261216.html","r":"谨慎减持","sc":36.6},{"n":"天银机电","s":"300342","m":"A","h":"reports/300342_A_20261216.html","r":"谨慎减持","sc":36.3},{"n":"首钢股份","s":"000959","m":"A","h":"reports/000959_A_20261216.html","r":"谨慎减持","sc":36.0},{"n":"华夏航空","s":"002928","m":"A","h":"reports/002928_A_20261216.html","r":"谨慎减持","sc":36.0},{"n":"中兴通讯","s":"000063","m":"A","h":"reports/000063_A_20261216.html","r":"谨慎减持","sc":35.8},{"n":"高新发展","s":"000628","m":"A","h":"reports/000628_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"海南橡胶","s":"601118","m":"A","h":"reports/601118_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"三星电气","s":"601567","m":"A","h":"reports/601567_A_20261216.html","r":"谨慎减持","sc":35.4},{"n":"中国铁物","s":"000927","m":"A","h":"reports/000927_A_20261216.html","r":"谨慎减持","sc":35.0},{"n":"捷成股份","s":"300182","m":"A","h":"reports/300182_A_20261216.html","r":"谨慎减持","sc":34.5},{"n":"中科星图","s":"688568","m":"A","h":"reports/688568_A_20261216.html","r":"谨慎减持","sc":34.3},{"n":"特斯拉","s":"TSLA","m":"US","h":"reports/TSLA_US_20261216.html","r":"谨慎减持","sc":34.2},{"n":"吉祥航空","s":"603885","m":"A","h":"reports/603885_A_20261216.html","r":"谨慎减持","sc":34.1},{"n":"华策影视","s":"300133","m":"A","h":"reports/300133_A_20261216.html","r":"回避","sc":33.9},{"n":"国电电力","s":"600795","m":"A","h":"reports/600795_A_20261216.html","r":"回避","sc":32.8},{"n":"中国核电","s":"601985","m":"A","h":"reports/601985_A_20261216.html","r":"回避","sc":32.5},{"n":"中油工程","s":"600339","m":"A","h":"reports/600339_A_20261216.html","r":"回避","sc":31.9},{"n":"太极实业","s":"600667","m":"A","h":"reports/600667_A_20261216.html","r":"回避","sc":29.1},{"n":"中航机载","s":"600372","m":"A","h":"reports/600372_A_20261216.html","r":"回避","sc":28.8},{"n":"中航成飞","s":"302132","m":"A","h":"reports/302132_A_20261216.html","r":"回避","sc":28.7},{"n":"三峡能源","s":"600905","m":"A","h":"reports/600905_A_20261216.html","r":"回避","sc":27.9},{"n":"金螳螂","s":"002081","m":"A","h":"reports/002081_A_20261216.html","r":"回避","sc":27.0},{"n":"江苏有线","s":"600959","m":"A","h":"reports/600959_A_20261216.html","r":"回避","sc":23.4}];window.__AS_BASE="";</script>
+
+<script>
+(function(){
+  if (window.__AS_SEARCH_READY) return; window.__AS_SEARCH_READY = true;
+  var POOL = window.__AS_POOL || [];
+  var BASE = window.__AS_BASE || '';
+  var mask = document.getElementById('gs-mask');
+  var input = document.getElementById('gs-input');
+  var body = document.getElementById('gs-body');
+  if (!mask || !input || !body) return;
+
+  function normSym(m, s){
+    s = String(s == null ? '' : s).toUpperCase().trim();
+    if (m === 'HK') { s = s.replace(/[^0-9]/g, ''); s = ('00000' + s).slice(-5); }
+    else if (m === 'A') { s = s.replace(/[^0-9]/g, ''); }
+    else if (m === 'US') { s = s.split('.')[0]; }
+    return s;
+  }
+  function poolKey(m, s){ return m + '|' + normSym(m, s); }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function mktCn(m){ return m === 'A' ? 'A股' : (m === 'HK' ? '港股' : (m === 'US' ? '美股' : String(m || ''))); }
+
+  var poolMap = {};
+  for (var i = 0; i < POOL.length; i++) { poolMap[poolKey(POOL[i].m, POOL[i].s)] = POOL[i]; }
+  var topPool = POOL.slice().sort(function(a, b){ return (b.sc || 0) - (a.sc || 0); }).slice(0, 10);
+
+  function rowPool(p){
+    var sc = (p.sc == null || p.sc === '') ? '' : Number(p.sc).toFixed(1);
+    return '<div class="gs-row" data-href="' + esc(BASE + p.h) + '">'
+      + '<span class="gs-badge gs-b-in">池内研报</span>'
+      + '<span class="gs-name">' + esc(p.n) + '</span>'
+      + '<span class="gs-code">' + esc(p.s) + ' · ' + esc(mktCn(p.m)) + '</span>'
+      + '<span class="gs-meta">' + esc(p.r || '') + (sc ? ' · ' + sc + '分' : '') + '</span>'
+      + '<span class="gs-arrow">看研报 ›</span></div>';
+  }
+  function rowRemote(c){
+    var cls = c.m === 'A' ? 'gs-b-a' : (c.m === 'HK' ? 'gs-b-hk' : 'gs-b-us');
+    return '<div class="gs-row" data-qa="' + esc(c.tc) + '">'
+      + '<span class="gs-badge ' + cls + '">' + esc(mktCn(c.m)) + '</span>'
+      + '<span class="gs-name">' + esc(c.n) + '</span>'
+      + '<span class="gs-code">' + esc(c.code) + '</span>'
+      + '<span class="gs-meta">全市场 · 现场计算</span>'
+      + '<span class="gs-arrow">即时诊股 ›</span></div>';
+  }
+
+  function renderDefault(){
+    var html = '<div class="gs-sec">热门池内标的（按综合分）</div><div class="gs-chips">'
+      + topPool.map(function(p){
+          return '<button type="button" class="gs-chip" data-fill="' + esc(p.n) + '">' + esc(p.n)
+            + ' <span class="gs-code">' + esc(p.s) + '</span></button>';
+        }).join('')
+      + '</div><div class="gs-empty" style="padding-top:6px;">输入股票名称、代码或拼音首字母开始搜索<br>池内标的直达研报；池外任意 A / 港 / 美股也可搜索并现场诊股。</div>';
+    body.innerHTML = html;
+  }
+
+  function poolHit(q){
+    var t = q.toLowerCase();
+    var out = [];
+    for (var i = 0; i < POOL.length; i++) {
+      var p = POOL[i];
+      if (String(p.n).toLowerCase().indexOf(t) >= 0 || String(p.s).toLowerCase().indexOf(t) >= 0) out.push(p);
+    }
+    out.sort(function(a, b){
+      var an = String(a.n).toLowerCase(), bn = String(b.n).toLowerCase();
+      var ax = an === t ? 2 : (an.indexOf(t) === 0 ? 1 : 0);
+      var bx = bn === t ? 2 : (bn.indexOf(t) === 0 ? 1 : 0);
+      if (ax !== bx) return bx - ax;
+      return (b.sc || 0) - (a.sc || 0);
+    });
+    return out.slice(0, 12);
+  }
+
+  function parseRemote(hint){
+    var out = [];
+    String(hint || '').split('^').forEach(function(seg){
+      var f = seg.split('~');
+      if (f.length < 5 || !f[1] || !f[2]) return;
+      var mkt = String(f[0] || ''), rawCode = String(f[1] || ''), nm = String(f[2] || ''), typ = String(f[4] || '');
+      if (typ.indexOf('GP') !== 0) return;
+      var m = (mkt === 'sh' || mkt === 'sz' || mkt === 'bj') ? 'A' : (mkt === 'hk' ? 'HK' : (mkt === 'us' ? 'US' : ''));
+      if (!m) return;
+      var code = rawCode, tc = '', key = '';
+      if (m === 'A') { code = rawCode; tc = mkt + rawCode; key = poolKey('A', rawCode); }
+      else if (m === 'HK') { code = ('00000' + rawCode).slice(-5); tc = 'hk' + code; key = poolKey('HK', code); }
+      else { code = rawCode.split('.')[0].toUpperCase(); tc = 'us' + code; key = poolKey('US', code); }
+      out.push({ m: m, code: code, n: nm, tc: tc, type: typ, key: key });
+    });
+    // 主上市地优先：A 股 → 港股 → 美股（ADR / OTC），同组内保持联想原顺序
+    var rank = { A: 0, HK: 1, US: 2 };
+    out.sort(function(a, b){ return (rank[a.m] || 0) - (rank[b.m] || 0); });
+    return out;
+  }
+
+  function loadScript(src){
+    return new Promise(function(resolve){
+      var sc = document.createElement('script');
+      var done = false;
+      // 每次请求先清空全局变量，onload 时立刻快照，避免慢请求回包覆盖新查询
+      try { window.v_hint = ''; } catch (e) {}
+      sc.charset = 'gbk';
+      sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+      var finish = function(ok, hint){
+        if (done) return; done = true;
+        try { sc.remove(); } catch (e) {}
+        resolve({ ok: ok, hint: hint == null ? '' : String(hint) });
+      };
+      sc.onload = function(){ finish(true, window.v_hint); };
+      sc.onerror = function(){ finish(false, ''); };
+      setTimeout(function(){ finish(false, ''); }, 6000);
+      document.head.appendChild(sc);
+    });
+  }
+
+  var reqId = 0, timer = null;
+  var cloudLink = document.getElementById('gs-cloud-link');
+  function updateCloudLink(){
+    if (!cloudLink) return;
+    var v = String(input.value || '').trim();
+    cloudLink.href = BASE + 'cloud_report.html' + (v ? '?q=' + encodeURIComponent(v) : '');
+  }
+
+  function doQuery(raw){
+    updateCloudLink();
+    var q = String(raw || '').trim();
+    if (!q) { renderDefault(); return; }
+    var myId = ++reqId;
+    var local = poolHit(q);
+    var shown = {};
+    local.forEach(function(p){ shown[poolKey(p.m, p.s)] = 1; });
+    body.innerHTML = (local.length ? '<div class="gs-sec">池内研报（' + local.length + '）</div>' + local.map(rowPool).join('') : '')
+      + '<div id="gs-remote"><div class="gs-sec">全市场联想</div><div class="gs-empty" style="padding:10px;">⏳ 正在全市场联想…</div></div>';
+
+    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(res){
+      if (myId !== reqId) return;
+      var holder = document.getElementById('gs-remote');
+      if (!holder) return;
+      if (!res.ok) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">联想服务暂不可用。可按回车直接尝试，或到首页「即时诊股」输入代码。</div>';
+        return;
+      }
+      var remote = parseRemote(res.hint);
+      var rows = [], seen = {};
+      remote.forEach(function(c){
+        if (shown[c.key] || seen[c.key]) return;
+        seen[c.key] = 1;
+        var hit = poolMap[c.key];
+        rows.push(hit ? rowPool(hit) : rowRemote(c));
+      });
+      if (!rows.length) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">未找到「' + esc(q) + '」的其他标的。<br>可尝试输入完整代码（A股 6 位 / 港股 5 位 / 美股代码）。</div>';
+      } else {
+        holder.innerHTML = '<div class="gs-sec">全市场联想（' + rows.length + '）</div>' + rows.join('');
+      }
+    });
+  }
+
+  function gotoQa(qa){
+    if (typeof window.__asQuickAnalyze === 'function') {
+      mask.classList.remove('gs-on');
+      window.__asQuickAnalyze(qa);
+      return;
+    }
+    location.href = BASE + 'index.html?qa=' + encodeURIComponent(qa);
+  }
+  function goRow(row){
+    var href = row.getAttribute('data-href');
+    if (href) { location.href = href; return; }
+    var qa = row.getAttribute('data-qa');
+    if (qa) gotoQa(qa);
+  }
+
+  body.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var chip = t.closest('[data-fill]');
+    if (chip) {
+      input.value = chip.getAttribute('data-fill') || '';
+      input.focus();
+      doQuery(input.value);
+      return;
+    }
+    var row = t.closest('.gs-row');
+    if (row) goRow(row);
+  });
+
+  input.addEventListener('input', function(){
+    clearTimeout(timer);
+    var v = input.value;
+    timer = setTimeout(function(){ doQuery(v); }, 220);
+  });
+  input.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = body.querySelector('.gs-row');
+    if (first) { goRow(first); return; }
+    var q = input.value.trim();
+    if (q) gotoQa(q);
+  });
+
+  var lastFocus = null;
+  function openStockSearch(q){
+    lastFocus = document.activeElement;
+    mask.classList.add('gs-on');
+    if (q !== undefined && q !== null) input.value = q;
+    setTimeout(function(){
+      try { input.focus(); input.select(); } catch (e) {}
+    }, 30);
+    doQuery(input.value);
+  }
+  function closeStockSearch(){
+    mask.classList.remove('gs-on');
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+  window.openStockSearch = openStockSearch;
+  window.closeStockSearch = closeStockSearch;
+
+  mask.addEventListener('click', function(e){ if (e.target === mask) closeStockSearch(); });
+  var closeBtn = document.getElementById('gs-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeStockSearch);
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openStockSearch(); }
+    else if (e.key === 'Escape' && mask.classList.contains('gs-on')) { e.preventDefault(); closeStockSearch(); }
+  });
+  var openBtn = document.getElementById('gs-open');
+  if (openBtn) openBtn.addEventListener('click', function(){ openStockSearch(); });
+
+  renderDefault();
+})();
+</script>
+
+</body>
+</html>

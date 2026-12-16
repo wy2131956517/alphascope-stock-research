@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from html import escape as _esc
+from pathlib import Path
 from statistics import mean, median
 from typing import Any, Dict, List
 
@@ -32,6 +33,20 @@ _SO_CSS = """
 .so-toolbar input[type=search]:focus{outline:2px solid #93c5fd;border-color:#3b82f6;}
 .so-toolbar select{border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;font-size:12.5px;font-family:inherit;color:#0f172a;background:#fff;}
 .so-toolbar label{font-size:12.5px;color:#475569;display:inline-flex;align-items:center;gap:5px;user-select:none;}
+.so-quick{background:linear-gradient(135deg,#eff6ff 0%,#f0fdfa 100%);border:1px solid #bfdbfe;border-radius:16px;padding:14px 16px;margin:14px 0 12px;box-shadow:0 4px 18px rgba(15,23,42,.05);}
+.so-quick-title{font-size:17px;font-weight:800;color:#0f172a;}
+.so-quick-sub{font-size:12.5px;color:#64748b;line-height:1.65;margin-top:4px;}
+.so-quick-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;}
+.so-quick-row input{flex:1 1 300px;min-width:220px;box-sizing:border-box;border:1px solid #93c5fd;border-radius:11px;padding:10px 12px;font-size:14px;font-family:inherit;color:#0f172a;background:#fff;}
+.so-quick-row input:focus{outline:2px solid #60a5fa;border-color:#2563eb;}
+.so-quick-row .so-btn{padding:10px 16px;font-size:13.5px;}
+.so-quick-msg{font-size:12.5px;line-height:1.7;color:#334155;margin-top:8px;}
+.so-quick-matches{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+.so-quick-match{border:1px solid #bfdbfe;background:#fff;color:#1d4ed8;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;}
+.so-quick-match:hover{background:#eff6ff;}
+.so-quick-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+.so-quick-chip{border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:999px;padding:4px 10px;font-size:11.5px;font-family:inherit;cursor:pointer;}
+.so-quick-chip:hover{border-color:#60a5fa;color:#1d4ed8;background:#eff6ff;}
 .so-tiers{display:flex;gap:6px;flex-wrap:wrap;}
 .so-tier-btn{font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;font-family:inherit;}
 .so-tier-btn:hover{background:#f1f5f9;}
@@ -159,6 +174,20 @@ details.so-foldbox>.foldbody{padding:0 12px 12px;}
 
 _SO_JS = r"""
 const SO = __SO__;
+let detailLoadToken = 0;
+window.SO_DETAILS = window.SO_DETAILS || {};
+function loadStockDetail(sym, onok, onerr) {
+  if (window.SO_DETAILS && window.SO_DETAILS[sym]) { onok(window.SO_DETAILS[sym]); return; }
+  const src = (SO.detail_base || 'stock_opt_data/') + encodeURIComponent(sym) + '.js';
+  const s = document.createElement('script');
+  s.src = src;
+  s.onload = function () {
+    if (window.SO_DETAILS && window.SO_DETAILS[sym]) onok(window.SO_DETAILS[sym]);
+    else if (onerr) onerr('详情数据为空');
+  };
+  s.onerror = function () { s.remove(); if (onerr) onerr('网络错误或数据文件缺失'); };
+  document.head.appendChild(s);
+}
 const TIER_LABEL = {A: '高可信 · 优先', B: '中等可信', C: '低可信 · 仅参考'};
 const esc = function (s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -291,10 +320,14 @@ function curveSvg(bestCurve, bhCurve, oos) {
     '</svg></div>';
 }
 
-function renderDetail(idx) {
+function renderDetail(idx, detail) {
   const el = document.getElementById('so-detail');
-  const r = SO.items[idx];
-  if (!r) { el.innerHTML = '<div class="so-hint">点任意一行「展开」，查看这只股票：全部 10 类策略的样本外对比、自动仓位、当前操作与逐折走步明细。</div>'; return; }
+  const summary = (idx != null && SO.items[idx]) ? SO.items[idx] : null;
+  const r = detail || (summary && window.SO_DETAILS ? window.SO_DETAILS[summary.symbol] : null);
+  if (!r) {
+    el.innerHTML = '<div class="so-hint">' + (summary ? '正在加载 ' + esc(summary.name) + ' 的详细回测…' : '在上方输入股票代码或名称开始单股回测；也可以点下方任意一行「展开」，查看这只股票：10 类策略的样本外对比、自动仓位、当前操作、逐折走步明细与历史模拟。') + '</div>';
+    return;
+  }
   const d = r.data || {}, t = r.trust || {}, b = r.best || {}, br = r.best_return || {}, bh = r.buy_hold || {}, oos = b.oos || {};
   const cur = b.current || {};
   const folds = b.folds || [];
@@ -375,7 +408,7 @@ function renderDetail(idx) {
 }
 
 /* ============ 策略动态模拟器 ============ */
-const SIM = {stockIdx: 0, strat: '', i: 0, playing: false, raf: null, lastTs: 0, speed: 1, curve: [], bh: [], dates: [], stratObj: null, hover: null, layout: null};
+const SIM = {stockIdx: 0, strat: '', i: 0, playing: false, raf: null, lastTs: 0, speed: 1, curve: [], bh: [], dates: [], stratObj: null, detail: null, hover: null, layout: null};
 
 function simDateAt(i, n) {
   const d = SIM.dates || [];
@@ -395,7 +428,7 @@ function simStat(k, v, cls, sub) {
   return '<div class="so-sim-stat"><div class="k">' + esc(k) + '</div><div class="v ' + (cls || '') + '">' + v + '</div>' + (sub ? '<div class="s">' + esc(sub) + '</div>' : '') + '</div>';
 }
 function simUpdatePills() {
-  const r = SO.items[SIM.stockIdx] || {};
+  const r = SIM.detail || {};
   const box = document.getElementById('sim-pills');
   if (!box) return;
   const list = (r.strategies || []).slice();
@@ -405,7 +438,7 @@ function simUpdatePills() {
   }).join('');
 }
 function simUpdateNow() {
-  const r = SO.items[SIM.stockIdx] || {};
+  const r = SIM.detail || {};
   const st = SIM.stratObj || {};
   const c = st.current || {};
   const el = document.getElementById('sim-now');
@@ -556,7 +589,7 @@ function simRender() {
   if (btn) btn.textContent = SIM.playing ? '⏸ 暂停' : '▶ 播放历史';
 }
 function simApplyStrategy() {
-  const r = SO.items[SIM.stockIdx] || {};
+  const r = SIM.detail || {};
   const list = r.strategies || [];
   let st = list.filter(function (x) { return x.name === SIM.strat; })[0];
   if (!st) st = (r.best && list.filter(function (x) { return x.name === r.best.name; })[0]) || list[0] || r.best || r.buy_hold || {};
@@ -579,17 +612,37 @@ function simApplyStrategy() {
   simUpdateNow();
   simRender();
 }
-function simLoad(idx, keepStrat) {
+function simLoad(idx, keepStrat, preloadedDetail) {
   if (!SO.items || !SO.items.length) return;
   SIM.stockIdx = Math.max(0, Math.min(SO.items.length - 1, idx || 0));
-  const r = SO.items[SIM.stockIdx];
+  const summary = SO.items[SIM.stockIdx];
   const sel = document.getElementById('sim-stock');
   if (sel) sel.value = String(SIM.stockIdx);
-  const names = (r.strategies || []).map(function (x) { return x.name; });
-  if (!keepStrat || names.indexOf(SIM.strat) < 0) {
-    SIM.strat = (r.best && r.best.name) || (names.indexOf('buy_hold') >= 0 ? 'buy_hold' : names[0]) || '';
-  }
-  simApplyStrategy();
+  const apply = function (r) {
+    SIM.detail = r;
+    const names = (r.strategies || []).map(function (x) { return x.name; });
+    if (!keepStrat || names.indexOf(SIM.strat) < 0) {
+      SIM.strat = (r.best && r.best.name) || (names.indexOf('buy_hold') >= 0 ? 'buy_hold' : names[0]) || '';
+    }
+    simApplyStrategy();
+  };
+  if (preloadedDetail) { apply(preloadedDetail); return; }
+  if (window.SO_DETAILS && window.SO_DETAILS[summary.symbol]) { apply(window.SO_DETAILS[summary.symbol]); return; }
+  SIM.detail = null;
+  SIM.curve = []; SIM.bh = []; SIM.dates = [];
+  const box = document.getElementById('sim-stats');
+  if (box) box.innerHTML = '<div class="so-sim-stat" style="grid-column:1/-1;"><div class="k">正在加载</div><div class="v" style="font-size:13px;">正在加载 ' + esc(summary.name) + ' 的历史模拟数据…</div></div>';
+  const now = document.getElementById('sim-now');
+  if (now) now.innerHTML = '正在加载…';
+  const pills = document.getElementById('sim-pills');
+  if (pills) pills.innerHTML = '';
+  loadStockDetail(summary.symbol, function (r) {
+    if (SIM.stockIdx !== idx) return;
+    apply(r);
+    if (state.open === idx) renderDetail(idx, r);
+  }, function (err) {
+    if (box) box.innerHTML = '<div class="so-sim-stat" style="grid-column:1/-1;"><div class="k">加载失败</div><div class="v" style="font-size:13px;">' + esc(err) + '</div></div>';
+  });
 }
 function simSetStrategy(name) {
   if (!name || name === SIM.strat) return;
@@ -624,12 +677,12 @@ function simInit() {
     sel.innerHTML = SO.items.map(function (r, k) {
       return '<option value="' + k + '">' + esc(r.name) + '（' + esc(r.symbol) + '）· ' + esc((r.best && r.best.label) || '') + '</option>';
     }).join('');
-    sel.onchange = function () { simLoad(parseInt(sel.value, 10), false); };
+    sel.onchange = function () { openStock(parseInt(sel.value, 10), false); };
   }
   const ss = document.getElementById('sim-strat');
   if (ss) {
     const fillStrat = function () {
-      const r = SO.items[SIM.stockIdx] || {};
+      const r = SIM.detail || {};
       ss.innerHTML = (r.strategies || []).map(function (st) {
         return '<option value="' + esc(st.name) + '">' + esc(st.label) + (st.is_best ? ' ★综合最优' : '') + (st.is_best_return ? ' · 收益最高' : '') + '</option>';
       }).join('');
@@ -692,12 +745,86 @@ function simInit() {
   simLoad(0, false);
 }
 
+function resetTableFilter() {
+  state.tier = 'all';
+  state.q = '';
+  const qEl = document.getElementById('so-search');
+  if (qEl) qEl.value = '';
+  document.querySelectorAll('.so-tier-btn').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-tier') === 'all'); });
+}
+function openStock(idx, scrollToDetail) {
+  if (!SO.items || !SO.items[idx]) return;
+  const summary = SO.items[idx];
+  state.open = idx;
+  renderTable();
+  const token = ++detailLoadToken;
+  const detailEl = document.getElementById('so-detail');
+  if (detailEl) detailEl.innerHTML = '<div class="so-hint">正在加载 <b>' + esc(summary.name) + '（' + esc(summary.symbol) + '）</b> 的多策略回测与历史模拟…</div>';
+  loadStockDetail(summary.symbol, function (r) {
+    if (token !== detailLoadToken) return;
+    renderDetail(idx, r);
+    if (document.getElementById('so-sim')) simLoad(idx, true, r);
+    if (scrollToDetail) {
+      const el = document.getElementById('so-detail');
+      if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+  }, function (err) {
+    if (token !== detailLoadToken) return;
+    if (detailEl) detailEl.innerHTML = '<div class="so-hint">加载 ' + esc(summary.name) + ' 的详情失败：' + esc(err) + '。请刷新页面或稍后重试。</div>';
+  });
+}
+
+function findStocks(q) {
+  q = String(q || '').trim().toLowerCase();
+  if (!q) return [];
+  const exact = [], partial = [];
+  SO.items.forEach(function (r, i) {
+    const sym = String(r.symbol || '').toLowerCase();
+    const nm = String(r.name || '').toLowerCase();
+    if (sym === q || nm === q) exact.push(i);
+    else if (sym.indexOf(q) >= 0 || nm.indexOf(q) >= 0) partial.push(i);
+  });
+  return exact.concat(partial).slice(0, 12);
+}
+function runQuickSearch() {
+  const inp = document.getElementById('so-quick-input');
+  const msg = document.getElementById('so-quick-msg');
+  if (!inp || !msg) return;
+  const q = inp.value.trim();
+  if (!q) { msg.innerHTML = '请输入股票代码或名称，例如 600519、茅台、招商银行。'; return; }
+  const matches = findStocks(q);
+  if (matches.length === 1) {
+    const r = SO.items[matches[0]];
+    msg.innerHTML = '已找到 <b>' + esc(r.name) + '（' + esc(r.symbol) + '）</b>：综合最优是 <b>' + esc((r.best || {}).label || '—') + '</b>，下面展示完整对比和历史模拟。';
+    resetTableFilter();
+    openStock(matches[0], true);
+    return;
+  }
+  if (matches.length > 1) {
+    msg.innerHTML = '找到 ' + matches.length + ' 只，请点一个：<div class="so-quick-matches">' +
+      matches.map(function (idx) {
+        const r = SO.items[idx];
+        return '<button type="button" class="so-quick-match" data-idx="' + idx + '">' + esc(r.name) + ' · ' + esc(r.symbol) + '</button>';
+      }).join('') + '</div>';
+    return;
+  }
+  const skipped = (SO.skipped || []).filter(function (x) {
+    return String(x.symbol) === q || String(x.name || '').toLowerCase().indexOf(q.toLowerCase()) >= 0;
+  });
+  if (skipped.length) {
+    const sk = skipped[0];
+    msg.innerHTML = '<b>' + esc(sk.name) + '（' + esc(sk.symbol) + '）</b> 在股票池里，但暂时不能回测：' + esc(sk.reason || '历史数据不足');
+    return;
+  }
+  msg.innerHTML = '当前股票池没有找到“' + esc(q) + '”。目前覆盖 ' + SO.items.length + ' 只有足够历史的 A 股，可以换代码或名称再试。';
+}
+
 document.getElementById('so-tbody').addEventListener('click', function (ev) {
   const tr = ev.target.closest('tr[data-idx]');
   if (!tr) return;
   const idx = parseInt(tr.getAttribute('data-idx'), 10);
-  if (state.open === idx) { state.open = null; renderDetail(null); } else { state.open = idx; renderDetail(idx); if (typeof simLoad === 'function' && document.getElementById('so-sim')) simLoad(idx, true); }
-  renderTable();
+  if (state.open === idx) { state.open = null; renderDetail(null); renderTable(); return; }
+  openStock(idx, true);
 });
 document.querySelectorAll('.so-tier-btn').forEach(function (b) {
   b.addEventListener('click', function () {
@@ -712,6 +839,34 @@ var sortEl = document.getElementById('so-sort');
 if (sortEl) sortEl.addEventListener('change', function () { state.sort = sortEl.value; renderTable(); });
 var beatEl = document.getElementById('so-beat');
 if (beatEl) beatEl.addEventListener('change', function () { state.beat = beatEl.checked; renderTable(); });
+var qi = document.getElementById('so-quick-input');
+var qb = document.getElementById('so-quick-btn');
+if (qi && qb) {
+  qb.addEventListener('click', runQuickSearch);
+  qi.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); runQuickSearch(); } });
+}
+var qm = document.getElementById('so-quick-msg');
+if (qm) qm.addEventListener('click', function (ev) {
+  const b = ev.target.closest('.so-quick-match');
+  if (!b) return;
+  const idx = parseInt(b.getAttribute('data-idx'), 10);
+  if (!isNaN(idx)) { resetTableFilter(); openStock(idx, true); }
+});
+var qc = document.getElementById('so-quick-chips');
+if (qc) {
+  ['600519', '600938', '601818', '601658', '000001', '600036'].forEach(function (sym) {
+    const hit = SO.items.find(function (r) { return String(r.symbol) === sym; });
+    if (!hit) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'so-quick-chip'; b.setAttribute('data-sym', sym);
+    b.textContent = hit.name + ' ' + sym;
+    b.addEventListener('click', function () {
+      if (qi) qi.value = sym;
+      runQuickSearch();
+    });
+    qc.appendChild(b);
+  });
+}
 document.querySelectorAll('.so-tier-btn').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-tier') === state.tier); });
 renderTable();
 if (SO.items.length) renderDetail(null);
@@ -747,45 +902,80 @@ def _compact_st(st: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _full_item(r: Dict[str, Any]) -> Dict[str, Any]:
+    best = r.get("best") or {}
+    br = r.get("best_return") or {}
+    bh = r.get("buy_hold") or {}
+    return {
+        "symbol": r.get("symbol"),
+        "name": r.get("name"),
+        "sector_name": r.get("sector_name"),
+        "report_href": r.get("report_href"),
+        "rating": r.get("rating"),
+        "overall_score": r.get("overall_score"),
+        "latest_price": r.get("latest_price"),
+        "latest_date": r.get("latest_date"),
+        "data": r.get("data"),
+        "trust": r.get("trust"),
+        "verdict": r.get("verdict"),
+        "best": {
+            "name": best.get("name"), "label": best.get("label"), "category": best.get("category"),
+            "params_text": best.get("params_text"), "oos": best.get("oos"), "score": best.get("score"),
+            "current": best.get("current"), "folds": best.get("folds") or [],
+            "curve": _downsample(best.get("curve") or [], 90),
+        },
+        "best_return": {
+            "name": br.get("name"), "label": br.get("label"),
+            "params_text": br.get("params_text"), "oos": br.get("oos"), "score": br.get("score"),
+            "current": br.get("current"),
+        },
+        "buy_hold": {
+            "label": bh.get("label"), "params_text": bh.get("params_text"),
+            "oos": bh.get("oos"), "score": bh.get("score"), "current": bh.get("current"),
+            "curve": _downsample(bh.get("curve") or [], 90),
+        },
+        "curve_dates": r.get("curve_dates") or [],
+        "strategies": [_compact_st(st) for st in (r.get("strategies") or [])],
+    }
+
+
+def _summary_item(it: Dict[str, Any]) -> Dict[str, Any]:
+    out = {k: v for k, v in it.items() if k not in ("strategies", "curve_dates")}
+    best = dict(it.get("best") or {})
+    best.pop("folds", None)
+    best.pop("curve", None)
+    bh = dict(it.get("buy_hold") or {})
+    bh.pop("curve", None)
+    out["best"] = best
+    out["best_return"] = dict(it.get("best_return") or {})
+    out["buy_hold"] = bh
+    return out
+
+
+def write_stock_opt_details(res: Dict[str, Any], out_root: Any) -> int:
+    import shutil
+    out_dir = Path(out_root) / "stock_opt_data"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for r in res.get("results") or []:
+        sym = str(r.get("symbol") or "")
+        if not sym:
+            continue
+        full = _full_item(r)
+        blob = json.dumps(full, ensure_ascii=False, separators=(",", ":"))
+        blob = blob.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        p = out_dir / f"{sym}.js"
+        p.write_text("window.SO_DETAILS=window.SO_DETAILS||{};window.SO_DETAILS[" + json.dumps(sym) + "]=" + blob + ";", encoding="utf-8")
+        count += 1
+    return count
+
+
 def _payload(res: Dict[str, Any]) -> Dict[str, Any]:
     items = []
     for r in res.get("results") or []:
-        best = r.get("best") or {}
-        br = r.get("best_return") or {}
-        bh = r.get("buy_hold") or {}
-        items.append(
-            {
-                "symbol": r.get("symbol"),
-                "name": r.get("name"),
-                "sector_name": r.get("sector_name"),
-                "report_href": r.get("report_href"),
-                "rating": r.get("rating"),
-                "overall_score": r.get("overall_score"),
-                "latest_price": r.get("latest_price"),
-                "latest_date": r.get("latest_date"),
-                "data": r.get("data"),
-                "trust": r.get("trust"),
-                "verdict": r.get("verdict"),
-                "best": {
-                    "name": best.get("name"), "label": best.get("label"), "category": best.get("category"),
-                    "params_text": best.get("params_text"), "oos": best.get("oos"), "score": best.get("score"),
-                    "current": best.get("current"), "folds": best.get("folds") or [],
-                    "curve": _downsample(best.get("curve") or [], 90),
-                },
-                "best_return": {
-                    "name": br.get("name"), "label": br.get("label"),
-                    "params_text": br.get("params_text"), "oos": br.get("oos"), "score": br.get("score"),
-                    "current": br.get("current"),
-                },
-                "buy_hold": {
-                    "label": bh.get("label"), "params_text": bh.get("params_text"),
-                    "oos": bh.get("oos"), "score": bh.get("score"), "current": bh.get("current"),
-                    "curve": _downsample(bh.get("curve") or [], 90),
-                },
-                "curve_dates": r.get("curve_dates") or [],
-                "strategies": [_compact_st(st) for st in (r.get("strategies") or [])],
-            }
-        )
+        items.append(_summary_item(_full_item(r)))
 
     results = res.get("results") or []
     order = (res.get("assumptions") or {}).get("strategy_order") or []
@@ -867,6 +1057,15 @@ def _payload(res: Dict[str, Any]) -> Dict[str, Any]:
         "assumptions": res.get("assumptions") or {},
         "strategy_meta": smeta,
         "aggregate": agg,
+        "detail_base": "stock_opt_data/",
+        "skipped": [
+            {
+                "symbol": s.get("symbol"),
+                "name": s.get("name"),
+                "reason": s.get("reason") or "上市时间较短，历史不足 840 个交易日，无法完成走步回测",
+            }
+            for s in (res.get("skipped") or [])
+        ],
     }
 
 
@@ -958,7 +1157,18 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
 <div class="cp-wrap">
   <div class="cp-h1">🎯 单股策略回测：每只股票用什么策略最好</div>
   <div class="cp-sub">10 类市场常用策略 · 逐股走步样本外回测 · 自动仓位 · 覆盖 {n} 只 A 股</div>
-  <p class="cp-lead">对每只 A 股分别回测 10 类常用策略，自动选出更适合它的做法；<b>无需输入仓位、做T次数或资金量</b>。先看下方动态模拟器，再按需展开规则说明。</p>
+  <p class="cp-lead">输入任意一只股票，系统立刻把它和 10 类常用策略逐一回测对比，自动选出更适合它的做法，并给出可播放、可拖动查看的历史模拟；<b>无需输入仓位、做T次数或资金量</b>。</p>
+  <div class="so-quick" id="so-quick">
+    <div class="so-quick-title">🔍 输入一只股票，马上看它最适合什么策略</div>
+    <div class="so-quick-sub">支持股票代码或名称，例如 600519、茅台、招商银行、中海油、光大银行、邮储银行。系统会回测 10 类策略，自动挑出综合最优，并生成可播放的历史模拟。</div>
+    <div class="so-quick-row">
+      <input id="so-quick-input" type="search" autocomplete="off" placeholder="输入股票代码或名称，比如 600519 或 招商银行" />
+      <button id="so-quick-btn" class="so-btn primary" type="button">开始回测</button>
+    </div>
+    <div id="so-quick-msg" class="so-quick-msg"></div>
+    <div id="so-quick-chips" class="so-quick-chips" aria-label="示例股票"></div>
+  </div>
+  <div id="so-detail" class="so-detail"><div class="so-hint">在上方输入股票代码或名称开始单股回测；也可以点下方任意一行「展开」，查看这只股票：全部 10 类策略的样本外对比、自动仓位、当前操作、逐折走步明细与净值曲线。</div></div>
   <details class="so-foldbox">
     <summary>规则与边界（点开查看：怎么测、仓位怎么来、结论怎么看）</summary>
     <div class="foldbody">
@@ -972,7 +1182,7 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
   </details>
 
   <div class="so-kpis">
-    <div class="so-kpi"><div class="k">回测覆盖</div><div class="v">{n} 只 A 股</div><div class="s">跳过 {sm.get('skipped') or 0} 只（{len(no_cache)} 只待补长历史）</div></div>
+    <div class="so-kpi"><div class="k">回测覆盖</div><div class="v">{n} 只 A 股</div><div class="s">跳过 {sm.get('skipped') or 0} 只（历史不足 840 个交易日）</div></div>
     <div class="so-kpi"><div class="k">A 类 · 高可信优先</div><div class="v" style="color:#166534;">{a_cnt} 只</div><div class="s">B 类 {b_cnt} 只 · C 类 {c_cnt} 只</div></div>
     <div class="so-kpi"><div class="k">A 类跑赢买入持有</div><div class="v">{sm.get('a_beat_score')} / {a_cnt}</div><div class="s">按综合分；年化跑赢 {sm.get('a_beat_ann')} / {a_cnt} 只</div></div>
     <div class="so-kpi"><div class="k">A 类样本外年化中位数</div><div class="v">{_pct_txt(sm.get('a_best_ann_median'))}</div><div class="s">综合最优；同期买入持有中位 {_pct_txt(sm.get('a_bh_ann_median'))}</div></div>
@@ -1066,14 +1276,13 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
       </tr></thead>
       <tbody id="so-tbody"><tr><td colspan="7"><div class="so-empty">加载中…</div></td></tr></tbody>
     </table></div>
-    <div id="so-detail" class="so-detail"><div class="so-hint">点任意一行「展开」，查看这只股票：全部 10 类策略的样本外对比、自动仓位、当前操作、逐折走步明细与净值曲线。</div></div>
   </div>
 
   <div class="cp-2col" style="margin-top:18px;">
     <div class="cp-box"><h4>🧠 三、方法与为什么可信</h4>
       <ul class="sc-risk-list">
         <li><b>先调研再回测：</b>策略来自公开研究与经典规则（均线趋势研报、海龟交易原版规则、Jegadeesh &amp; Titman 动量、AQR 价值/动量/质量、A 股反转强于动量、RSI/布林均值回归、ATR 网格做T等），不是凭空捏造参数。</li>
-        <li><b>逐股独立计算：</b>每只股票用自己的长历史日线、自己的波动率和 ATR 自动定仓；同一套规则在 99 只股票上分别走步验证，再横向汇总“哪类办法在哪些股票胜出”。</li>
+        <li><b>逐股独立计算：</b>每只股票用自己的长历史日线、自己的波动率和 ATR 自动定仓；同一套规则在 {n} 只股票上分别走步验证，再横向汇总“哪类办法在哪些股票胜出”。</li>
         <li><b>走步样本外：</b>预热 280 日后，每折用前 500 个交易日（约 2 年）为每个策略族挑参数，再在随后 250 个交易日（约 1 年）做样本外测试，滚动向前拼接；买入持有与定投按同一段样本外区间连续回测作为基准。</li>
         <li><b>无前视：</b>信号只用当天收盘及之前数据，下一交易日开盘成交；A 股 T+1（次日开盘可卖）；双边成本 0.14%；停牌/无效行剔除；闲置现金年化 1.5%。</li>
         <li><b>结论不替你拍脑袋：</b>同时给出综合最优（风险调整）与收益最高（纯收益），并把 10 类策略的指标、当前信号、触发价/止损价全部摊开；若综合最优就是买入持有，页面会直接说明。</li>
@@ -1097,7 +1306,7 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
       <li><b>数据与生成时间：</b>baostock 前复权日线有延迟或个别缺口，页面生成时间 {_esc(updated_at or '')}；结果以生成时缓存为准，不构成投资建议。</li>
     </ol></div>
 
-  <div class="cp-foot">数据来源：baostock 前复权日线长历史缓存（.cache/long_kline/）+ 本地逐股多策略走步回测缓存（.cache/stock_opt/）；页面由本地量化引擎生成，生成时间 {_esc(updated_at or '')}。共回测 {n} 只 A 股（A {a_cnt} / B {b_cnt} / C {c_cnt}），跳过 {sm.get('skipped') or 0} 只。历史回测不构成投资建议。</div>
+  <div class="cp-foot">数据来源：baostock / 新浪证券前复权日线长历史缓存（.cache/long_kline/）+ 本地逐股多策略走步回测缓存（.cache/stock_opt/）；页面由本地量化引擎生成，生成时间 {_esc(updated_at or '')}。共回测 {n} 只 A 股（A {a_cnt} / B {b_cnt} / C {c_cnt}），跳过 {sm.get('skipped') or 0} 只。历史回测不构成投资建议。</div>
 </div>
 <script>{js}</script>
 """
