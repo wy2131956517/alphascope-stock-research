@@ -61,7 +61,7 @@ a{color:inherit;text-decoration:none}
   background:color-mix(in srgb,var(--bg) 86%,transparent);
   border-bottom:1px solid var(--line);
 }
-.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.topbar-in{max-width:1260px;margin:0 auto;padding:10px 22px 8px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
 .brand-mark{
   width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
@@ -72,6 +72,17 @@ a{color:inherit;text-decoration:none}
   border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
 }
 .back-btn:hover{border-color:var(--brand);color:var(--brand)}
+/* 统一功能导航：所有子页面共用，避免来回返回首页找入口 */
+.subnav{border-top:1px solid var(--line-soft);background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.subnav-in{max-width:1260px;margin:0 auto;padding:7px 22px;display:flex;align-items:center;gap:12px;overflow-x:auto;scrollbar-width:none}
+.subnav-in::-webkit-scrollbar{display:none}
+.subnav-group{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;flex:0 0 auto}
+.subnav-k{font-size:10.5px;font-weight:800;color:var(--muted-2);margin-right:3px;letter-spacing:.04em}
+.subnav a{display:inline-block;font-size:12px;font-weight:700;color:var(--muted);padding:4px 8px;border-radius:7px;line-height:1.4;transition:all .12s}
+.subnav a:hover{background:var(--surface-2);color:var(--ink)}
+.subnav a.on{background:var(--brand-soft);color:var(--brand);font-weight:800}
+.subnav-sep{width:1px;height:14px;background:var(--line);flex:0 0 auto}
+@media(max-width:760px){.topbar-in{padding:9px 14px 7px}.subnav-in{padding:6px 14px;gap:8px}}
 
 /* 详情页 Hero */
 .hero{
@@ -457,14 +468,63 @@ def _page(title: str, body: str, sector_color: str = "#2563eb") -> str:
 </html>"""
 
 
+_NAV_GROUPS = [
+    ("选股", [("screener.html", "条件筛选", "screener"), ("strategies.html", "选股策略库", "strategies"), ("horizons.html", "三视角评分", "horizons")]),
+    ("单股", [("stock_opt.html", "策略回测", "stock_opt"), ("stock_calc.html", "建仓做T", "stock_calc")]),
+    ("组合", [("capital.html", "3000万方案", "capital"), ("portfolio.html", "组合风险", "portfolio"), ("lhb.html", "龙虎榜", "lhb")]),
+    ("研究", [("optimizer.html", "因子验证", "optimizer"), ("history.html", "历史复盘", "history"), ("sectors/index.html", "板块研究", "sectors"), ("index.html", "工作台", "index")]),
+]
+
+
+def _nav_key(subtitle: str) -> str:
+    s = subtitle or ""
+    if "单股策略" in s:
+        return "stock_opt"
+    if "单股建仓" in s or "单股计算" in s:
+        return "stock_calc"
+    if "3000" in s or "大资金建仓" in s:
+        return "capital"
+    if "龙虎榜" in s:
+        return "lhb"
+    if "历史复盘" in s:
+        return "history"
+    if "三视角" in s:
+        return "horizons"
+    if "筛选器" in s:
+        return "screener"
+    if "组合风险" in s:
+        return "portfolio"
+    if "策略优化" in s or "因子验证" in s or "因子有效性" in s:
+        return "optimizer"
+    if "策略实验室" in s or "选股策略" in s:
+        return "strategies"
+    if "板块" in s:
+        return "sectors"
+    return ""
+
+
 def _header(back_href: str, back_text: str, subtitle: str) -> str:
+    prefix = "../" if back_href.startswith("../") else ""
+    key = _nav_key(subtitle)
+    groups = []
+    for gi, (label, items) in enumerate(_NAV_GROUPS):
+        link_parts = []
+        for href, text, k in items:
+            cls = ' class="on"' if k == key else ""
+            link_parts.append(f'<a href="{prefix}{href}"{cls}>{text}</a>')
+        links = "".join(link_parts)
+        groups.append(f'<span class="subnav-group"><span class="subnav-k">{_esc(label)}</span>{links}</span>')
+        if gi < len(_NAV_GROUPS) - 1:
+            groups.append('<span class="subnav-sep"></span>')
+    subnav = '<nav class="subnav" aria-label="功能导航"><div class="subnav-in">' + "".join(groups) + "</div></nav>"
     return f"""<header class="topbar">
   <div class="topbar-in">
-    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
-    <span class="muted" style="font-size:12.5px;font-weight:600;">{_esc(subtitle)}</span>
+    <div class="brand"><a href="{_esc(back_href)}" style="display:flex;align-items:center;gap:9px;"><span class="brand-mark">A</span>AlphaScope</a></div>
+    <span class="muted" style="font-size:12.5px;font-weight:700;">{_esc(subtitle)}</span>
     <a class="back-btn" href="{_esc(back_href)}">← {_esc(back_text)}</a>
     <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
   </div>
+  {subnav}
 </header>"""
 
 

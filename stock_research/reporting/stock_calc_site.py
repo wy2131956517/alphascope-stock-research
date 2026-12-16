@@ -582,11 +582,11 @@ def _all_table_rows(plans: List[Dict[str, Any]]) -> str:
 def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
     if not res.get("ok"):
         body = f"""
-{_header("index.html", "返回首页", "单股建仓与做T计算器")}
+{_header("index.html", "返回首页", "单股建仓与做T")}
 <style>{_EXTRA_CSS}{_SC_CSS}</style>
-<div class="cp-wrap"><div class="cp-h1">🧮 单股建仓与做T计算器</div>
+<div class="cp-wrap"><div class="cp-h1">🧮 单股建仓与做T</div>
 <div class="cp-warn">计算失败：{_esc(str(res.get('reason') or '股票池为空或缺少最新研报'))}。请先确认 reports/ 与 docs/manifest.json 已生成。</div></div>"""
-        return _page("单股建仓与做T计算器 · AlphaScope", body, "#0f766e")
+        return _page("单股建仓与做T · AlphaScope", body, "#0f766e")
 
     plans = res.get("plans") or []
     payload = _payload(res)
@@ -613,10 +613,10 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
     )
 
     body = f"""
-{_header("index.html", "返回首页", "单股建仓与做T计算器 · 自选股全市场")}
+{_header("index.html", "返回首页", "单股建仓与做T")}
 <style>{_EXTRA_CSS}{_SC_CSS}</style>
 <div class="cp-wrap">
-  <div class="cp-h1">🧮 单股建仓与做T计算器</div>
+  <div class="cp-h1">🧮 单股建仓与做T</div>
   <div class="cp-sub">自选股全市场 · 共 {n} 只（{mk_summary}）{fail_note} · 每只单独按最新研报与日线统计计算 · 同一套规则可复用</div>
   <p class="cp-lead">不再只算固定四只或只看 A 股：自选股里每一只（A 股、港股、美股）都在下方单独列出一条计划。在上方选任意一只股票，<b>仓位、做T次数等参数全部自动计算、无需手填</b>（总资金 3000 万组合基准、单票 ≤20% 封顶、做T次数 = 该股历史双向触格频率 × 0.5、单次动用底仓 10%），页面会用<b>与四只组合完全相同的一套规则</b>，单独算出这只股的：可买多少手/股、分批建仓价位与数量、做T正T/反T价位与单次净收益、股息/做T/现金利息的防守收益、距 10% 年化目标还差多少、止损位与最大亏损。港股按港交所每手股数（如腾讯 100 股、中海油 1000 股）、T+0、成本约 0.25%；美股 1 股起、T+0、成本约 0.06%；价格保持本地币种（港元/美元），预算与金额按实时汇率折成人民币统一比较。下方表格支持按市场筛选与搜索，点「算一算」可载入，也可用链接直接打开例如 <b>?symbol=600519</b> 或 <b>?symbol=00700</b>。</p>
   <div class="cp-warn">⚠ 诚实边界：没有任何策略能「确保不亏损」。单股计划的纪律是：<b>只在买入区/回踩分批挂条件单</b>、<b>单票不超过总资金 20%</b>、<b>收盘跌破止损先减半、3 日不收回清仓</b>、<b>做T只用底仓一小部分且必须覆盖来回成本</b>、<b>目标价与股息率不是承诺</b>。本页是量化规则与执行纪律，不构成投资建议。</div>
@@ -680,4 +680,4 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
 </div>
 <script>{js}</script>
 """
-    return _page("单股建仓与做T计算器 · AlphaScope", body, "#0f766e")
+    return _page("单股建仓与做T · AlphaScope", body, "#0f766e")

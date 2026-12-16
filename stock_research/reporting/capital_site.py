@@ -1,7 +1,8 @@
-"""大资金建仓与做T策略页面（capital.html）。
+"""3000 万组合方案页面（capital.html）。
 
-把 `strategies/capital_plan.py` 算出的建仓梯子、做T价位、股息/做T收益预算、
-保本纪律渲染为静态页，并附带一个纯前端参数计算器（改总资金/仓位/做T次数即时重算）。
+把 `strategies/capital_plan.py` 算出的四股组合建仓梯子、做T价位、股息/做T收益预算、
+保本纪律渲染为静态页。页面只展示固定组合方案，不再重复提供手动调参计算器
+（单股计算与自动参数见 stock_calc.html）。
 """
 
 from __future__ import annotations
@@ -475,45 +476,28 @@ def _risk_section(rep: Dict[str, Any]) -> str:
 
 def render_capital_page(rep: Dict[str, Any], updated_at: str = "") -> str:
     if not rep.get("ok"):
-        body = _header("index.html", "返回首页", "大资金建仓与做T策略") + f"""
+        body = _header("index.html", "返回首页", "3000万组合方案") + f"""
 <style>{_EXTRA_CSS}</style>
-<div class="cp-wrap"><div class="cp-h1">🏦 3000 万建仓与做T策略</div>
+<div class="cp-wrap"><div class="cp-h1">🏦 3000 万组合方案</div>
 <div class="cp-warn">建仓计划生成失败：{_esc(str(rep.get('reason') or '未知原因'))}。请确认 reports/ 下四只标的最新研报存在后重建。</div></div>"""
-        return _page("大资金建仓与做T策略 · AlphaScope", body, "#b45309")
+        return _page("3000万组合方案 · AlphaScope", body, "#b45309")
 
     s = rep["summary"]
-    cp_js = {
-        "max_weight_pct": rep["assumptions"]["max_weight_pct"],
-        "target_annual_pct": rep["assumptions"]["target_annual_pct"],
-        "t_atr_k": rep["assumptions"]["t_atr_k"],
-        "t_position_frac": rep["assumptions"]["t_position_frac"],
-        "cost_rate": round(rep["assumptions"]["cost_rate_pct"] / 100.0, 5),
-        "cash_yield_pct": rep["assumptions"]["cash_yield_pct"],
-        "stocks": [
-            {
-                "symbol": p["symbol"], "name": p["name"], "price": p["price"], "atr14": p["atr14"],
-                "dividend_yield_pct": p["dividend_yield_pct"],
-            }
-            for p in rep["stocks"]
-        ],
-    }
     cards = "".join(_stock_card(p) for p in rep["stocks"])
-    js = _ALL_JS.replace("__CP__", json.dumps(cp_js, ensure_ascii=False))
 
     body = f"""
-{_header("index.html", "返回首页", "大资金建仓与做T策略 · 3000 万")}
+{_header("index.html", "返回首页", "3000万组合方案")}
 <style>{_EXTRA_CSS}</style>
 <div class="cp-wrap">
-  <div class="cp-h1">🏦 3000 万建仓与做T策略</div>
+  <div class="cp-h1">🏦 3000 万组合方案</div>
   <div class="cp-sub">贵州茅台 · 中国海油 · 光大银行 · 邮储银行　｜　单票上限 20%（600 万）　｜　目标年化 10%（300 万）　｜　分红再投资　｜　底仓做T增强</div>
-  <p class="cp-lead">这一页回答三件事：<b>怎么建仓</b>（总资金 3000 万，四只各 20% = 600 万，整手算好股数，剩 20% 留现金垫，分 3 批挂条件单等回踩）、<b>什么时候买</b>（日内 14:45 收盘确认 + 20 个交易日节奏 + 历史回踩概率）、<b>什么价位做T</b>（每只给出按 0.4×ATR 算好的正T买/卖价与反T卖/回补价、单次股数与净收益）。底部还有一个参数计算器：改总资金、单只仓位、每月做T次数，金额即时重算。</p>
-  <a class="cp-nm" href="stock_calc.html" style="display:inline-block;margin:2px 0 4px;font-size:12.5px;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:5px 12px;text-decoration:none;">🔍 不只这四只：自选股全部（A股+港股+美股）单股建仓与做T计算器 ›</a>
+  <p class="cp-lead">这一页是固定四股组合的完整执行方案，回答三件事：<b>怎么建仓</b>（总资金 3000 万，四只各 20% = 600 万，整手算好股数，剩 20% 留现金垫，分 3 批挂条件单等回踩）、<b>什么时候买</b>（日内 14:45 收盘确认 + 20 个交易日节奏 + 历史回踩概率）、<b>什么价位做T</b>（按 0.4×ATR 算好的正T买/卖价与反T卖/回补价、单次股数与净收益）。</p>
+  <a class="cp-nm" href="stock_calc.html" style="display:inline-block;margin:2px 0 4px;font-size:12.5px;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:5px 12px;text-decoration:none;">🔍 想看全部自选股的单股计划？进入单股建仓与做T ›</a>
   <div class="cp-warn">⚠ 关于「确保持有期间不发生亏损」：没有任何策略能绝对保证不亏。本页把它落成四道纪律：<b>分批低吸不追高</b>（等回踩，不一次买满）＋<b>永远留 ≥20% 现金垫</b>（最多只投 80%）＋<b>单票 −4.5% 止损 + 组合回撤熔断</b>＋<b>用股息/现金利息/做T 攒安全垫</b>（中性情景年防守收益约 {_wan(rep['t_scenarios'][1]['defensive'])} 万，足以覆盖一次全部止损的 {_wan(s['max_stop_loss'])} 万）。做不到绝对不亏，但能做到「亏得有限、赚得可拆解」。</div>
   {_kpis(rep)}
-  {_calc_panel(rep)}
 
   <div class="cp-h2" style="--c:#7c3aed;"><span class="bar"></span>📋 建仓总表<span class="tag">四只各 20% · 整手取整 · 现价口径</span></div>
-  <p class="cp-note">为什么四只各 20%：用户约束是单只不超过 20%（600 万），四只都顶格刚好投出 80% = 2400 万，剩下 20% = 600 万现金垫拿来做T弹药和防回撤。如果你想只选光大或只选邮储，在上面的计算器把另一只改成 0 即可（现金会自动升到 40%）。</p>
+  <p class="cp-note">四只各 20% 是本方案的基准分配：四只顶格刚好投出 80% = 2400 万，剩下 20% = 600 万现金垫拿来做T弹药和防回撤。若只想研究其中一只，请到「单股建仓与做T」页选择对应股票。</p>
   {_overview_table(rep)}
 
   <div class="cp-h2" style="--c:#b45309;"><span class="bar"></span>🎯 每只标的的执行卡<span class="tag">分批买点 · 止损 · 做T价位</span></div>
@@ -527,6 +511,5 @@ def render_capital_page(rep: Dict[str, Any], updated_at: str = "") -> str:
 
   <div class="cp-foot">数据来源：本地 reports/ 最新一期研报（{_esc(str(rep.get('generated_from') or ''))}）与 .cache 日线（380 个交易日）；价位/止损/目标价取自研报 action_plan / technical，做T格子与回踩概率由日线统计计算。页面生成时间 {_esc(updated_at or '')}。<br>本页为量化规则与执行纪律说明，不构成投资建议；所有价格、股息率、目标价均会随行情与财报变化，请以最新数据为准。</div>
 </div>
-<script>{js}</script>
 """
-    return _page("大资金建仓与做T策略 · AlphaScope", body, "#b45309")
+    return _page("3000万组合方案 · AlphaScope", body, "#b45309")

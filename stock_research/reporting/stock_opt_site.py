@@ -546,12 +546,12 @@ def _agg_table(agg: List[Dict[str, Any]]) -> str:
 def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
     if not res.get("ok"):
         body = f"""
-{_header("index.html", "返回首页", "单股策略实验室")}
+{_header("index.html", "返回首页", "单股策略回测")}
 <style>{_EXTRA_CSS}{_SO_CSS}</style>
-<div class="cp-wrap"><div class="cp-h1">🎯 单股策略实验室：每只股票什么办法最好</div>
+<div class="cp-wrap"><div class="cp-h1">🎯 单股策略回测：每只股票用什么策略最好</div>
 <div class="cp-warn">暂未生成回测结果：{_esc(str(res.get('reason') or '缺少长历史日线数据，请先运行 fetch_long_kline.py 拉取 .cache/long_kline/'))}。</div>
 <div class="cp-box" style="margin-top:12px;"><h4>怎么恢复</h4><div class="cp-sub" style="line-height:1.9;">1）运行 <code>python fetch_long_kline.py</code> 拉取全部 A 股前复权长历史日线；<br>2）运行 <code>python -m stock_research.strategies.per_stock_opt --jobs 6 --refresh</code> 预计算逐股结果；<br>3）运行 <code>python build_site.py</code> 重建页面。</div></div></div>"""
-        return _page("单股策略实验室 · AlphaScope", body, "#0f766e")
+        return _page("单股策略回测 · AlphaScope", body, "#0f766e")
 
     payload = _payload(res)
     sm = payload["summary"]
@@ -589,14 +589,18 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
     )
 
     body = f"""
-{_header("index.html", "返回首页", "单股策略实验室")}
+{_header("index.html", "返回首页", "单股策略回测")}
 <style>{_EXTRA_CSS}{_SO_CSS}</style>
 <div class="cp-wrap">
-  <div class="cp-h1">🎯 单股策略实验室：每只股票什么办法最好</div>
-  <div class="cp-sub">先调研市场常用策略 → 再对每只 A 股逐一走步回测 → 自动选出该股综合最优与收益最高策略 · 覆盖 {n} 只 A 股</div>
-  <p class="cp-lead">本页回答的是：<b>对每一只股票，用什么办法操作最合适？</b>我们先调研并规则化了 10 类市场上真实存在、被验证过的价量策略（买入持有、波动率目标持有、双均线趋势、海龟/唐奇安突破、时序动量、MACD 金叉、上升趋势回踩、超跌均值回归、ATR 网格波段做T、12个月分批定投），然后对每只 A 股分别做走步（walk-forward）样本外检验，最后总结每只股票「综合最优」和「收益最高」的办法。<b>页面不需要你输入仓位、做T次数、资金量</b>：每个策略的仓位都按该股实际波动自动计算——趋势/动量类用「目标年化波动 20% ÷ 近60日实际波动」，突破/回踩/均值回归类用「单笔风险 2% ÷ (2×ATR)」，ATR 网格做T按策略内固定的 50% 底仓 + 50% 机动仓自动触发。信号只用当天收盘及之前数据，次日开盘成交，A 股 T+1，双边成本 0.14%，闲置现金按年化 1.5% 计息。</p>
-
-  <div class="cp-warn">⚠ 诚实边界：<b>历史回测不等于未来收益</b>。走步验证比“全样本挑最优”更可信，但仍只是历史规律；日线无法还原盘中滑点、涨跌停封板与停牌复牌；做T按日线收盘触发、次日开盘成交保守近似（不假设同日高抛低吸）。<b>综合最优</b>按「样本外年化 − 0.5×|最大回撤|」评分，并要求平均仓位 ≥25%、至少调仓 1 次，避免靠长期空仓压低回撤取巧；<b>收益最高</b>只看样本外年化，不约束回撤。<b>价值/质量/红利因子</b>长期有效但需要历史 point-in-time 财务数据，本地目前只有当前财务快照，为避免前视偏差暂不放进历史回测，只在策略调研里保留说明。可信度：A 类优先（历史 ≥5 年、日均成交额 ≥3 亿、近 3 年无 ST 且停牌 ≤10 行、走步 ≥2 折）；B/C 只作参考。</div>
+  <div class="cp-h1">🎯 单股策略回测：每只股票用什么策略最好</div>
+  <div class="cp-sub">10 类市场常用策略 · 逐股走步样本外回测 · 自动仓位 · 覆盖 {n} 只 A 股</div>
+  <p class="cp-lead">同一只股票，不同策略的结果可能相差很大。本页对每只 A 股分别回测 10 类常用策略，并自动选出更适合它的做法。<b>你不需要输入仓位、做T次数或资金量。</b></p>
+  <div class="so-concl">
+    <div class="c"><b>① 怎么测</b><br>每类策略先在历史训练窗选参数，再到之后没见过的区间验证，滚动拼接；信号只用当天收盘前数据，次日开盘成交。</div>
+    <div class="c"><b>② 仓位怎么来</b><br>趋势/动量类按波动率目标自动定仓；突破、回踩、均值回归按单笔风险预算；ATR 网格自动 50% 底仓 + 50% 机动仓。</div>
+    <div class="c"><b>③ 结论怎么看</b><br><b>综合最优</b> = 风险调整后更稳；<b>收益最高</b> = 只看年化。先看综合分是否跑赢买入持有，再看是否适合自己。</div>
+  </div>
+  <div class="cp-warn">⚠ <b>先看边界：</b>历史回测不等于未来收益；日线无法还原盘中滑点、涨跌停封板与停牌复牌；做T按“收盘触发、次日开盘成交”保守近似，不假设同日高抛低吸。<b>综合最优</b>按「样本外年化 − 0.5×|最大回撤|」评分，并要求平均仓位 ≥25%、至少调仓 1 次，避免长期空仓取巧；<b>收益最高</b>只看样本外年化。价值/质量/红利因子因缺少历史 point-in-time 财务数据暂未纳入回测。可信度分级：A 类优先（历史 ≥5 年、日均成交额 ≥3 亿、近 3 年无 ST、走步 ≥2 折），B/C 仅作参考。</div>
 
   <div class="so-kpis">
     <div class="so-kpi"><div class="k">回测覆盖</div><div class="v">{n} 只 A 股</div><div class="s">跳过 {sm.get('skipped') or 0} 只（{len(no_cache)} 只待补长历史）</div></div>
@@ -695,4 +699,4 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
 </div>
 <script>{js}</script>
 """
-    return _page("单股策略实验室 · AlphaScope", body, "#0f766e")
+    return _page("单股策略回测 · AlphaScope", body, "#0f766e")

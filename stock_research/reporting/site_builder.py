@@ -1398,22 +1398,61 @@ def _render_portal_index(
           <div class="muted" style="font-size:12.5px;margin-top:4px;">按驱动因子归并的同源板块，点开即看该行业的驱动指标、分析框架与估值口径。</div>
         </div>
         <a class="go-btn" href="sectors/index.html">打开完整板块总览 ›</a>
-        <a class="go-btn" href="portfolio.html">组合风险 ›</a>
-        <a class="go-btn" href="screener.html">筛选器 ›</a>
-        <a class="go-btn" href="strategies.html">策略实验室 ›</a>
-        <a class="go-btn" href="horizons.html">三视角评分 ›</a>
-        <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
-        <a class="go-btn" href="capital.html">3000万建仓做T ›</a>
-        <a class="go-btn" href="stock_calc.html">单股计算（全市场） ›</a>
-  <a class="go-btn" href="stock_opt.html">单股策略最优回测 ›</a>
-        <a class="go-btn" href="lhb.html">龙虎榜跟单模拟 ›</a>
-        <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
     </section>
-  </div>
+  </div>"""
 
-  """
+    tool_groups = [
+        ("选股", "先找出值得继续研究的股票", "🔎", [
+            ("screener.html", "条件筛选器", "按估值、质量、股息、技术等条件逐项筛选；先给预设，再按需要微调。"),
+            ("strategies.html", "选股策略库", "把常见选股思路整理成规则，看当前命中名单和历史表现。"),
+            ("horizons.html", "三视角评分", "短线、中线、长线分开打分，避免用一个总分回答所有问题。"),
+        ]),
+        ("单股", "一只股票具体怎么买、怎么卖", "🎯", [
+            ("stock_opt.html", "单股策略回测", "对每只股票逐一测试 10 类策略，直接回答：这只股票用什么办法更合适。"),
+            ("stock_calc.html", "建仓与做T", "全市场单股计划：分批买入区、止损位、做T价位全部自动计算。"),
+        ]),
+        ("组合", "多只股票怎么分配、怎么模拟", "💼", [
+            ("capital.html", "3000万组合方案", "贵州茅台 / 中国海油 / 光大银行 / 邮储银行的四股组合建仓与纪律说明。"),
+            ("portfolio.html", "组合风险", "查看集中度、行业暴露、波动与回撤，判断当前组合是否过于单一。"),
+            ("lhb.html", "龙虎榜跟单模拟", "按普通投资者能成交的时间，模拟龙虎榜席位跟单是否真的有效。"),
+        ]),
+        ("研究", "验证规则有没有用，回看历史判断", "🧪", [
+            ("optimizer.html", "因子有效性验证", "用点时间回测检验哪些因子和规则真正有预测力，附三套目标方案。"),
+            ("history.html", "历史复盘", "按日期回看当时的评分、建议和后续表现，检查模型有没有进步。"),
+        ]),
+    ]
+
+    def _tool_card(href, title, desc, tag):
+        return (
+            f'<a class="cmp-card" href="{href}" style="gap:8px;">'
+            f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'
+            f'<span class="pill pill-blue">{tag}</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div>'
+            f'<div class="cmp-title" style="font-size:15px;">{title}</div>'
+            f'<div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">{desc}</div>'
+            f'</a>'
+        )
+
+    tools_html = ""
+    for gname, gdesc, gicon, items in tool_groups:
+        cards = "".join(_tool_card(href, title, desc, gname) for href, title, desc in items)
+        tools_html += (
+            f'<div class="tools-group">'
+            f'<div class="tools-group-head"><span class="tools-icon">{gicon}</span>'
+            f'<span class="tools-group-title">{gname}</span>'
+            f'<span class="muted" style="font-size:12px;">{gdesc}</span></div>'
+            f'<div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;">{cards}</div>'
+            f'</div>'
+        )
+
+    tools_panel = f"""<div id="pp-tools" class="ppanel">
+    <section class="panel" style="margin-top:14px;">
+      <div style="font-size:18px;font-weight:800;">🧰 投研工具</div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">按使用顺序分为四组：<b>选股 → 单股 → 组合 → 研究</b>。每项功能只保留一个入口，避免重复按钮和相似名称。</div>
+      {tools_html}
+    </section>
+  </div>"""
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1504,7 +1543,8 @@ body.dark .topbar {{ background: rgba(17,24,39,0.9); }}
   display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900;
   box-shadow: 0 2px 6px rgba(37,99,235,0.28);
 }}
-.nav-tabs {{ display: flex; align-items: center; gap: 2px; }}
+.nav-tabs {{ display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }}
+.nav-tabs::-webkit-scrollbar {{ display: none; }}
 .ntab {{
   border: none; background: transparent; color: var(--muted); font-family: inherit;
   font-size: 13.5px; font-weight: 600; padding: 7px 12px; border-radius: 8px;
@@ -1568,6 +1608,10 @@ body.dark .seg-item.active {{ background: var(--brand); color: #fff; }}
 
 .ppanel {{ display: none; }}
 .ppanel.active {{ display: block; }}
+.tools-group {{ margin-top:18px; }}
+.tools-group-head {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }}
+.tools-icon {{ width: 24px; height: 24px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft); font-size: 13px; }}
+.tools-group-title {{ font-size: 14px; font-weight: 800; color: var(--ink); }}
 
 /* 3. 克制清晰的筛选控制带（无重复、层级分明） */
 .filter-bar {{
@@ -1869,18 +1913,19 @@ table.fin-table tbody td.center {{ text-align: center; }}
         <button class="ntab" data-ptab="analyze">🔍 即时诊股</button>
         <button class="ntab" data-ptab="pk">⚖️ 多股PK <span id="pk-badge" class="ah-tag" style="margin-left:3px;display:none;">0</span></button>
         <button class="ntab" data-ptab="quad">质量×估值</button>
+        <button class="ntab" data-ptab="tools">🧰 投研工具</button>
         <button class="ntab" data-ptab="sector">🧭 板块研究</button>
       </nav>
     </div>
 
     <div class="tb-search">
       <span class="tb-search-ic">🔍</span>
-      <input id="search-box" type="search" placeholder="搜索 股名 / 代码 / 领域 / K线 / MACD" />
+      <input id="search-box" type="search" placeholder="筛选当前自选池：股名 / 代码 / 领域" title="只筛选下方自选看盘列表；要查池外任意股票请用右侧「全市场诊股」" />
       <span class="tb-kbd">/</span>
     </div>
 
     <div class="tb-actions">
-      <button id="gs-open" class="icon-btn" type="button" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 全市场搜索</button>
+      <button id="gs-open" class="icon-btn" type="button" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 全市场诊股</button>
       <button id="live-toggle" class="icon-btn" type="button" title="每15秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
       <button id="live-refresh" class="icon-btn" type="button" title="立即刷新最新实盘股价">🔄</button>
       <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
@@ -1893,6 +1938,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
 </header>
 
 <main class="wrap">
+  {tools_panel}
   {sector_panel}
   <!-- 面板 1：自选看盘主工作台 -->
   <div id="pp-stocks" class="ppanel active">

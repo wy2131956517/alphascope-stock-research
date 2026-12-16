@@ -369,11 +369,11 @@ def _market_table(rep: Dict[str, Any]) -> str:
 
 def render_optimizer_page(rep: Dict[str, Any], updated_at: str = "") -> str:
     if not rep.get("ok"):
-        body = _header("index.html", "返回首页", "策略优化实验室") + f"""
+        body = _header("index.html", "返回首页", "因子有效性验证") + f"""
 <style>{_EXTRA_CSS}</style>
-<div class="op-wrap"><div class="op-h1">🧪 策略优化实验室</div>
+<div class="op-wrap"><div class="op-h1">🧪 因子有效性验证</div>
 <div class="op-warn">回测明细不可用：{_esc(str(rep.get('reason') or '未知原因'))}。请先运行 backtest_scores.py 生成 backtest/latest.json 后再重建站点。</div></div>"""
-        return _page("策略优化实验室 · AlphaScope", body, "#0d9488")
+        return _page("因子有效性验证 · AlphaScope", body, "#0d9488")
 
     objectives = rep.get("objectives") or []
     colors = [("#dc2626", "#fee2e2"), ("#2563eb", "#dbeafe"), ("#059669", "#d1fae5")]
@@ -388,11 +388,11 @@ def render_optimizer_page(rep: Dict[str, Any], updated_at: str = "") -> str:
     )
     caveats = "".join(f"<li>{_esc(x)}</li>" for x in (rep.get("caveats") or []))
 
-    body = _header("index.html", "返回首页", "策略优化实验室 · 收益 / 胜率 / 长期") + f"""
+    body = _header("index.html", "返回首页", "因子有效性验证 · 收益 / 胜率 / 长期") + f"""
 <style>{_EXTRA_CSS}</style>
 <div class="op-wrap">
-  <div class="op-h1">🧪 策略优化实验室</div>
-  <div class="op-sub">用「点时间」真实回测回答三件事：收益最大怎么配、胜率最大怎么配、长期投资怎么配</div>
+  <div class="op-h1">🧪 因子有效性验证</div>
+  <div class="op-sub">用点时间回测回答三件事：哪些因子有效、收益/胜率/长期三套方案怎么配</div>
   <p class="op-lead">页面里的每一个数字，都来自本地回测明细：在 2025-09-01 → 2026-12-14 的 63 个检查点上，站在当天只用当时已公开的数据给每只股票打分，再记录之后 5/10/20/60/120 个交易日的真实涨跌。所以它不是在「用今天的财务数据去预测过去」，而是「当时能看到的东西，后来到底灵不灵」。<b>所有结论都是样本内统计，是筛选规则的依据，不是收益承诺。</b></p>
   <div class="op-warn">⚠ 先说清楚边界：样本只有约 15 个月；检查点每 5 个交易日一个，20/60/120 日的前瞻窗口高度重叠（120 日真正独立的窗口只有 2 段）；没有计交易成本、冲击成本与涨跌停约束；池子是自选池不是全市场。页面底部「口径与局限」把每一条都写明了，看结论前请先看它。</div>
   {_kpis(rep)}
@@ -430,4 +430,4 @@ def render_optimizer_page(rep: Dict[str, Any], updated_at: str = "") -> str:
   <div class="op-foot">数据源：本地 backtest/latest.json（点时间回测明细，{_esc(str((rep.get('sample') or {}).get('start') or ''))} → {_esc(str((rep.get('sample') or {}).get('end') or ''))}）· 当前持仓来自最新一期研报快照 · 页面生成时间 {_esc(updated_at or '')}。<br>本页为量化统计与规则说明，不构成投资建议。历史规律随时可能失效，任何方案都要配合仓位控制与定期复盘。</div>
 </div>
 """
-    return _page("策略优化实验室 · AlphaScope", body, "#0d9488")
+    return _page("因子有效性验证 · AlphaScope", body, "#0d9488")

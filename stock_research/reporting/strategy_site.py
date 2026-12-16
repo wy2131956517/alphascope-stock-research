@@ -209,18 +209,18 @@ def render_strategy_page(
     )
 
     body = f"""
-{_header("index.html", "返回首页", "策略实验室")}
+{_header("index.html", "返回首页", "选股策略库")}
 <style>{_EXTRA_CSS}</style>
 <div class="st-wrap">
-  <h1 class="st-h1">策略实验室</h1>
+  <h1 class="st-h1">选股策略库</h1>
   <p class="st-lead">
-    开源项目里的选股思路，多数是先有规则、后有回测。这一页把两类东西分开摆：
-    <b>只用价格与成交量</b>的策略可以严格按「截至当期」的数据重算，因此能给出无前视偏差的历史表现；
-    <b>依赖财务快照或事件</b>的策略没有历史数据可用，只给当前命中清单，并在卡片里写明「未回测」。
+    这里把常见选股思路整理成规则，告诉你<b>现在有哪些股票命中</b>，以及哪些规则能给出历史表现。
+    <b>只用价格与成交量</b>的策略可以按当期数据重算，给出无前视偏差的回测；
+    <b>依赖当前财务或事件</b>的策略只展示命中名单，并明确标注「未回测」。
   </p>
   <div style="margin-top:10px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:9px 14px;font-size:12.5px;line-height:1.7;color:#115e59;max-width:900px;">
-    🧪 想看「收益最大 / 胜率最大 / 长期投资」三套目标方案，以及每条规则的 IC、前后半段检验与持股数效应？
-    <a href="optimizer.html" style="font-weight:800;color:#0f766e;">进入策略优化实验室 ›</a>
+    🧪 想看「哪些因子真的有效」以及收益、胜率、长期三套方案？
+    <a href="optimizer.html" style="font-weight:800;color:#0f766e;">进入因子有效性验证 ›</a>
   </div>
   <div class="st-kpis">{kpi_html}</div>
 
@@ -261,4 +261,4 @@ def render_strategy_page(
   <div class="st-foot">页面由本地量化引擎静态生成 · 数据来自已生成的研报快照与 akshare 桥接 · {_esc(updated_at)}</div>
 </div>
 """
-    return _page("策略实验室 · AlphaScope", body, "#7c3aed")
+    return _page("选股策略库 · AlphaScope", body, "#7c3aed")
