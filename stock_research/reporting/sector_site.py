@@ -516,7 +516,7 @@ def _page(title: str, body: str, sector_color: str = "#2563eb") -> str:
 _NAV_GROUPS = [
     ("选股", [("screener.html", "条件筛选", "screener"), ("strategies.html", "选股策略库", "strategies"), ("horizons.html", "三视角评分", "horizons")]),
     ("单股", [("stock_opt.html", "策略回测", "stock_opt"), ("stock_calc.html", "建仓做T", "stock_calc")]),
-    ("组合", [("capital.html", "3000万方案", "capital"), ("portfolio.html", "组合风险", "portfolio"), ("lhb.html", "龙虎榜", "lhb")]),
+    ("组合", [("paper.html", "模拟盘", "paper"), ("capital.html", "3000万方案", "capital"), ("portfolio.html", "组合风险", "portfolio"), ("lhb.html", "龙虎榜", "lhb")]),
     ("研究", [("optimizer.html", "因子验证", "optimizer"), ("history.html", "历史复盘", "history"), ("sectors/index.html", "板块研究", "sectors"), ("index.html", "工作台", "index")]),
 ]
 
@@ -531,6 +531,8 @@ def _nav_key(subtitle: str) -> str:
         return "capital"
     if "龙虎榜" in s:
         return "lhb"
+    if "模拟盘" in s:
+        return "paper"
     if "历史复盘" in s:
         return "history"
     if "三视角" in s:

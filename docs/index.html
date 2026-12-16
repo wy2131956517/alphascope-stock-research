@@ -138,7 +138,32 @@ body.dark .seg-item.active { background: var(--brand); color: #fff; }
 .idx-tools .seg { padding: 2px; }
 .idx-tools .seg-item { font-size: 12px; padding: 3px 8px; }
 
-/* 2. 组合决策信号卡（5 格一目了然，点击即筛） */
+/* 2. 先选持有周期，再看建议分类 */
+.hz-pick { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; margin: 14px 0 12px; box-shadow: var(--shadow); }
+.hz-pick-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.hz-pick-title { font-size: 15.5px; font-weight: 800; color: var(--ink); }
+.hz-pick-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.65; }
+.hz-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hz-opt { --hzc: var(--brand); --hzcbg: var(--brand-soft); display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--ink); cursor: pointer; font-family: inherit; text-align: left; transition: all .15s; }
+.hz-opt[data-horizon="short"] { --hzc: #dc2626; --hzcbg: #fef2f2; }
+.hz-opt[data-horizon="mid"] { --hzc: #2563eb; --hzcbg: #eff6ff; }
+.hz-opt[data-horizon="long"] { --hzc: #059669; --hzcbg: #ecfdf5; }
+.hz-opt:hover { border-color: var(--hzc); transform: translateY(-1px); }
+.hz-opt.active { border-color: var(--hzc); background: var(--hzcbg); box-shadow: 0 0 0 1px var(--hzc); }
+.hz-opt-ic { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); font-size: 16px; flex: none; }
+.hz-opt-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.hz-opt-tx b { font-size: 13.5px; color: var(--ink); }
+.hz-opt-tx small { font-size: 11px; color: var(--muted); line-height: 1.45; }
+.hz-opt-go { font-size: 11.5px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.hz-opt.active .hz-opt-go { color: var(--hzc); }
+.hz-wait { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.hz-wait b { color: var(--ink); }
+body.dark .hz-opt { background: #1e293b; }
+body.dark .hz-opt.active { background: rgba(59,130,246,.15); }
+body.dark .hz-opt-tx b { color: #f1f5f9; }
+@media (max-width: 760px) { .hz-opts { grid-template-columns: 1fr; } .hz-opt-go { display: none; } }
+
+/* 3. 组合决策信号卡（点哪格筛哪梯队） */
 .pulse-grid {
   display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 16px 0 14px;
 }
@@ -487,7 +512,7 @@ table.fin-table tbody td.center { text-align: center; }
     <section class="panel" style="margin-top:14px;">
       <div style="font-size:18px;font-weight:800;">🧰 投研工具</div>
       <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">按使用顺序分为四组：<b>选股 → 单股 → 组合 → 研究</b>。每项功能只保留一个入口，避免重复按钮和相似名称。</div>
-      <div class="tools-group"><div class="tools-group-head"><span class="tools-icon">🔎</span><span class="tools-group-title">选股</span><span class="muted" style="font-size:12px;">先找出值得继续研究的股票</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="screener.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">选股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">条件筛选器</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">按估值、质量、股息、技术等条件逐项筛选；先给预设，再按需要微调。</div></a><a class="cmp-card" href="strategies.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">选股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">选股策略库</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">把常见选股思路整理成规则，看当前命中名单和历史表现。</div></a><a class="cmp-card" href="horizons.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">选股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">三视角评分</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">短线、中线、长线分开打分，避免用一个总分回答所有问题。</div></a></div></div><div class="tools-group"><div class="tools-group-head"><span class="tools-icon">🎯</span><span class="tools-group-title">单股</span><span class="muted" style="font-size:12px;">一只股票具体怎么买、怎么卖</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="stock_opt.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">单股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">单股策略回测</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">对每只股票逐一测试 10 类策略，直接回答：这只股票用什么办法更合适。</div></a><a class="cmp-card" href="stock_calc.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">单股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">建仓与做T</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">全市场单股计划：分批买入区、止损位、做T价位全部自动计算。</div></a></div></div><div class="tools-group"><div class="tools-group-head"><span class="tools-icon">💼</span><span class="tools-group-title">组合</span><span class="muted" style="font-size:12px;">多只股票怎么分配、怎么模拟</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="capital.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">3000万组合方案</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">贵州茅台 / 中国海油 / 光大银行 / 邮储银行的四股组合建仓与纪律说明。</div></a><a class="cmp-card" href="portfolio.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">组合风险</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">查看集中度、行业暴露、波动与回撤，判断当前组合是否过于单一。</div></a><a class="cmp-card" href="lhb.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">龙虎榜跟单模拟</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">按普通投资者能成交的时间，模拟龙虎榜席位跟单是否真的有效。</div></a></div></div><div class="tools-group"><div class="tools-group-head"><span class="tools-icon">🧪</span><span class="tools-group-title">研究</span><span class="muted" style="font-size:12px;">验证规则有没有用，回看历史判断</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="optimizer.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">研究</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">因子有效性验证</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">用点时间回测检验哪些因子和规则真正有预测力，附三套目标方案。</div></a><a class="cmp-card" href="history.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">研究</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">历史复盘</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">按日期回看当时的评分、建议和后续表现，检查模型有没有进步。</div></a></div></div>
+      <div class="tools-group"><div class="tools-group-head"><span class="tools-icon">🔎</span><span class="tools-group-title">选股</span><span class="muted" style="font-size:12px;">先找出值得继续研究的股票</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="screener.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">选股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">条件筛选器</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">按估值、质量、股息、技术等条件逐项筛选；先给预设，再按需要微调。</div></a><a class="cmp-card" href="strategies.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">选股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">选股策略库</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">把常见选股思路整理成规则，看当前命中名单和历史表现。</div></a><a class="cmp-card" href="horizons.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">选股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">三视角评分</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">短线、中线、长线分开打分，避免用一个总分回答所有问题。</div></a></div></div><div class="tools-group"><div class="tools-group-head"><span class="tools-icon">🎯</span><span class="tools-group-title">单股</span><span class="muted" style="font-size:12px;">一只股票具体怎么买、怎么卖</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="stock_opt.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">单股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">单股策略回测</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">对每只股票逐一测试 10 类策略，直接回答：这只股票用什么办法更合适。</div></a><a class="cmp-card" href="stock_calc.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">单股</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">建仓与做T</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">全市场单股计划：分批买入区、止损位、做T价位全部自动计算。</div></a></div></div><div class="tools-group"><div class="tools-group-head"><span class="tools-icon">💼</span><span class="tools-group-title">组合</span><span class="muted" style="font-size:12px;">多只股票怎么分配、怎么模拟</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="paper.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">量化模拟盘</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">三套量化策略各用 100 万虚拟资金自动交易，每日盘后给出下一交易日买卖指令与净值。</div></a><a class="cmp-card" href="capital.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">3000万组合方案</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">贵州茅台 / 中国海油 / 光大银行 / 邮储银行的四股组合建仓与纪律说明。</div></a><a class="cmp-card" href="portfolio.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">组合风险</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">查看集中度、行业暴露、波动与回撤，判断当前组合是否过于单一。</div></a><a class="cmp-card" href="lhb.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">组合</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">龙虎榜跟单模拟</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">按普通投资者能成交的时间，模拟龙虎榜席位跟单是否真的有效。</div></a></div></div><div class="tools-group"><div class="tools-group-head"><span class="tools-icon">🧪</span><span class="tools-group-title">研究</span><span class="muted" style="font-size:12px;">验证规则有没有用，回看历史判断</span></div><div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;"><a class="cmp-card" href="optimizer.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">研究</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">因子有效性验证</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">用点时间回测检验哪些因子和规则真正有预测力，附三套目标方案。</div></a><a class="cmp-card" href="history.html" style="gap:8px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span class="pill pill-blue">研究</span><span class="cmp-cta" style="margin-top:0;">打开 ›</span></div><div class="cmp-title" style="font-size:15px;">历史复盘</div><div class="muted" style="font-size:12px;line-height:1.65;min-height:40px;">按日期回看当时的评分、建议和后续表现，检查模型有没有进步。</div></a></div></div>
     </section>
   </div>
   <div id="pp-sector" class="ppanel">
@@ -826,33 +851,34 @@ table.fin-table tbody td.center { text-align: center; }
         <button id="theme-toggle" class="icon-btn" type="button" title="切换浅色与同花顺深黑盘面">🌙 深黑盘面</button>
       </div>
     </div>
-    <!-- 2. 一目了然的 5 格决策信号卡（点哪格筛哪梯队） -->
-    <section class="pulse-grid" id="rating-cards">
-      <button type="button" class="pulse-card active" data-rating="ALL">
-        <div class="pulse-top"><span>全部自选标的</span><span class="pulse-dot" style="background:var(--brand);"></span></div>
-        <div class="pulse-val num">643 <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
-        <div class="pulse-sub num">组合均分 60.4 · 含 19 对 A+H</div>
-      </button>
-      <button type="button" class="pulse-card" data-rating="BUY">
-        <div class="pulse-top"><span>建议买入</span><span class="pulse-dot" style="background:#16a34a;"></span></div>
-        <div class="pulse-val num" style="color:#16a34a;">242 <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
-        <div class="pulse-sub">综合领先 · 优先配置池</div>
-      </button>
-      <button type="button" class="pulse-card" data-rating="逢低关注">
-        <div class="pulse-top"><span>逢低关注</span><span class="pulse-dot" style="background:#2563eb;"></span></div>
-        <div class="pulse-val num" style="color:#2563eb;">153 <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
-        <div class="pulse-sub">质地优良 · 等待击球点</div>
-      </button>
-      <button type="button" class="pulse-card" data-rating="中性观望">
-        <div class="pulse-top"><span>中性观望</span><span class="pulse-dot" style="background:#d97706;"></span></div>
-        <div class="pulse-val num" style="color:#d97706;">166 <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
-        <div class="pulse-sub">有明显短板 · 暂不追高</div>
-      </button>
-      <button type="button" class="pulse-card" data-rating="SELL">
-        <div class="pulse-top"><span>谨慎减持</span><span class="pulse-dot" style="background:#dc2626;"></span></div>
-        <div class="pulse-val num" style="color:#dc2626;">82 <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>
-        <div class="pulse-sub">业绩/估值预警 · 逢高降仓</div>
-      </button>
+    <!-- 2. 先选持有周期，再看建议分类（未选周期前不显示买入/卖出建议） -->
+    <section class="hz-pick" id="horizon-panel">
+      <div class="hz-pick-head">
+        <div>
+          <div class="hz-pick-title">🎯 先选持有周期，再看操作建议</div>
+          <div class="hz-pick-sub">同一只股票，<b>短期博弈、中期波段、长期价值</b>的结论可能完全不同。先点选一个周期，下方才会出现对应的建议分类和数量。</div>
+        </div>
+        <a class="go-btn" href="horizons.html" style="flex:none;">评分规则与完整榜单 ›</a>
+      </div>
+      <div class="hz-opts" id="horizon-switch" role="tablist" aria-label="持有周期">
+        <button type="button" class="hz-opt" data-horizon="short" role="tab">
+          <span class="hz-opt-ic">⚡</span>
+          <span class="hz-opt-tx"><b>短期博弈</b><small>3–15 个交易日 · 看动能、量能、回踩点</small></span>
+          <span class="hz-opt-go">选这个 ›</span>
+        </button>
+        <button type="button" class="hz-opt" data-horizon="mid" role="tab">
+          <span class="hz-opt-ic">🌊</span>
+          <span class="hz-opt-tx"><b>中期波段</b><small>1–6 个月 · 看趋势、业绩、估值</small></span>
+          <span class="hz-opt-go">选这个 ›</span>
+        </button>
+        <button type="button" class="hz-opt" data-horizon="long" role="tab">
+          <span class="hz-opt-ic">🏛️</span>
+          <span class="hz-opt-tx"><b>长期价值</b><small>1–3 年 · 看质地、安全边际、回报</small></span>
+          <span class="hz-opt-go">选这个 ›</span>
+        </button>
+      </div>
+      <div class="hz-wait" id="horizon-wait">👆 请先选择 <b>短期 / 中期 / 长期</b>，选择后这里会出现该周期下的「建议买入 / 等回踩 / 观望 / 回避」分类。</div>
+      <div class="pulse-grid" id="rating-cards" style="display:none;margin-top:12px;margin-bottom:2px;"></div>
     </section>
 
     <!-- 2.5 今日盘中买卖监控速报条（随15秒实时行情动态刷新） -->
@@ -900,6 +926,9 @@ table.fin-table tbody td.center { text-align: center; }
 
           <select id="preset-sort" class="sort-sel" aria-label="快捷排序">
             <option value="overall_score:desc">综合评分 ↓</option>
+            <option value="h_short:desc">短期评分 ↓</option>
+            <option value="h_mid:desc">中期评分 ↓</option>
+            <option value="h_long:desc">长期评分 ↓</option>
             <option value="overall_score:asc">综合评分 ↑</option>
             <option value="tech_score:desc">技术面评分 ↓</option>
             <option value="watchlist_order:asc">自选原顺序 ↑</option>
@@ -1088,6 +1117,8 @@ const COL_META = {
 let activeMarket = 'ALL';
 let activeABoard = 'ALL';
 let activeRating = 'ALL';
+let activeHorizon = '';       // '' | 'short' | 'mid' | 'long'：未选择周期前不显示买卖建议
+let activeHorizonGrade = 'ALL'; // 'ALL' | 'A' | 'B' | 'C' | 'D'
 let activeAHOnly = false;
 let activeFavOnly = false;
 let activeHoldOnly = false;
@@ -1196,6 +1227,114 @@ const ratingDark = {
 };
 const ratingRank = {'强烈推荐':6,'建议买入':5,'逢低关注':4,'中性观望':3,'谨慎减持':2,'回避':1};
 
+// 三视角建议映射：与后端 horizons.py 的 A/B/C/D 分档完全一致
+const HORIZON_CFG = {
+  short: {
+    name: '短期博弈', key: 'h_short', win: '3–15 个交易日', color: '#dc2626',
+    grades: [
+      {code: 'A', title: '可轻仓博弈', sub: 'A档 · 逢回踩低吸，不追高', color: '#15803d', bg: '#dcfce7'},
+      {code: 'B', title: '等回踩关注', sub: 'B档 · 等缩量企稳再考虑', color: '#1d4ed8', bg: '#dbeafe'},
+      {code: 'C', title: '观望不参与', sub: 'C档 · 信号不足，等右侧', color: '#b45309', bg: '#fef3c7'},
+      {code: 'D', title: '回避 / 减仓', sub: 'D档 · 逢高降低仓位', color: '#b91c1c', bg: '#fee2e2'}
+    ]
+  },
+  mid: {
+    name: '中期波段', key: 'h_mid', win: '1–6 个月', color: '#2563eb',
+    grades: [
+      {code: 'A', title: '顺势持有', sub: 'A档 · 回踩可加仓', color: '#15803d', bg: '#dcfce7'},
+      {code: 'B', title: '回踩低吸', sub: 'B档 · 等回踩支撑再买', color: '#1d4ed8', bg: '#dbeafe'},
+      {code: 'C', title: '观望等待', sub: 'C档 · 等右侧信号', color: '#b45309', bg: '#fef3c7'},
+      {code: 'D', title: '规避 / 减仓', sub: 'D档 · 反弹降低仓位', color: '#b91c1c', bg: '#fee2e2'}
+    ]
+  },
+  long: {
+    name: '长期价值', key: 'h_long', win: '1–3 年', color: '#059669',
+    grades: [
+      {code: 'A', title: '长期配置', sub: 'A档 · 质地与价格都合适', color: '#15803d', bg: '#dcfce7'},
+      {code: 'B', title: '合理持有', sub: 'B档 · 等更好价格再买', color: '#1d4ed8', bg: '#dbeafe'},
+      {code: 'C', title: '等待回落', sub: 'C档 · 估值偏高，不追', color: '#b45309', bg: '#fef3c7'},
+      {code: 'D', title: '不具长期价值', sub: 'D档 · 不建议长期持有', color: '#b91c1c', bg: '#fee2e2'}
+    ]
+  }
+};
+function hzOf(s, hz) { return (s && s['h_' + (hz || activeHorizon)]) || {}; }
+function hzGradeOf(s, hz) { return String(hzOf(s, hz).grade || 'NA'); }
+function hzGradeCfg(hz, code) {
+  const cfg = HORIZON_CFG[hz] || HORIZON_CFG.mid;
+  return (cfg.grades || []).filter(g => g.code === code)[0] || null;
+}
+function hzPillHtml(s, isDark) {
+  if (!activeHorizon) return '<span class="r-pill" style="background:var(--surface-2);color:var(--muted);">先选周期</span>';
+  const h = hzOf(s, activeHorizon);
+  const g = String(h.grade || 'NA');
+  const gd = hzGradeCfg(activeHorizon, g);
+  if (!gd) return '<span class="r-pill" style="background:var(--surface-2);color:var(--muted);">数据不足</span>';
+  const bg = isDark ? 'rgba(148,163,184,.16)' : gd.bg;
+  return `<span class="r-pill" style="background:${bg};color:${gd.color};">${g}档 · ${esc(gd.title)}</span>`;
+}
+function hzActionText(s) {
+  const h = activeHorizon ? hzOf(s, activeHorizon) : null;
+  return (h && h.plan) ? h.plan : (s.action_label || '—');
+}
+function renderHorizonCards() {
+  const wrap = document.getElementById('rating-cards');
+  const wait = document.getElementById('horizon-wait');
+  if (!wrap || !wait) return;
+  document.querySelectorAll('#horizon-switch .hz-opt').forEach(b => {
+    const on = b.dataset.horizon === activeHorizon;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (!activeHorizon) {
+    wrap.style.display = 'none';
+    wrap.innerHTML = '';
+    wait.style.display = 'flex';
+    return;
+  }
+  const cfg = HORIZON_CFG[activeHorizon] || HORIZON_CFG.mid;
+  const rows = STOCKS.map(s => hzOf(s, activeHorizon)).filter(h => h && h.score !== null && h.score !== undefined && !Number.isNaN(Number(h.score)));
+  const nAll = rows.length;
+  const avg = nAll ? rows.reduce((a, h) => a + Number(h.score), 0) / nAll : 0;
+  let html = `<button type="button" class="pulse-card ${activeHorizonGrade === 'ALL' ? 'active' : ''}" data-grade="ALL">`
+    + `<div class="pulse-top"><span>${cfg.name} · 全部</span><span class="pulse-dot" style="background:${cfg.color};"></span></div>`
+    + `<div class="pulse-val num" style="color:${cfg.color};">${nAll} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>`
+    + `<div class="pulse-sub num">平均 ${avg.toFixed(1)} 分 · 点下方分类筛选</div></button>`;
+  cfg.grades.forEach(g => {
+    const cnt = rows.filter(h => String(h.grade || 'NA') === g.code).length;
+    const on = activeHorizonGrade === g.code;
+    html += `<button type="button" class="pulse-card ${on ? 'active' : ''}" data-grade="${g.code}" title="${esc(g.sub)}">`
+      + `<div class="pulse-top"><span>${g.code}档 · ${g.title}</span><span class="pulse-dot" style="background:${g.color};"></span></div>`
+      + `<div class="pulse-val num" style="color:${g.color};">${cnt} <span style="font-size:13px;font-weight:600;color:var(--muted);">只</span></div>`
+      + `<div class="pulse-sub">${esc(g.sub)}</div></button>`;
+  });
+  wrap.innerHTML = html;
+  wrap.style.display = 'grid';
+  wait.style.display = 'none';
+  wrap.querySelectorAll('.pulse-card').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeHorizonGrade = btn.dataset.grade || 'ALL';
+      renderHorizonCards();
+      renderAll();
+    });
+  });
+}
+function setHorizon(hz) {
+  activeHorizon = (hz && HORIZON_CFG[hz]) ? hz : '';
+  activeHorizonGrade = 'ALL';
+  const ps = document.getElementById('preset-sort');
+  if (activeHorizon) {
+    sortCol = 'h_' + activeHorizon;
+    sortDir = 'desc';
+    if (ps) ps.value = sortCol + ':desc';
+  } else {
+    sortCol = 'overall_score';
+    sortDir = 'desc';
+    if (ps) ps.value = 'overall_score:desc';
+  }
+  renderHorizonCards();
+  renderAll();
+}
+
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
@@ -1274,22 +1413,31 @@ function getFilteredSorted(skipCol = null) {
     if (activeAHOnly && !s.has_cross) return false;
     if (activeFavOnly && !favSet.has(s.key)) return false;
     if (activeHoldOnly && !holdingsMap[s.key]) return false;
-    if (!matchRating(s.rating)) return false;
+    if (activeHorizon && activeHorizonGrade !== 'ALL' && hzGradeOf(s, activeHorizon) !== activeHorizonGrade) return false;
     if (sMin !== null && Number(s.overall_score) < sMin) return false;
     if (sMax !== null && Number(s.overall_score) > sMax) return false;
     if (!passesColFilters(s, skipCol)) return false;
     if (!q) return true;
+    const _hz = activeHorizon ? hzOf(s, activeHorizon) : {};
     return (
       s.name + ' ' + s.symbol + ' ' + s.industry + ' ' + s.rating + ' ' +
       s.action_label + ' ' + s.trend_status + ' ' + s.board + ' ' +
       (s.macd_signal || '') + ' ' + (s.kdj_signal || '') + ' ' +
       (s.top_pattern || '') + ' ' + (s.candle_desc || '') + ' ' +
-      (s.boll_status || '') + ' ' + (s.obv_status || '')
+      (s.boll_status || '') + ' ' + (s.obv_status || '') + ' ' +
+      (_hz.label || '') + ' ' + (_hz.plan || '') + ' ' + (_hz.view || '') + ' ' + ((_hz.tags || []).join(' '))
     ).toLowerCase().includes(q);
   });
 
+  function stockSortVal(s, col) {
+    if (col === 'h_short' || col === 'h_mid' || col === 'h_long') {
+      const h = s[col] || {};
+      return (h.score === null || h.score === undefined) ? null : Number(h.score);
+    }
+    return s[col];
+  }
   list.sort((a, b) => {
-    let va = a[sortCol], vb = b[sortCol];
+    let va = stockSortVal(a, sortCol), vb = stockSortVal(b, sortCol);
     if (sortCol === 'rating') { va = ratingRank[va] || 0; vb = ratingRank[vb] || 0; }
     if (typeof va === 'string' || typeof vb === 'string') {
       const cmp = String(va || '').localeCompare(String(vb || ''), 'zh-CN');
@@ -1412,9 +1560,13 @@ function renderActiveChips() {
   if (activeAHOnly) chips.push({ text: '仅 A+H 标的', clear: () => { activeAHOnly = false; document.getElementById('ah-only-btn').classList.remove('active'); } });
   if (activeFavOnly) chips.push({ text: '仅我的收藏', clear: () => { activeFavOnly = false; document.getElementById('fav-only-btn')?.classList.remove('active'); } });
   if (activeHoldOnly) chips.push({ text: '仅我的持仓', clear: () => { activeHoldOnly = false; document.getElementById('hold-only-btn')?.classList.remove('active'); } });
-  if (activeRating !== 'ALL') {
-    const rMap = { BUY: '建议买入', SELL: '谨慎减持' };
-    chips.push({ text: '评级: ' + (rMap[activeRating] || activeRating), clear: () => { activeRating = 'ALL'; document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL')); } });
+  if (activeHorizon && HORIZON_CFG[activeHorizon]) {
+    const hcfg = HORIZON_CFG[activeHorizon];
+    chips.push({ text: '持有周期: ' + hcfg.name, clear: () => { setHorizon(''); } });
+    if (activeHorizonGrade !== 'ALL') {
+      const gd = hzGradeCfg(activeHorizon, activeHorizonGrade);
+      chips.push({ text: '建议: ' + (gd ? (activeHorizonGrade + '档 · ' + gd.title) : activeHorizonGrade), clear: () => { activeHorizonGrade = 'ALL'; renderHorizonCards(); } });
+    }
   }
   const sMin = parseNumInput(document.getElementById('score-min').value);
   const sMax = parseNumInput(document.getElementById('score-max').value);
@@ -1461,14 +1613,16 @@ function renderActiveChips() {
 
 function resetAllFilters() {
   activeMarket = 'ALL'; activeABoard = 'ALL'; activeRating = 'ALL'; activeAHOnly = false; activeFavOnly = false; activeHoldOnly = false;
+  activeHorizon = ''; activeHorizonGrade = 'ALL'; sortCol = 'overall_score'; sortDir = 'desc';
+  const ps = document.getElementById('preset-sort'); if (ps) ps.value = 'overall_score:desc';
   document.getElementById('ah-only-btn').classList.remove('active');
   document.getElementById('fav-only-btn')?.classList.remove('active');
   document.getElementById('hold-only-btn')?.classList.remove('active');
   document.getElementById('search-box').value = '';
   setScoreRange('', '', false);
-  document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.toggle('active', b.dataset.rating === 'ALL'));
   Object.keys(colFilters).forEach(k => delete colFilters[k]);
   syncMarketUI();
+  renderHorizonCards();
   renderAll();
 }
 
@@ -1540,8 +1694,10 @@ function renderAll() {
         const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
         const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
         const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
-        const scColor = scoreHex(s.overall_score, isDark);
-        const rSt = rStyles[s.rating] || '';
+        const hzObj = activeHorizon ? hzOf(s, activeHorizon) : null;
+        const dispScoreVal = activeHorizon ? ((hzObj && hzObj.score != null) ? Number(hzObj.score) : null) : Number(s.overall_score);
+        const scBasis = dispScoreVal != null ? dispScoreVal : Number(s.overall_score || 0);
+        const scColor = scoreHex(scBasis, isDark);
         const upVal = s.upside_pct;
         const upBadge = upVal === null || upVal === undefined ? 'chg-badge chg-flat' : (upVal >= 15 ? 'chg-badge chg-up' : (upVal < -10 ? 'chg-badge chg-down' : 'chg-badge chg-flat'));
         const profVal = s.profit_yoy_pct;
@@ -1573,10 +1729,10 @@ function renderAll() {
           <td>
             <div class="score-box">
               <div class="score-col">
-                <div class="score-num num" style="color:${scColor};">${Number(s.overall_score).toFixed(1)}</div>
-                <div class="score-bar"><div class="score-fill" style="width:${Math.min(100, Math.max(8, s.overall_score))}%;background:${scColor};"></div></div>
+                <div class="score-num num" style="color:${scColor};">${dispScoreVal != null ? dispScoreVal.toFixed(1) : '—'}</div>
+                <div class="score-bar"><div class="score-fill" style="width:${Math.min(100, Math.max(8, scBasis))}%;background:${scColor};"></div></div>
               </div>
-              <span class="r-pill" style="${rSt}">${esc(s.rating)}</span>
+              ${hzPillHtml(s, isDark)}
             </div>
             <div class="cell-sub num" style="margin-top:3px;">短 ${s.h_short && s.h_short.score != null ? Number(s.h_short.score).toFixed(0) : '—'} · 中 ${s.h_mid && s.h_mid.score != null ? Number(s.h_mid.score).toFixed(0) : '—'} · 长 ${s.h_long && s.h_long.score != null ? Number(s.h_long.score).toFixed(0) : '—'}</div>
           </td>
@@ -1590,7 +1746,7 @@ function renderAll() {
             <div class="cell-sub ${profCls}">利 ${fmt(s.profit_yoy_pct, '%', 1, true)}</div>
           </td>
           <td class="left">
-            <div class="cell-main" style="font-size:13px;">${esc(s.action_label || '—')}${riskTags}</div>
+            <div class="cell-main" style="font-size:13px;">${esc(hzActionText(s))}${riskTags}</div>
             <div class="cell-sub num">买区 ${esc(s.ideal_buy_zone || '—')} · ${esc(s.trend_status || '—')}${smMacd ? ' · ' + esc(smMacd) : ''}${esc(patHint)}</div>
           </td>
           <td class="center"><a class="go-btn" href="${esc(s.report_href)}" onclick="event.stopPropagation()">研报 ›</a></td>
@@ -1663,8 +1819,9 @@ function renderAll() {
         const chg = Number(s.change_pct || 0);
         const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
         const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
-        const scColor = scoreHex(s.overall_score, isDark);
-        const rSt = rStyles[s.rating] || '';
+        const hdz = activeHorizon ? hzOf(s, activeHorizon) : null;
+        const denseScoreVal = activeHorizon ? ((hdz && hdz.score != null) ? Number(hdz.score) : null) : Number(s.overall_score);
+        const scColor = scoreHex(denseScoreVal != null ? denseScoreVal : Number(s.overall_score || 0), isDark);
         const upVal = s.upside_pct;
         const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
         const profVal = s.profit_yoy_pct;
@@ -1681,8 +1838,8 @@ function renderAll() {
           <td class="left"><span class="ind-tag">${esc(s.industry)}</span></td>
           <td class="num ${chgCls}">${curPrefix}${Number(s.price).toFixed(2)}</td>
           <td class="num ${chgCls}">${fmt(s.change_pct, '%', 2, true)}</td>
-          <td class="num" style="font-weight:800;color:${scColor};">${Number(s.overall_score).toFixed(1)}</td>
-          <td class="center"><span class="r-pill" style="${rSt}">${esc(s.rating)}</span></td>
+          <td class="num" style="font-weight:800;color:${scColor};">${denseScoreVal != null ? denseScoreVal.toFixed(1) : '—'}</td>
+          <td class="center">${hzPillHtml(s, isDark)}</td>
           <td class="num">${fmt(s.pe_ttm, 'x', 1)}</td>
           <td class="num">${fmt(s.dividend_yield_pct, '%', 2)}</td>
           <td class="num ${upCls}">${fmt(s.upside_pct, '%', 1, true)}</td>
@@ -1692,7 +1849,7 @@ function renderAll() {
           <td class="center"><span class="${macdPillCls(s.macd_signal)}">${esc(shortMacd(s.macd_signal) || '—')}</span></td>
           <td class="center"><span class="${patPillCls(s.top_pattern_sig, s.top_pattern)}">${esc(s.top_pattern || '常态震荡')}</span></td>
           <td class="left num muted" style="font-size:12px;">${esc(s.ideal_buy_zone || '—')}</td>
-          <td class="left" style="font-size:12.5px;font-weight:600;">${esc(s.action_label || '—')}${riskTags}</td>
+          <td class="left" style="font-size:12.5px;font-weight:600;">${esc(hzActionText(s))}${riskTags}</td>
           <td class="center"><a class="go-btn" href="${esc(s.report_href)}" onclick="event.stopPropagation()">详情</a></td>
         </tr>`;
       }).join('');
@@ -1705,8 +1862,10 @@ function renderAll() {
       const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
       const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
       const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
-      const scColor = scoreHex(s.overall_score, isDark);
-      const rSt = rStyles[s.rating] || '';
+      const cardHz = activeHorizon ? hzOf(s, activeHorizon) : null;
+      const cardScoreVal = activeHorizon ? ((cardHz && cardHz.score != null) ? Number(cardHz.score) : null) : Number(s.overall_score);
+      const cardScBasis = cardScoreVal != null ? cardScoreVal : Number(s.overall_score || 0);
+      const scColor = scoreHex(cardScBasis, isDark);
       const upVal = s.upside_pct;
       const upCls = upVal === null || upVal === undefined ? 'flat' : (upVal >= 15 ? 'up' : (upVal < -10 ? 'down' : ''));
       const profVal = s.profit_yoy_pct;
@@ -1730,9 +1889,9 @@ function renderAll() {
             </div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
-            <div class="num" style="font-size:22px;font-weight:800;line-height:1.1;color:${scColor};">${Number(s.overall_score).toFixed(1)}</div>
-            <div class="score-bar" style="width:54px;"><div class="score-fill" style="width:${Math.min(100, Math.max(8, s.overall_score))}%;background:${scColor};"></div></div>
-            <span class="r-pill" style="${rSt}margin-top:5px;">${esc(s.rating)}</span>
+            <div class="num" style="font-size:22px;font-weight:800;line-height:1.1;color:${scColor};">${cardScoreVal != null ? cardScoreVal.toFixed(1) : '—'}</div>
+            <div class="score-bar" style="width:54px;"><div class="score-fill" style="width:${Math.min(100, Math.max(8, cardScBasis))}%;background:${scColor};"></div></div>
+            <div style="margin-top:5px;">${hzPillHtml(s, isDark)}</div>
           </div>
         </div>
 
@@ -1752,7 +1911,7 @@ function renderAll() {
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--line-soft);margin-top:auto;">
-          <span style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.action_label)}${riskTags}</span>
+          <span style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(hzActionText(s))}${riskTags}</span>
           <a class="go-btn" href="${esc(s.report_href)}" onclick="event.stopPropagation()">研报 ›</a>
         </div>
       </article>`;
@@ -1949,14 +2108,13 @@ if (holdBtnEl) {
   });
 }
 
-document.querySelectorAll('#rating-cards .pulse-card').forEach(btn => {
+document.querySelectorAll('#horizon-switch .hz-opt').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#rating-cards .pulse-card').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    activeRating = btn.dataset.rating;
-    renderAll();
+    const hz = btn.dataset.horizon;
+    setHorizon(activeHorizon === hz ? '' : hz);
   });
 });
+renderHorizonCards();
 
 const _searchBoxEl = document.getElementById('search-box');
 function _onSearchInput() {
