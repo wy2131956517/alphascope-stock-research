@@ -1069,6 +1069,45 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 单股计算页失败不得阻断门户
         stock_calc_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 单股「收益最大操作」历史回测：逐股走步样本外 + 全样本规则 + 可信度分级
+    stock_opt_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies.per_stock_opt import optimize_all
+        from .stock_opt_site import render_stock_opt_page
+
+        stock_opt_report = optimize_all(stocks, cfg.root_dir, use_cache=True)
+        (out_root / "stock_opt.html").write_text(
+            render_stock_opt_page(stock_opt_report, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        results = stock_opt_report.get("results") or []
+        stock_opt_result = {
+            "ok": bool(stock_opt_report.get("ok")),
+            "count": stock_opt_report.get("count") or 0,
+            "a": sum(1 for r in results if (r.get("trust") or {}).get("tier") == "A"),
+            "b": sum(1 for r in results if (r.get("trust") or {}).get("tier") == "B"),
+            "c": sum(1 for r in results if (r.get("trust") or {}).get("tier") == "C"),
+            "skipped": [s.get("symbol") for s in (stock_opt_report.get("skipped") or [])][:30],
+            "assumptions": stock_opt_report.get("assumptions"),
+            "top_a": [
+                {
+                    "symbol": r.get("symbol"),
+                    "name": r.get("name"),
+                    "tier": (r.get("trust") or {}).get("tier"),
+                    "oos_ann_pct": (r.get("oos") or {}).get("ann_pct"),
+                    "oos_excess_ann_pct": (r.get("oos") or {}).get("excess_ann_pct"),
+                    "full_best": (r.get("full_best") or {}).get("rule_name"),
+                    "current_signal": (r.get("best") or {}).get("current_signal"),
+                }
+                for r in results
+                if (r.get("trust") or {}).get("tier") == "A"
+            ][:10],
+        }
+        if not stock_opt_result["ok"]:
+            stock_opt_result["reason"] = stock_opt_report.get("reason") or "长历史日线或回测缓存不足"
+    except Exception as exc:  # 单股回测页失败不得阻断门户
+        stock_opt_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     # 历史快照：每次构建把当天综合分 + 三视角分写进 docs/history/YYYY-MM-DD.json，
     # 再拿历史档位对最新价格做「事后对账」——这是判断评分有没有用的唯一办法
     history_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
@@ -1207,6 +1246,17 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             "assumptions": stock_calc_result.get("assumptions"),
             "top": stock_calc_result.get("top") or [],
         },
+        "stock_opt": {
+            "ok": stock_opt_result.get("ok"),
+            "reason": stock_opt_result.get("reason"),
+            "count": stock_opt_result.get("count"),
+            "a": stock_opt_result.get("a"),
+            "b": stock_opt_result.get("b"),
+            "c": stock_opt_result.get("c"),
+            "skipped": stock_opt_result.get("skipped") or [],
+            "assumptions": stock_opt_result.get("assumptions"),
+            "top_a": stock_opt_result.get("top_a") or [],
+        },
         "sectors": [
             {
                 "id": s["id"],
@@ -1316,6 +1366,7 @@ def _render_portal_index(
         <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
         <a class="go-btn" href="capital.html">3000万建仓做T ›</a>
         <a class="go-btn" href="stock_calc.html">单股计算（全市场） ›</a>
+  <a class="go-btn" href="stock_opt.html">单股收益最大回测 ›</a>
         <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
