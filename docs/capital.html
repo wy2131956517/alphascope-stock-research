@@ -346,8 +346,46 @@ table.cp-mini tr.hl td{background:#eff6ff;}
 .cp-lim h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#92400e;}
 .cp-lim ol{margin:0;padding-left:20px;font-size:12.5px;line-height:1.85;color:#475569;}
 .cp-foot{font-size:11.5px;color:#94a3b8;margin-top:20px;line-height:1.7;}
+/* 逐年路径模拟 */
+.cp-sim{background:#fff;border:1px solid #dbeafe;border-radius:16px;padding:16px 18px;margin-top:12px;box-shadow:0 2px 10px rgba(37,99,235,.06);}
+.sim-presets{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;}
+.sim-preset{border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;}
+.sim-preset:hover{border-color:#3b82f6;color:#1d4ed8;}
+.sim-preset.active{background:#eff6ff;border-color:#3b82f6;color:#1d4ed8;box-shadow:0 0 0 1px #3b82f6;}
+.sim-preset small{font-weight:600;color:#94a3b8;margin-left:3px;}
+.sim-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end;}
+.sim-field label{display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;}
+.sim-field input[type=number]{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:7px 9px;font-size:13px;font-family:inherit;color:#0f172a;background:#fff;font-variant-numeric:tabular-nums;}
+.sim-field input[type=number]:focus{outline:2px solid #93c5fd;border-color:#3b82f6;}
+.sim-field .unit{font-size:10.5px;color:#94a3b8;margin-top:2px;line-height:1.35;}
+.sim-check{display:flex;align-items:center;gap:7px;height:36px;font-size:12.5px;font-weight:700;color:#334155;cursor:pointer;user-select:none;}
+.sim-check input{width:16px;height:16px;accent-color:#2563eb;cursor:pointer;}
+.sim-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-top:14px;}
+.sim-kpi{background:#f8fafc;border:1px solid #eef2f8;border-radius:11px;padding:9px 11px;}
+.sim-kpi .k{font-size:10.5px;color:#64748b;font-weight:700;}
+.sim-kpi .v{font-size:17px;font-weight:800;color:#0f172a;margin-top:2px;font-variant-numeric:tabular-nums;}
+.sim-kpi .v.good{color:#dc2626;}
+.sim-kpi .v.bad{color:#059669;}
+.sim-kpi .n{font-size:10.5px;color:#94a3b8;margin-top:2px;line-height:1.4;}
+.sim-chart-wrap{margin-top:14px;background:#f8fafc;border:1px solid #eef2f8;border-radius:12px;padding:10px 10px 4px;}
+.sim-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#64748b;padding:0 4px 4px;}
+.sim-legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px;}
+.sim-chart{width:100%;height:auto;display:block;}
+.sim-table-wrap{margin-top:14px;overflow-x:auto;border:1px solid #eef2f8;border-radius:12px;}
+table.sim-table{border-collapse:collapse;width:100%;min-width:980px;font-size:12px;}
+table.sim-table th{background:#f7f9fc;color:#64748b;font-weight:700;text-align:right;padding:8px 9px;white-space:nowrap;border-bottom:1px solid #e6eaf2;}
+table.sim-table th:first-child,table.sim-table td:first-child{text-align:left;}
+table.sim-table td{padding:8px 9px;border-bottom:1px solid #f1f4f9;text-align:right;color:#334155;font-variant-numeric:tabular-nums;white-space:nowrap;}
+table.sim-table tr:last-child td{border-bottom:none;}
+table.sim-table td.act{text-align:left;white-space:normal;min-width:150px;color:#64748b;font-size:11.5px;}
+table.sim-table td.up{color:#dc2626;font-weight:800;}
+table.sim-table td.down{color:#059669;font-weight:800;}
+.sim-final{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:12px;}
+.sim-holding{background:#f8fafc;border:1px solid #eef2f8;border-left:4px solid var(--c,#2563eb);border-radius:10px;padding:8px 11px;font-size:11.5px;color:#475569;line-height:1.6;}
+.sim-holding b{color:#0f172a;font-size:12.5px;}
+.sim-assump{font-size:11.5px;color:#94a3b8;line-height:1.7;margin-top:10px;}
 @media(max-width:980px){.cp-split{grid-template-columns:1fr;}.cp-kpis{grid-template-columns:repeat(3,minmax(0,1fr));}}
-@media(max-width:720px){.cp-h1{font-size:21px;}.cp-card{padding:14px;}.cp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:720px){.cp-h1{font-size:21px;}.cp-card{padding:14px;}.cp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}.cp-sim{padding:13px;}}
 </style>
 <div class="cp-wrap">
   <div class="cp-h1">🏦 3000 万组合方案</div>
@@ -630,6 +668,294 @@ table.cp-mini tr.hl td{background:#eff6ff;}
   <div class="cp-cond" style="margin-top:6px;">目标价来自研报 action_plan 的保守目标 / 分析师均值。按中性情景只需投入部分年涨 6.39% 即可凑够 300 万；目标空间足够覆盖，但只是「够得着」，不是「一定到」。</div></div>
 </div>
   
+<div class="cp-h2" style="--c:#2563eb;"><span class="bar"></span>📈 逐年路径模拟（分红再投资 + 做T + 现金垫）<span class="tag">1–15 年 · 参数可改</span></div>
+<p class="cp-note">把上一节的年度估算扩展成逐年路径：每年先收股息、做T收益与现金利息，再按规则把可用现金以整手再投资回低估/低配的标的（单票上限 = 当年总资产 20%，现金至少留 20%），看复利后第 N 年末总资产与年化收益。默认「达标」情景的 6.4% 是按中性缺口反推的所需涨幅，不是预测；请把股价涨跌幅改成 0% 或负数做压力测试。</p>
+<div class="cp-sim" id="cp-path-sim">
+  <div class="sim-presets" role="group" aria-label="情景预设">
+    <button type="button" class="sim-preset" data-sim-preset="conservative">保守<small>股价 0% · 做T 2 次/月</small></button>
+    <button type="button" class="sim-preset active" data-sim-preset="base">达标<small>股价 6.4% · 做T 5 次/月</small></button>
+    <button type="button" class="sim-preset" data-sim-preset="bull">乐观<small>股价 10% · 做T 9 次/月</small></button>
+  </div>
+  <div class="sim-controls">
+    <div class="sim-field"><label for="sim-years">模拟年限</label><input id="sim-years" type="number" min="1" max="15" step="1" value="5" /><div class="unit">年（1–15）</div></div>
+    <div class="sim-field"><label for="sim-price">四只股价年均涨跌</label><input id="sim-price" type="number" min="-50" max="50" step="0.1" value="6.4" /><div class="unit">%（四只统一假设，可填负数）</div></div>
+    <div class="sim-field"><label for="sim-divg">每股股息年增长</label><input id="sim-divg" type="number" min="-20" max="30" step="0.5" value="2" /><div class="unit">%（每年递增）</div></div>
+    <div class="sim-field"><label for="sim-tpm">做T次数（4只合计）</label><input id="sim-tpm" type="number" min="0" max="30" step="1" value="5" /><div class="unit">次/月；0 = 不做T</div></div>
+    <div class="sim-field"><label for="sim-cash">现金年化利息</label><input id="sim-cash" type="number" min="0" max="10" step="0.1" value="1.5" /><div class="unit">%（按年初现金计息）</div></div>
+    <label class="sim-check"><input id="sim-reinvest" type="checkbox" checked /> 分红/现金再投资</label>
+  </div>
+  <div class="sim-kpis" id="sim-kpis"></div>
+  <div class="sim-chart-wrap">
+    <div class="sim-legend">
+      <span><i style="background:#2563eb;"></i>年末总资产</span>
+      <span><i style="background:#059669;"></i>持仓市值</span>
+      <span><i style="background:#d97706;"></i>现金</span>
+    </div>
+    <div id="sim-chart"></div>
+  </div>
+  <div class="sim-table-wrap">
+    <table class="sim-table">
+      <thead><tr>
+        <th>年份</th><th>年末持仓市值(万)</th><th>当年股息(万)</th><th>做T收益(万)</th><th>现金利息(万)</th>
+        <th>再投资(万)</th><th>年末现金(万)</th><th>年末总资产(万)</th><th>当年收益</th><th>累计收益</th><th style="text-align:left;">当年再投资动作</th>
+      </tr></thead>
+      <tbody id="sim-tbody"></tbody>
+    </table>
+  </div>
+  <div class="sim-final" id="sim-final"></div>
+  <div class="sim-assump" id="sim-assump"></div>
+</div>
+<script>
+window.CP_PATH_DATA = {"total_capital": 30000000.0, "initial_invested": 23903806.0, "initial_cash": 6096194.0, "target_annual_pct": 10.0, "cash_yield_pct": 1.5, "avg_t_net": 4678.0, "stocks": [{"symbol": "600519", "name": "贵州茅台", "color": "#b45309", "price": 1514.02, "shares": 3900, "lot_size": 100, "lot_unit": "手", "dividend_yield_pct": 3.43}, {"symbol": "600938", "name": "中国海油", "color": "#0369a1", "price": 29.44, "shares": 203800, "lot_size": 100, "lot_unit": "手", "dividend_yield_pct": 4.38}, {"symbol": "601818", "name": "光大银行", "color": "#7c3aed", "price": 3.18, "shares": 1886700, "lot_size": 100, "lot_unit": "手", "dividend_yield_pct": 5.66}, {"symbol": "601658", "name": "邮储银行", "color": "#059669", "price": 5.55, "shares": 1081000, "lot_size": 100, "lot_unit": "手", "dividend_yield_pct": 4.86}]};
+
+(function () {
+  const D = window.CP_PATH_DATA;
+  if (!D) return;
+  const $ = function (id) { return document.getElementById(id); };
+  const clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+  const wan = function (x) {
+    return (x / 10000).toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  };
+  const pct = function (x, nd) {
+    const n = nd || 1;
+    return (x >= 0 ? '+' : '') + (x * 100).toFixed(n) + '%';
+  };
+  const PRESETS = {
+    conservative: { price: 0, divg: 0, tpm: 2 },
+    base: { price: 6.4, divg: 2, tpm: 5 },
+    bull: { price: 10, divg: 3, tpm: 9 }
+  };
+
+  function simulate(opts) {
+    const years = opts.years;
+    const priceRet = opts.priceRet;
+    const divG = opts.divG;
+    const tpm = opts.tpm;
+    const cashYield = opts.cashYield;
+    const reinvest = opts.reinvest;
+
+    const state = D.stocks.map(function (s) {
+      const dps = s.price * s.dividend_yield_pct / 100;
+      return {
+        symbol: s.symbol, name: s.name, color: s.color, lot: s.lot_size || 100,
+        lot_unit: s.lot_unit || '手', shares: s.shares, p0: s.price, price: s.price,
+        dps: dps
+      };
+    });
+    let cash = D.initial_cash;
+    const total0 = D.total_capital;
+    let prevTotal = total0;
+    let cumDiv = 0, cumT = 0, cumInt = 0, cumReinvest = 0;
+    let minAsset = Infinity, minYear = 0, belowYears = 0, lossYears = 0;
+    const rows = [];
+    const series = [{ year: 0, total: total0, mv: D.initial_invested, cash: D.initial_cash }];
+
+    for (let y = 1; y <= years; y++) {
+      const startMv = state.reduce(function (a, s) { return a + s.shares * s.price; }, 0);
+      const divTotal = state.reduce(function (a, s) { return a + s.shares * s.dps; }, 0);
+      const tAnnual = tpm * 12 * D.avg_t_net * (D.initial_invested > 0 ? startMv / D.initial_invested : 1);
+      const interest = cash * cashYield;
+
+      state.forEach(function (s) { s.price *= (1 + priceRet); });
+      cash += divTotal + tAnnual + interest;
+      const totalBeforeReinv = state.reduce(function (a, s) { return a + s.shares * s.price; }, 0) + cash;
+      let reinvested = 0;
+      const actions = [];
+
+      if (reinvest && totalBeforeReinv > 0) {
+        const cap = totalBeforeReinv * 0.20;   // 单票上限：当年总资产的 20%
+        const floor = totalBeforeReinv * 0.20; // 现金垫下限：当年总资产的 20%
+        let avail = Math.max(0, cash - floor);
+        const candidates = state.map(function (s) {
+          const val = s.shares * s.price;
+          const dy = s.price > 0 ? s.dps / s.price * 100 : 0;
+          return { s: s, gap: cap - val, dy: dy };
+        }).filter(function (c) {
+          return c.gap > c.s.price * c.s.lot && avail > 0;
+        }).sort(function (a, b) {
+          return (b.dy - a.dy) || (b.gap - a.gap);
+        });
+        for (let i = 0; i < candidates.length; i++) {
+          if (avail <= 0) break;
+          const s = candidates[i].s;
+          const curVal = s.shares * s.price;
+          const room = Math.min(avail, Math.max(0, cap - curVal));
+          const lots = Math.floor(room / (s.price * s.lot));
+          if (lots <= 0) continue;
+          const spend = lots * s.lot * s.price;
+          if (spend > avail + 1e-6) continue;
+          s.shares += lots * s.lot;
+          cash -= spend;
+          avail -= spend;
+          reinvested += spend;
+          actions.push(s.name + ' +' + lots + (s.lot_unit || '手'));
+        }
+      }
+
+      const mv = state.reduce(function (a, s) { return a + s.shares * s.price; }, 0);
+      const endTotal = mv + cash;
+      const annualRet = prevTotal > 0 ? (endTotal / prevTotal - 1) : 0;
+      const cumRet = endTotal / total0 - 1;
+
+      state.forEach(function (s) { s.dps *= (1 + divG); });
+      cumDiv += divTotal;
+      cumT += tAnnual;
+      cumInt += interest;
+      cumReinvest += reinvested;
+      if (endTotal < total0 - 1) belowYears++;
+      if (annualRet < 0) lossYears++;
+      if (endTotal < minAsset) { minAsset = endTotal; minYear = y; }
+
+      rows.push({
+        year: y, mv: mv, div: divTotal, t: tAnnual, interest: interest,
+        reinvested: reinvested, cash: cash, endTotal: endTotal,
+        annualRet: annualRet, cumRet: cumRet, actions: actions.join('、') || '—'
+      });
+      series.push({ year: y, total: endTotal, mv: mv, cash: cash });
+      prevTotal = endTotal;
+    }
+
+    const endTotal = rows.length ? rows[rows.length - 1].endTotal : total0;
+    const cagr = years > 0 && endTotal > 0 ? Math.pow(endTotal / total0, 1 / years) - 1 : 0;
+    return {
+      rows: rows, series: series, state: state, endTotal: endTotal,
+      cagr: cagr, totalRet: endTotal / total0 - 1,
+      cumDiv: cumDiv, cumT: cumT, cumInt: cumInt, cumReinvest: cumReinvest,
+      minAsset: isFinite(minAsset) ? minAsset : total0, minYear: minYear,
+      belowYears: belowYears, lossYears: lossYears
+    };
+  }
+
+  function chartSvg(series) {
+    const W = 860, H = 280, L = 62, R = 16, T = 16, B = 36;
+    const vals = [];
+    series.forEach(function (d) { vals.push(d.total, d.mv, d.cash); });
+    let vmin = Math.min.apply(null, vals), vmax = Math.max.apply(null, vals);
+    if (vmax <= vmin) { vmax = vmin + 1; }
+    const pad = (vmax - vmin) * 0.08;
+    vmin = Math.max(0, vmin - pad);
+    vmax = vmax + pad;
+    const x = function (i) { return L + (series.length > 1 ? (W - L - R) * i / (series.length - 1) : 0); };
+    const y = function (v) { return T + (H - T - B) * (1 - (v - vmin) / (vmax - vmin)); };
+    let out = '';
+    for (let k = 0; k <= 4; k++) {
+      const val = vmin + (vmax - vmin) * k / 4;
+      const yy = y(val).toFixed(1);
+      out += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W - R) + '" y2="' + yy + '" stroke="#e2e8f0" stroke-width="1"/>';
+      out += '<text x="' + (L - 7) + '" y="' + (Number(yy) + 3) + '" text-anchor="end" font-size="10" fill="#94a3b8">' + (val / 10000).toFixed(0) + '万</text>';
+    }
+    series.forEach(function (d, i) {
+      if (series.length <= 13 || i % 2 === 0 || i === series.length - 1) {
+        out += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 11) + '" text-anchor="middle" font-size="10" fill="#94a3b8">' + (d.year === 0 ? '起点' : '第' + d.year + '年') + '</text>';
+      }
+    });
+    function line(key, color, label) {
+      const pts = series.map(function (d, i) { return x(i).toFixed(1) + ',' + y(d[key]).toFixed(1); }).join(' ');
+      let s = '<polyline fill="none" stroke="' + color + '" stroke-width="2.3" stroke-linejoin="round" points="' + pts + '"/>';
+      series.forEach(function (d, i) {
+        s += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(d[key]).toFixed(1) + '" r="2.8" fill="' + color + '"><title>' + (d.year === 0 ? '起点' : '第' + d.year + '年') + ' ' + label + ' ' + (d[key] / 10000).toFixed(1) + '万</title></circle>';
+      });
+      return s;
+    }
+    out += line('total', '#2563eb', '总资产') + line('mv', '#059669', '持仓市值') + line('cash', '#d97706', '现金');
+    return '<svg class="sim-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="逐年资产路径">' + out + '</svg>';
+  }
+
+  function renderSim() {
+    const years = clamp(Math.round(parseFloat(($('sim-years') || {}).value) || 5), 1, 15);
+    const price = clamp(parseFloat(($('sim-price') || {}).value) || 0, -50, 50);
+    const divg = clamp(parseFloat(($('sim-divg') || {}).value) || 0, -30, 30);
+    const tpm = clamp(parseFloat(($('sim-tpm') || {}).value) || 0, 0, 30);
+    const cashY = clamp(parseFloat(($('sim-cash') || {}).value) || 0, 0, 10);
+    const reinvest = !!($('sim-reinvest') && $('sim-reinvest').checked);
+
+    const res = simulate({
+      years: years, priceRet: price / 100, divG: divg / 100,
+      tpm: tpm, cashYield: cashY / 100, reinvest: reinvest
+    });
+
+    const kpiEl = $('sim-kpis');
+    if (kpiEl) {
+      const goodCls = res.cagr >= D.target_annual_pct / 100 ? 'good' : (res.cagr < 0 ? 'bad' : '');
+      kpiEl.innerHTML =
+        '<div class="sim-kpi"><div class="k">期末总资产（第 ' + years + ' 年末）</div><div class="v ' + (res.totalRet >= 0 ? 'good' : 'bad') + '">' + wan(res.endTotal) + ' 万</div><div class="n">相对 3000 万 ' + pct(res.totalRet) + '</div></div>' +
+        '<div class="sim-kpi"><div class="k">年化收益率（CAGR）</div><div class="v ' + goodCls + '">' + pct(res.cagr) + '</div><div class="n">目标年化 10% · ' + (res.cagr >= D.target_annual_pct / 100 ? '已达到' : '未达到') + '</div></div>' +
+        '<div class="sim-kpi"><div class="k">累计股息</div><div class="v">' + wan(res.cumDiv) + ' 万</div><div class="n">按各年持股数 × 每股股息累计</div></div>' +
+        '<div class="sim-kpi"><div class="k">累计做T收益</div><div class="v">' + wan(res.cumT) + ' 万</div><div class="n">累计现金利息 ' + wan(res.cumInt) + ' 万</div></div>' +
+        '<div class="sim-kpi"><div class="k">累计再投资</div><div class="v">' + wan(res.cumReinvest) + ' 万</div><div class="n">' + (reinvest ? '用于补足低配标的（整手）' : '已关闭，分红全部留现金') + '</div></div>' +
+        '<div class="sim-kpi"><div class="k">最低年末总资产</div><div class="v ' + (res.minAsset < D.total_capital ? 'bad' : '') + '">' + wan(res.minAsset) + ' 万</div><div class="n">第 ' + res.minYear + ' 年末 · 低于初始本金 ' + res.belowYears + ' 年 / 单年亏损 ' + res.lossYears + ' 年</div></div>';
+    }
+
+    const chartEl = $('sim-chart');
+    if (chartEl) chartEl.innerHTML = chartSvg(res.series);
+
+    const tbody = $('sim-tbody');
+    if (tbody) {
+      tbody.innerHTML = res.rows.map(function (r) {
+        return '<tr>' +
+          '<td>第 ' + r.year + ' 年</td>' +
+          '<td>' + wan(r.mv) + '</td>' +
+          '<td>' + wan(r.div) + '</td>' +
+          '<td>' + wan(r.t) + '</td>' +
+          '<td>' + wan(r.interest) + '</td>' +
+          '<td>' + wan(r.reinvested) + '</td>' +
+          '<td>' + wan(r.cash) + '</td>' +
+          '<td><b>' + wan(r.endTotal) + '</b></td>' +
+          '<td class="' + (r.annualRet >= 0 ? 'up' : 'down') + '">' + pct(r.annualRet) + '</td>' +
+          '<td class="' + (r.cumRet >= 0 ? 'up' : 'down') + '">' + pct(r.cumRet) + '</td>' +
+          '<td class="act">' + (r.actions || '—') + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    const finalEl = $('sim-final');
+    if (finalEl) {
+      finalEl.innerHTML = res.state.map(function (s) {
+        const val = s.shares * s.price;
+        const w = res.endTotal > 0 ? val / res.endTotal * 100 : 0;
+        const pchange = s.p0 > 0 ? (s.price / s.p0 - 1) : 0;
+        return '<div class="sim-holding" style="--c:' + s.color + '"><b>' + s.name + ' ' + s.symbol + '</b><br>' +
+          '持股 ' + s.shares.toLocaleString('zh-CN') + ' 股（' + Math.floor(s.shares / s.lot) + ' ' + (s.lot_unit || '手') + '）<br>' +
+          '年末市值 ' + wan(val) + ' 万 · 占总资产 ' + w.toFixed(1) + '%<br>' +
+          '股价较起点 ' + pct(pchange) + '（模拟假设）</div>';
+      }).join('');
+    }
+
+    const noteEl = $('sim-assump');
+    if (noteEl) {
+      noteEl.innerHTML = '模拟口径：① 四只股票按同一个年均涨跌幅变化（仅用于压力测试，不代表四只会同步涨跌）；② 股息按年初持股数 × 当年每股股息计算，每股股息每年按「股息年增长」递增；③ 做T年收益 = 月次数 × 12 × 单次平均净收益（' + D.avg_t_net.toLocaleString('zh-CN') + ' 元）并按持仓市值 / 初始投入等比缩放；④ 现金利息按年初现金 × 现金年化计；⑤ 再投资在年末按当年总资产 20% 作为单票上限、20% 作为现金下限，优先补股息率最高且低于上限的标的，按整手成交、不计佣金与红利税；⑥ 未模拟年内回撤、停牌、除权跳空与个股分化，不能替代真实回测，也不保证收益。';
+    }
+  }
+
+  function setPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    $('sim-price').value = p.price;
+    $('sim-divg').value = p.divg;
+    $('sim-tpm').value = p.tpm;
+    document.querySelectorAll('.sim-preset').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.simPreset === key);
+    });
+    renderSim();
+  }
+
+  document.querySelectorAll('.sim-preset').forEach(function (btn) {
+    btn.addEventListener('click', function () { setPreset(btn.dataset.simPreset); });
+  });
+  ['sim-years', 'sim-price', 'sim-divg', 'sim-tpm', 'sim-cash'].forEach(function (id) {
+    const el = $(id);
+    if (el) el.addEventListener('input', function () {
+      document.querySelectorAll('.sim-preset').forEach(function (b) { b.classList.remove('active'); });
+      renderSim();
+    });
+  });
+  const reinvEl = $('sim-reinvest');
+  if (reinvEl) reinvEl.addEventListener('change', renderSim);
+  renderSim();
+})();
+
+</script>
+  
 <div class="cp-h2" style="--c:#dc2626;"><span class="bar"></span>🛡 「持有期间不亏损」怎么落地<span class="tag">不承诺绝对不亏，只承诺纪律</span></div>
 <p class="cp-note">先说实话：<b>没有任何策略能保证持有期间一定不亏</b>——市场系统性下跌、财报暴雷、地缘冲突都可能让这个组合跌破成本。能做的，是把「不亏」变成四道可执行的防线：① 分批低吸不追高（等回踩再买）；② 永远留 ≥20% 现金；③ 单票止损 + 组合熔断；④ 用股息、现金利息、做T 攒「安全垫」。把这四道防线做到位，才谈「力争不亏、亏也少亏」。</p>
 <div class="cp-2col">
@@ -656,7 +982,7 @@ table.cp-mini tr.hl td{background:#eff6ff;}
   </ol>
 </div>
 
-  <div class="cp-foot">数据来源：本地 reports/ 最新一期研报（reports/*_A_*.json + .cache/A_*.json）与 .cache 日线（380 个交易日）；价位/止损/目标价取自研报 action_plan / technical，做T格子与回踩概率由日线统计计算。页面生成时间 2026-12-16 22:04。<br>本页为量化规则与执行纪律说明，不构成投资建议；所有价格、股息率、目标价均会随行情与财报变化，请以最新数据为准。</div>
+  <div class="cp-foot">数据来源：本地 reports/ 最新一期研报（reports/*_A_*.json + .cache/A_*.json）与 .cache 日线（380 个交易日）；价位/止损/目标价取自研报 action_plan / technical，做T格子与回踩概率由日线统计计算。页面生成时间 2026-12-16 22:08。<br>本页为量化规则与执行纪律说明，不构成投资建议；所有价格、股息率、目标价均会随行情与财报变化，请以最新数据为准。</div>
 </div>
 
 <footer class="wrap" style="padding-top:0;">
