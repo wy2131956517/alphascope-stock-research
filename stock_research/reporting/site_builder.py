@@ -1033,7 +1033,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 建仓策略页失败不得阻断门户
         capital_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
-    # 单股建仓与做T计算器：任意 A 股单独计算（总资金/仓位/做T次数/动用比例可调，前端即时重算）
+    # 单股建仓与做T计算器：自选股全部（A 股 / 港股 / 美股）逐只单独计算（总资金/仓位/做T次数/动用比例可调，前端即时重算）
     stock_calc_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
         from ..strategies.capital_plan import build_all_stock_plans
@@ -1047,12 +1047,15 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         stock_calc_result = {
             "ok": bool(stock_calc_report.get("ok")),
             "count": stock_calc_report.get("count"),
+            "market_counts": stock_calc_report.get("market_counts") or {},
             "failed": stock_calc_report.get("failed") or [],
             "assumptions": stock_calc_report.get("assumptions"),
             "top": [
                 {
                     "symbol": p.get("symbol"),
                     "name": p.get("name"),
+                    "market": p.get("market"),
+                    "currency": p.get("currency"),
                     "price": p.get("price"),
                     "rating": p.get("rating"),
                     "total_lots": p.get("total_lots"),
@@ -1199,6 +1202,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             "ok": stock_calc_result.get("ok"),
             "reason": stock_calc_result.get("reason"),
             "count": stock_calc_result.get("count"),
+            "market_counts": stock_calc_result.get("market_counts") or {},
             "failed": [f.get("symbol") for f in (stock_calc_result.get("failed") or [])][:20],
             "assumptions": stock_calc_result.get("assumptions"),
             "top": stock_calc_result.get("top") or [],
@@ -1311,7 +1315,7 @@ def _render_portal_index(
         <a class="go-btn" href="horizons.html">三视角评分 ›</a>
         <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
         <a class="go-btn" href="capital.html">3000万建仓做T ›</a>
-        <a class="go-btn" href="stock_calc.html">单股建仓计算 ›</a>
+        <a class="go-btn" href="stock_calc.html">单股计算（全市场） ›</a>
         <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>

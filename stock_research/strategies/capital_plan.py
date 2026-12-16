@@ -30,9 +30,79 @@ MAX_WEIGHT_PCT = 20.0
 TARGET_ANNUAL_PCT = 10.0
 T_ATR_K = 0.4           # 单边做T间距 = 0.4 × ATR14（来回 0.8 × ATR）
 T_POSITION_FRAC = 0.10  # 单次做T动用底仓的 10%
-COST_RATE = 0.0014      # 一次做T来回成本：佣金万2.5×2 + 印花税0.05% + 过户费 + 滑点缓冲 ≈ 0.14%
+COST_RATE = 0.0014      # A 股一次做T来回成本：佣金万2.5×2 + 印花税0.05% + 过户费 + 滑点缓冲 ≈ 0.14%
+COST_RATES_BY_MARKET = {
+    "A": 0.0014,   # 佣金 + 印花税 0.05% + 过户费 + 滑点缓冲
+    "HK": 0.0025,  # 印花税 0.1%×2 + 交易费/征费/结算费 + 滑点缓冲
+    "US": 0.0006,  # 佣金/监管费很低，主要留滑点缓冲
+}
 CASH_YIELD_PCT = 1.5    # 现金池（国债逆回购/货基）按年化 1.5% 估
-DIV_TAX_NOTE = "A 股红利税：持股满 1 年免征；1 个月至 1 年按 10%；不满 1 个月按 20%。长期持有按免税估算。"
+DIV_TAX_NOTE = "A 股红利税：持股满 1 年免征；1 个月至 1 年按 10%；不满 1 个月按 20%。长期持有按免税估算；港股/美股按当地税费与预扣规则，表中未扣税。"
+DEFAULT_FX_TO_CNY: Dict[str, float] = {"CNY": 1.0, "HKD": 0.90, "USD": 7.00}
+MARKET_LOT_UNIT = {"A": "手", "HK": "手", "US": "股"}
+
+
+def _tick_size(price: float, market: str) -> float:
+    """最小报价单位：A/US 0.01；HK 按港交所价位表。"""
+    if market != "HK":
+        return 0.01
+    if price < 0.25:
+        return 0.001
+    if price < 0.5:
+        return 0.005
+    if price < 10:
+        return 0.01
+    if price < 20:
+        return 0.02
+    if price < 100:
+        return 0.05
+    if price < 200:
+        return 0.1
+    if price < 500:
+        return 0.2
+    if price < 1000:
+        return 0.5
+    if price < 2000:
+        return 1.0
+    if price < 5000:
+        return 2.0
+    return 5.0
+
+
+def _price_nd(market: str) -> int:
+    return 3 if market == "HK" else 2
+
+
+def _round_price(x: float, market: str) -> float:
+    return round(float(x), _price_nd(market))
+
+
+def _load_hk_board_lots() -> Dict[str, int]:
+    fp = Path(__file__).resolve().parents[1] / "data" / "hk_board_lot.json"
+    if not fp.exists():
+        return {}
+    try:
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        return {str(k).zfill(5): int(v) for k, v in data.items() if v}
+    except Exception:
+        return {}
+
+
+def _resolve_fx(fx_rates: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+    """返回 {currency: cny_per_unit}；未传入时实时拉取，失败则用兜底汇率。"""
+    if fx_rates:
+        out = dict(DEFAULT_FX_TO_CNY)
+        out.update({str(k).upper(): float(v) for k, v in fx_rates.items() if v})
+        return out
+    try:
+        from ..providers.fx import fetch_fx_rates_to_cny
+
+        live = fetch_fx_rates_to_cny(timeout=6)
+        out = dict(DEFAULT_FX_TO_CNY)
+        out.update({str(k).upper(): float(v) for k, v in (live or {}).items() if v})
+        return out
+    except Exception:
+        return dict(DEFAULT_FX_TO_CNY)
 
 
 def _f(x: Any, nd: int = 2) -> Optional[float]:
@@ -189,6 +259,10 @@ def _build_stock_plan(
     total_capital: float,
     weight_pct: float = MAX_WEIGHT_PCT,
     market: str = "A",
+    lot_size: int = 100,
+    fx_to_cny: float = 1.0,
+    cost_rate: Optional[float] = None,
+    currency: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     sym = target["symbol"]
     rep = _load_latest_report(reports_dir, sym, market)
@@ -200,63 +274,73 @@ def _build_stock_plan(
     plan = rep.get("action_plan") or {}
     valuation = rep.get("valuation") or {}
     name = str(ticker.get("name") or target.get("alias") or sym)
-    price = _f(quote.get("price")) or 0.0
+    nd = _price_nd(market)
+    price = _f(quote.get("price"), nd) or 0.0
     if price <= 0:
         return None
+    cur = str(currency or ticker.get("currency") or {"A": "CNY", "HK": "HKD", "US": "USD"}.get(market, "CNY")).upper()
+    fx = float(fx_to_cny or 1.0)
+    if fx <= 0:
+        fx = 1.0
+    lot = max(1, int(lot_size or 1))
+    cr = float(COST_RATES_BY_MARKET.get(market, COST_RATE) if cost_rate is None else cost_rate)
+    fmt = lambda v: f"{v:.{nd}f}"  # noqa: E731
 
     zone_low, zone_high = _parse_zone(plan.get("ideal_buy_zone"))
     if zone_low is None or zone_high is None:
-        zone_low, zone_high = round(price * 0.975, 2), round(price * 0.995, 2)
-    stop_loss = _f(plan.get("stop_loss_price")) or round(price * 0.955, 2)
-    target_price = _f(plan.get("target_price_conservative")) or _f(valuation.get("analyst_target_mean"))
+        zone_low, zone_high = round(price * 0.975, nd), round(price * 0.995, nd)
+    zone_low, zone_high = _round_price(zone_low, market), _round_price(zone_high, market)
+    stop_loss = _f(plan.get("stop_loss_price"), nd) or round(price * 0.955, nd)
+    target_price = _f(plan.get("target_price_conservative"), nd) or _f(valuation.get("analyst_target_mean"), nd)
     if target_price is None:
-        target_price = _f(valuation.get("fair_value_mid"))
-    ma20 = _f(tech.get("ma20")) or price
-    ma60 = _f(tech.get("ma60")) or price
-    boll_lower = _f(tech.get("boll_lower")) or zone_low
-    boll_upper = _f(tech.get("boll_upper")) or zone_high
-    atr = _f(tech.get("atr14")) or round(price * 0.02, 2)
+        target_price = _f(valuation.get("fair_value_mid"), nd)
+    ma20 = _f(tech.get("ma20"), nd) or price
+    ma60 = _f(tech.get("ma60"), nd) or price
+    boll_lower = _f(tech.get("boll_lower"), nd) or zone_low
+    boll_upper = _f(tech.get("boll_upper"), nd) or zone_high
+    atr = _f(tech.get("atr14"), nd) or round(price * 0.02, nd)
     supports = [float(x) for x in (tech.get("support_levels") or []) if isinstance(x, (int, float))]
     resistances = [float(x) for x in (tech.get("resistance_levels") or []) if isinstance(x, (int, float))]
 
     kl = _load_kline(root, sym, market)
     kstats = _kline_stats(kl, atr)
 
-    # 单只预算 = min(总资金 × 仓位%, 总资金 × 单票上限 20%)；按 100 股（1 手）整数倍取整
+    # 单只预算 = min(总资金 × 仓位%, 总资金 × 单票上限 20%)；按该市场最小交易单位取整
+    # A 股 100 股/手；港股按港交所每手股数；美股 1 股。金额统一按人民币口径（汇率折算）。
     weight = max(0.0, min(MAX_WEIGHT_PCT, float(weight_pct)))
     budget = round(total_capital * weight / 100.0, 0)
-    lot_cost = price * 100.0
-    total_lots = int(budget // lot_cost) if lot_cost > 0 else 0
+    lot_cost_cny = price * lot * fx
+    total_lots = int(budget // lot_cost_cny) if lot_cost_cny > 0 else 0
 
     # 批次梯子：B1 买区上沿 / B2 买区下沿 / B3 强支撑（只在止损位之上才设）/ B4 右侧确认
     b1 = min(price, zone_high)
     b1_cond = (
-        f"现价 {price:.2f} 已在买区上沿 {zone_high:.2f} 下方，可直接下首批"
+        f"现价 {fmt(price)} 已在买区上沿 {fmt(zone_high)} 下方，可直接下首批"
         if price <= zone_high + 1e-9
-        else f"挂条件单：回踩至买入区上沿 {zone_high:.2f} 成交"
+        else f"挂条件单：回踩至买入区上沿 {fmt(zone_high)} 成交"
     )
     b2 = zone_low
-    b2_cond = f"回踩至买入区下沿 {zone_low:.2f}（约 {((zone_low / price) - 1) * 100:+.1f}%）挂单；不回到此价不买"
+    b2_cond = f"回踩至买入区下沿 {fmt(zone_low)}（约 {((zone_low / price) - 1) * 100:+.1f}%）挂单；不回到此价不买"
 
     cands: List[float] = [s for s in supports if stop_loss + 1e-9 < s < zone_low - 1e-9]
     if stop_loss + 1e-9 < boll_lower < zone_low - 1e-9:
         cands.append(boll_lower)
     if stop_loss + 1e-9 < ma60 < zone_low - 1e-9:
         cands.append(ma60)
-    b3 = round(max(cands), 2) if cands else None
+    b3 = _round_price(max(cands), market) if cands else None
     b3_cond = (
-        f"深回踩至强支撑 {b3:.2f}（仍在止损位 {stop_loss:.2f} 上方）时触发；跌破止损位则取消"
+        f"深回踩至强支撑 {fmt(b3)}（仍在止损位 {fmt(stop_loss)} 上方）时触发；跌破止损位则取消"
         if b3 is not None
-        else f"本标的不设第三档：布林下轨/次级支撑（{min([boll_lower] + supports):.2f} 附近）低于止损位 {stop_loss:.2f}，留给止损纪律；这一档并入右侧确认或留作现金"
+        else f"本标的不设第三档：买入区下沿 {fmt(zone_low)} 与止损位 {fmt(stop_loss)} 之间没有可用的日线强支撑（布林下轨 {fmt(boll_lower)}），该档并入右侧确认或留作现金；跌破止损位 {fmt(stop_loss)} 执行止损"
     )
 
     if price >= ma20 - 1e-9:
         res_level = min([r for r in resistances if r > price], default=boll_upper)
-        b4 = round(res_level, 2)
-        b4_cond = f"收盘放量突破 {b4:.2f}（近端压力位）并站稳 3 个交易日后追加；不追高于触发价 2%"
+        b4 = _round_price(res_level, market)
+        b4_cond = f"收盘放量突破 {fmt(b4)}（近端压力位）并站稳 3 个交易日后追加；不追高于触发价 2%"
     else:
-        b4 = round(ma20, 2)
-        b4_cond = f"日收盘重新站上 20 日均线 {b4:.2f} 且 3 日不破后追加；不追高于触发价 2%"
+        b4 = _round_price(ma20, market)
+        b4_cond = f"日收盘重新站上 20 日均线 {fmt(b4)} 且 3 日不破后追加；不追高于触发价 2%"
 
     weights = [30, 35 if b3 is not None else 40] + ([15] if b3 is not None else [0]) + [20 if b3 is not None else 30]
     levels = [b1, b2, b3 if b3 is not None else None, b4]
@@ -267,69 +351,83 @@ def _build_stock_plan(
     planned_cost = 0.0
     for nm, w, lv, cond, lots in zip(batch_names, weights, levels, conds, lots_split):
         if w <= 0 or lv is None:
-            batches.append({"name": nm, "weight_pct": 0, "price": None, "lots": 0, "amount": 0.0, "distance_pct": None, "condition": cond, "skipped": True})
+            batches.append({"name": nm, "weight_pct": 0, "price": None, "lots": 0, "shares": 0, "amount": 0.0, "amount_local": 0.0, "distance_pct": None, "condition": cond, "skipped": True})
             continue
-        amt = round(lots * 100.0 * lv, 0)
+        shares = lots * lot
+        amt_local = round(shares * lv, 2)
+        amt = round(shares * lv * fx, 0)
         planned_cost += amt
         batches.append(
             {
                 "name": nm,
                 "weight_pct": w,
-                "price": round(lv, 2),
+                "price": _round_price(lv, market),
                 "lots": lots,
-                "shares": lots * 100,
+                "shares": shares,
                 "amount": amt,
+                "amount_local": amt_local,
                 "distance_pct": round((lv / price - 1) * 100.0, 2),
                 "condition": cond,
                 "skipped": False,
             }
         )
 
-    # 做T：以最新收盘为锚，单边 0.4×ATR（按 0.01 取整，银行股至少 0.03 元保证覆盖成本）
+    # 做T：以最新收盘为锚，单边 0.4×ATR，按该市场最小报价单位取整；至少 3 个最小价位
     step_raw = T_ATR_K * atr
-    tick = 0.01
+    tick = _tick_size(price, market)
     step = max(round(step_raw / tick) * tick, 3 * tick)
-    t_buy = round(price - step, 2)
-    t_sell = round(price + step, 2)
+    step = round(step, nd)
+    t_buy = round(price - step, nd)
+    t_sell = round(price + step, nd)
     if total_lots > 0:
         t_lots = max(1, int(round(total_lots * T_POSITION_FRAC)))
         t_lots = min(t_lots, total_lots)
     else:
         t_lots = 0
-    t_shares = t_lots * 100
-    t_amount = round(t_shares * price, 0)
-    gross = round(t_shares * step, 0)
-    cost = round(t_amount * COST_RATE, 0)
+    t_shares = t_lots * lot
+    t_amount = round(t_shares * price * fx, 0)
+    gross = round(t_shares * step * fx, 0)
+    cost = round(t_amount * cr, 0)
     net = max(0.0, gross - cost) if t_shares > 0 else 0.0
     t_plan = {
         "anchor": price,
         "k_atr": T_ATR_K,
         "atr14": atr,
-        "step": round(step, 2),
+        "tick": tick,
+        "step": round(step, nd),
         "step_pct": round(step / price * 100.0, 2),
         "buy_price": t_buy,
         "sell_price": t_sell,
         "lots": t_lots,
         "shares": t_shares,
         "amount": t_amount,
+        "amount_local": round(t_shares * price, 0),
         "gross": gross,
+        "gross_local": round(t_shares * step, 0),
         "cost": cost,
         "net": net,
         "net_pct_on_t": round(net / t_amount * 100.0, 2) if t_amount else None,
-        "cost_rate_pct": round(COST_RATE * 100.0, 2),
+        "cost_rate_pct": round(cr * 100.0, 2),
     }
 
     div_yield = _f(quote.get("dividend_yield_pct")) or 0.0
     div_income = round(budget * div_yield / 100.0, 0)
     hz = stocks_by_key.get((sym, market)) or {}
     safe = rep.get("pillar_scores") or {}
+    est_cost_local = total_lots * lot * price
 
     return {
         "symbol": sym,
         "name": name,
         "alias": target.get("alias") or name,
         "color": target.get("color") or "#2563eb",
-        "market": "A",
+        "market": market,
+        "currency": cur,
+        "lot_size": lot,
+        "lot_unit": MARKET_LOT_UNIT.get(market, "股"),
+        "fx_to_cny": round(fx, 4),
+        "price_nd": nd,
+        "cost_rate_pct": round(cr * 100.0, 2),
         "price": price,
         "change_pct": _f(quote.get("change_pct")),
         "rating": rep.get("rating") or "",
@@ -355,17 +453,18 @@ def _build_stock_plan(
         "weight_pct": round(weight, 2),
         "total_capital": round(total_capital, 0),
         "total_lots": total_lots,
-        "total_shares": total_lots * 100,
-        "est_full_cost": round(total_lots * 100 * price, 0),
-        "zone_low": round(zone_low, 2),
-        "zone_high": round(zone_high, 2),
-        "stop_loss": round(stop_loss, 2),
+        "total_shares": total_lots * lot,
+        "est_full_cost": round(est_cost_local * fx, 0),
+        "est_full_cost_local": round(est_cost_local, 0),
+        "zone_low": round(zone_low, nd),
+        "zone_high": round(zone_high, nd),
+        "stop_loss": round(stop_loss, nd),
         "stop_loss_pct": round((stop_loss / price - 1) * 100.0, 2),
-        "target_price": round(target_price, 2) if target_price else None,
+        "target_price": round(target_price, nd) if target_price else None,
         "target_upside_pct": round((target_price / price - 1) * 100.0, 1) if target_price else None,
-        "ma5": _f(tech.get("ma5")), "ma20": ma20, "ma60": ma60,
+        "ma5": _f(tech.get("ma5"), nd), "ma20": ma20, "ma60": ma60,
         "boll_lower": boll_lower, "boll_upper": boll_upper,
-        "vwap20": _f(tech.get("vwap20")),
+        "vwap20": _f(tech.get("vwap20"), nd),
         "supports": supports, "resistances": resistances,
         "atr14": atr,
         "atr_pct": round(atr / price * 100.0, 2),
@@ -524,6 +623,27 @@ def _load_manifest_stocks(root: Path) -> List[Dict[str, Any]]:
         return []
 
 
+def _market_for_symbol(symbol: str, stocks: Sequence[Dict[str, Any]], reports_dir: Path, market: Optional[str] = None) -> str:
+    if market:
+        return str(market).upper()
+    sym = str(symbol)
+    for s in stocks:
+        if str(s.get("symbol") or "") == sym:
+            return str(s.get("market") or "A").upper()
+    for mk in ("A", "HK", "US"):
+        if list(reports_dir.glob(f"{sym}_{mk}_*.json")):
+            return mk
+    return "A"
+
+
+def _lot_size_for(symbol: str, market: str) -> int:
+    if market == "US":
+        return 1
+    if market == "HK":
+        return int(_load_hk_board_lots().get(str(symbol).zfill(5), 100))
+    return 100
+
+
 def build_single_stock_plan(
     symbol: str,
     stocks: Optional[Sequence[Dict[str, Any]]] = None,
@@ -531,19 +651,23 @@ def build_single_stock_plan(
     root: Optional[Path] = None,
     total_capital: float = DEFAULT_TOTAL,
     weight_pct: float = MAX_WEIGHT_PCT,
-    market: str = "A",
+    market: Optional[str] = None,
+    lot_size: Optional[int] = None,
+    fx_rates: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
-    """任意单只 A 股的建仓 + 做T计划（可复用计算入口）。
+    """任意单只自选股（A/HK/US）的建仓 + 做T计划（可复用计算入口）。
 
     参数：
-      symbol        股票代码（如 600519）
+      symbol        股票代码（如 600519 / 00700 / NVDA）
       stocks        manifest 里的股票行（可省略，自动读 docs/manifest.json）
       reports_dir   研报目录（默认 <root>/reports）
       root          项目根目录（默认自动推断）
-      total_capital 总资金（元）
+      total_capital 总资金（人民币元）
       weight_pct    该股占总资金比例（%，自动封顶 20%）
+      market        市场 A/HK/US；省略时按 manifest/研报自动识别
+      lot_size      最小交易单位（A=100股/手；HK=每手股数；US=1股）；省略自动取
+      fx_rates      汇率 {币种: 折人民币}；省略时实时拉取并兜底
     返回 {"ok": True, "plan": {...}} 或 {"ok": False, "reason": "..."}。
-    与四只组合示例使用完全相同的一套计算逻辑（研报 action_plan + 日线滚动统计）。
     """
     root = Path(root) if root else _default_root()
     reports_dir = Path(reports_dir) if reports_dir else root / "reports"
@@ -551,26 +675,31 @@ def build_single_stock_plan(
         return {"ok": False, "reason": "总资金必须大于 0"}
     if stocks is None:
         stocks = _load_manifest_stocks(root)
+    mk = _market_for_symbol(str(symbol), stocks, reports_dir, market)
     by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
     row: Optional[Dict[str, Any]] = None
     for s in stocks:
         by_key[(str(s.get("symbol") or ""), str(s.get("market") or "A"))] = s
-        if str(s.get("symbol") or "") == str(symbol) and str(s.get("market") or "A") == market:
+        if str(s.get("symbol") or "") == str(symbol) and str(s.get("market") or "A").upper() == mk:
             row = s
     if row is None:
         row = {}
+    cur = str(row.get("currency") or {"A": "CNY", "HK": "HKD", "US": "USD"}.get(mk, "CNY")).upper()
+    lots = int(lot_size) if lot_size else _lot_size_for(str(symbol), mk)
+    fx_map = _resolve_fx(fx_rates)
+    fx = float(fx_map.get(cur, 1.0))
     target = {
         "symbol": str(symbol),
         "alias": str(row.get("name") or symbol),
         "color": str(row.get("sector_color") or "#2563eb"),
     }
-    plan = _build_stock_plan(target, by_key, reports_dir, root, float(total_capital), float(weight_pct), market)
+    plan = _build_stock_plan(target, by_key, reports_dir, root, float(total_capital), float(weight_pct), mk, lots, fx, currency=cur)
     if not plan:
-        return {"ok": False, "reason": f"未找到 {symbol} 的最新研报或有效价格，无法计算"}
-    return {"ok": True, "plan": plan, "assumptions": _assumptions(float(total_capital))}
+        return {"ok": False, "reason": f"未找到 {symbol}（{mk}）的最新研报或有效价格，无法计算"}
+    return {"ok": True, "plan": plan, "assumptions": _assumptions(float(total_capital), fx_map)}
 
 
-def _assumptions(total_capital: float) -> Dict[str, Any]:
+def _assumptions(total_capital: float, fx_rates: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     return {
         "total_capital": float(total_capital),
         "max_weight_pct": MAX_WEIGHT_PCT,
@@ -578,7 +707,9 @@ def _assumptions(total_capital: float) -> Dict[str, Any]:
         "t_atr_k": T_ATR_K,
         "t_position_frac": T_POSITION_FRAC,
         "cost_rate_pct": round(COST_RATE * 100.0, 2),
+        "cost_rates_by_market_pct": {k: round(v * 100.0, 2) for k, v in COST_RATES_BY_MARKET.items()},
         "cash_yield_pct": CASH_YIELD_PCT,
+        "fx_to_cny": dict(fx_rates or DEFAULT_FX_TO_CNY),
         "div_tax_note": DIV_TAX_NOTE,
     }
 
@@ -589,56 +720,70 @@ def build_all_stock_plans(
     root: Optional[Path] = None,
     total_capital: float = DEFAULT_TOTAL,
     weight_pct: float = MAX_WEIGHT_PCT,
+    fx_rates: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
-    """对股票池中每一只 A 股单独生成计算计划（默认每只按总资金 20% 顶格）。"""
+    """对自选股中每一只（A 股 / 港股 / 美股）单独生成计算计划（默认每只按总资金 20% 顶格）。"""
     root = Path(root) if root else Path(reports_dir).parent
     reports_dir = Path(reports_dir)
+    fx_map = _resolve_fx(fx_rates)
+    hk_lots = _load_hk_board_lots()
     by_key: Dict[Tuple[str, str], Dict[str, Any]] = {
         (str(s.get("symbol") or ""), str(s.get("market") or "A")): s for s in stocks
     }
     plans: List[Dict[str, Any]] = []
     failed: List[Dict[str, str]] = []
     seen = set()
+    market_counts: Dict[str, int] = {}
     for s in stocks:
-        if str(s.get("market") or "A") != "A":
-            continue
         sym = str(s.get("symbol") or "")
-        if not sym or sym in seen:
+        mkt = str(s.get("market") or "A").upper()
+        if not sym or (mkt, sym) in seen:
             continue
-        seen.add(sym)
+        seen.add((mkt, sym))
+        if mkt == "US":
+            lot = 1
+        elif mkt == "HK":
+            lot = int(hk_lots.get(sym.zfill(5), 100))
+        else:
+            lot = 100
+        cur = str(s.get("currency") or {"A": "CNY", "HK": "HKD", "US": "USD"}.get(mkt, "CNY")).upper()
+        fx = float(fx_map.get(cur, 1.0))
         target = {
             "symbol": sym,
             "alias": str(s.get("name") or sym),
             "color": str(s.get("sector_color") or "#2563eb"),
         }
         try:
-            plan = _build_stock_plan(target, by_key, reports_dir, root, float(total_capital), float(weight_pct), "A")
+            plan = _build_stock_plan(target, by_key, reports_dir, root, float(total_capital), float(weight_pct), mkt, lot, fx, currency=cur)
         except Exception as exc:  # 单只失败不影响其他股票
-            failed.append({"symbol": sym, "name": str(s.get("name") or ""), "reason": f"{type(exc).__name__}: {exc}"})
+            failed.append({"symbol": sym, "market": mkt, "name": str(s.get("name") or ""), "reason": f"{type(exc).__name__}: {exc}"})
             continue
         if plan:
             plan["sector_name"] = s.get("sector_name") or ""
             plan["sector_id"] = s.get("sector_id") or ""
             plans.append(plan)
+            market_counts[mkt] = market_counts.get(mkt, 0) + 1
         else:
-            failed.append({"symbol": sym, "name": str(s.get("name") or ""), "reason": "缺少最新研报或价格"})
+            failed.append({"symbol": sym, "market": mkt, "name": str(s.get("name") or ""), "reason": "缺少最新研报或价格"})
     plans.sort(key=lambda x: (x.get("overall_score") or 0.0), reverse=True)
     return {
         "ok": bool(plans),
-        "generated_from": "reports/*_A_*.json + .cache/A_*.json",
-        "assumptions": _assumptions(float(total_capital)),
+        "generated_from": "reports/*_{A,HK,US}_*.json + .cache/{A,HK,US}_*.json",
+        "assumptions": _assumptions(float(total_capital), fx_map),
         "plans": plans,
         "failed": failed,
         "count": len(plans),
+        "market_counts": market_counts,
     }
 
 
-if __name__ == "__main__":  # 自检：python -m stock_research.strategies.capital_plan [--symbol 600519 --total 30000000 --weight 20]
+if __name__ == "__main__":  # 自检：python -m stock_research.strategies.capital_plan [--symbol 600519 --market A --total 30000000 --weight 20]
     import argparse
 
-    ap = argparse.ArgumentParser(description="大资金建仓与做T策略（单股通用 / 四只组合）")
+    ap = argparse.ArgumentParser(description="大资金建仓与做T策略（单股通用 A/HK/US / 四只组合示例）")
     ap.add_argument("--symbol", help="单股代码；省略则打印四只组合示例")
-    ap.add_argument("--total", type=float, default=DEFAULT_TOTAL, help="总资金（元），默认 3000 万")
+    ap.add_argument("--market", help="市场 A/HK/US；省略自动识别")
+    ap.add_argument("--total", type=float, default=DEFAULT_TOTAL, help="总资金（人民币元），默认 3000 万")
     ap.add_argument("--weight", type=float, default=MAX_WEIGHT_PCT, help="单股仓位 %%（上限 20）")
     ap.add_argument("--json", action="store_true", help="输出完整 JSON")
     args = ap.parse_args()
@@ -646,15 +791,15 @@ if __name__ == "__main__":  # 自检：python -m stock_research.strategies.capit
     rd = _default_root()
     stocks = _load_manifest_stocks(rd)
     if args.symbol:
-        res = build_single_stock_plan(args.symbol, stocks, rd / "reports", rd, args.total, args.weight)
+        res = build_single_stock_plan(args.symbol, stocks, rd / "reports", rd, args.total, args.weight, market=args.market)
         if args.json:
             print(json.dumps(res, ensure_ascii=False, indent=2, default=str))
         elif res.get("ok"):
             p = res["plan"]
-            print(f"{p['name']} {p['symbol']} 现价 {p['price']} | 预算 {p['budget']:,.0f} 元 → {p['total_lots']} 手 | 年股息 {p['dividend_income']:,.0f} 元")
+            print(f"{p['name']} {p['symbol']}（{p['market']} · {p['currency']}）现价 {p['price']} | 预算 {p['budget']:,.0f} 元 → {p['total_lots']} {p['lot_unit']}（{p['total_shares']:,} 股）| 年股息 {p['dividend_income']:,.0f} 元 | 汇率 {p['fx_to_cny']}")
             print("  入场区", p["zone_low"], "~", p["zone_high"], "| 止损", p["stop_loss"], f"({p['stop_loss_pct']:+.2f}%)", "| 目标", p["target_price"], f"({p['target_upside_pct']:+.1f}%)")
             for b in p["batches"]:
-                print("  ", b["name"], b["weight_pct"], b["price"], b["lots"], "手", b["amount"], "元", b["condition"] if not b.get("skipped") else b["condition"])
+                print("  ", b["name"], b["weight_pct"], b["price"], f"{b['lots']} {p['lot_unit']}", b["amount"], "元(CNY)", b["condition"])
             print("  做T:", p["t"])
             print("  日线统计:", {k: p["t_stats"].get(k) for k in ("t_both_pct", "t_both_per_month", "avg_amp_120", "pullback_probs_20d")})
         else:
