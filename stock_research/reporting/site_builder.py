@@ -16,6 +16,7 @@ from ..sectors.dual_listing import enrich_items
 from ..sectors.engine import summarize_sectors
 from ..sectors.taxonomy import classify_sector, sector_meta
 from .sector_site import build_sector_pages
+from .search_overlay import apply_search_overlay
 
 
 # 英文行业名 → 简洁中文领域映射（兜底港/美股及缓存未命中的标的）
@@ -1097,6 +1098,10 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         _render_portal_index(stocks, comparisons, data_asof, market_snapshot),
         encoding="utf-8",
     )
+    # 全站搜索浮层：把各页 <!--AS_SEARCH--> 占位符替换成 池内直达研报 + 池外现场诊股 的浮层
+    overlay_pages = apply_search_overlay(out_root, stocks)
+    if overlay_pages:
+        print(f"[search-overlay] 已注入 {overlay_pages} 个页面")
     return index_path
 
 
@@ -1645,6 +1650,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
     </div>
 
     <div class="tb-actions">
+      <button id="gs-open" class="icon-btn" type="button" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 全市场搜索</button>
       <button id="live-toggle" class="icon-btn" type="button" title="每15秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
       <button id="live-refresh" class="icon-btn" type="button" title="立即刷新最新实盘股价">🔄</button>
       <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
@@ -2334,6 +2340,13 @@ function shortMacd(sig) {{
   return t.replace('零轴上方', '零轴上').replace('零轴下方', '零轴下').replace('（强势）', '').replace('（弱势）', '').replace('（弱反弹）', '').replace('（回调整理）', '');
 }}
 
+function emptySearchBtn() {{
+  const el = document.getElementById('search-box');
+  const q = el ? String(el.value || '').trim() : '';
+  if (!q || typeof window.openStockSearch !== 'function') return '';
+  return ` <button type="button" class="go-btn" style="margin-left:6px;" onclick="window.openStockSearch(document.getElementById('search-box').value)">🔎 在全市场搜索「${{esc(q)}}」›</button>`;
+}}
+
 function renderAll() {{
   const list = getFilteredSorted();
   const isDark = document.body.classList.contains('dark');
@@ -2346,7 +2359,7 @@ function renderAll() {{
     const tbody = document.getElementById('fin-tbody');
     const colSpan = activeDensity === 'clean' ? 10 : (activeDensity === 'tech' ? 11 : 19);
     if (!list.length) {{
-      tbody.innerHTML = `<tr><td colspan="${{colSpan}}" class="empty-box">暂无符合条件的标的，可点击上方「重置全部」恢复查看。</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${{colSpan}}" class="empty-box">暂无符合条件的标的，可点击上方「重置全部」恢复查看。${{emptySearchBtn()}}</td></tr>`;
     }} else if (activeDensity === 'clean') {{
       tbody.innerHTML = list.map((s, idx) => {{
         const chg = Number(s.change_pct || 0);
@@ -2569,7 +2582,7 @@ function renderAll() {{
           <a class="go-btn" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">研报 ›</a>
         </div>
       </article>`;
-    }}).join('') || '<div class="empty-box" style="grid-column:1/-1;">暂无符合条件的标的，可点击上方「重置全部」恢复查看。</div>';
+    }}).join('') || `<div class="empty-box" style="grid-column:1/-1;">暂无符合条件的标的，可点击上方「重置全部」恢复查看。${{emptySearchBtn()}}</div>`;
   }}
 
   renderActiveChips();
@@ -2707,6 +2720,8 @@ document.addEventListener('click', ev => {{ if (pop.classList.contains('open') &
 document.addEventListener('keydown', ev => {{
   if (ev.key === 'Escape') closePop();
   if (ev.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {{
+    const _gsm = document.getElementById('gs-mask');
+    if (_gsm && _gsm.classList.contains('gs-on')) return;
     ev.preventDefault();
     document.getElementById('search-box').focus();
   }}
@@ -3546,6 +3561,29 @@ function renderPk() {{
     }}, {{responsive:true, displaylogo:false}});
   }}
 }}
+/* ================= 全市场搜索深链：index.html?qa=<腾讯代码或关键词> ================= */
+window.__asQuickAnalyze = function(q) {{
+  try {{
+    const tab = document.querySelector('.ntab[data-ptab="analyze"]');
+    if (tab) tab.click();
+    const inp = document.getElementById('qa-input');
+    if (inp) inp.value = q || '';
+    const m = document.getElementById('gs-mask');
+    if (m) m.classList.remove('gs-on');
+    if (typeof window.runQuickAnalyze === 'function') window.runQuickAnalyze(q || null);
+  }} catch (e) {{}}
+}};
+(function() {{
+  try {{
+    const qa = new URLSearchParams(location.search).get('qa');
+    if (!qa) return;
+    setTimeout(function() {{
+      window.__asQuickAnalyze(qa);
+      try {{ if (history.replaceState) history.replaceState(null, '', location.pathname + location.hash); }} catch (e) {{}}
+    }}, 150);
+  }} catch (e) {{}}
+}})();
 </script>
+<!--AS_SEARCH-->
 </body>
 </html>"""

@@ -233,6 +233,7 @@ tbody tr:hover{background:var(--surface-2)}
     <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
     <span class="muted" style="font-size:12.5px;font-weight:600;">板块深度研究</span>
     <a class="back-btn" href="../index.html">← 返回工作台</a>
+    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
   </div>
 </header><main class="wrap"><section class="hero">
   <div class="hero-top">
@@ -245,7 +246,7 @@ tbody tr:hover{background:var(--surface-2)}
   <div class="stat-row"><div class="stat"><div class="stat-k">成分标的</div><div class="stat-v num">1</div></div><div class="stat"><div class="stat-k">板块均分</div><div class="stat-v num">34.2</div></div><div class="stat"><div class="stat-k">建议买入</div><div class="stat-v num">0</div></div><div class="stat"><div class="stat-k">均 PE</div><div class="stat-v num">406.9</div></div><div class="stat"><div class="stat-k">均 PB</div><div class="stat-v num">16.21</div></div><div class="stat"><div class="stat-k">均估值空间</div><div class="stat-v num">11.1</div></div></div>
 </section><section class="sec">
   <div class="sec-head"><span class="sec-dot"></span><h2 class="sec-title">驱动指标</h2>
-  <span class="sec-note">外盘合约实时报价 · 2026-12-16 18:45</span></div>
+  <span class="sec-note">外盘合约实时报价 · 2026-12-16 18:56</span></div>
   <div class="driver-grid"><div class="driver">
   <div class="driver-head"><span class="driver-name">碳酸锂期货</span><span class="driver-unit">元/吨</span></div>
   <div class="driver-val">
@@ -384,5 +385,275 @@ tbody tr:hover{background:var(--surface-2)}
     板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
   </div>
 </footer>
+
+<style>
+.gs-open-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:9px;border:1px solid var(--line,#e5e9f0);background:var(--surface,#fff);color:var(--ink-2,#334155);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .14s;}
+.gs-open-btn:hover{border-color:var(--brand,#2563eb);color:var(--brand,#2563eb);}
+#gs-mask{display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);align-items:flex-start;justify-content:center;padding:7vh 12px 12px;}
+#gs-mask.gs-on{display:flex;}
+#gs-panel{width:min(680px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#0f172a);border-radius:16px;box-shadow:0 24px 70px rgba(2,6,23,.45);overflow:hidden;border:1px solid var(--line,#e5e9f0);}
+#gs-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line,#e5e9f0);}
+#gs-ic{font-size:15px;flex:none;}
+#gs-input{flex:1;min-width:0;height:40px;border:none;outline:none;background:transparent;color:inherit;font-size:15px;font-family:inherit;font-weight:600;}
+#gs-input::placeholder{color:var(--muted-2,#94a3b8);font-weight:500;font-size:13px;}
+#gs-close{flex:none;border:none;background:var(--surface-2,#f1f5f9);color:inherit;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}
+#gs-close:hover{background:rgba(239,68,68,.16);color:#ef4444;}
+#gs-body{overflow-y:auto;padding:4px 8px 10px;min-height:120px;}
+.gs-sec{font-size:11.5px;font-weight:800;color:var(--muted,#64748b);padding:8px 8px 4px;letter-spacing:.02em;}
+.gs-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;text-decoration:none;color:inherit;}
+.gs-row:hover{background:rgba(37,99,235,.10);}
+.gs-badge{flex:none;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;}
+.gs-b-in{background:rgba(22,163,74,.15);color:#15803d;}
+.gs-b-a{background:rgba(37,99,235,.15);color:#1d4ed8;}
+.gs-b-hk{background:rgba(217,119,6,.17);color:#b45309;}
+.gs-b-us{background:rgba(124,58,237,.15);color:#6d28d9;}
+.gs-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gs-code{font-size:12px;color:var(--muted,#64748b);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gs-meta{font-size:12px;color:var(--muted,#64748b);margin-left:auto;white-space:nowrap;}
+.gs-arrow{flex:none;font-size:12px;font-weight:700;color:#2563eb;white-space:nowrap;}
+.gs-empty{padding:20px 14px;text-align:center;font-size:13px;color:var(--muted,#64748b);line-height:1.75;}
+.gs-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px 6px;}
+.gs-chip{border:none;background:var(--surface-2,#f1f5f9);color:inherit;font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:8px;cursor:pointer;}
+.gs-chip:hover{background:rgba(37,99,235,.15);color:#2563eb;}
+.gs-chip .gs-code{margin-left:2px;font-weight:500;}
+#gs-foot{padding:8px 14px;border-top:1px solid var(--line,#e5e9f0);font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;}
+@media (max-width:560px){.gs-meta{display:none;}}
+</style>
+
+<div id="gs-mask" aria-hidden="true">
+  <div id="gs-panel" role="dialog" aria-label="全市场股票搜索">
+    <div id="gs-head">
+      <span id="gs-ic">🔎</span>
+      <input id="gs-input" type="search" autocomplete="off" spellcheck="false"
+             placeholder="输入 股票名称 / 代码 / 拼音首字母，如 邮储银行、601658、00700、NVDA、ycyh" />
+      <button id="gs-close" type="button" title="关闭 (Esc)">✕</button>
+    </div>
+    <div id="gs-body"></div>
+    <div id="gs-foot">池内标的 → 直达研报页；池外任意 A / 港 / 美股 → 进首页「即时诊股」按实时行情现场计算 · 快捷键 Ctrl / ⌘ + K</div>
+  </div>
+</div>
+
+<script>window.__AS_POOL=[{"n":"盐湖股份","s":"000792","m":"A","h":"reports/000792_A_20261216.html","r":"强烈推荐","sc":87.3},{"n":"兆易创新","s":"603986","m":"A","h":"reports/603986_A_20261216.html","r":"强烈推荐","sc":86.1},{"n":"长鑫科技","s":"688825","m":"A","h":"reports/688825_A_20261216.html","r":"强烈推荐","sc":84.4},{"n":"兆易创新","s":"03986","m":"HK","h":"reports/03986_HK_20261216.html","r":"强烈推荐","sc":83.5},{"n":"四川黄金","s":"001337","m":"A","h":"reports/001337_A_20261216.html","r":"强烈推荐","sc":82.8},{"n":"艾力斯","s":"688578","m":"A","h":"reports/688578_A_20261216.html","r":"强烈推荐","sc":82.6},{"n":"美光科技","s":"MU","m":"US","h":"reports/MU_US_20261216.html","r":"强烈推荐","sc":82.3},{"n":"安集科技","s":"688019","m":"A","h":"reports/688019_A_20261216.html","r":"强烈推荐","sc":81.7},{"n":"中际旭创","s":"300308","m":"A","h":"reports/300308_A_20261216.html","r":"强烈推荐","sc":81.1},{"n":"闪迪","s":"SNDK","m":"US","h":"reports/SNDK_US_20261216.html","r":"强烈推荐","sc":79.7},{"n":"快手w","s":"01024","m":"HK","h":"reports/01024_HK_20261216.html","r":"强烈推荐","sc":78.8},{"n":"华正新材","s":"603186","m":"A","h":"reports/603186_A_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"ONC","m":"US","h":"reports/ONC_US_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"688235","m":"A","h":"reports/688235_A_20261216.html","r":"建议买入","sc":77.3},{"n":"中际旭创","s":"03308","m":"HK","h":"reports/03308_HK_20261216.html","r":"建议买入","sc":76.6},{"n":"宁德时代","s":"300750","m":"A","h":"reports/300750_A_20261216.html","r":"建议买入","sc":76.5},{"n":"中国海油","s":"600938","m":"A","h":"reports/600938_A_20261216.html","r":"建议买入","sc":75.9},{"n":"药明康德","s":"603259","m":"A","h":"reports/603259_A_20261216.html","r":"建议买入","sc":75.9},{"n":"澜起科技","s":"06809","m":"HK","h":"reports/06809_HK_20261216.html","r":"建议买入","sc":75.6},{"n":"澜起科技","s":"688008","m":"A","h":"reports/688008_A_20261216.html","r":"建议买入","sc":75.6},{"n":"新华保险","s":"601336","m":"A","h":"reports/601336_A_20261216.html","r":"建议买入","sc":74.9},{"n":"百济神州","s":"06160","m":"HK","h":"reports/06160_HK_20261216.html","r":"建议买入","sc":74.6},{"n":"恩捷股份","s":"002812","m":"A","h":"reports/002812_A_20261216.html","r":"建议买入","sc":74.2},{"n":"中国海洋石油","s":"00883","m":"HK","h":"reports/00883_HK_20261216.html","r":"建议买入","sc":74.1},{"n":"中钨高新","s":"000657","m":"A","h":"reports/000657_A_20261216.html","r":"建议买入","sc":73.8},{"n":"药明康德","s":"02359","m":"HK","h":"reports/02359_HK_20261216.html","r":"建议买入","sc":73.6},{"n":"宁德时代","s":"03750","m":"HK","h":"reports/03750_HK_20261216.html","r":"建议买入","sc":73.5},{"n":"鼎龙股份","s":"300054","m":"A","h":"reports/300054_A_20261216.html","r":"建议买入","sc":73.2},{"n":"贵州茅台","s":"600519","m":"A","h":"reports/600519_A_20261216.html","r":"建议买入","sc":72.8},{"n":"东山精密","s":"002384","m":"A","h":"reports/002384_A_20261216.html","r":"建议买入","sc":72.5},{"n":"湖南裕能","s":"301358","m":"A","h":"reports/301358_A_20261216.html","r":"建议买入","sc":72.4},{"n":"腾讯控股","s":"00700","m":"HK","h":"reports/00700_HK_20261216.html","r":"建议买入","sc":72.3},{"n":"新华保险","s":"01336","m":"HK","h":"reports/01336_HK_20261216.html","r":"建议买入","sc":71.8},{"n":"维谛技术","s":"VRT","m":"US","h":"reports/VRT_US_20261216.html","r":"建议买入","sc":70.9},{"n":"瑞芯微","s":"603893","m":"A","h":"reports/603893_A_20261216.html","r":"建议买入","sc":70.8},{"n":"英伟达","s":"NVDA","m":"US","h":"reports/NVDA_US_20261216.html","r":"建议买入","sc":70.2},{"n":"安费诺","s":"APH","m":"US","h":"reports/APH_US_20261216.html","r":"建议买入","sc":70.0},{"n":"微软","s":"MSFT","m":"US","h":"reports/MSFT_US_20261216.html","r":"建议买入","sc":69.9},{"n":"兖矿能源","s":"01171","m":"HK","h":"reports/01171_HK_20261216.html","r":"建议买入","sc":68.8},{"n":"科沃斯","s":"603486","m":"A","h":"reports/603486_A_20261216.html","r":"建议买入","sc":68.7},{"n":"谷歌c","s":"GOOG","m":"US","h":"reports/GOOG_US_20261216.html","r":"建议买入","sc":68.6},{"n":"金山办公","s":"688111","m":"A","h":"reports/688111_A_20261216.html","r":"建议买入","sc":68.2},{"n":"泡泡玛特","s":"09992","m":"HK","h":"reports/09992_HK_20261216.html","r":"建议买入","sc":67.8},{"n":"沪电股份","s":"002463","m":"A","h":"reports/002463_A_20261216.html","r":"建议买入","sc":67.6},{"n":"分众传媒","s":"002027","m":"A","h":"reports/002027_A_20261216.html","r":"建议买入","sc":67.5},{"n":"中国石油股份","s":"00857","m":"HK","h":"reports/00857_HK_20261216.html","r":"建议买入","sc":67.3},{"n":"洽洽食品","s":"002557","m":"A","h":"reports/002557_A_20261216.html","r":"建议买入","sc":67.0},{"n":"兖矿能源","s":"600188","m":"A","h":"reports/600188_A_20261216.html","r":"建议买入","sc":66.8},{"n":"五洲新春","s":"603667","m":"A","h":"reports/603667_A_20261216.html","r":"建议买入","sc":66.6},{"n":"东山精密","s":"02384","m":"HK","h":"reports/02384_HK_20261216.html","r":"建议买入","sc":66.4},{"n":"山西汾酒","s":"600809","m":"A","h":"reports/600809_A_20261216.html","r":"建议买入","sc":66.4},{"n":"中国石油","s":"601857","m":"A","h":"reports/601857_A_20261216.html","r":"建议买入","sc":66.2},{"n":"五粮液","s":"000858","m":"A","h":"reports/000858_A_20261216.html","r":"建议买入","sc":66.0},{"n":"湖南黄金","s":"002155","m":"A","h":"reports/002155_A_20261216.html","r":"逢低关注","sc":65.4},{"n":"普冉股份","s":"688766","m":"A","h":"reports/688766_A_20261216.html","r":"逢低关注","sc":64.7},{"n":"宇树科技W","s":"688836","m":"A","h":"reports/688836_A_20261216.html","r":"逢低关注","sc":64.2},{"n":"信达生物","s":"01801","m":"HK","h":"reports/01801_HK_20261216.html","r":"逢低关注","sc":64.0},{"n":"中科曙光","s":"603019","m":"A","h":"reports/603019_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"炬芯科技","s":"688049","m":"A","h":"reports/688049_A_20261216.html","r":"逢低关注","sc":63.2},{"n":"礼来","s":"LLY","m":"US","h":"reports/LLY_US_20261216.html","r":"逢低关注","sc":63.0},{"n":"金安国纪","s":"002636","m":"A","h":"reports/002636_A_20261216.html","r":"逢低关注","sc":62.5},{"n":"工商银行","s":"01398","m":"HK","h":"reports/01398_HK_20261216.html","r":"逢低关注","sc":60.0},{"n":"博迁新材","s":"605376","m":"A","h":"reports/605376_A_20261216.html","r":"逢低关注","sc":59.9},{"n":"康宁","s":"GLW","m":"US","h":"reports/GLW_US_20261216.html","r":"逢低关注","sc":59.9},{"n":"中国太保","s":"601601","m":"A","h":"reports/601601_A_20261216.html","r":"逢低关注","sc":59.4},{"n":"阿里巴巴w","s":"09988","m":"HK","h":"reports/09988_HK_20261216.html","r":"逢低关注","sc":59.1},{"n":"恒立液压","s":"601100","m":"A","h":"reports/601100_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"阿里巴巴","s":"BABA","m":"US","h":"reports/BABA_US_20261216.html","r":"逢低关注","sc":58.6},{"n":"邮储银行","s":"601658","m":"A","h":"reports/601658_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"伊利股份","s":"600887","m":"A","h":"reports/600887_A_20261216.html","r":"逢低关注","sc":58.2},{"n":"中兴通讯","s":"00763","m":"HK","h":"reports/00763_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"中国太保","s":"02601","m":"HK","h":"reports/02601_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"北京银行","s":"601169","m":"A","h":"reports/601169_A_20261216.html","r":"逢低关注","sc":58.0},{"n":"中国光大银行","s":"06818","m":"HK","h":"reports/06818_HK_20261216.html","r":"逢低关注","sc":57.1},{"n":"工商银行","s":"601398","m":"A","h":"reports/601398_A_20261216.html","r":"逢低关注","sc":56.9},{"n":"禾川科技","s":"688320","m":"A","h":"reports/688320_A_20261216.html","r":"逢低关注","sc":56.4},{"n":"石头科技","s":"688169","m":"A","h":"reports/688169_A_20261216.html","r":"逢低关注","sc":56.1},{"n":"邮储银行","s":"01658","m":"HK","h":"reports/01658_HK_20261216.html","r":"逢低关注","sc":56.0},{"n":"兆威机电","s":"02692","m":"HK","h":"reports/02692_HK_20261216.html","r":"中性观望","sc":55.9},{"n":"达仁堂","s":"600329","m":"A","h":"reports/600329_A_20261216.html","r":"中性观望","sc":55.8},{"n":"拓斯达","s":"300607","m":"A","h":"reports/300607_A_20261216.html","r":"中性观望","sc":55.1},{"n":"迈威尔科技","s":"MRVL","m":"US","h":"reports/MRVL_US_20261216.html","r":"中性观望","sc":54.7},{"n":"震安科技","s":"300767","m":"A","h":"reports/300767_A_20261216.html","r":"中性观望","sc":54.4},{"n":"光迅科技","s":"002281","m":"A","h":"reports/002281_A_20261216.html","r":"中性观望","sc":53.9},{"n":"光大银行","s":"601818","m":"A","h":"reports/601818_A_20261216.html","r":"中性观望","sc":53.9},{"n":"洁美科技","s":"002859","m":"A","h":"reports/002859_A_20261216.html","r":"中性观望","sc":53.8},{"n":"苹果","s":"AAPL","m":"US","h":"reports/AAPL_US_20261216.html","r":"中性观望","sc":53.6},{"n":"国城矿业","s":"000688","m":"A","h":"reports/000688_A_20261216.html","r":"中性观望","sc":52.0},{"n":"优必选","s":"09880","m":"HK","h":"reports/09880_HK_20261216.html","r":"中性观望","sc":52.0},{"n":"华大九天","s":"301269","m":"A","h":"reports/301269_A_20261216.html","r":"中性观望","sc":52.0},{"n":"工业富联","s":"601138","m":"A","h":"reports/601138_A_20261216.html","r":"中性观望","sc":52.0},{"n":"绿的谐波","s":"688017","m":"A","h":"reports/688017_A_20261216.html","r":"中性观望","sc":52.0},{"n":"联影医疗","s":"688271","m":"A","h":"reports/688271_A_20261216.html","r":"中性观望","sc":52.0},{"n":"中无人机","s":"688297","m":"A","h":"reports/688297_A_20261216.html","r":"中性观望","sc":52.0},{"n":"养元饮品","s":"603156","m":"A","h":"reports/603156_A_20261216.html","r":"中性观望","sc":51.7},{"n":"泸州老窖","s":"000568","m":"A","h":"reports/000568_A_20261216.html","r":"中性观望","sc":51.1},{"n":"利尔化学","s":"002258","m":"A","h":"reports/002258_A_20261216.html","r":"中性观望","sc":51.0},{"n":"长江电力","s":"600900","m":"A","h":"reports/600900_A_20261216.html","r":"中性观望","sc":50.3},{"n":"绿盟科技","s":"300369","m":"A","h":"reports/300369_A_20261216.html","r":"中性观望","sc":49.8},{"n":"智谱","s":"02513","m":"HK","h":"reports/02513_HK_20261216.html","r":"中性观望","sc":49.7},{"n":"蓝色光标","s":"300058","m":"A","h":"reports/300058_A_20261216.html","r":"中性观望","sc":49.2},{"n":"中船特气","s":"688146","m":"A","h":"reports/688146_A_20261216.html","r":"中性观望","sc":49.2},{"n":"华丰科技","s":"688629","m":"A","h":"reports/688629_A_20261216.html","r":"中性观望","sc":49.1},{"n":"中国平安","s":"601318","m":"A","h":"reports/601318_A_20261216.html","r":"中性观望","sc":46.3},{"n":"中国平安","s":"02318","m":"HK","h":"reports/02318_HK_20261216.html","r":"中性观望","sc":45.9},{"n":"片仔癀","s":"600436","m":"A","h":"reports/600436_A_20261216.html","r":"中性观望","sc":45.1},{"n":"兆威机电","s":"003021","m":"A","h":"reports/003021_A_20261216.html","r":"谨慎减持","sc":44.7},{"n":"华林证券","s":"002945","m":"A","h":"reports/002945_A_20261216.html","r":"谨慎减持","sc":44.5},{"n":"伟创电气","s":"688698","m":"A","h":"reports/688698_A_20261216.html","r":"谨慎减持","sc":43.8},{"n":"中巨芯U","s":"688549","m":"A","h":"reports/688549_A_20261216.html","r":"谨慎减持","sc":43.1},{"n":"老白干酒","s":"600559","m":"A","h":"reports/600559_A_20261216.html","r":"谨慎减持","sc":42.8},{"n":"英特尔","s":"INTC","m":"US","h":"reports/INTC_US_20261216.html","r":"谨慎减持","sc":41.5},{"n":"长盈精密","s":"300115","m":"A","h":"reports/300115_A_20261216.html","r":"谨慎减持","sc":40.9},{"n":"西藏天路","s":"600326","m":"A","h":"reports/600326_A_20261216.html","r":"谨慎减持","sc":40.0},{"n":"有研新材","s":"600206","m":"A","h":"reports/600206_A_20261216.html","r":"谨慎减持","sc":38.3},{"n":"光启技术","s":"002625","m":"A","h":"reports/002625_A_20261216.html","r":"谨慎减持","sc":37.9},{"n":"中兴通讯","s":"000063","m":"A","h":"reports/000063_A_20261216.html","r":"谨慎减持","sc":35.8},{"n":"高新发展","s":"000628","m":"A","h":"reports/000628_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"海南橡胶","s":"601118","m":"A","h":"reports/601118_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"中科星图","s":"688568","m":"A","h":"reports/688568_A_20261216.html","r":"谨慎减持","sc":34.3},{"n":"特斯拉","s":"TSLA","m":"US","h":"reports/TSLA_US_20261216.html","r":"谨慎减持","sc":34.2},{"n":"中航成飞","s":"302132","m":"A","h":"reports/302132_A_20261216.html","r":"回避","sc":28.7}];window.__AS_BASE="../";</script>
+
+<script>
+(function(){
+  if (window.__AS_SEARCH_READY) return; window.__AS_SEARCH_READY = true;
+  var POOL = window.__AS_POOL || [];
+  var BASE = window.__AS_BASE || '';
+  var mask = document.getElementById('gs-mask');
+  var input = document.getElementById('gs-input');
+  var body = document.getElementById('gs-body');
+  if (!mask || !input || !body) return;
+
+  function normSym(m, s){
+    s = String(s == null ? '' : s).toUpperCase().trim();
+    if (m === 'HK') { s = s.replace(/[^0-9]/g, ''); s = ('00000' + s).slice(-5); }
+    else if (m === 'A') { s = s.replace(/[^0-9]/g, ''); }
+    else if (m === 'US') { s = s.split('.')[0]; }
+    return s;
+  }
+  function poolKey(m, s){ return m + '|' + normSym(m, s); }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function mktCn(m){ return m === 'A' ? 'A股' : (m === 'HK' ? '港股' : (m === 'US' ? '美股' : String(m || ''))); }
+
+  var poolMap = {};
+  for (var i = 0; i < POOL.length; i++) { poolMap[poolKey(POOL[i].m, POOL[i].s)] = POOL[i]; }
+  var topPool = POOL.slice().sort(function(a, b){ return (b.sc || 0) - (a.sc || 0); }).slice(0, 10);
+
+  function rowPool(p){
+    var sc = (p.sc == null || p.sc === '') ? '' : Number(p.sc).toFixed(1);
+    return '<div class="gs-row" data-href="' + esc(BASE + p.h) + '">'
+      + '<span class="gs-badge gs-b-in">池内研报</span>'
+      + '<span class="gs-name">' + esc(p.n) + '</span>'
+      + '<span class="gs-code">' + esc(p.s) + ' · ' + esc(mktCn(p.m)) + '</span>'
+      + '<span class="gs-meta">' + esc(p.r || '') + (sc ? ' · ' + sc + '分' : '') + '</span>'
+      + '<span class="gs-arrow">看研报 ›</span></div>';
+  }
+  function rowRemote(c){
+    var cls = c.m === 'A' ? 'gs-b-a' : (c.m === 'HK' ? 'gs-b-hk' : 'gs-b-us');
+    return '<div class="gs-row" data-qa="' + esc(c.tc) + '">'
+      + '<span class="gs-badge ' + cls + '">' + esc(mktCn(c.m)) + '</span>'
+      + '<span class="gs-name">' + esc(c.n) + '</span>'
+      + '<span class="gs-code">' + esc(c.code) + '</span>'
+      + '<span class="gs-meta">全市场 · 现场计算</span>'
+      + '<span class="gs-arrow">即时诊股 ›</span></div>';
+  }
+
+  function renderDefault(){
+    var html = '<div class="gs-sec">热门池内标的（按综合分）</div><div class="gs-chips">'
+      + topPool.map(function(p){
+          return '<button type="button" class="gs-chip" data-fill="' + esc(p.n) + '">' + esc(p.n)
+            + ' <span class="gs-code">' + esc(p.s) + '</span></button>';
+        }).join('')
+      + '</div><div class="gs-empty" style="padding-top:6px;">输入股票名称、代码或拼音首字母开始搜索<br>池内标的直达研报；池外任意 A / 港 / 美股也可搜索并现场诊股。</div>';
+    body.innerHTML = html;
+  }
+
+  function poolHit(q){
+    var t = q.toLowerCase();
+    var out = [];
+    for (var i = 0; i < POOL.length; i++) {
+      var p = POOL[i];
+      if (String(p.n).toLowerCase().indexOf(t) >= 0 || String(p.s).toLowerCase().indexOf(t) >= 0) out.push(p);
+    }
+    out.sort(function(a, b){
+      var an = String(a.n).toLowerCase(), bn = String(b.n).toLowerCase();
+      var ax = an === t ? 2 : (an.indexOf(t) === 0 ? 1 : 0);
+      var bx = bn === t ? 2 : (bn.indexOf(t) === 0 ? 1 : 0);
+      if (ax !== bx) return bx - ax;
+      return (b.sc || 0) - (a.sc || 0);
+    });
+    return out.slice(0, 12);
+  }
+
+  function parseRemote(hint){
+    var out = [];
+    String(hint || '').split('^').forEach(function(seg){
+      var f = seg.split('~');
+      if (f.length < 5 || !f[1] || !f[2]) return;
+      var mkt = String(f[0] || ''), rawCode = String(f[1] || ''), nm = String(f[2] || ''), typ = String(f[4] || '');
+      if (typ.indexOf('GP') !== 0) return;
+      var m = (mkt === 'sh' || mkt === 'sz' || mkt === 'bj') ? 'A' : (mkt === 'hk' ? 'HK' : (mkt === 'us' ? 'US' : ''));
+      if (!m) return;
+      var code = rawCode, tc = '', key = '';
+      if (m === 'A') { code = rawCode; tc = mkt + rawCode; key = poolKey('A', rawCode); }
+      else if (m === 'HK') { code = ('00000' + rawCode).slice(-5); tc = 'hk' + code; key = poolKey('HK', code); }
+      else { code = rawCode.toUpperCase(); tc = 'us' + code; key = poolKey('US', rawCode.split('.')[0]); }
+      out.push({ m: m, code: code, n: nm, tc: tc, type: typ, key: key });
+    });
+    // 主上市地优先：A 股 → 港股 → 美股（ADR / OTC），同组内保持联想原顺序
+    var rank = { A: 0, HK: 1, US: 2 };
+    out.sort(function(a, b){ return (rank[a.m] || 0) - (rank[b.m] || 0); });
+    return out;
+  }
+
+  function loadScript(src){
+    return new Promise(function(resolve){
+      var sc = document.createElement('script');
+      var done = false;
+      sc.charset = 'gbk';
+      sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+      var finish = function(ok){ if (done) return; done = true; try { sc.remove(); } catch (e) {} resolve(ok); };
+      sc.onload = function(){ finish(true); };
+      sc.onerror = function(){ finish(false); };
+      setTimeout(function(){ finish(false); }, 6000);
+      document.head.appendChild(sc);
+    });
+  }
+
+  var reqId = 0, timer = null;
+
+  function doQuery(raw){
+    var q = String(raw || '').trim();
+    if (!q) { renderDefault(); return; }
+    var myId = ++reqId;
+    var local = poolHit(q);
+    var shown = {};
+    local.forEach(function(p){ shown[poolKey(p.m, p.s)] = 1; });
+    body.innerHTML = (local.length ? '<div class="gs-sec">池内研报（' + local.length + '）</div>' + local.map(rowPool).join('') : '')
+      + '<div id="gs-remote"><div class="gs-sec">全市场联想</div><div class="gs-empty" style="padding:10px;">⏳ 正在全市场联想…</div></div>';
+
+    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(ok){
+      if (myId !== reqId) return;
+      var holder = document.getElementById('gs-remote');
+      if (!holder) return;
+      if (!ok) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">联想服务暂不可用。可按回车直接尝试，或到首页「即时诊股」输入代码。</div>';
+        return;
+      }
+      var remote = parseRemote(window.v_hint);
+      var rows = [], seen = {};
+      remote.forEach(function(c){
+        if (shown[c.key] || seen[c.key]) return;
+        seen[c.key] = 1;
+        var hit = poolMap[c.key];
+        rows.push(hit ? rowPool(hit) : rowRemote(c));
+      });
+      if (!rows.length) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">未找到「' + esc(q) + '」的其他标的。<br>可尝试输入完整代码（A股 6 位 / 港股 5 位 / 美股代码）。</div>';
+      } else {
+        holder.innerHTML = '<div class="gs-sec">全市场联想（' + rows.length + '）</div>' + rows.join('');
+      }
+    });
+  }
+
+  function gotoQa(qa){
+    if (typeof window.__asQuickAnalyze === 'function') {
+      mask.classList.remove('gs-on');
+      window.__asQuickAnalyze(qa);
+      return;
+    }
+    location.href = BASE + 'index.html?qa=' + encodeURIComponent(qa);
+  }
+  function goRow(row){
+    var href = row.getAttribute('data-href');
+    if (href) { location.href = href; return; }
+    var qa = row.getAttribute('data-qa');
+    if (qa) gotoQa(qa);
+  }
+
+  body.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var chip = t.closest('[data-fill]');
+    if (chip) {
+      input.value = chip.getAttribute('data-fill') || '';
+      input.focus();
+      doQuery(input.value);
+      return;
+    }
+    var row = t.closest('.gs-row');
+    if (row) goRow(row);
+  });
+
+  input.addEventListener('input', function(){
+    clearTimeout(timer);
+    var v = input.value;
+    timer = setTimeout(function(){ doQuery(v); }, 220);
+  });
+  input.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = body.querySelector('.gs-row');
+    if (first) { goRow(first); return; }
+    var q = input.value.trim();
+    if (q) gotoQa(q);
+  });
+
+  var lastFocus = null;
+  function openStockSearch(q){
+    lastFocus = document.activeElement;
+    mask.classList.add('gs-on');
+    if (q !== undefined && q !== null) input.value = q;
+    setTimeout(function(){
+      try { input.focus(); input.select(); } catch (e) {}
+    }, 30);
+    doQuery(input.value);
+  }
+  function closeStockSearch(){
+    mask.classList.remove('gs-on');
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+  window.openStockSearch = openStockSearch;
+  window.closeStockSearch = closeStockSearch;
+
+  mask.addEventListener('click', function(e){ if (e.target === mask) closeStockSearch(); });
+  var closeBtn = document.getElementById('gs-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeStockSearch);
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openStockSearch(); }
+    else if (e.key === 'Escape' && mask.classList.contains('gs-on')) { e.preventDefault(); closeStockSearch(); }
+  });
+  var openBtn = document.getElementById('gs-open');
+  if (openBtn) openBtn.addEventListener('click', function(){ openStockSearch(); });
+
+  renderDefault();
+})();
+</script>
+
 </body>
 </html>

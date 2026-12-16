@@ -452,6 +452,7 @@ def _page(title: str, body: str, sector_color: str = "#2563eb") -> str:
     板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
   </div>
 </footer>
+<!--AS_SEARCH-->
 </body>
 </html>"""
 
@@ -462,6 +463,7 @@ def _header(back_href: str, back_text: str, subtitle: str) -> str:
     <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
     <span class="muted" style="font-size:12.5px;font-weight:600;">{_esc(subtitle)}</span>
     <a class="back-btn" href="{_esc(back_href)}">← {_esc(back_text)}</a>
+    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
   </div>
 </header>"""
 
