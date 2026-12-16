@@ -218,6 +218,10 @@ def render_strategy_page(
     <b>只用价格与成交量</b>的策略可以严格按「截至当期」的数据重算，因此能给出无前视偏差的历史表现；
     <b>依赖财务快照或事件</b>的策略没有历史数据可用，只给当前命中清单，并在卡片里写明「未回测」。
   </p>
+  <div style="margin-top:10px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:9px 14px;font-size:12.5px;line-height:1.7;color:#115e59;max-width:900px;">
+    🧪 想看「收益最大 / 胜率最大 / 长期投资」三套目标方案，以及每条规则的 IC、前后半段检验与持股数效应？
+    <a href="optimizer.html" style="font-weight:800;color:#0f766e;">进入策略优化实验室 ›</a>
+  </div>
   <div class="st-kpis">{kpi_html}</div>
 
   <div class="st-h2"><span class="bar"></span>一、价格类策略　<span class="tag">无前视回测 · 每期取分数最高 10 只等权</span></div>

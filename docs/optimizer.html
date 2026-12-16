@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>策略优化实验室 · AlphaScope</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+.chip-ok{background:#ecfdf5;border-color:transparent;color:#047857}
+.macro-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mchip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.up{color:#dc2626}
+.down{color:#16a34a}
+.sub{font-size:11px;color:var(--muted);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;}
+.bar-row{display:grid;grid-template-columns:110px 1fr 62px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px;}
+.bar-k{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{background:var(--surface-2);border-radius:6px;height:10px;overflow:hidden;}
+.bar-fill{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb);border-radius:6px;}
+.bar-v{text-align:right;color:var(--ink-2);font-weight:700;}
+.mchip .mk{font-size:11.5px;color:var(--muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchip .mv{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.mchip .mu{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px}
+.mchip .md{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.macro-row{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+@media (prefers-color-scheme: dark){.chip-ok{background:#12281f;color:#34d399}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+</style>
+</head>
+<body style="--sector-color:#0d9488;">
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
+    <span class="muted" style="font-size:12.5px;font-weight:600;">策略优化实验室 · 收益 / 胜率 / 长期</span>
+    <a class="back-btn" href="index.html">← 返回首页</a>
+    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
+  </div>
+</header>
+<style>
+.op-wrap{max-width:1240px;margin:0 auto;padding:26px 22px 60px;}
+.op-h1{font-size:26px;font-weight:800;letter-spacing:-.4px;margin:6px 0 6px;}
+.op-sub{font-size:14px;font-weight:700;color:#334155;margin-bottom:8px;}
+.op-lead{font-size:13.5px;line-height:1.75;color:#475569;max-width:980px;}
+.op-warn{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 16px;font-size:12.5px;line-height:1.75;color:#78350f;margin:16px 0 4px;}
+.op-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:20px 0 6px;}
+.op-kpi{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.04);border-top:3px solid var(--c,#2563eb);}
+.op-kpi .k{font-size:11.5px;color:#64748b;font-weight:700;letter-spacing:.3px;}
+.op-kpi .v{font-size:19px;font-weight:800;margin-top:6px;color:#0f172a;font-variant-numeric:tabular-nums;}
+.op-kpi .n{font-size:11.5px;color:#94a3b8;margin-top:4px;line-height:1.5;}
+.op-h2{font-size:18px;font-weight:800;margin:40px 0 6px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;}
+.op-h2 .bar{width:4px;height:18px;border-radius:2px;background:var(--c,#2563eb);}
+.op-h2 .tag{font-size:11.5px;font-weight:600;color:#64748b;background:#eef2f8;padding:2px 8px;border-radius:999px;}
+.op-note{font-size:12.5px;color:#64748b;line-height:1.75;margin:0 0 12px;max-width:1020px;}
+.op-scroll{overflow-x:auto;background:#fff;border:1px solid #e6eaf2;border-radius:14px;}
+.op-plan{background:#fff;border:1px solid #e6eaf2;border-radius:18px;padding:20px 22px;margin:16px 0;box-shadow:0 2px 10px rgba(15,23,42,.04);border-left:5px solid var(--c,#2563eb);}
+.op-plan-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+.op-plan-title{font-size:20px;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.op-plan-badge{font-size:11.5px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--cbg,#eff6ff);color:var(--c,#2563eb);}
+.op-plan-sub{font-size:12.5px;color:#64748b;margin-top:4px;}
+.op-rule{font-size:13.5px;font-weight:800;color:#0f172a;margin-top:10px;line-height:1.6;}
+.op-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-top:14px;}
+.op-tile{background:#f8fafc;border:1px solid #eef2f8;border-radius:11px;padding:9px 11px;}
+.op-tile .k{font-size:10.5px;color:#64748b;font-weight:700;}
+.op-tile .v{font-size:17px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums;color:#0f172a;}
+.op-tile .n{font-size:10.5px;color:#94a3b8;margin-top:2px;}
+.op-vs{font-size:12px;color:#475569;margin-top:10px;line-height:1.7;background:#f8fafc;border-radius:9px;padding:8px 12px;}
+.op-vs b{font-variant-numeric:tabular-nums;}
+.op-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;margin-top:12px;}
+.op-box{background:#f8fafc;border:1px solid #eef2f8;border-radius:12px;padding:12px 14px;}
+.op-box h4{margin:0 0 6px;font-size:12.5px;font-weight:800;color:#475569;}
+.op-box ul,.op-box ol{margin:0;padding-left:18px;font-size:12.5px;line-height:1.8;color:#334155;}
+.op-riskn{font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:7px 12px;margin-top:10px;line-height:1.65;}
+.op-picks{margin-top:12px;}
+.op-picks-h{font-size:12.5px;font-weight:800;color:#475569;margin-bottom:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;}
+.op-picks-h span{font-weight:600;color:#94a3b8;font-size:11.5px;}
+.op-chipgrid{display:flex;flex-wrap:wrap;gap:6px;}
+.op-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 9px;border-radius:9px;background:#f8fafc;border:1px solid #e6eaf2;color:#334155;text-decoration:none;white-space:nowrap;line-height:1.3;}
+.op-chip b{font-variant-numeric:tabular-nums;color:#0f172a;}
+.op-chip i{font-style:normal;font-size:10.5px;color:#94a3b8;font-variant-numeric:tabular-nums;}
+.op-chip:hover{background:#eef2ff;border-color:#c7d2fe;}
+.op-details{margin-top:10px;}
+.op-details summary{cursor:pointer;font-size:12px;color:#64748b;font-weight:700;padding:4px 0;}
+table.op-t{border-collapse:collapse;width:100%;font-size:12.3px;min-width:760px;}
+table.op-t th{background:#f7f9fc;color:#64748b;font-weight:700;text-align:left;padding:9px 10px;white-space:nowrap;border-bottom:1px solid #e6eaf2;position:sticky;top:0;}
+table.op-t td{padding:8px 10px;border-bottom:1px solid #f1f4f9;vertical-align:middle;color:#334155;line-height:1.5;}
+table.op-t td.r,table.op-t th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+table.op-t td.c,table.op-t th.c{text-align:center;}
+table.op-t tr:last-child td{border-bottom:none;}
+table.op-t tr.base td{background:#f8fafc;font-weight:700;}
+table.op-t tr.hl td{background:#f0fdf4;}
+tr.rk td{font-weight:700;}
+.up{color:#dc2626;} .down{color:#059669;} .muted{color:#94a3b8;}
+.op-pill{display:inline-block;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;white-space:nowrap;}
+.p-ok{background:#dcfce7;color:#166534;}
+.p-no{background:#f1f5f9;color:#94a3b8;}
+.p-sig{background:#fee2e2;color:#b91c1c;}
+.p-negsig{background:#d1fae5;color:#065f46;}
+.p-info{background:#e0e7ff;color:#3730a3;}
+.op-2col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;}
+.op-card{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.04);}
+.op-card h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#0f172a;}
+table.op-mini{border-collapse:collapse;width:100%;font-size:12.3px;}
+table.op-mini th{color:#94a3b8;font-weight:700;text-align:left;padding:4px 6px;border-bottom:1px solid #eef2f8;}
+table.op-mini td{padding:5px 6px;border-bottom:1px solid #f4f6fb;color:#334155;font-variant-numeric:tabular-nums;}
+table.op-mini td.r,table.op-mini th.r{text-align:right;}
+table.op-mini tr:last-child td{border-bottom:none;}
+.op-find{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;}
+.op-find .op-card p{margin:0;font-size:12.5px;line-height:1.8;color:#475569;}
+.op-lim{margin-top:24px;background:#fff;border:1px solid #fde68a;border-radius:16px;padding:16px 20px;}
+.op-lim h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#92400e;}
+.op-lim ol{margin:0;padding-left:20px;font-size:12.5px;line-height:1.85;color:#475569;}
+.op-foot{font-size:11.5px;color:#94a3b8;margin-top:20px;line-height:1.7;}
+@media (max-width:720px){.op-h1{font-size:21px;}.op-plan{padding:16px 14px;}.op-find{grid-template-columns:1fr;}}
+</style>
+<div class="op-wrap">
+  <div class="op-h1">🧪 策略优化实验室</div>
+  <div class="op-sub">用「点时间」真实回测回答三件事：收益最大怎么配、胜率最大怎么配、长期投资怎么配</div>
+  <p class="op-lead">页面里的每一个数字，都来自本地回测明细：在 2025-09-01 → 2026-12-14 的 63 个检查点上，站在当天只用当时已公开的数据给每只股票打分，再记录之后 5/10/20/60/120 个交易日的真实涨跌。所以它不是在「用今天的财务数据去预测过去」，而是「当时能看到的东西，后来到底灵不灵」。<b>所有结论都是样本内统计，是筛选规则的依据，不是收益承诺。</b></p>
+  <div class="op-warn">⚠ 先说清楚边界：样本只有约 15 个月；检查点每 5 个交易日一个，20/60/120 日的前瞻窗口高度重叠（120 日真正独立的窗口只有 2 段）；没有计交易成本、冲击成本与涨跌停约束；池子是自选池不是全市场。页面底部「口径与局限」把每一条都写明了，看结论前请先看它。</div>
+  <div class='op-kpis'><div class='op-kpi' style='--c:#2563eb;'><div class='k'>样本区间</div><div class='v'>2025-09-01 → 2026-12-14</div><div class='n'>约 15 个月 · 63 个检查点（每 5 个交易日）</div></div><div class='op-kpi' style='--c:#7c3aed;'><div class='k'>有效 as-of 记录</div><div class='v'>7,184</div><div class='n'>A 股 4,989 条 · 港股 1,265 · 美股 930</div></div><div class='op-kpi' style='--c:#0891b2;'><div class='k'>当前 A 股池</div><div class='v'>82 只</div><div class='n'>另有港股 25 只、美股 15 只（仅作对照）</div></div><div class='op-kpi' style='--c:#d97706;'><div class='k'>完成体检的规则</div><div class='v'>43 条</div><div class='n'>33 条主网格 + 10 条持股数扫描（全为样本内）</div></div><div class='op-kpi' style='--c:#059669;'><div class='k'>通过前后半段检验</div><div class='v'>7 条</div><div class='n'>含 2 条全池基准；11 信号 × 3 期限里前后半段均值都为正且期数 ≥ 20 的规则数</div></div></div>
+
+  <div class="op-h2" style="--c:#0d9488;"><span class="bar"></span>🎯 三套目标方案<span class="tag">直接可用 · 含当前池名单</span></div>
+  <p class="op-note">三套方案不是三个玄学因子，而是把同一个通过检验的方向（<b>财务安全度</b>：低负债、现金流好、商誉风险低）按「集中度 × 持有期」拆成三种用法：10 只 / 60 日追期望收益，20 只 / 60 日追胜率，30 只 / 120 日做长期低换手。每套都给样本内证据、操作纪律、当前 A 股池按规则选出的名单。</p>
+  
+<div class="op-plan" style="--c:#dc2626;--cbg:#fee2e2;">
+  <div class="op-plan-head">
+    <div>
+      <div class="op-plan-title"><span class="op-plan-badge">方案 1</span>收益最大<span style="font-size:12px;font-weight:600;color:#94a3b8;">进攻 · 60 个交易日周期</span></div>
+      <div class="op-rule">规则：财务安全度 Top10 等权 · 每 60 个交易日调仓</div>
+    </div>
+  </div>
+  <div class="op-tiles"><div class='op-tile'><div class='k'>期均收益</div><div class='v up'>+8.0%</div><div class='n'>全池同期 +6.5%</div></div><div class='op-tile'><div class='k'>胜率</div><div class='v '>68.6%</div><div class='n'>全池同期 66.7%</div></div><div class='op-tile'><div class='k'>前半段 → 后半段</div><div class='v up'>+15.8% → +0.4%</div><div class='n'>胜率 92.0% → 46.2%</div></div><div class='op-tile'><div class='k'>最差单期</div><div class='v down'>-17.7%</div><div class='n'>p10 分位 -11.6%</div></div><div class='op-tile'><div class='k'>非重叠折算年化</div><div class='v '>+23.7%</div><div class='n'>5 段独立窗口 · 均值 +6.1%</div></div><div class='op-tile'><div class='k'>样本检查点数</div><div class='v '>51 期</div><div class='n'>中位 +2.9% · 盈亏比 1.91</div></div></div>
+  <div class="op-vs">对比全池等权（同期限 60 日）：期均 <b>+6.5%</b> → 本方案 <b class='up'>+8.0%</b>（+1.5 个百分点）；胜率 <b>66.7%</b> → 本方案 <b>68.6%</b>（+1.9 个百分点）。</div>
+  <div class="op-cols">
+    <div class="op-box"><h4>为什么是它（样本内证据）</h4><ul><li>样本内 60 日期均 +8.0%，全池等权 +6.5%，超额 +1.5 个百分点；胜率 69% vs 67%。</li><li>前后半段均值都为正（+15.8% / +0.4%），是 60 日周期里唯一通过「前半段、后半段都为正」检验的选股方向（持股 5/10/20/30 只全部通过）。</li><li>它不是「更抗跌」：Top10 的 p10 分位 -11.6%、最差 -17.7%，左尾反而比全池（-10.0% / -15.5%）更深；优势在均值与胜率——同样回撤后更容易涨回来。财务安全度衡量的是低负债、现金流好、商誉风险低。</li></ul></div>
+    <div class="op-box"><h4>怎么操作（纪律）</h4><ol><li>池内 A 股按「财务安全度」从高到低取前 10 只，等权买入（每只 10% 仓位）。</li><li>持有 60 个交易日（约 3 个月）后在调仓日重新排序，掉出前 10 的换掉。</li><li>不在调仓日之外追涨杀跌；单期最差样本 -17.7%，要预留承受回撤的现金/心态。</li></ol></div>
+  </div>
+  
+  <div class='op-riskn'>⚠ 后半段仅 +0.4%，超额明显衰减；宏观或风格转向时优先降到「胜率最大」或「长期投资」方案。</div>
+  <div class='op-picks' style='border-top:1px dashed #e2e8f0;padding-top:10px;'><div class='op-picks-h'>当前 A 股池 · 按「财务安全度」取前 10 只（每只权重约 10.0%，非历史持仓，是当下快照）<span>点开看研报 · 悬停看综合分/长期分</span></div><div class='op-chipgrid'><a class='op-chip' href='reports/688578_A_20261216.html' title='艾力斯 688578 · 财务安全度 96.0 · 长期分 91.0 · 综合分 82.6 · 评级 强烈推荐'><b>1. 艾力斯</b><i>688578</i><i>安全度 96.0</i><i>80.90</i><i class='down'>-0.2%</i></a><a class='op-chip' href='reports/003021_A_20261216.html' title='兆威机电 003021 · 财务安全度 96.0 · 长期分 46.3 · 综合分 44.7 · 评级 谨慎减持'><b>2. 兆威机电</b><i>003021</i><i>安全度 96.0</i><i>109.87</i><i class='up'>+10.0%</i></a><a class='op-chip' href='reports/603986_A_20261216.html' title='兆易创新 603986 · 财务安全度 95.0 · 长期分 93.8 · 综合分 86.1 · 评级 强烈推荐'><b>3. 兆易创新</b><i>603986</i><i>安全度 95.0</i><i>222.97</i><i class='up'>+0.8%</i></a><a class='op-chip' href='reports/600938_A_20261216.html' title='中国海油 600938 · 财务安全度 95.0 · 长期分 91.9 · 综合分 75.9 · 评级 建议买入'><b>4. 中国海油</b><i>600938</i><i>安全度 95.0</i><i>29.44</i><i class='up'>+0.1%</i></a><a class='op-chip' href='reports/688008_A_20261216.html' title='澜起科技 688008 · 财务安全度 95.0 · 长期分 83.0 · 综合分 75.6 · 评级 建议买入'><b>5. 澜起科技</b><i>688008</i><i>安全度 95.0</i><i>146.45</i><i class='up'>+4.4%</i></a><a class='op-chip' href='reports/002027_A_20261216.html' title='分众传媒 002027 · 财务安全度 95.0 · 长期分 66.5 · 综合分 67.5 · 评级 建议买入'><b>6. 分众传媒</b><i>002027</i><i>安全度 95.0</i><i>5.62</i><i class='down'>-0.9%</i></a><a class='op-chip' href='reports/601336_A_20261216.html' title='新华保险 601336 · 财务安全度 94.0 · 长期分 80.9 · 综合分 74.9 · 评级 建议买入'><b>7. 新华保险</b><i>601336</i><i>安全度 94.0</i><i>51.73</i><i class='muted'>+0.0%</i></a><a class='op-chip' href='reports/300767_A_20261216.html' title='震安科技 300767 · 财务安全度 93.1 · 长期分 48.1 · 综合分 54.4 · 评级 中性观望'><b>8. 震安科技</b><i>300767</i><i>安全度 93.1</i><i>15.25</i><i class='up'>+0.5%</i></a><a class='op-chip' href='reports/001337_A_20261216.html' title='四川黄金 001337 · 财务安全度 93.0 · 长期分 92.6 · 综合分 82.8 · 评级 强烈推荐'><b>9. 四川黄金</b><i>001337</i><i>安全度 93.0</i><i>36.46</i><i class='down'>-0.8%</i></a><a class='op-chip' href='reports/688235_A_20261216.html' title='百济神州 688235 · 财务安全度 93.0 · 长期分 78.6 · 综合分 77.3 · 评级 建议买入'><b>10. 百济神州</b><i>688235</i><i>安全度 93.0</i><i>289.15</i><i class='down'>-0.4%</i></a></div><details class='op-details'><summary>展开港股 / 美股同规则名单（未单独验证）</summary><div style='font-size:12px;font-weight:800;color:#475569;margin:6px 0 4px;'>港股同规则前 10 只（未单独验证，仅供参考）</div><div class='op-chipgrid'><a class='op-chip' href='reports/03986_HK_20261216.html'><b>1. 兆易创新</b><i>03986</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/03308_HK_20261216.html'><b>2. 中际旭创</b><i>03308</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/00700_HK_20261216.html'><b>3. 腾讯控股</b><i>00700</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/09992_HK_20261216.html'><b>4. 泡泡玛特</b><i>09992</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/06809_HK_20261216.html'><b>5. 澜起科技</b><i>06809</i><i>安全度 95.0</i></a><a class='op-chip' href='reports/00883_HK_20261216.html'><b>6. 中国海洋石油</b><i>00883</i><i>安全度 95.0</i></a><a class='op-chip' href='reports/01336_HK_20261216.html'><b>7. 新华保险</b><i>01336</i><i>安全度 94.0</i></a><a class='op-chip' href='reports/01024_HK_20261216.html'><b>8. 快手w</b><i>01024</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/06160_HK_20261216.html'><b>9. 百济神州</b><i>06160</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/02359_HK_20261216.html'><b>10. 药明康德</b><i>02359</i><i>安全度 90.0</i></a></div><div style='font-size:12px;font-weight:800;color:#475569;margin:6px 0 4px;'>美股同规则前 10 只（未单独验证，仅供参考）</div><div class='op-chipgrid'><a class='op-chip' href='reports/MU_US_20261216.html'><b>1. 美光科技</b><i>MU</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/SNDK_US_20261216.html'><b>2. 闪迪</b><i>SNDK</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/ONC_US_20261216.html'><b>3. 百济神州</b><i>ONC</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/AAPL_US_20261216.html'><b>4. 苹果</b><i>AAPL</i><i>安全度 90.0</i></a><a class='op-chip' href='reports/GLW_US_20261216.html'><b>5. 康宁</b><i>GLW</i><i>安全度 88.0</i></a><a class='op-chip' href='reports/GOOG_US_20261216.html'><b>6. 谷歌c</b><i>GOOG</i><i>安全度 86.8</i></a><a class='op-chip' href='reports/APH_US_20261216.html'><b>7. 安费诺</b><i>APH</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/MSFT_US_20261216.html'><b>8. 微软</b><i>MSFT</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/MRVL_US_20261216.html'><b>9. 迈威尔科技</b><i>MRVL</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/TSLA_US_20261216.html'><b>10. 特斯拉</b><i>TSLA</i><i>安全度 83.0</i></a></div></details></div>
+</div>
+<div class="op-plan" style="--c:#2563eb;--cbg:#dbeafe;">
+  <div class="op-plan-head">
+    <div>
+      <div class="op-plan-title"><span class="op-plan-badge">方案 2</span>胜率最大<span style="font-size:12px;font-weight:600;color:#94a3b8;">稳健 · 60 个交易日周期</span></div>
+      <div class="op-rule">规则：财务安全度 Top20 等权 · 每 60 个交易日调仓</div>
+    </div>
+  </div>
+  <div class="op-tiles"><div class='op-tile'><div class='k'>期均收益</div><div class='v up'>+6.2%</div><div class='n'>全池同期 +6.5%</div></div><div class='op-tile'><div class='k'>胜率</div><div class='v '>72.5%</div><div class='n'>全池同期 66.7%</div></div><div class='op-tile'><div class='k'>前半段 → 后半段</div><div class='v up'>+11.0% → +1.7%</div><div class='n'>胜率 100.0% → 46.2%</div></div><div class='op-tile'><div class='k'>最差单期</div><div class='v down'>-16.2%</div><div class='n'>p10 分位 -7.9%</div></div><div class='op-tile'><div class='k'>非重叠折算年化</div><div class='v '>+22.8%</div><div class='n'>5 段独立窗口 · 均值 +5.4%</div></div><div class='op-tile'><div class='k'>样本检查点数</div><div class='v '>51 期</div><div class='n'>中位 +4.6% · 盈亏比 1.57</div></div></div>
+  <div class="op-vs">对比全池等权（同期限 60 日）：期均 <b>+6.5%</b> → 本方案 <b class='up'>+6.2%</b>（-0.2 个百分点）；胜率 <b>66.7%</b> → 本方案 <b>72.5%</b>（+5.8 个百分点）。</div>
+  <div class="op-cols">
+    <div class="op-box"><h4>为什么是它（样本内证据）</h4><ul><li>持股数从 10 加到 20，收益略降（期均 +6.3% vs +8.0%）但胜率从 69% 升到 73%，H2 均值 +1.7%（比全池 +1.6% 略高）。</li><li>单票 60 日胜率只有 45.6%——靠分散到 20 只，组合胜率才被抬到 73%（波动被摊薄，不是个股变准了）。</li><li>20 日短线最高也只到 64%（资金与催化反向），且后半段转负；60 日是「胜率与资金效率」的平衡点。</li></ul></div>
+    <div class="op-box"><h4>怎么操作（纪律）</h4><ol><li>按「财务安全度」取前 20 只等权（每只 5%），把单票踩雷的影响摊薄。</li><li>每 60 个交易日调一次；若嫌麻烦，拉长到 120 日进入「长期投资」方案（胜率 77%）。</li><li>样本内 60 日期胜率 73%（20 个检查点里约 15 次为正），H2 仍 +1.7%。</li></ol></div>
+  </div>
+  
+  <div class='op-riskn'>⚠ 若把期限放到 120 日且持股 30 只，胜率上限是 77%（见「长期投资」方案）；60 日的 73% 是保留半年内流动性的最优。</div>
+  <div class='op-picks' style='border-top:1px dashed #e2e8f0;padding-top:10px;'><div class='op-picks-h'>当前 A 股池 · 按「财务安全度」取前 20 只（每只权重约 5.0%，非历史持仓，是当下快照）<span>点开看研报 · 悬停看综合分/长期分</span></div><div class='op-chipgrid'><a class='op-chip' href='reports/688578_A_20261216.html' title='艾力斯 688578 · 财务安全度 96.0 · 长期分 91.0 · 综合分 82.6 · 评级 强烈推荐'><b>1. 艾力斯</b><i>688578</i><i>安全度 96.0</i><i>80.90</i><i class='down'>-0.2%</i></a><a class='op-chip' href='reports/003021_A_20261216.html' title='兆威机电 003021 · 财务安全度 96.0 · 长期分 46.3 · 综合分 44.7 · 评级 谨慎减持'><b>2. 兆威机电</b><i>003021</i><i>安全度 96.0</i><i>109.87</i><i class='up'>+10.0%</i></a><a class='op-chip' href='reports/603986_A_20261216.html' title='兆易创新 603986 · 财务安全度 95.0 · 长期分 93.8 · 综合分 86.1 · 评级 强烈推荐'><b>3. 兆易创新</b><i>603986</i><i>安全度 95.0</i><i>222.97</i><i class='up'>+0.8%</i></a><a class='op-chip' href='reports/600938_A_20261216.html' title='中国海油 600938 · 财务安全度 95.0 · 长期分 91.9 · 综合分 75.9 · 评级 建议买入'><b>4. 中国海油</b><i>600938</i><i>安全度 95.0</i><i>29.44</i><i class='up'>+0.1%</i></a><a class='op-chip' href='reports/688008_A_20261216.html' title='澜起科技 688008 · 财务安全度 95.0 · 长期分 83.0 · 综合分 75.6 · 评级 建议买入'><b>5. 澜起科技</b><i>688008</i><i>安全度 95.0</i><i>146.45</i><i class='up'>+4.4%</i></a><a class='op-chip' href='reports/002027_A_20261216.html' title='分众传媒 002027 · 财务安全度 95.0 · 长期分 66.5 · 综合分 67.5 · 评级 建议买入'><b>6. 分众传媒</b><i>002027</i><i>安全度 95.0</i><i>5.62</i><i class='down'>-0.9%</i></a><a class='op-chip' href='reports/601336_A_20261216.html' title='新华保险 601336 · 财务安全度 94.0 · 长期分 80.9 · 综合分 74.9 · 评级 建议买入'><b>7. 新华保险</b><i>601336</i><i>安全度 94.0</i><i>51.73</i><i class='muted'>+0.0%</i></a><a class='op-chip' href='reports/300767_A_20261216.html' title='震安科技 300767 · 财务安全度 93.1 · 长期分 48.1 · 综合分 54.4 · 评级 中性观望'><b>8. 震安科技</b><i>300767</i><i>安全度 93.1</i><i>15.25</i><i class='up'>+0.5%</i></a><a class='op-chip' href='reports/001337_A_20261216.html' title='四川黄金 001337 · 财务安全度 93.0 · 长期分 92.6 · 综合分 82.8 · 评级 强烈推荐'><b>9. 四川黄金</b><i>001337</i><i>安全度 93.0</i><i>36.46</i><i class='down'>-0.8%</i></a><a class='op-chip' href='reports/688235_A_20261216.html' title='百济神州 688235 · 财务安全度 93.0 · 长期分 78.6 · 综合分 77.3 · 评级 建议买入'><b>10. 百济神州</b><i>688235</i><i>安全度 93.0</i><i>289.15</i><i class='down'>-0.4%</i></a><a class='op-chip' href='reports/300054_A_20261216.html' title='鼎龙股份 300054 · 财务安全度 93.0 · 长期分 81.5 · 综合分 73.2 · 评级 建议买入'><b>11. 鼎龙股份</b><i>300054</i><i>安全度 93.0</i><i>63.45</i><i class='down'>-0.2%</i></a><a class='op-chip' href='reports/688825_A_20261216.html' title='长鑫科技 688825 · 财务安全度 90.0 · 长期分 89.9 · 综合分 84.4 · 评级 强烈推荐'><b>12. 长鑫科技</b><i>688825</i><i>安全度 90.0</i><i>40.23</i><i class='up'>+0.4%</i></a><a class='op-chip' href='reports/603259_A_20261216.html' title='药明康德 603259 · 财务安全度 90.0 · 长期分 82.9 · 综合分 75.9 · 评级 建议买入'><b>13. 药明康德</b><i>603259</i><i>安全度 90.0</i><i>150.50</i><i class='up'>+2.8%</i></a><a class='op-chip' href='reports/002812_A_20261216.html' title='恩捷股份 002812 · 财务安全度 90.0 · 长期分 75.7 · 综合分 74.2 · 评级 建议买入'><b>14. 恩捷股份</b><i>002812</i><i>安全度 90.0</i><i>41.94</i><i class='up'>+1.1%</i></a><a class='op-chip' href='reports/600519_A_20261216.html' title='贵州茅台 600519 · 财务安全度 90.0 · 长期分 73.0 · 综合分 72.8 · 评级 建议买入'><b>15. 贵州茅台</b><i>600519</i><i>安全度 90.0</i><i>1514.02</i><i class='down'>-0.7%</i></a><a class='op-chip' href='reports/688836_A_20261216.html' title='宇树科技W 688836 · 财务安全度 90.0 · 长期分 58.6 · 综合分 64.2 · 评级 逢低关注'><b>16. 宇树科技W</b><i>688836</i><i>安全度 90.0</i><i>762.30</i><i class='up'>+4.0%</i></a><a class='op-chip' href='reports/600436_A_20261216.html' title='片仔癀 600436 · 财务安全度 90.0 · 长期分 43.7 · 综合分 45.1 · 评级 中性观望'><b>17. 片仔癀</b><i>600436</i><i>安全度 90.0</i><i>139.10</i><i class='down'>-2.6%</i></a><a class='op-chip' href='reports/000792_A_20261216.html' title='盐湖股份 000792 · 财务安全度 85.0 · 长期分 91.5 · 综合分 87.3 · 评级 强烈推荐'><b>18. 盐湖股份</b><i>000792</i><i>安全度 85.0</i><i>24.18</i><i class='up'>+0.5%</i></a><a class='op-chip' href='reports/600809_A_20261216.html' title='山西汾酒 600809 · 财务安全度 85.0 · 长期分 69.1 · 综合分 66.4 · 评级 建议买入'><b>19. 山西汾酒</b><i>600809</i><i>安全度 85.0</i><i>148.20</i><i class='down'>-1.5%</i></a><a class='op-chip' href='reports/002258_A_20261216.html' title='利尔化学 002258 · 财务安全度 85.0 · 长期分 57.0 · 综合分 51.0 · 评级 中性观望'><b>20. 利尔化学</b><i>002258</i><i>安全度 85.0</i><i>12.09</i><i class='up'>+0.2%</i></a></div><details class='op-details'><summary>展开港股 / 美股同规则名单（未单独验证）</summary><div style='font-size:12px;font-weight:800;color:#475569;margin:6px 0 4px;'>港股同规则前 10 只（未单独验证，仅供参考）</div><div class='op-chipgrid'><a class='op-chip' href='reports/03986_HK_20261216.html'><b>1. 兆易创新</b><i>03986</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/03308_HK_20261216.html'><b>2. 中际旭创</b><i>03308</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/00700_HK_20261216.html'><b>3. 腾讯控股</b><i>00700</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/09992_HK_20261216.html'><b>4. 泡泡玛特</b><i>09992</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/06809_HK_20261216.html'><b>5. 澜起科技</b><i>06809</i><i>安全度 95.0</i></a><a class='op-chip' href='reports/00883_HK_20261216.html'><b>6. 中国海洋石油</b><i>00883</i><i>安全度 95.0</i></a><a class='op-chip' href='reports/01336_HK_20261216.html'><b>7. 新华保险</b><i>01336</i><i>安全度 94.0</i></a><a class='op-chip' href='reports/01024_HK_20261216.html'><b>8. 快手w</b><i>01024</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/06160_HK_20261216.html'><b>9. 百济神州</b><i>06160</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/02359_HK_20261216.html'><b>10. 药明康德</b><i>02359</i><i>安全度 90.0</i></a></div><div style='font-size:12px;font-weight:800;color:#475569;margin:6px 0 4px;'>美股同规则前 10 只（未单独验证，仅供参考）</div><div class='op-chipgrid'><a class='op-chip' href='reports/MU_US_20261216.html'><b>1. 美光科技</b><i>MU</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/SNDK_US_20261216.html'><b>2. 闪迪</b><i>SNDK</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/ONC_US_20261216.html'><b>3. 百济神州</b><i>ONC</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/AAPL_US_20261216.html'><b>4. 苹果</b><i>AAPL</i><i>安全度 90.0</i></a><a class='op-chip' href='reports/GLW_US_20261216.html'><b>5. 康宁</b><i>GLW</i><i>安全度 88.0</i></a><a class='op-chip' href='reports/GOOG_US_20261216.html'><b>6. 谷歌c</b><i>GOOG</i><i>安全度 86.8</i></a><a class='op-chip' href='reports/APH_US_20261216.html'><b>7. 安费诺</b><i>APH</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/MSFT_US_20261216.html'><b>8. 微软</b><i>MSFT</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/MRVL_US_20261216.html'><b>9. 迈威尔科技</b><i>MRVL</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/TSLA_US_20261216.html'><b>10. 特斯拉</b><i>TSLA</i><i>安全度 83.0</i></a></div></details></div>
+</div>
+<div class="op-plan" style="--c:#059669;--cbg:#d1fae5;">
+  <div class="op-plan-head">
+    <div>
+      <div class="op-plan-title"><span class="op-plan-badge">方案 3</span>长期投资<span style="font-size:12px;font-weight:600;color:#94a3b8;">低换手 · 120 个交易日（约半年）周期</span></div>
+      <div class="op-rule">规则：财务安全度 Top30 等权 · 每 120 个交易日（约半年）调仓</div>
+    </div>
+  </div>
+  <div class="op-tiles"><div class='op-tile'><div class='k'>期均收益</div><div class='v up'>+20.5%</div><div class='n'>全池同期 +17.5%</div></div><div class='op-tile'><div class='k'>胜率</div><div class='v '>76.9%</div><div class='n'>全池同期 76.9%</div></div><div class='op-tile'><div class='k'>前半段 → 后半段</div><div class='v up'>+34.2% → +7.6%</div><div class='n'>胜率 100.0% → 55.0%</div></div><div class='op-tile'><div class='k'>最差单期</div><div class='v down'>-13.6%</div><div class='n'>p10 分位 -10.5%</div></div><div class='op-tile'><div class='k'>非重叠折算年化</div><div class='v '>+42.0%</div><div class='n'>2 段独立窗口 · 均值 +18.2%</div></div><div class='op-tile'><div class='k'>样本检查点数</div><div class='v '>39 期</div><div class='n'>中位 +17.8% · 盈亏比 3.74</div></div></div>
+  <div class="op-vs">对比全池等权（同期限 120 日）：期均 <b>+17.5%</b> → 本方案 <b class='up'>+20.5%</b>（+3.0 个百分点）；胜率 <b>76.9%</b> → 本方案 <b>76.9%</b>（+0.0 个百分点）。</div>
+  <div class="op-cols">
+    <div class="op-box"><h4>为什么是它（样本内证据）</h4><ul><li>120 日期均 +20.5%、胜率 77%（全样本最高档）；前半段 +34.2%、后半段 +7.6%，后半段仍明显为正。</li><li>全池等权 120 日也有 +17.5% / 77%——长期的正收益大头来自「拿得住 + 分散」，选股只是把均值再抬 3 个点。</li><li>持有期越长，组合胜率越高：全池等权 5 日 55% → 20 日 58% → 60 日 67% → 120 日 77%。</li></ul></div>
+    <div class="op-box"><h4>怎么操作（纪律）</h4><ol><li>按「财务安全度」取 A 股池前 30 只等权（每只约 3.3%），分散是长期胜率的第一来源。</li><li>持有 120 个交易日（约 6 个月）再调仓，每年只动两次，交易成本最低。</li><li>长期分 h_long 只当「估值/质地锚」参考：样本内它选出的 Top10 120 日仅 +2.9%，跑输全池 +17.5%，不要单靠它选股。</li></ol></div>
+  </div>
+  <div class='op-vs'>备选（更看重基本面质量的口径）：<b>基本面质量 Top10 等权 · 120 日</b> —— 期均 <b class='up'>+19.0%</b>、胜率 <b>76.9%</b>、前半段 +36.5% / 后半段 +2.3%。但它 60 日周期后半段为负（-1.4%），只适合 120 日长持，不要拿去做季度轮动。</div>
+  <div class='op-riskn'>⚠ 样本期内独立（非重叠）的 120 日窗口只有 2 段，长期结论的统计力最弱；务必按「分批建仓 + 定期复核」执行。</div>
+  <div class='op-picks' style='border-top:1px dashed #e2e8f0;padding-top:10px;'><div class='op-picks-h'>当前 A 股池 · 按「财务安全度」取前 30 只（每只权重约 3.3%，非历史持仓，是当下快照）<span>点开看研报 · 悬停看综合分/长期分</span></div><div class='op-chipgrid'><a class='op-chip' href='reports/688578_A_20261216.html' title='艾力斯 688578 · 财务安全度 96.0 · 长期分 91.0 · 综合分 82.6 · 评级 强烈推荐'><b>1. 艾力斯</b><i>688578</i><i>安全度 96.0</i><i>80.90</i><i class='down'>-0.2%</i></a><a class='op-chip' href='reports/003021_A_20261216.html' title='兆威机电 003021 · 财务安全度 96.0 · 长期分 46.3 · 综合分 44.7 · 评级 谨慎减持'><b>2. 兆威机电</b><i>003021</i><i>安全度 96.0</i><i>109.87</i><i class='up'>+10.0%</i></a><a class='op-chip' href='reports/603986_A_20261216.html' title='兆易创新 603986 · 财务安全度 95.0 · 长期分 93.8 · 综合分 86.1 · 评级 强烈推荐'><b>3. 兆易创新</b><i>603986</i><i>安全度 95.0</i><i>222.97</i><i class='up'>+0.8%</i></a><a class='op-chip' href='reports/600938_A_20261216.html' title='中国海油 600938 · 财务安全度 95.0 · 长期分 91.9 · 综合分 75.9 · 评级 建议买入'><b>4. 中国海油</b><i>600938</i><i>安全度 95.0</i><i>29.44</i><i class='up'>+0.1%</i></a><a class='op-chip' href='reports/688008_A_20261216.html' title='澜起科技 688008 · 财务安全度 95.0 · 长期分 83.0 · 综合分 75.6 · 评级 建议买入'><b>5. 澜起科技</b><i>688008</i><i>安全度 95.0</i><i>146.45</i><i class='up'>+4.4%</i></a><a class='op-chip' href='reports/002027_A_20261216.html' title='分众传媒 002027 · 财务安全度 95.0 · 长期分 66.5 · 综合分 67.5 · 评级 建议买入'><b>6. 分众传媒</b><i>002027</i><i>安全度 95.0</i><i>5.62</i><i class='down'>-0.9%</i></a><a class='op-chip' href='reports/601336_A_20261216.html' title='新华保险 601336 · 财务安全度 94.0 · 长期分 80.9 · 综合分 74.9 · 评级 建议买入'><b>7. 新华保险</b><i>601336</i><i>安全度 94.0</i><i>51.73</i><i class='muted'>+0.0%</i></a><a class='op-chip' href='reports/300767_A_20261216.html' title='震安科技 300767 · 财务安全度 93.1 · 长期分 48.1 · 综合分 54.4 · 评级 中性观望'><b>8. 震安科技</b><i>300767</i><i>安全度 93.1</i><i>15.25</i><i class='up'>+0.5%</i></a><a class='op-chip' href='reports/001337_A_20261216.html' title='四川黄金 001337 · 财务安全度 93.0 · 长期分 92.6 · 综合分 82.8 · 评级 强烈推荐'><b>9. 四川黄金</b><i>001337</i><i>安全度 93.0</i><i>36.46</i><i class='down'>-0.8%</i></a><a class='op-chip' href='reports/688235_A_20261216.html' title='百济神州 688235 · 财务安全度 93.0 · 长期分 78.6 · 综合分 77.3 · 评级 建议买入'><b>10. 百济神州</b><i>688235</i><i>安全度 93.0</i><i>289.15</i><i class='down'>-0.4%</i></a><a class='op-chip' href='reports/300054_A_20261216.html' title='鼎龙股份 300054 · 财务安全度 93.0 · 长期分 81.5 · 综合分 73.2 · 评级 建议买入'><b>11. 鼎龙股份</b><i>300054</i><i>安全度 93.0</i><i>63.45</i><i class='down'>-0.2%</i></a><a class='op-chip' href='reports/688825_A_20261216.html' title='长鑫科技 688825 · 财务安全度 90.0 · 长期分 89.9 · 综合分 84.4 · 评级 强烈推荐'><b>12. 长鑫科技</b><i>688825</i><i>安全度 90.0</i><i>40.23</i><i class='up'>+0.4%</i></a><a class='op-chip' href='reports/603259_A_20261216.html' title='药明康德 603259 · 财务安全度 90.0 · 长期分 82.9 · 综合分 75.9 · 评级 建议买入'><b>13. 药明康德</b><i>603259</i><i>安全度 90.0</i><i>150.50</i><i class='up'>+2.8%</i></a><a class='op-chip' href='reports/002812_A_20261216.html' title='恩捷股份 002812 · 财务安全度 90.0 · 长期分 75.7 · 综合分 74.2 · 评级 建议买入'><b>14. 恩捷股份</b><i>002812</i><i>安全度 90.0</i><i>41.94</i><i class='up'>+1.1%</i></a><a class='op-chip' href='reports/600519_A_20261216.html' title='贵州茅台 600519 · 财务安全度 90.0 · 长期分 73.0 · 综合分 72.8 · 评级 建议买入'><b>15. 贵州茅台</b><i>600519</i><i>安全度 90.0</i><i>1514.02</i><i class='down'>-0.7%</i></a><a class='op-chip' href='reports/688836_A_20261216.html' title='宇树科技W 688836 · 财务安全度 90.0 · 长期分 58.6 · 综合分 64.2 · 评级 逢低关注'><b>16. 宇树科技W</b><i>688836</i><i>安全度 90.0</i><i>762.30</i><i class='up'>+4.0%</i></a><a class='op-chip' href='reports/600436_A_20261216.html' title='片仔癀 600436 · 财务安全度 90.0 · 长期分 43.7 · 综合分 45.1 · 评级 中性观望'><b>17. 片仔癀</b><i>600436</i><i>安全度 90.0</i><i>139.10</i><i class='down'>-2.6%</i></a><a class='op-chip' href='reports/000792_A_20261216.html' title='盐湖股份 000792 · 财务安全度 85.0 · 长期分 91.5 · 综合分 87.3 · 评级 强烈推荐'><b>18. 盐湖股份</b><i>000792</i><i>安全度 85.0</i><i>24.18</i><i class='up'>+0.5%</i></a><a class='op-chip' href='reports/600809_A_20261216.html' title='山西汾酒 600809 · 财务安全度 85.0 · 长期分 69.1 · 综合分 66.4 · 评级 建议买入'><b>19. 山西汾酒</b><i>600809</i><i>安全度 85.0</i><i>148.20</i><i class='down'>-1.5%</i></a><a class='op-chip' href='reports/002258_A_20261216.html' title='利尔化学 002258 · 财务安全度 85.0 · 长期分 57.0 · 综合分 51.0 · 评级 中性观望'><b>20. 利尔化学</b><i>002258</i><i>安全度 85.0</i><i>12.09</i><i class='up'>+0.2%</i></a><a class='op-chip' href='reports/300607_A_20261216.html' title='拓斯达 300607 · 财务安全度 83.0 · 长期分 49.9 · 综合分 55.1 · 评级 中性观望'><b>21. 拓斯达</b><i>300607</i><i>安全度 83.0</i><i>32.40</i><i class='up'>+3.5%</i></a><a class='op-chip' href='reports/603893_A_20261216.html' title='瑞芯微 603893 · 财务安全度 82.0 · 长期分 75.1 · 综合分 70.8 · 评级 建议买入'><b>22. 瑞芯微</b><i>603893</i><i>安全度 82.0</i><i>223.45</i><i class='up'>+0.7%</i></a><a class='op-chip' href='reports/601601_A_20261216.html' title='中国太保 601601 · 财务安全度 81.1 · 长期分 67.3 · 综合分 59.4 · 评级 逢低关注'><b>23. 中国太保</b><i>601601</i><i>安全度 81.1</i><i>31.32</i><i class='up'>+0.1%</i></a><a class='op-chip' href='reports/601318_A_20261216.html' title='中国平安 601318 · 财务安全度 81.1 · 长期分 59.5 · 综合分 46.3 · 评级 中性观望'><b>24. 中国平安</b><i>601318</i><i>安全度 81.1</i><i>53.42</i><i class='up'>+0.0%</i></a><a class='op-chip' href='reports/603186_A_20261216.html' title='华正新材 603186 · 财务安全度 80.0 · 长期分 88.2 · 综合分 77.6 · 评级 建议买入'><b>25. 华正新材</b><i>603186</i><i>安全度 80.0</i><i>140.38</i><i class='up'>+1.0%</i></a><a class='op-chip' href='reports/000568_A_20261216.html' title='泸州老窖 000568 · 财务安全度 80.0 · 长期分 46.9 · 综合分 51.1 · 评级 中性观望'><b>26. 泸州老窖</b><i>000568</i><i>安全度 80.0</i><i>88.37</i><i class='down'>-2.1%</i></a><a class='op-chip' href='reports/600900_A_20261216.html' title='长江电力 600900 · 财务安全度 80.0 · 长期分 58.4 · 综合分 50.3 · 评级 中性观望'><b>27. 长江电力</b><i>600900</i><i>安全度 80.0</i><i>30.67</i><i class='up'>+0.2%</i></a><a class='op-chip' href='reports/688146_A_20261216.html' title='中船特气 688146 · 财务安全度 80.0 · 长期分 59.0 · 综合分 49.2 · 评级 中性观望'><b>28. 中船特气</b><i>688146</i><i>安全度 80.0</i><i>138.00</i><i class='up'>+0.8%</i></a><a class='op-chip' href='reports/300308_A_20261216.html' title='中际旭创 300308 · 财务安全度 78.0 · 长期分 86.4 · 综合分 81.1 · 评级 强烈推荐'><b>29. 中际旭创</b><i>300308</i><i>安全度 78.0</i><i>445.00</i><i class='up'>+6.4%</i></a><a class='op-chip' href='reports/688111_A_20261216.html' title='金山办公 688111 · 财务安全度 78.0 · 长期分 87.4 · 综合分 68.2 · 评级 建议买入'><b>30. 金山办公</b><i>688111</i><i>安全度 78.0</i><i>209.51</i><i class='down'>-0.0%</i></a></div><details class='op-details'><summary>展开港股 / 美股同规则名单（未单独验证）</summary><div style='font-size:12px;font-weight:800;color:#475569;margin:6px 0 4px;'>港股同规则前 10 只（未单独验证，仅供参考）</div><div class='op-chipgrid'><a class='op-chip' href='reports/03986_HK_20261216.html'><b>1. 兆易创新</b><i>03986</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/03308_HK_20261216.html'><b>2. 中际旭创</b><i>03308</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/00700_HK_20261216.html'><b>3. 腾讯控股</b><i>00700</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/09992_HK_20261216.html'><b>4. 泡泡玛特</b><i>09992</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/06809_HK_20261216.html'><b>5. 澜起科技</b><i>06809</i><i>安全度 95.0</i></a><a class='op-chip' href='reports/00883_HK_20261216.html'><b>6. 中国海洋石油</b><i>00883</i><i>安全度 95.0</i></a><a class='op-chip' href='reports/01336_HK_20261216.html'><b>7. 新华保险</b><i>01336</i><i>安全度 94.0</i></a><a class='op-chip' href='reports/01024_HK_20261216.html'><b>8. 快手w</b><i>01024</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/06160_HK_20261216.html'><b>9. 百济神州</b><i>06160</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/02359_HK_20261216.html'><b>10. 药明康德</b><i>02359</i><i>安全度 90.0</i></a></div><div style='font-size:12px;font-weight:800;color:#475569;margin:6px 0 4px;'>美股同规则前 10 只（未单独验证，仅供参考）</div><div class='op-chipgrid'><a class='op-chip' href='reports/MU_US_20261216.html'><b>1. 美光科技</b><i>MU</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/SNDK_US_20261216.html'><b>2. 闪迪</b><i>SNDK</i><i>安全度 96.0</i></a><a class='op-chip' href='reports/ONC_US_20261216.html'><b>3. 百济神州</b><i>ONC</i><i>安全度 93.0</i></a><a class='op-chip' href='reports/AAPL_US_20261216.html'><b>4. 苹果</b><i>AAPL</i><i>安全度 90.0</i></a><a class='op-chip' href='reports/GLW_US_20261216.html'><b>5. 康宁</b><i>GLW</i><i>安全度 88.0</i></a><a class='op-chip' href='reports/GOOG_US_20261216.html'><b>6. 谷歌c</b><i>GOOG</i><i>安全度 86.8</i></a><a class='op-chip' href='reports/APH_US_20261216.html'><b>7. 安费诺</b><i>APH</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/MSFT_US_20261216.html'><b>8. 微软</b><i>MSFT</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/MRVL_US_20261216.html'><b>9. 迈威尔科技</b><i>MRVL</i><i>安全度 83.0</i></a><a class='op-chip' href='reports/TSLA_US_20261216.html'><b>10. 特斯拉</b><i>TSLA</i><i>安全度 83.0</i></a></div></details></div>
+</div>
+
+  <div class="op-h2" style="--c:#7c3aed;"><span class="bar"></span>🔍 关键发现<span class="tag">数据自己说的</span></div>
+  <div class="op-find"><div class='op-card'><h3>单票胜率只有 46%，靠分散把组合胜率抬到 70%+</h3><p>A 股池单票 60 日上涨概率只有 45.6%（均值 +6.49% 但中位数 -2.27%，右偏分布）；等权持有一整池后，60 日组合胜率 66.7%，120 日 76.9%。结论：提高胜率的第一杠杆是持股数量与持有期，不是押注单只「必涨股」。</p></div><div class='op-card'><h3>60 日周期里唯一通过前后半段检验的选股方向是「财务安全度」，资金与催化是反向指标</h3><p>财务安全度 60 日 IC +0.025（t=+1.46，弱正），Top10 组合 60 日期均 7.97%、前后半段 +15.8% / +0.4%，且 Top5/10/20/30 四种持股数全部通过前后半段检验；但它的左尾并不比全池浅（p10 -11.6% vs -10.0%）。资金与催化 60 日 IC -0.087（t=-3.79，仅 27 个有效检查点——样本前段该项无区分度、全池固定 52 分），分越高后续越差；估值性价比 60 日 IC +0.052（t=+1.94）接近显著，但其 Top10 组合后半段为负，组合口径不达标。</p></div><div class='op-card'><h3>现有综合分/三视角分在样本内「描述性大于预测性」</h3><p>60 日周期里，中期波段分 Top10 +3.2%、长期价值分 Top10 +0.1%、综合评分 Top10 +1.9%、短期博弈分 Top10 +2.1%，都低于全池等权 +6.5%。长期价值分 h_long 的 Top10 在 120 日只有 2.93%（全池 +17.5%）。这不代表这些分数没用——它们衡量的质量/估值/趋势仍适用于筛选与排雷，但不应被当作短期择时信号。</p></div><div class='op-card'><h3>市场风格差异远大于因子差异：A 股看财务安全度，港股用它防守，美股这段是贝塔行情</h3><p>120 日财务安全度 Top10：A 股 16.36%（胜率 71.8%）、港股 -1.01%（胜率 52.5%，全池 -4.82% / 37.5%）、美股 54.52%（胜率 84.2%）。港股里它显著少亏；美股几乎买什么涨什么，选股差异被贝塔淹没。</p></div></div>
+
+  <div class="op-h2" style="--c:#2563eb;"><span class="bar"></span>📈 持有期 vs 胜率<span class="tag">为什么劝你拿久一点</span></div>
+  <p class="op-note">左边是全池等权（买一篮子）随持有期拉长的胜率；右边是单只股票（随机一只）随持有期拉长的胜率。差别一目了然：拉长期限不会让单只股票变「准」（单票胜率始终 45–47%），但会让一篮子股票的胜率从 55% 一路升到 77%——因为组合收益分布右偏，时间越长正收益的右尾越能兑现。</p>
+  <div class='op-2col'><div class='op-card'><h3>全池等权（一篮子持有）</h3><div style='font-size:11.5px;color:#94a3b8;margin-bottom:6px;'>每个检查点买下 A 股池全部标的等权，数日后涨跌</div><table class='op-mini'><tr><th>持有期</th><th class='r'>均值</th><th class='r'>中位数</th><th class='r'>上涨胜率</th><th class='r'>样本数</th></tr><tr><td>5 日</td><td class='r up'>+0.4%</td><td class='r up'>+0.4%</td><td class='r'><b>54.8%</b></td><td class='r'>62</td></tr><tr><td>10 日</td><td class='r up'>+0.9%</td><td class='r up'>+0.7%</td><td class='r'><b>52.5%</b></td><td class='r'>61</td></tr><tr><td>20 日</td><td class='r up'>+1.7%</td><td class='r up'>+2.2%</td><td class='r'><b>57.6%</b></td><td class='r'>59</td></tr><tr><td>60 日</td><td class='r up'>+6.5%</td><td class='r up'>+4.5%</td><td class='r'><b>66.7%</b></td><td class='r'>51</td></tr><tr><td>120 日</td><td class='r up'>+17.5%</td><td class='r up'>+16.9%</td><td class='r'><b>76.9%</b></td><td class='r'>39</td></tr></table></div><div class='op-card'><h3>单票（随便挑一只）</h3><div style='font-size:11.5px;color:#94a3b8;margin-bottom:6px;'>同一批 as-of 记录里，逐只股票单独算</div><table class='op-mini'><tr><th>持有期</th><th class='r'>均值</th><th class='r'>中位数</th><th class='r'>上涨胜率</th><th class='r'>样本数</th></tr><tr><td>5 日</td><td class='r up'>+0.4%</td><td class='r down'>-0.5%</td><td class='r'><b>46.6%</b></td><td class='r'>4908</td></tr><tr><td>10 日</td><td class='r up'>+0.9%</td><td class='r down'>-0.7%</td><td class='r'><b>46.5%</b></td><td class='r'>4827</td></tr><tr><td>20 日</td><td class='r up'>+1.7%</td><td class='r down'>-1.2%</td><td class='r'><b>46.0%</b></td><td class='r'>4665</td></tr><tr><td>60 日</td><td class='r up'>+6.5%</td><td class='r down'>-2.3%</td><td class='r'><b>45.6%</b></td><td class='r'>4029</td></tr><tr><td>120 日</td><td class='r up'>+17.5%</td><td class='r down'>-3.4%</td><td class='r'><b>45.0%</b></td><td class='r'>3079</td></tr></table></div></div>
+
+  <div class="op-h2" style="--c:#0891b2;"><span class="bar"></span>🧮 因子体检：谁真有横截面预测力<span class="tag">Spearman IC</span></div>
+  <p class="op-note">把每个分数和它之后真实的涨跌幅逐日做秩相关：横截面排序能力（IC）和统计 t 值。看三件事：<b>综合评分</b> IC≈0（描述性）；<b>财务安全度</b>在 60 日正 IC 最强（+0.025，t=1.46，弱正）；<b>资金与催化</b>是显著负 IC（分越高后续越差）；<b>基本面质量</b>反而是负 IC（高分红/高质量股在这段样本里横截面涨幅靠后），但 120 日 Top10 组合均值仍有 +19.0%（全池 +17.5%）——IC 与组合均值是两个口径，都如实展示。</p>
+  
+<div class='op-scroll'><table class='op-t' style='min-width:1080px;'>
+<tr><th rowspan='2'>因子</th><th colspan='3' class='c'>20 日</th><th colspan='3' class='c'>60 日</th><th colspan='3' class='c'>120 日</th></tr>
+<tr><th class='r'>IC 均值</th><th class='r'>t 值</th><th class='r'>检查点 k</th><th class='r'>IC 均值</th><th class='r'>t 值</th><th class='r'>检查点 k</th><th class='r'>IC 均值</th><th class='r'>t 值</th><th class='r'>检查点 k</th></tr>
+<tr><td><b>综合评分</b></td><td class='r up'>+0.002</td><td class='r'>+0.09</td><td class='r muted'>59</td><td class='r up'>+0.002</td><td class='r'>+0.12</td><td class='r muted'>51</td><td class='r up'>+0.002</td><td class='r'>+0.13</td><td class='r muted'>39</td></tr><tr><td><b>短期博弈分</b></td><td class='r down'>-0.019</td><td class='r'>-0.88</td><td class='r muted'>59</td><td class='r down'>-0.009</td><td class='r'>-0.34</td><td class='r muted'>51</td><td class='r down'>-0.022</td><td class='r'>-0.79</td><td class='r muted'>39</td></tr><tr><td><b>中期波段分</b></td><td class='r up'>+0.014</td><td class='r'>+0.62</td><td class='r muted'>59</td><td class='r up'>+0.041</td><td class='r'>+1.92</td><td class='r muted'>51</td><td class='r up'>+0.014</td><td class='r'>+0.67</td><td class='r muted'>39</td></tr><tr><td><b>长期价值分</b></td><td class='r down'>-0.012</td><td class='r'>-0.62</td><td class='r muted'>59</td><td class='r down'>-0.006</td><td class='r'>-0.36</td><td class='r muted'>51</td><td class='r down'>-0.021</td><td class='r'>-1.52</td><td class='r muted'>39</td></tr><tr><td><b>基本面质量</b></td><td class='r down'>-0.027</td><td class='r'>-1.15</td><td class='r muted'>59</td><td class='r down'>-0.059 <span class='op-pill p-negsig'>显著负</span></td><td class='r'>-2.31</td><td class='r muted'>51</td><td class='r down'>-0.036 <span class='op-pill p-negsig'>显著负</span></td><td class='r'>-3.35</td><td class='r muted'>39</td></tr><tr><td><b>估值性价比</b></td><td class='r up'>+0.004</td><td class='r'>+0.17</td><td class='r muted'>59</td><td class='r up'>+0.052</td><td class='r'>+1.94</td><td class='r muted'>51</td><td class='r up'>+0.006</td><td class='r'>+0.33</td><td class='r muted'>39</td></tr><tr><td><b>技术面趋势</b></td><td class='r down'>-0.014</td><td class='r'>-0.49</td><td class='r muted'>59</td><td class='r down'>-0.000</td><td class='r'>-0.01</td><td class='r muted'>51</td><td class='r up'>+0.028</td><td class='r'>+0.83</td><td class='r muted'>39</td></tr><tr><td><b>财务安全度</b></td><td class='r up'>+0.016</td><td class='r'>+0.83</td><td class='r muted'>59</td><td class='r up'>+0.025</td><td class='r'>+1.46</td><td class='r muted'>51</td><td class='r up'>+0.006</td><td class='r'>+0.37</td><td class='r muted'>39</td></tr><tr><td><b>资金与催化</b></td><td class='r down'>-0.005</td><td class='r'>-0.22</td><td class='r muted'>35</td><td class='r down'>-0.087 <span class='op-pill p-negsig'>显著负</span></td><td class='r'>-3.79</td><td class='r muted'>27</td><td class='r up'>+0.017</td><td class='r'>+0.53</td><td class='r muted'>16</td></tr>
+</table></div>
+<p class='op-note'>IC = 每个检查点上「因子分」与「之后涨跌幅」的横截面 Spearman 秩相关，再对时间取均值；|t| ≥ 2 标为统计显著（样本内）。正 IC 表示分越高后续越涨，负 IC 表示分越高后续越跌。k 是有效检查点数（末尾检查点因前瞻窗口未走完而缺失）。</p>
+
+  <div class="op-h2" style="--c:#d97706;"><span class="bar"></span>🧾 完整模拟网格（A 股，Top10 等权）<span class="tag">11 信号 × 3 期限</span></div>
+  <p class="op-note">这就是三套方案背后那张「考试总表」。重点看三列：<b>胜率</b>、<b>后半段均值</b>（后半段是否还活）、<b>稳健性</b>（期数≥20 且前后半段都为正才打 ✓）。灰色那三行（全池等权）是基准——选股规则如果连基准都跑不赢，就不该被当作选股用。</p>
+  
+<div class='op-scroll'><table class='op-t' style='min-width:1180px;'>
+<tr><th>信号</th><th class='c'>期限</th><th class='c'>期数</th><th class='r'>期均收益</th><th class='r'>胜率</th><th class='r'>中位</th><th class='r'>p10</th><th class='r'>最差</th><th class='r'>盈亏比</th><th class='r'>前半段 均值 / 胜率</th><th class='r'>后半段 均值 / 胜率</th><th class='r'>非重叠段数 / 折算年化</th><th class='c'>稳健性</th></tr>
+<tr class='base'><td>全池等权</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+1.7%</td><td class='r'>57.6%</td><td class='r'>+2.2%</td><td class='r down'>-7.2%</td><td class='r down'>-10.3%</td><td class='r'>1.39</td><td class='r'>+3.6% / 69.0%</td><td class='r'>-0.0% / 46.7%</td><td class='r'>15 段 / +24.8%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class='base'><td>全池等权</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+6.5%</td><td class='r'>66.7%</td><td class='r'>+4.5%</td><td class='r down'>-10.0%</td><td class='r down'>-15.5%</td><td class='r'>1.79</td><td class='r'>+11.6% / 100.0%</td><td class='r'>+1.6% / 34.6%</td><td class='r'>5 段 / +21.7%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr><tr class='base'><td>全池等权</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+17.5%</td><td class='r'>76.9%</td><td class='r'>+16.9%</td><td class='r down'>-11.9%</td><td class='r down'>-17.3%</td><td class='r'>2.37</td><td class='r'>+32.9% / 100.0%</td><td class='r'>+2.9% / 55.0%</td><td class='r'>2 段 / +43.1%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr><tr class=''><td>综合评分</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+0.6%</td><td class='r'>49.2%</td><td class='r'>-0.0%</td><td class='r down'>-8.6%</td><td class='r down'>-11.2%</td><td class='r'>1.25</td><td class='r'>+2.2% / 55.2%</td><td class='r'>-1.0% / 43.3%</td><td class='r'>15 段 / -1.0%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>综合评分</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+1.9%</td><td class='r'>49.0%</td><td class='r'>-0.1%</td><td class='r down'>-12.9%</td><td class='r down'>-18.9%</td><td class='r'>1.58</td><td class='r'>+5.3% / 60.0%</td><td class='r'>-1.4% / 38.5%</td><td class='r'>5 段 / -16.6%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>综合评分</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+3.4%</td><td class='r'>59.0%</td><td class='r'>+5.5%</td><td class='r down'>-18.8%</td><td class='r down'>-24.1%</td><td class='r'>1.22</td><td class='r'>+13.2% / 89.5%</td><td class='r'>-6.0% / 30.0%</td><td class='r'>2 段 / +23.7%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>短期博弈分</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+0.5%</td><td class='r'>44.1%</td><td class='r'>-0.5%</td><td class='r down'>-6.3%</td><td class='r down'>-15.3%</td><td class='r'>1.50</td><td class='r'>+2.0% / 37.9%</td><td class='r'>-1.0% / 50.0%</td><td class='r'>15 段 / +6.5%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>短期博弈分</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+2.1%</td><td class='r'>56.9%</td><td class='r'>+0.6%</td><td class='r down'>-10.4%</td><td class='r down'>-23.6%</td><td class='r'>1.21</td><td class='r'>+6.8% / 76.0%</td><td class='r'>-2.4% / 38.5%</td><td class='r'>5 段 / +28.7%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>短期博弈分</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+18.0%</td><td class='r'>64.1%</td><td class='r'>+6.1%</td><td class='r down'>-12.8%</td><td class='r down'>-15.9%</td><td class='r'>3.81</td><td class='r'>+37.6% / 84.2%</td><td class='r'>-0.5% / 45.0%</td><td class='r'>2 段 / +56.1%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>中期波段分</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+0.9%</td><td class='r'>50.8%</td><td class='r'>+0.1%</td><td class='r down'>-8.9%</td><td class='r down'>-21.0%</td><td class='r'>1.28</td><td class='r'>+3.0% / 58.6%</td><td class='r'>-1.1% / 43.3%</td><td class='r'>15 段 / +8.5%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>中期波段分</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+3.2%</td><td class='r'>54.9%</td><td class='r'>+1.1%</td><td class='r down'>-11.6%</td><td class='r down'>-24.4%</td><td class='r'>1.55</td><td class='r'>+10.8% / 84.0%</td><td class='r'>-4.0% / 26.9%</td><td class='r'>5 段 / +3.1%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>中期波段分</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+6.8%</td><td class='r'>59.0%</td><td class='r'>+3.9%</td><td class='r down'>-23.8%</td><td class='r down'>-42.3%</td><td class='r'>1.36</td><td class='r'>+26.8% / 94.7%</td><td class='r'>-12.2% / 25.0%</td><td class='r'>2 段 / +25.8%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>长期价值分</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+0.3%</td><td class='r'>45.8%</td><td class='r'>-0.4%</td><td class='r down'>-9.2%</td><td class='r down'>-14.8%</td><td class='r'>1.30</td><td class='r'>+2.2% / 58.6%</td><td class='r'>-1.6% / 33.3%</td><td class='r'>15 段 / +22.3%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>长期价值分</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+0.1%</td><td class='r'>47.1%</td><td class='r'>-3.2%</td><td class='r down'>-12.8%</td><td class='r down'>-18.8%</td><td class='r'>1.16</td><td class='r'>+5.0% / 64.0%</td><td class='r'>-4.5% / 30.8%</td><td class='r'>5 段 / -1.7%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>长期价值分</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+2.9%</td><td class='r'>41.0%</td><td class='r'>-1.2%</td><td class='r down'>-12.1%</td><td class='r down'>-18.0%</td><td class='r'>2.41</td><td class='r'>+12.6% / 68.4%</td><td class='r'>-6.2% / 15.0%</td><td class='r'>2 段 / +26.9%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>基本面质量</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+1.6%</td><td class='r'>57.6%</td><td class='r'>+1.9%</td><td class='r down'>-11.1%</td><td class='r down'>-19.8%</td><td class='r'>1.14</td><td class='r'>+5.1% / 72.4%</td><td class='r'>-1.8% / 43.3%</td><td class='r'>15 段 / +24.0%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>基本面质量</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+7.5%</td><td class='r'>72.5%</td><td class='r'>+9.4%</td><td class='r down'>-18.5%</td><td class='r down'>-26.7%</td><td class='r'>1.10</td><td class='r'>+16.8% / 100.0%</td><td class='r'>-1.4% / 46.2%</td><td class='r'>5 段 / +24.3%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>基本面质量</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+19.0%</td><td class='r'>76.9%</td><td class='r'>+18.7%</td><td class='r down'>-14.1%</td><td class='r down'>-18.9%</td><td class='r'>2.30</td><td class='r'>+36.5% / 100.0%</td><td class='r'>+2.3% / 55.0%</td><td class='r'>2 段 / +48.0%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr><tr class=''><td>估值性价比</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+1.3%</td><td class='r'>54.2%</td><td class='r'>+1.1%</td><td class='r down'>-6.5%</td><td class='r down'>-11.6%</td><td class='r'>1.34</td><td class='r'>+4.0% / 65.5%</td><td class='r'>-1.4% / 43.3%</td><td class='r'>15 段 / +19.3%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>估值性价比</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+5.1%</td><td class='r'>58.8%</td><td class='r'>+5.4%</td><td class='r down'>-8.9%</td><td class='r down'>-13.5%</td><td class='r'>2.44</td><td class='r'>+10.6% / 80.0%</td><td class='r'>-0.1% / 38.5%</td><td class='r'>5 段 / +17.8%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>估值性价比</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+9.3%</td><td class='r'>69.2%</td><td class='r'>+6.4%</td><td class='r down'>-6.6%</td><td class='r down'>-8.4%</td><td class='r'>3.34</td><td class='r'>+18.5% / 94.7%</td><td class='r'>+0.5% / 45.0%</td><td class='r'>2 段 / +21.7%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr><tr class=''><td>技术面趋势</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+1.3%</td><td class='r'>52.5%</td><td class='r'>+0.5%</td><td class='r down'>-9.8%</td><td class='r down'>-19.1%</td><td class='r'>1.30</td><td class='r'>+5.1% / 69.0%</td><td class='r'>-2.5% / 36.7%</td><td class='r'>15 段 / +4.2%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>技术面趋势</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+6.2%</td><td class='r'>58.8%</td><td class='r'>+5.1%</td><td class='r down'>-13.1%</td><td class='r down'>-24.4%</td><td class='r'>1.75</td><td class='r'>+12.6% / 84.0%</td><td class='r'>-0.1% / 34.6%</td><td class='r'>5 段 / +41.6%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>技术面趋势</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+16.3%</td><td class='r'>61.5%</td><td class='r'>+11.3%</td><td class='r down'>-20.6%</td><td class='r down'>-30.9%</td><td class='r'>2.46</td><td class='r'>+36.6% / 84.2%</td><td class='r'>-3.0% / 40.0%</td><td class='r'>2 段 / +52.9%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>财务安全度</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+2.4%</td><td class='r'>59.3%</td><td class='r'>+0.7%</td><td class='r down'>-7.0%</td><td class='r down'>-10.4%</td><td class='r'>1.53</td><td class='r'>+5.5% / 65.5%</td><td class='r'>-0.6% / 53.3%</td><td class='r'>15 段 / +28.6%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>财务安全度</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+8.0%</td><td class='r'>68.6%</td><td class='r'>+2.9%</td><td class='r down'>-11.6%</td><td class='r down'>-17.7%</td><td class='r'>1.91</td><td class='r'>+15.8% / 92.0%</td><td class='r'>+0.4% / 46.2%</td><td class='r'>5 段 / +23.7%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr><tr class=''><td>财务安全度</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+16.4%</td><td class='r'>71.8%</td><td class='r'>+9.1%</td><td class='r down'>-13.8%</td><td class='r down'>-16.5%</td><td class='r'>2.61</td><td class='r'>+37.5% / 100.0%</td><td class='r'>-3.7% / 45.0%</td><td class='r'>2 段 / +41.5%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>资金与催化</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+2.1%</td><td class='r'>64.4%</td><td class='r'>+1.9%</td><td class='r down'>-8.5%</td><td class='r down'>-11.5%</td><td class='r'>1.09</td><td class='r'>+4.8% / 79.3%</td><td class='r'>-0.5% / 50.0%</td><td class='r'>15 段 / +42.7%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>资金与催化</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+5.4%</td><td class='r'>72.5%</td><td class='r'>+9.3%</td><td class='r down'>-17.5%</td><td class='r down'>-32.1%</td><td class='r'>0.84</td><td class='r'>+13.6% / 96.0%</td><td class='r'>-2.5% / 50.0%</td><td class='r'>5 段 / +29.2%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>资金与催化</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+18.4%</td><td class='r'>71.8%</td><td class='r'>+21.4%</td><td class='r down'>-16.8%</td><td class='r down'>-19.4%</td><td class='r'>2.52</td><td class='r'>+36.5% / 100.0%</td><td class='r'>+1.1% / 45.0%</td><td class='r'>2 段 / +56.2%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr><tr class=''><td>资金与催化(反向)</td><td class='c'>20 日</td><td class='c'>59</td><td class='r up'>+1.5%</td><td class='r'>64.4%</td><td class='r'>+2.0%</td><td class='r down'>-9.4%</td><td class='r down'>-19.4%</td><td class='r'>0.89</td><td class='r'>+4.6% / 82.8%</td><td class='r'>-1.4% / 46.7%</td><td class='r'>15 段 / +34.8%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>资金与催化(反向)</td><td class='c'>60 日</td><td class='c'>51</td><td class='r up'>+7.0%</td><td class='r'>76.5%</td><td class='r'>+8.7%</td><td class='r down'>-13.4%</td><td class='r down'>-26.2%</td><td class='r'>0.99</td><td class='r'>+14.6% / 100.0%</td><td class='r'>-0.4% / 53.8%</td><td class='r'>5 段 / +31.0%</td><td class='c'><span class='op-pill p-no'>未通过</span></td></tr><tr class=''><td>资金与催化(反向)</td><td class='c'>120 日</td><td class='c'>39</td><td class='r up'>+16.5%</td><td class='r'>74.4%</td><td class='r'>+20.3%</td><td class='r down'>-13.0%</td><td class='r down'>-17.8%</td><td class='r'>2.34</td><td class='r'>+31.6% / 100.0%</td><td class='r'>+2.1% / 50.0%</td><td class='r'>2 段 / +43.4%</td><td class='c'><span class='op-pill p-ok'>✓ 通过</span></td></tr>
+</table></div>
+<p class='op-note'>口径：A 股池；除「全池等权」外，每个检查点按信号分取前 10 只等权，持有对应交易日。期均收益 = 每个检查点这一期组合收益的平均（%）；胜率 = 收益为正的检查点占比；前后半段 = 按检查点数量等分的前半/后半样本；非重叠 = 每隔「期限 / 5」个检查点取一次，避免窗口重叠后再算折算年化。稳健性门槛：检查点 ≥ 20 且前后半段均值都为正。</p>
+
+  <div class="op-h2" style="--c:#7c3aed;"><span class="bar"></span>🎛 持股数 N 的效应<span class="tag">分散不是口号</span></div>
+  <p class="op-note">同样的「财务安全度」因子，只改等权持股数量 N：3 只是灾难，5 只勉强，10–30 只才稳定。这解释了为什么「胜率最大」方案把 10 只换成了 20 只：不是因子变强了，是波动被摊薄了。</p>
+  
+<div class='op-scroll'><table class='op-t'>
+<tr><th rowspan='2'>持股数 N（等权）</th><th colspan='5' class='c'>持有 60 个交易日</th><th colspan='4' class='c'>持有 120 个交易日</th></tr>
+<tr><th class='r'>期数</th><th class='r'>期均收益</th><th class='r'>胜率</th><th class='r'>最差</th><th class='r'>后半段均值</th><th class='r'>期均收益</th><th class='r'>胜率</th><th class='r'>最差</th><th class='r'>后半段均值</th></tr>
+<tr><td><b>3 只</b></td><td class='r'>+51.0</td><td class='r up'>+0.1%</td><td class='r'>49.0%</td><td class='r down'>-28.7%</td><td class='r down'>-2.6%</td><td class='r up'>+0.9%</td><td class='r'>66.7%</td><td class='r down'>-23.9%</td><td class='r down'>-4.1%</td></tr><tr><td><b>5 只</b></td><td class='r'>+51.0</td><td class='r up'>+6.0%</td><td class='r'>66.7%</td><td class='r down'>-21.2%</td><td class='r up'>+1.9%</td><td class='r up'>+15.8%</td><td class='r'>74.4%</td><td class='r down'>-15.3%</td><td class='r down'>-0.3%</td></tr><tr><td><b>10 只</b></td><td class='r'>+51.0</td><td class='r up'>+8.0%</td><td class='r'>68.6%</td><td class='r down'>-17.7%</td><td class='r up'>+0.4%</td><td class='r up'>+16.4%</td><td class='r'>71.8%</td><td class='r down'>-16.5%</td><td class='r down'>-3.7%</td></tr><tr><td><b>20 只</b></td><td class='r'>+51.0</td><td class='r up'>+6.2%</td><td class='r'>72.5%</td><td class='r down'>-16.2%</td><td class='r up'>+1.7%</td><td class='r up'>+12.8%</td><td class='r'>76.9%</td><td class='r down'>-14.8%</td><td class='r up'>+0.6%</td></tr><tr><td><b>30 只</b></td><td class='r'>+51.0</td><td class='r up'>+7.5%</td><td class='r'>70.6%</td><td class='r down'>-12.8%</td><td class='r up'>+3.8%</td><td class='r up'>+20.5%</td><td class='r'>76.9%</td><td class='r down'>-13.6%</td><td class='r up'>+7.6%</td></tr>
+</table></div>
+<p class='op-note'>全部为「财务安全度」前 N 只等权。N=3 是最反直觉的一行：持股太集中时，60 日期均只剩 +0.1%、胜率 49%，甚至跑输全池等权——单票踩雷的方差会吞掉因子带来的那点优势。</p>
+
+  <div class="op-h2" style="--c:#059669;"><span class="bar"></span>🌏 分市场对照<span class="tag">同一规则换个池子灵不灵</span></div>
+  
+<div class='op-scroll'><table class='op-t' style='min-width:900px;'>
+<tr><th rowspan='2'>市场</th><th colspan='2' class='c'>20 日</th><th colspan='2' class='c'>60 日</th><th colspan='2' class='c'>120 日</th></tr>
+<tr><th class='r'>全池等权 均值 / 胜率</th><th class='r'>财务安全度 Top10 均值 / 胜率</th><th class='r'>全池等权 均值 / 胜率</th><th class='r'>财务安全度 Top10 均值 / 胜率</th><th class='r'>全池等权 均值 / 胜率</th><th class='r'>财务安全度 Top10 均值 / 胜率</th></tr>
+<tr><td><b>A 股池</b></td><td class='r'>+1.7% <span class='muted'>/ 57.6%</span></td><td class='r'><b class='up'>+2.4%</b> <span class='muted'>/ 59.3%</span></td><td class='r'>+6.5% <span class='muted'>/ 66.7%</span></td><td class='r'><b class='up'>+8.0%</b> <span class='muted'>/ 68.6%</span></td><td class='r'>+17.5% <span class='muted'>/ 76.9%</span></td><td class='r'><b class='up'>+16.4%</b> <span class='muted'>/ 71.8%</span></td></tr><tr><td><b>港股池</b></td><td class='r'>-0.7% <span class='muted'>/ 45.8%</span></td><td class='r'><b class='down'>-0.2%</b> <span class='muted'>/ 52.5%</span></td><td class='r'>-3.7% <span class='muted'>/ 23.1%</span></td><td class='r'><b class='down'>-2.5%</b> <span class='muted'>/ 51.9%</span></td><td class='r'>-4.8% <span class='muted'>/ 37.5%</span></td><td class='r'><b class='down'>-1.0%</b> <span class='muted'>/ 52.5%</span></td></tr><tr><td><b>美股池</b></td><td class='r'>+4.7% <span class='muted'>/ 67.2%</span></td><td class='r'><b class='up'>+5.5%</b> <span class='muted'>/ 63.8%</span></td><td class='r'>+17.1% <span class='muted'>/ 78.4%</span></td><td class='r'><b class='up'>+19.2%</b> <span class='muted'>/ 76.5%</span></td><td class='r'>+51.1% <span class='muted'>/ 84.2%</span></td><td class='r'><b class='up'>+54.5%</b> <span class='muted'>/ 84.2%</span></td></tr>
+</table></div>
+<p class='op-note'>整张页面的三套方案都只在 A 股池上做选择与验证；港股、美股的样本更薄（记录数约为 A 股的 1/4 与 1/5），只作风格对照，不构成对港美股的操作建议。</p>
+
+  <div class="op-lim">
+    <h3>⚠ 口径与局限（先看再信）</h3>
+    <ol><li>样本只有 2025-09-01 → 2026-12-14（约 15 个月、63 个检查点、7184 条有效记录），且检查点每 5 个交易日一个，20/60/120 日窗口互相重叠，独立窗口仅约 15 / 5 / 2 段；所有胜率与均值都是样本内统计。</li><li>没有计入交易成本、冲击成本、涨跌停/停牌约束；60 日方案每次调仓换手，实际净收益会低于纸面数字（长期 120 日方案换手最低，成本侵蚀最小）。</li><li>池子是自选池（约 82 只 A 股），不是全市场，存在主观选股与存续偏差；「全池等权」本身不是可复制指数。</li><li>样本前半段（至 2026 年中）是明显上涨行情，后半段转弱：很多规则的胜率主要来自前半段，所以本页用「前后半段均值都为正」做稳健性门槛，而不是只看总均值。</li><li>「最优规则」是对 11 条信号 × 3 个期限 × 5 种持股数做样本内比较后选出来的，天然存在多重比较/过拟合风险；它的正确用途是排除明显无效的规则、理解收益来源，而不是当作下一期的保证。</li><li>「财务安全度」是研报五维分项之一（负债率、流动比率、经营现金流/净利润、自由现金流、Altman Z、应计质量等加权），分子项仍会随财季变化；持仓名单是当下快照，不是历史回测里的持仓。</li></ol>
+  </div>
+  <div class="op-foot">数据源：本地 backtest/latest.json（点时间回测明细，2025-09-01 → 2026-12-14）· 当前持仓来自最新一期研报快照 · 页面生成时间 2026-12-16 19:20。<br>本页为量化统计与规则说明，不构成投资建议。历史规律随时可能失效，任何方案都要配合仓位控制与定期复盘。</div>
+</div>
+
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎静态生成，驱动指标来自新浪财经外盘合约实时报价，个股数据来自已生成的研报快照。<br />
+    板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
+  </div>
+</footer>
+
+<style>
+.gs-open-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:9px;border:1px solid var(--line,#e5e9f0);background:var(--surface,#fff);color:var(--ink-2,#334155);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .14s;}
+.gs-open-btn:hover{border-color:var(--brand,#2563eb);color:var(--brand,#2563eb);}
+#gs-mask{display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);align-items:flex-start;justify-content:center;padding:7vh 12px 12px;}
+#gs-mask.gs-on{display:flex;}
+#gs-panel{width:min(680px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#0f172a);border-radius:16px;box-shadow:0 24px 70px rgba(2,6,23,.45);overflow:hidden;border:1px solid var(--line,#e5e9f0);}
+#gs-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line,#e5e9f0);}
+#gs-ic{font-size:15px;flex:none;}
+#gs-input{flex:1;min-width:0;height:40px;border:none;outline:none;background:transparent;color:inherit;font-size:15px;font-family:inherit;font-weight:600;}
+#gs-input::placeholder{color:var(--muted-2,#94a3b8);font-weight:500;font-size:13px;}
+#gs-close{flex:none;border:none;background:var(--surface-2,#f1f5f9);color:inherit;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}
+#gs-close:hover{background:rgba(239,68,68,.16);color:#ef4444;}
+#gs-body{overflow-y:auto;padding:4px 8px 10px;min-height:120px;}
+.gs-sec{font-size:11.5px;font-weight:800;color:var(--muted,#64748b);padding:8px 8px 4px;letter-spacing:.02em;}
+.gs-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;text-decoration:none;color:inherit;}
+.gs-row:hover{background:rgba(37,99,235,.10);}
+.gs-badge{flex:none;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;}
+.gs-b-in{background:rgba(22,163,74,.15);color:#15803d;}
+.gs-b-a{background:rgba(37,99,235,.15);color:#1d4ed8;}
+.gs-b-hk{background:rgba(217,119,6,.17);color:#b45309;}
+.gs-b-us{background:rgba(124,58,237,.15);color:#6d28d9;}
+.gs-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gs-code{font-size:12px;color:var(--muted,#64748b);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gs-meta{font-size:12px;color:var(--muted,#64748b);margin-left:auto;white-space:nowrap;}
+.gs-arrow{flex:none;font-size:12px;font-weight:700;color:#2563eb;white-space:nowrap;}
+.gs-empty{padding:20px 14px;text-align:center;font-size:13px;color:var(--muted,#64748b);line-height:1.75;}
+.gs-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px 6px;}
+.gs-chip{border:none;background:var(--surface-2,#f1f5f9);color:inherit;font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:8px;cursor:pointer;}
+.gs-chip:hover{background:rgba(37,99,235,.15);color:#2563eb;}
+.gs-chip .gs-code{margin-left:2px;font-weight:500;}
+#gs-foot{padding:8px 14px;border-top:1px solid var(--line,#e5e9f0);font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;}
+@media (max-width:560px){.gs-meta{display:none;}}
+</style>
+
+<div id="gs-mask" aria-hidden="true">
+  <div id="gs-panel" role="dialog" aria-label="全市场股票搜索">
+    <div id="gs-head">
+      <span id="gs-ic">🔎</span>
+      <input id="gs-input" type="search" autocomplete="off" spellcheck="false"
+             placeholder="输入 股票名称 / 代码 / 拼音首字母，如 邮储银行、601658、00700、NVDA、ycyh" />
+      <button id="gs-close" type="button" title="关闭 (Esc)">✕</button>
+    </div>
+    <div id="gs-body"></div>
+    <div id="gs-foot">池内标的 → 直达研报页；池外任意 A / 港 / 美股 → 进首页「即时诊股」按实时行情现场计算 · 快捷键 Ctrl / ⌘ + K</div>
+  </div>
+</div>
+
+<script>window.__AS_POOL=[{"n":"盐湖股份","s":"000792","m":"A","h":"reports/000792_A_20261216.html","r":"强烈推荐","sc":87.3},{"n":"兆易创新","s":"603986","m":"A","h":"reports/603986_A_20261216.html","r":"强烈推荐","sc":86.1},{"n":"长鑫科技","s":"688825","m":"A","h":"reports/688825_A_20261216.html","r":"强烈推荐","sc":84.4},{"n":"兆易创新","s":"03986","m":"HK","h":"reports/03986_HK_20261216.html","r":"强烈推荐","sc":83.5},{"n":"四川黄金","s":"001337","m":"A","h":"reports/001337_A_20261216.html","r":"强烈推荐","sc":82.8},{"n":"艾力斯","s":"688578","m":"A","h":"reports/688578_A_20261216.html","r":"强烈推荐","sc":82.6},{"n":"美光科技","s":"MU","m":"US","h":"reports/MU_US_20261216.html","r":"强烈推荐","sc":82.3},{"n":"安集科技","s":"688019","m":"A","h":"reports/688019_A_20261216.html","r":"强烈推荐","sc":81.7},{"n":"中际旭创","s":"300308","m":"A","h":"reports/300308_A_20261216.html","r":"强烈推荐","sc":81.1},{"n":"闪迪","s":"SNDK","m":"US","h":"reports/SNDK_US_20261216.html","r":"强烈推荐","sc":79.7},{"n":"快手w","s":"01024","m":"HK","h":"reports/01024_HK_20261216.html","r":"强烈推荐","sc":78.8},{"n":"华正新材","s":"603186","m":"A","h":"reports/603186_A_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"ONC","m":"US","h":"reports/ONC_US_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"688235","m":"A","h":"reports/688235_A_20261216.html","r":"建议买入","sc":77.3},{"n":"中际旭创","s":"03308","m":"HK","h":"reports/03308_HK_20261216.html","r":"建议买入","sc":76.6},{"n":"宁德时代","s":"300750","m":"A","h":"reports/300750_A_20261216.html","r":"建议买入","sc":76.5},{"n":"中国海油","s":"600938","m":"A","h":"reports/600938_A_20261216.html","r":"建议买入","sc":75.9},{"n":"药明康德","s":"603259","m":"A","h":"reports/603259_A_20261216.html","r":"建议买入","sc":75.9},{"n":"澜起科技","s":"06809","m":"HK","h":"reports/06809_HK_20261216.html","r":"建议买入","sc":75.6},{"n":"澜起科技","s":"688008","m":"A","h":"reports/688008_A_20261216.html","r":"建议买入","sc":75.6},{"n":"新华保险","s":"601336","m":"A","h":"reports/601336_A_20261216.html","r":"建议买入","sc":74.9},{"n":"百济神州","s":"06160","m":"HK","h":"reports/06160_HK_20261216.html","r":"建议买入","sc":74.6},{"n":"恩捷股份","s":"002812","m":"A","h":"reports/002812_A_20261216.html","r":"建议买入","sc":74.2},{"n":"中国海洋石油","s":"00883","m":"HK","h":"reports/00883_HK_20261216.html","r":"建议买入","sc":74.1},{"n":"中钨高新","s":"000657","m":"A","h":"reports/000657_A_20261216.html","r":"建议买入","sc":73.8},{"n":"药明康德","s":"02359","m":"HK","h":"reports/02359_HK_20261216.html","r":"建议买入","sc":73.6},{"n":"宁德时代","s":"03750","m":"HK","h":"reports/03750_HK_20261216.html","r":"建议买入","sc":73.5},{"n":"鼎龙股份","s":"300054","m":"A","h":"reports/300054_A_20261216.html","r":"建议买入","sc":73.2},{"n":"贵州茅台","s":"600519","m":"A","h":"reports/600519_A_20261216.html","r":"建议买入","sc":72.8},{"n":"东山精密","s":"002384","m":"A","h":"reports/002384_A_20261216.html","r":"建议买入","sc":72.5},{"n":"湖南裕能","s":"301358","m":"A","h":"reports/301358_A_20261216.html","r":"建议买入","sc":72.4},{"n":"腾讯控股","s":"00700","m":"HK","h":"reports/00700_HK_20261216.html","r":"建议买入","sc":72.3},{"n":"新华保险","s":"01336","m":"HK","h":"reports/01336_HK_20261216.html","r":"建议买入","sc":71.8},{"n":"维谛技术","s":"VRT","m":"US","h":"reports/VRT_US_20261216.html","r":"建议买入","sc":70.9},{"n":"瑞芯微","s":"603893","m":"A","h":"reports/603893_A_20261216.html","r":"建议买入","sc":70.8},{"n":"英伟达","s":"NVDA","m":"US","h":"reports/NVDA_US_20261216.html","r":"建议买入","sc":70.2},{"n":"安费诺","s":"APH","m":"US","h":"reports/APH_US_20261216.html","r":"建议买入","sc":70.0},{"n":"微软","s":"MSFT","m":"US","h":"reports/MSFT_US_20261216.html","r":"建议买入","sc":69.9},{"n":"兖矿能源","s":"01171","m":"HK","h":"reports/01171_HK_20261216.html","r":"建议买入","sc":68.8},{"n":"科沃斯","s":"603486","m":"A","h":"reports/603486_A_20261216.html","r":"建议买入","sc":68.7},{"n":"谷歌c","s":"GOOG","m":"US","h":"reports/GOOG_US_20261216.html","r":"建议买入","sc":68.6},{"n":"金山办公","s":"688111","m":"A","h":"reports/688111_A_20261216.html","r":"建议买入","sc":68.2},{"n":"泡泡玛特","s":"09992","m":"HK","h":"reports/09992_HK_20261216.html","r":"建议买入","sc":67.8},{"n":"沪电股份","s":"002463","m":"A","h":"reports/002463_A_20261216.html","r":"建议买入","sc":67.6},{"n":"分众传媒","s":"002027","m":"A","h":"reports/002027_A_20261216.html","r":"建议买入","sc":67.5},{"n":"中国石油股份","s":"00857","m":"HK","h":"reports/00857_HK_20261216.html","r":"建议买入","sc":67.3},{"n":"洽洽食品","s":"002557","m":"A","h":"reports/002557_A_20261216.html","r":"建议买入","sc":67.0},{"n":"兖矿能源","s":"600188","m":"A","h":"reports/600188_A_20261216.html","r":"建议买入","sc":66.8},{"n":"五洲新春","s":"603667","m":"A","h":"reports/603667_A_20261216.html","r":"建议买入","sc":66.6},{"n":"东山精密","s":"02384","m":"HK","h":"reports/02384_HK_20261216.html","r":"建议买入","sc":66.4},{"n":"山西汾酒","s":"600809","m":"A","h":"reports/600809_A_20261216.html","r":"建议买入","sc":66.4},{"n":"中国石油","s":"601857","m":"A","h":"reports/601857_A_20261216.html","r":"建议买入","sc":66.2},{"n":"五粮液","s":"000858","m":"A","h":"reports/000858_A_20261216.html","r":"建议买入","sc":66.0},{"n":"湖南黄金","s":"002155","m":"A","h":"reports/002155_A_20261216.html","r":"逢低关注","sc":65.4},{"n":"普冉股份","s":"688766","m":"A","h":"reports/688766_A_20261216.html","r":"逢低关注","sc":64.7},{"n":"宇树科技W","s":"688836","m":"A","h":"reports/688836_A_20261216.html","r":"逢低关注","sc":64.2},{"n":"信达生物","s":"01801","m":"HK","h":"reports/01801_HK_20261216.html","r":"逢低关注","sc":64.0},{"n":"中科曙光","s":"603019","m":"A","h":"reports/603019_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"炬芯科技","s":"688049","m":"A","h":"reports/688049_A_20261216.html","r":"逢低关注","sc":63.2},{"n":"礼来","s":"LLY","m":"US","h":"reports/LLY_US_20261216.html","r":"逢低关注","sc":63.0},{"n":"金安国纪","s":"002636","m":"A","h":"reports/002636_A_20261216.html","r":"逢低关注","sc":62.5},{"n":"工商银行","s":"01398","m":"HK","h":"reports/01398_HK_20261216.html","r":"逢低关注","sc":60.0},{"n":"博迁新材","s":"605376","m":"A","h":"reports/605376_A_20261216.html","r":"逢低关注","sc":59.9},{"n":"康宁","s":"GLW","m":"US","h":"reports/GLW_US_20261216.html","r":"逢低关注","sc":59.9},{"n":"中国太保","s":"601601","m":"A","h":"reports/601601_A_20261216.html","r":"逢低关注","sc":59.4},{"n":"阿里巴巴w","s":"09988","m":"HK","h":"reports/09988_HK_20261216.html","r":"逢低关注","sc":59.1},{"n":"恒立液压","s":"601100","m":"A","h":"reports/601100_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"阿里巴巴","s":"BABA","m":"US","h":"reports/BABA_US_20261216.html","r":"逢低关注","sc":58.6},{"n":"邮储银行","s":"601658","m":"A","h":"reports/601658_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"伊利股份","s":"600887","m":"A","h":"reports/600887_A_20261216.html","r":"逢低关注","sc":58.2},{"n":"中兴通讯","s":"00763","m":"HK","h":"reports/00763_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"中国太保","s":"02601","m":"HK","h":"reports/02601_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"北京银行","s":"601169","m":"A","h":"reports/601169_A_20261216.html","r":"逢低关注","sc":58.0},{"n":"中国光大银行","s":"06818","m":"HK","h":"reports/06818_HK_20261216.html","r":"逢低关注","sc":57.1},{"n":"工商银行","s":"601398","m":"A","h":"reports/601398_A_20261216.html","r":"逢低关注","sc":56.9},{"n":"禾川科技","s":"688320","m":"A","h":"reports/688320_A_20261216.html","r":"逢低关注","sc":56.4},{"n":"石头科技","s":"688169","m":"A","h":"reports/688169_A_20261216.html","r":"逢低关注","sc":56.1},{"n":"邮储银行","s":"01658","m":"HK","h":"reports/01658_HK_20261216.html","r":"逢低关注","sc":56.0},{"n":"兆威机电","s":"02692","m":"HK","h":"reports/02692_HK_20261216.html","r":"中性观望","sc":55.9},{"n":"达仁堂","s":"600329","m":"A","h":"reports/600329_A_20261216.html","r":"中性观望","sc":55.8},{"n":"拓斯达","s":"300607","m":"A","h":"reports/300607_A_20261216.html","r":"中性观望","sc":55.1},{"n":"迈威尔科技","s":"MRVL","m":"US","h":"reports/MRVL_US_20261216.html","r":"中性观望","sc":54.7},{"n":"震安科技","s":"300767","m":"A","h":"reports/300767_A_20261216.html","r":"中性观望","sc":54.4},{"n":"光迅科技","s":"002281","m":"A","h":"reports/002281_A_20261216.html","r":"中性观望","sc":53.9},{"n":"光大银行","s":"601818","m":"A","h":"reports/601818_A_20261216.html","r":"中性观望","sc":53.9},{"n":"洁美科技","s":"002859","m":"A","h":"reports/002859_A_20261216.html","r":"中性观望","sc":53.8},{"n":"苹果","s":"AAPL","m":"US","h":"reports/AAPL_US_20261216.html","r":"中性观望","sc":53.6},{"n":"国城矿业","s":"000688","m":"A","h":"reports/000688_A_20261216.html","r":"中性观望","sc":52.0},{"n":"优必选","s":"09880","m":"HK","h":"reports/09880_HK_20261216.html","r":"中性观望","sc":52.0},{"n":"华大九天","s":"301269","m":"A","h":"reports/301269_A_20261216.html","r":"中性观望","sc":52.0},{"n":"工业富联","s":"601138","m":"A","h":"reports/601138_A_20261216.html","r":"中性观望","sc":52.0},{"n":"绿的谐波","s":"688017","m":"A","h":"reports/688017_A_20261216.html","r":"中性观望","sc":52.0},{"n":"联影医疗","s":"688271","m":"A","h":"reports/688271_A_20261216.html","r":"中性观望","sc":52.0},{"n":"中无人机","s":"688297","m":"A","h":"reports/688297_A_20261216.html","r":"中性观望","sc":52.0},{"n":"养元饮品","s":"603156","m":"A","h":"reports/603156_A_20261216.html","r":"中性观望","sc":51.7},{"n":"泸州老窖","s":"000568","m":"A","h":"reports/000568_A_20261216.html","r":"中性观望","sc":51.1},{"n":"利尔化学","s":"002258","m":"A","h":"reports/002258_A_20261216.html","r":"中性观望","sc":51.0},{"n":"长江电力","s":"600900","m":"A","h":"reports/600900_A_20261216.html","r":"中性观望","sc":50.3},{"n":"绿盟科技","s":"300369","m":"A","h":"reports/300369_A_20261216.html","r":"中性观望","sc":49.8},{"n":"智谱","s":"02513","m":"HK","h":"reports/02513_HK_20261216.html","r":"中性观望","sc":49.7},{"n":"蓝色光标","s":"300058","m":"A","h":"reports/300058_A_20261216.html","r":"中性观望","sc":49.2},{"n":"中船特气","s":"688146","m":"A","h":"reports/688146_A_20261216.html","r":"中性观望","sc":49.2},{"n":"华丰科技","s":"688629","m":"A","h":"reports/688629_A_20261216.html","r":"中性观望","sc":49.1},{"n":"中国平安","s":"601318","m":"A","h":"reports/601318_A_20261216.html","r":"中性观望","sc":46.3},{"n":"中国平安","s":"02318","m":"HK","h":"reports/02318_HK_20261216.html","r":"中性观望","sc":45.9},{"n":"片仔癀","s":"600436","m":"A","h":"reports/600436_A_20261216.html","r":"中性观望","sc":45.1},{"n":"兆威机电","s":"003021","m":"A","h":"reports/003021_A_20261216.html","r":"谨慎减持","sc":44.7},{"n":"华林证券","s":"002945","m":"A","h":"reports/002945_A_20261216.html","r":"谨慎减持","sc":44.5},{"n":"伟创电气","s":"688698","m":"A","h":"reports/688698_A_20261216.html","r":"谨慎减持","sc":43.8},{"n":"中巨芯U","s":"688549","m":"A","h":"reports/688549_A_20261216.html","r":"谨慎减持","sc":43.1},{"n":"老白干酒","s":"600559","m":"A","h":"reports/600559_A_20261216.html","r":"谨慎减持","sc":42.8},{"n":"英特尔","s":"INTC","m":"US","h":"reports/INTC_US_20261216.html","r":"谨慎减持","sc":41.5},{"n":"长盈精密","s":"300115","m":"A","h":"reports/300115_A_20261216.html","r":"谨慎减持","sc":40.9},{"n":"西藏天路","s":"600326","m":"A","h":"reports/600326_A_20261216.html","r":"谨慎减持","sc":40.0},{"n":"有研新材","s":"600206","m":"A","h":"reports/600206_A_20261216.html","r":"谨慎减持","sc":38.3},{"n":"光启技术","s":"002625","m":"A","h":"reports/002625_A_20261216.html","r":"谨慎减持","sc":37.9},{"n":"中兴通讯","s":"000063","m":"A","h":"reports/000063_A_20261216.html","r":"谨慎减持","sc":35.8},{"n":"高新发展","s":"000628","m":"A","h":"reports/000628_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"海南橡胶","s":"601118","m":"A","h":"reports/601118_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"中科星图","s":"688568","m":"A","h":"reports/688568_A_20261216.html","r":"谨慎减持","sc":34.3},{"n":"特斯拉","s":"TSLA","m":"US","h":"reports/TSLA_US_20261216.html","r":"谨慎减持","sc":34.2},{"n":"中航成飞","s":"302132","m":"A","h":"reports/302132_A_20261216.html","r":"回避","sc":28.7}];window.__AS_BASE="";</script>
+
+<script>
+(function(){
+  if (window.__AS_SEARCH_READY) return; window.__AS_SEARCH_READY = true;
+  var POOL = window.__AS_POOL || [];
+  var BASE = window.__AS_BASE || '';
+  var mask = document.getElementById('gs-mask');
+  var input = document.getElementById('gs-input');
+  var body = document.getElementById('gs-body');
+  if (!mask || !input || !body) return;
+
+  function normSym(m, s){
+    s = String(s == null ? '' : s).toUpperCase().trim();
+    if (m === 'HK') { s = s.replace(/[^0-9]/g, ''); s = ('00000' + s).slice(-5); }
+    else if (m === 'A') { s = s.replace(/[^0-9]/g, ''); }
+    else if (m === 'US') { s = s.split('.')[0]; }
+    return s;
+  }
+  function poolKey(m, s){ return m + '|' + normSym(m, s); }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function mktCn(m){ return m === 'A' ? 'A股' : (m === 'HK' ? '港股' : (m === 'US' ? '美股' : String(m || ''))); }
+
+  var poolMap = {};
+  for (var i = 0; i < POOL.length; i++) { poolMap[poolKey(POOL[i].m, POOL[i].s)] = POOL[i]; }
+  var topPool = POOL.slice().sort(function(a, b){ return (b.sc || 0) - (a.sc || 0); }).slice(0, 10);
+
+  function rowPool(p){
+    var sc = (p.sc == null || p.sc === '') ? '' : Number(p.sc).toFixed(1);
+    return '<div class="gs-row" data-href="' + esc(BASE + p.h) + '">'
+      + '<span class="gs-badge gs-b-in">池内研报</span>'
+      + '<span class="gs-name">' + esc(p.n) + '</span>'
+      + '<span class="gs-code">' + esc(p.s) + ' · ' + esc(mktCn(p.m)) + '</span>'
+      + '<span class="gs-meta">' + esc(p.r || '') + (sc ? ' · ' + sc + '分' : '') + '</span>'
+      + '<span class="gs-arrow">看研报 ›</span></div>';
+  }
+  function rowRemote(c){
+    var cls = c.m === 'A' ? 'gs-b-a' : (c.m === 'HK' ? 'gs-b-hk' : 'gs-b-us');
+    return '<div class="gs-row" data-qa="' + esc(c.tc) + '">'
+      + '<span class="gs-badge ' + cls + '">' + esc(mktCn(c.m)) + '</span>'
+      + '<span class="gs-name">' + esc(c.n) + '</span>'
+      + '<span class="gs-code">' + esc(c.code) + '</span>'
+      + '<span class="gs-meta">全市场 · 现场计算</span>'
+      + '<span class="gs-arrow">即时诊股 ›</span></div>';
+  }
+
+  function renderDefault(){
+    var html = '<div class="gs-sec">热门池内标的（按综合分）</div><div class="gs-chips">'
+      + topPool.map(function(p){
+          return '<button type="button" class="gs-chip" data-fill="' + esc(p.n) + '">' + esc(p.n)
+            + ' <span class="gs-code">' + esc(p.s) + '</span></button>';
+        }).join('')
+      + '</div><div class="gs-empty" style="padding-top:6px;">输入股票名称、代码或拼音首字母开始搜索<br>池内标的直达研报；池外任意 A / 港 / 美股也可搜索并现场诊股。</div>';
+    body.innerHTML = html;
+  }
+
+  function poolHit(q){
+    var t = q.toLowerCase();
+    var out = [];
+    for (var i = 0; i < POOL.length; i++) {
+      var p = POOL[i];
+      if (String(p.n).toLowerCase().indexOf(t) >= 0 || String(p.s).toLowerCase().indexOf(t) >= 0) out.push(p);
+    }
+    out.sort(function(a, b){
+      var an = String(a.n).toLowerCase(), bn = String(b.n).toLowerCase();
+      var ax = an === t ? 2 : (an.indexOf(t) === 0 ? 1 : 0);
+      var bx = bn === t ? 2 : (bn.indexOf(t) === 0 ? 1 : 0);
+      if (ax !== bx) return bx - ax;
+      return (b.sc || 0) - (a.sc || 0);
+    });
+    return out.slice(0, 12);
+  }
+
+  function parseRemote(hint){
+    var out = [];
+    String(hint || '').split('^').forEach(function(seg){
+      var f = seg.split('~');
+      if (f.length < 5 || !f[1] || !f[2]) return;
+      var mkt = String(f[0] || ''), rawCode = String(f[1] || ''), nm = String(f[2] || ''), typ = String(f[4] || '');
+      if (typ.indexOf('GP') !== 0) return;
+      var m = (mkt === 'sh' || mkt === 'sz' || mkt === 'bj') ? 'A' : (mkt === 'hk' ? 'HK' : (mkt === 'us' ? 'US' : ''));
+      if (!m) return;
+      var code = rawCode, tc = '', key = '';
+      if (m === 'A') { code = rawCode; tc = mkt + rawCode; key = poolKey('A', rawCode); }
+      else if (m === 'HK') { code = ('00000' + rawCode).slice(-5); tc = 'hk' + code; key = poolKey('HK', code); }
+      else { code = rawCode.toUpperCase(); tc = 'us' + code; key = poolKey('US', rawCode.split('.')[0]); }
+      out.push({ m: m, code: code, n: nm, tc: tc, type: typ, key: key });
+    });
+    // 主上市地优先：A 股 → 港股 → 美股（ADR / OTC），同组内保持联想原顺序
+    var rank = { A: 0, HK: 1, US: 2 };
+    out.sort(function(a, b){ return (rank[a.m] || 0) - (rank[b.m] || 0); });
+    return out;
+  }
+
+  function loadScript(src){
+    return new Promise(function(resolve){
+      var sc = document.createElement('script');
+      var done = false;
+      sc.charset = 'gbk';
+      sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+      var finish = function(ok){ if (done) return; done = true; try { sc.remove(); } catch (e) {} resolve(ok); };
+      sc.onload = function(){ finish(true); };
+      sc.onerror = function(){ finish(false); };
+      setTimeout(function(){ finish(false); }, 6000);
+      document.head.appendChild(sc);
+    });
+  }
+
+  var reqId = 0, timer = null;
+
+  function doQuery(raw){
+    var q = String(raw || '').trim();
+    if (!q) { renderDefault(); return; }
+    var myId = ++reqId;
+    var local = poolHit(q);
+    var shown = {};
+    local.forEach(function(p){ shown[poolKey(p.m, p.s)] = 1; });
+    body.innerHTML = (local.length ? '<div class="gs-sec">池内研报（' + local.length + '）</div>' + local.map(rowPool).join('') : '')
+      + '<div id="gs-remote"><div class="gs-sec">全市场联想</div><div class="gs-empty" style="padding:10px;">⏳ 正在全市场联想…</div></div>';
+
+    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(ok){
+      if (myId !== reqId) return;
+      var holder = document.getElementById('gs-remote');
+      if (!holder) return;
+      if (!ok) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">联想服务暂不可用。可按回车直接尝试，或到首页「即时诊股」输入代码。</div>';
+        return;
+      }
+      var remote = parseRemote(window.v_hint);
+      var rows = [], seen = {};
+      remote.forEach(function(c){
+        if (shown[c.key] || seen[c.key]) return;
+        seen[c.key] = 1;
+        var hit = poolMap[c.key];
+        rows.push(hit ? rowPool(hit) : rowRemote(c));
+      });
+      if (!rows.length) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">未找到「' + esc(q) + '」的其他标的。<br>可尝试输入完整代码（A股 6 位 / 港股 5 位 / 美股代码）。</div>';
+      } else {
+        holder.innerHTML = '<div class="gs-sec">全市场联想（' + rows.length + '）</div>' + rows.join('');
+      }
+    });
+  }
+
+  function gotoQa(qa){
+    if (typeof window.__asQuickAnalyze === 'function') {
+      mask.classList.remove('gs-on');
+      window.__asQuickAnalyze(qa);
+      return;
+    }
+    location.href = BASE + 'index.html?qa=' + encodeURIComponent(qa);
+  }
+  function goRow(row){
+    var href = row.getAttribute('data-href');
+    if (href) { location.href = href; return; }
+    var qa = row.getAttribute('data-qa');
+    if (qa) gotoQa(qa);
+  }
+
+  body.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var chip = t.closest('[data-fill]');
+    if (chip) {
+      input.value = chip.getAttribute('data-fill') || '';
+      input.focus();
+      doQuery(input.value);
+      return;
+    }
+    var row = t.closest('.gs-row');
+    if (row) goRow(row);
+  });
+
+  input.addEventListener('input', function(){
+    clearTimeout(timer);
+    var v = input.value;
+    timer = setTimeout(function(){ doQuery(v); }, 220);
+  });
+  input.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = body.querySelector('.gs-row');
+    if (first) { goRow(first); return; }
+    var q = input.value.trim();
+    if (q) gotoQa(q);
+  });
+
+  var lastFocus = null;
+  function openStockSearch(q){
+    lastFocus = document.activeElement;
+    mask.classList.add('gs-on');
+    if (q !== undefined && q !== null) input.value = q;
+    setTimeout(function(){
+      try { input.focus(); input.select(); } catch (e) {}
+    }, 30);
+    doQuery(input.value);
+  }
+  function closeStockSearch(){
+    mask.classList.remove('gs-on');
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+  window.openStockSearch = openStockSearch;
+  window.closeStockSearch = closeStockSearch;
+
+  mask.addEventListener('click', function(e){ if (e.target === mask) closeStockSearch(); });
+  var closeBtn = document.getElementById('gs-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeStockSearch);
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openStockSearch(); }
+    else if (e.key === 'Escape' && mask.classList.contains('gs-on')) { e.preventDefault(); closeStockSearch(); }
+  });
+  var openBtn = document.getElementById('gs-open');
+  if (openBtn) openBtn.addEventListener('click', function(){ openStockSearch(); });
+
+  renderDefault();
+})();
+</script>
+
+</body>
+</html>

@@ -956,6 +956,44 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 三视角页失败不得阻断门户
         horizon_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 策略优化实验室：用点时间回测明细回答「收益最大 / 胜率最大 / 长期投资」怎么配
+    optimizer_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies.optimizer import build_optimizer_report
+        from .optimizer_site import render_optimizer_page
+
+        opt_report = build_optimizer_report(stocks, reports_dir)
+        (out_root / "optimizer.html").write_text(
+            render_optimizer_page(opt_report, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        if opt_report.get("ok"):
+            optimizer_result = {
+                "ok": True,
+                "sample": opt_report.get("sample"),
+                "objectives": [
+                    {
+                        "id": o.get("id"),
+                        "title": o.get("title"),
+                        "sub": o.get("sub"),
+                        "rule_name": o.get("rule_name"),
+                        "factor": o.get("factor"),
+                        "horizon": o.get("horizon"),
+                        "top_n": o.get("top_n"),
+                        "mean_pct": (o.get("stats") or {}).get("mean_pct"),
+                        "win_rate_pct": (o.get("stats") or {}).get("win_rate_pct"),
+                        "half1_mean_pct": (o.get("stats") or {}).get("half1_mean_pct"),
+                        "half2_mean_pct": (o.get("stats") or {}).get("half2_mean_pct"),
+                        "picks": [p.get("symbol") for p in (o.get("picks") or [])],
+                    }
+                    for o in (opt_report.get("objectives") or [])
+                ],
+            }
+        else:
+            optimizer_result = {"ok": False, "reason": opt_report.get("reason") or "未生成"}
+    except Exception as exc:  # 策略优化页失败不得阻断门户
+        optimizer_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     # 历史快照：每次构建把当天综合分 + 三视角分写进 docs/history/YYYY-MM-DD.json，
     # 再拿历史档位对最新价格做「事后对账」——这是判断评分有没有用的唯一办法
     history_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
@@ -1071,6 +1109,12 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             },
         },
         "history": history_result,
+        "optimizer": {
+            "ok": optimizer_result.get("ok"),
+            "reason": optimizer_result.get("reason"),
+            "sample": optimizer_result.get("sample"),
+            "objectives": optimizer_result.get("objectives") or [],
+        },
         "sectors": [
             {
                 "id": s["id"],
@@ -1177,6 +1221,7 @@ def _render_portal_index(
         <a class="go-btn" href="screener.html">筛选器 ›</a>
         <a class="go-btn" href="strategies.html">策略实验室 ›</a>
         <a class="go-btn" href="horizons.html">三视角评分 ›</a>
+        <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
         <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
