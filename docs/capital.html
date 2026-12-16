@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>大资金建仓与做T策略 · AlphaScope</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f6f8fb; --surface:#fff; --surface-2:#f8fafc; --line:#e5e9f0; --line-soft:#f1f4f9;
+  --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --up:#dc2626; --up-soft:#fef2f2; --down:#059669; --down-soft:#ecfdf5;
+  --brand:#2563eb; --brand-soft:#eff6ff;
+  --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.045);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0b1220; --surface:#111a2b; --surface-2:#0e1626; --line:#1e2a3f; --line-soft:#182234;
+    --ink:#e8eef8; --ink-2:#c3cfe2; --muted:#8b9bb4; --muted-2:#6b7b93;
+    --up:#f87171; --up-soft:#3b1618; --down:#34d399; --down-soft:#0f2f26;
+    --brand:#60a5fa; --brand-soft:#13233d;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+  }
+}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 22px 60px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.muted{color:var(--muted)}
+.topbar{
+  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--bg) 86%,transparent);
+  border-bottom:1px solid var(--line);
+}
+.topbar-in{max-width:1260px;margin:0 auto;padding:12px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{
+  width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+}
+.back-btn{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:700;
+}
+.back-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* 详情页 Hero */
+.hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;margin-top:16px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--sector-color,#2563eb)}
+.hero-top{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.hero-title{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.hero-tag{font-size:13.5px;color:var(--muted);margin-top:6px;max-width:760px}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  font-size:11.5px;font-weight:800;white-space:nowrap;
+}
+.pill-strong{background:var(--up-soft);color:var(--up)}
+.pill-good{background:var(--brand-soft);color:var(--brand)}
+.pill-neutral{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line)}
+.pill-weak{background:#fffbeb;color:#b45309}
+.pill-bad{background:var(--down-soft);color:var(--down)}
+@media (prefers-color-scheme: dark){.pill-weak{background:#2c2312;color:#fbbf24}}
+
+.stat-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}
+.stat{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px}
+.stat-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat-v{font-size:19px;font-weight:800;line-height:1.3;margin-top:2px}
+
+/* 通用区块 */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+.sec-dot{width:4px;height:16px;border-radius:2px;background:var(--sector-color,#2563eb)}
+.sec-title{font-size:15.5px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:12px;color:var(--muted);margin-left:auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+
+/* 驱动指标 */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:12px}
+.driver{
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:7px;
+}
+.driver-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.driver-name{font-size:13px;font-weight:800}
+.driver-unit{font-size:11px;color:var(--muted-2)}
+.driver-val{display:flex;align-items:baseline;gap:9px}
+.driver-price{font-size:23px;font-weight:800;letter-spacing:-.02em}
+.driver-chg{font-size:13px;font-weight:800}
+.chg-up{color:var(--up)}
+.chg-down{color:var(--down)}
+.chg-flat{color:var(--muted)}
+.driver-why{font-size:12px;color:var(--ink-2);line-height:1.6}
+.driver-anchor{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:7px;line-height:1.55}
+.driver-na{
+  background:var(--surface-2);border-style:dashed;box-shadow:none;
+}
+.na-badge{font-size:11px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+
+/* 分析框架 */
+.step-list{display:flex;flex-direction:column;gap:11px}
+.step{display:flex;gap:12px}
+.step-no{
+  flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  font-size:12.5px;font-weight:800;color:#fff;background:var(--sector-color,#2563eb);
+}
+.step-body{min-width:0}
+.step-t{font-size:13.5px;font-weight:800}
+.step-d{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.7}
+
+/* 列表型内容 */
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+.chip{
+  display:inline-flex;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);
+}
+.chip-good{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip-warn{background:#fffbeb;border-color:transparent;color:#b45309}
+.chip-ok{background:#ecfdf5;border-color:transparent;color:#047857}
+.macro-row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mchip{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.up{color:#dc2626}
+.down{color:#16a34a}
+.sub{font-size:11px;color:var(--muted);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;}
+.bar-row{display:grid;grid-template-columns:110px 1fr 62px;align-items:center;gap:10px;padding:5px 0;font-size:12.5px;}
+.bar-k{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{background:var(--surface-2);border-radius:6px;height:10px;overflow:hidden;}
+.bar-fill{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb);border-radius:6px;}
+.bar-v{text-align:right;color:var(--ink-2);font-weight:700;}
+.mchip .mk{font-size:11.5px;color:var(--muted);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchip .mv{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.mchip .mu{font-size:11px;font-weight:600;color:var(--muted);margin-left:3px}
+.mchip .md{font-size:10.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.macro-row{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-color-scheme: dark){.chip-warn{background:#2c2312;color:#fbbf24}}
+@media (prefers-color-scheme: dark){.chip-ok{background:#12281f;color:#34d399}}
+.bullet{display:flex;flex-direction:column;gap:9px}
+.bullet-item{display:flex;gap:9px;font-size:12.5px;color:var(--ink-2);line-height:1.7}
+.bullet-mark{flex:0 0 auto;font-weight:800;color:var(--sector-color,#2563eb)}
+.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+/* 成分股表 */
+.tbl-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{
+  background:var(--surface-2);color:var(--muted);font-weight:700;font-size:11.5px;
+  padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line);
+}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.stock-name{font-weight:800}
+.stock-code{font-size:11px;color:var(--muted);margin-left:5px}
+.score-cell{display:flex;align-items:center;gap:8px}
+.score-bar{width:44px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.score-fill{height:100%;border-radius:99px;background:var(--brand)}
+.go{color:var(--brand);font-weight:800;font-size:12px}
+
+/* 总览卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:14px}
+.scard{
+  position:relative;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:18px 19px 16px;box-shadow:var(--shadow);transition:transform .14s,border-color .14s;
+  display:flex;flex-direction:column;gap:11px;
+}
+.scard:hover{transform:translateY(-2px);border-color:var(--sector-color,#2563eb)}
+.scard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sector-color,#2563eb)}
+.scard-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.scard-name{font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+.scard-tag{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+.scard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:11px;padding:10px 12px}
+.sk{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:800;margin-top:1px}
+.scard-drivers{display:flex;flex-wrap:wrap;gap:6px}
+.dmini{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:7px;padding:3px 7px}
+.scard-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:3px}
+.cta{font-size:12px;font-weight:800;color:var(--brand)}
+.empty{padding:46px 20px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--radius)}
+.footer{margin-top:26px;font-size:11.5px;color:var(--muted-2);line-height:1.8}
+@media (max-width:1000px){
+  .stat-row{grid-template-columns:repeat(3,1fr)}
+  .cols-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:14px 13px 40px}
+  .stat-row{grid-template-columns:repeat(2,1fr)}
+  .hero{padding:20px 18px}
+  .hero-title{font-size:22px}
+  thead th:nth-child(n+6),tbody td:nth-child(n+6){display:none}
+}
+
+/* 资讯流 */
+.feed-item{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px dashed var(--line-soft)}
+.feed-item:last-child{border-bottom:none;padding-bottom:0}
+.feed-item:first-child{padding-top:0}
+.feed-title{font-size:12.8px;font-weight:700;color:var(--ink);line-height:1.6}
+.feed-title:hover{color:var(--brand)}
+.feed-meta{font-size:11px;color:var(--muted-2);display:flex;gap:8px;flex-wrap:wrap}
+.tag-mini{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:5px;padding:0 5px;font-size:10.5px;font-weight:700;color:var(--muted)}
+
+/* 敏感性表 */
+.sens{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden}
+.sens-head{padding:14px 18px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sens-name{font-size:14.5px;font-weight:800}
+.sens-sub{font-size:11.5px;color:var(--muted)}
+.sens-body{padding:12px 18px 16px}
+.sens-table{width:100%;border-collapse:collapse;font-size:12px}
+.sens-table th{background:transparent;color:var(--muted);font-size:11px;font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+.sens-table th:first-child{text-align:left}
+.sens-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+.sens-table td:first-child{text-align:left;font-weight:700}
+.sens-table tr.is-current{background:var(--brand-soft)}
+.sens-table tr.is-current td{font-weight:800;color:var(--brand)}
+.be-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.be-chip{display:inline-flex;flex-direction:column;gap:1px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.be-k{font-size:10.5px;color:var(--muted)}
+.be-v{font-size:13.5px;font-weight:800}
+.assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
+.ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+</style>
+</head>
+<body style="--sector-color:#b45309;">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="brand-mark">A</span>AlphaScope</div>
+    <span class="muted" style="font-size:12.5px;font-weight:600;">大资金建仓与做T策略 · 3000 万</span>
+    <a class="back-btn" href="index.html">← 返回首页</a>
+    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
+  </div>
+</header>
+<style>
+.cp-wrap{max-width:1240px;margin:0 auto;padding:26px 22px 60px;}
+.cp-h1{font-size:26px;font-weight:800;letter-spacing:-.4px;margin:6px 0 6px;}
+.cp-sub{font-size:13.5px;font-weight:700;color:#334155;margin-bottom:8px;}
+.cp-lead{font-size:13.5px;line-height:1.75;color:#475569;max-width:1000px;}
+.cp-warn{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 16px;font-size:12.5px;line-height:1.75;color:#78350f;margin:14px 0 4px;}
+.cp-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:18px 0 8px;}
+.cp-kpi{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.04);border-top:3px solid var(--c,#2563eb);}
+.cp-kpi .k{font-size:11.5px;color:#64748b;font-weight:700;letter-spacing:.3px;}
+.cp-kpi .v{font-size:19px;font-weight:800;margin-top:6px;color:#0f172a;font-variant-numeric:tabular-nums;}
+.cp-kpi .n{font-size:11.5px;color:#94a3b8;margin-top:4px;line-height:1.5;}
+.cp-h2{font-size:18px;font-weight:800;margin:38px 0 8px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;}
+.cp-h2 .bar{width:4px;height:18px;border-radius:2px;background:var(--c,#2563eb);}
+.cp-h2 .tag{font-size:11.5px;font-weight:600;color:#64748b;background:#eef2f8;padding:2px 8px;border-radius:999px;}
+.cp-note{font-size:12.5px;color:#64748b;line-height:1.75;margin:0 0 12px;max-width:1020px;}
+.cp-scroll{overflow-x:auto;background:#fff;border:1px solid #e6eaf2;border-radius:14px;}
+table.cp-t{border-collapse:collapse;width:100%;font-size:12.5px;min-width:880px;}
+table.cp-t th{background:#f7f9fc;color:#64748b;font-weight:700;text-align:left;padding:9px 10px;white-space:nowrap;border-bottom:1px solid #e6eaf2;}
+table.cp-t td{padding:9px 10px;border-bottom:1px solid #f1f4f9;vertical-align:top;color:#334155;line-height:1.55;}
+table.cp-t tr:last-child td{border-bottom:none;}
+table.cp-t td.r,table.cp-t th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+table.cp-t td.c,table.cp-t th.c{text-align:center;white-space:nowrap;}
+table.cp-t tr.total td{background:#f8fafc;font-weight:800;}
+.cp-nm{font-weight:800;color:#0f172a;text-decoration:none;}
+.cp-nm:hover{text-decoration:underline;}
+.cp-muted{color:#94a3b8;font-size:11px;line-height:1.5;margin-top:2px;}
+.up{color:#dc2626;} .down{color:#059669;} .muted{color:#94a3b8;}
+.cp-pill{display:inline-block;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;white-space:nowrap;background:#eef2f8;color:#475569;}
+.cp-pill.buy{background:#fee2e2;color:#b91c1c;}
+.cp-pill.hold{background:#fef3c7;color:#b45309;}
+.cp-pill.watch{background:#e0e7ff;color:#3730a3;}
+.cp-pill.ok{background:#dcfce7;color:#166534;}
+.cp-calc{background:#fff;border:1px solid #dbeafe;border-radius:16px;padding:16px 18px;margin-top:14px;box-shadow:0 2px 10px rgba(37,99,235,.06);}
+.cp-calc h3{margin:0 0 4px;font-size:14.5px;font-weight:800;color:#1e3a8a;}
+.cp-calc .hint{font-size:11.5px;color:#94a3b8;margin-bottom:10px;}
+.cp-calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;}
+.cp-field label{display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;}
+.cp-field input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:7px 9px;font-size:13px;font-family:inherit;color:#0f172a;background:#fff;}
+.cp-field input:focus{outline:2px solid #93c5fd;border-color:#3b82f6;}
+.cp-field .unit{font-size:10.5px;color:#94a3b8;margin-top:2px;}
+.cp-calc-out{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed #dbeafe;}
+.cp-out{background:#f8fafc;border:1px solid #eef2f8;border-radius:10px;padding:8px 11px;}
+.cp-out .k{font-size:10.5px;color:#64748b;font-weight:700;}
+.cp-out .v{font-size:16px;font-weight:800;margin-top:2px;color:#0f172a;font-variant-numeric:tabular-nums;}
+.cp-out .n{font-size:10.5px;color:#94a3b8;margin-top:2px;line-height:1.4;}
+.cp-calc-warn{font-size:12px;color:#b45309;margin-top:8px;display:none;}
+.cp-card{background:#fff;border:1px solid #e6eaf2;border-radius:16px;padding:16px 18px;margin:12px 0;box-shadow:0 1px 2px rgba(15,23,42,.04);border-left:5px solid var(--c,#2563eb);}
+.cp-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+.cp-card-title{font-size:18px;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.cp-card-price{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;}
+.cp-card-meta{font-size:12px;color:#64748b;margin-top:5px;line-height:1.65;}
+.cp-card-meta b{color:#334155;font-variant-numeric:tabular-nums;}
+.cp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px;margin-top:10px;}
+.cp-stat{background:#f8fafc;border:1px solid #eef2f8;border-radius:9px;padding:7px 10px;}
+.cp-stat .k{font-size:10.5px;color:#64748b;font-weight:700;}
+.cp-stat .v{font-size:14px;font-weight:800;margin-top:2px;color:#0f172a;font-variant-numeric:tabular-nums;}
+.cp-stat .n{font-size:10px;color:#94a3b8;margin-top:1px;}
+.cp-split{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px;}
+.cp-box{background:#f8fafc;border:1px solid #eef2f8;border-radius:12px;padding:10px 12px;}
+.cp-box h4{margin:0 0 6px;font-size:12.5px;font-weight:800;color:#475569;}
+table.cp-mini{border-collapse:collapse;width:100%;font-size:12px;}
+table.cp-mini th{color:#94a3b8;font-weight:700;text-align:left;padding:4px 5px;border-bottom:1px solid #e2e8f0;white-space:nowrap;}
+table.cp-mini td{padding:5px 5px;border-bottom:1px solid #eef2f8;color:#334155;vertical-align:top;line-height:1.5;}
+table.cp-mini td.r,table.cp-mini th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+table.cp-mini tr:last-child td{border-bottom:none;}
+table.cp-mini tr.skip td{color:#94a3b8;}
+table.cp-mini tr.hl td{background:#eff6ff;}
+.cp-cond{font-size:11px;color:#64748b;line-height:1.45;margin-top:2px;}
+.cp-2col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;}
+.cp-box ul,.cp-box ol{margin:0;padding-left:18px;font-size:12.5px;line-height:1.8;color:#334155;}
+.cp-step{font-size:12.5px;line-height:1.8;color:#334155;}
+.cp-step b{color:#0f172a;}
+.cp-lim{margin-top:24px;background:#fff;border:1px solid #fde68a;border-radius:16px;padding:16px 20px;}
+.cp-lim h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#92400e;}
+.cp-lim ol{margin:0;padding-left:20px;font-size:12.5px;line-height:1.85;color:#475569;}
+.cp-foot{font-size:11.5px;color:#94a3b8;margin-top:20px;line-height:1.7;}
+@media(max-width:980px){.cp-split{grid-template-columns:1fr;}.cp-kpis{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:720px){.cp-h1{font-size:21px;}.cp-card{padding:14px;}.cp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
+</style>
+<div class="cp-wrap">
+  <div class="cp-h1">🏦 3000 万建仓与做T策略</div>
+  <div class="cp-sub">贵州茅台 · 中国海油 · 光大银行 · 邮储银行　｜　单票上限 20%（600 万）　｜　目标年化 10%（300 万）　｜　分红再投资　｜　底仓做T增强</div>
+  <p class="cp-lead">这一页回答三件事：<b>怎么建仓</b>（总资金 3000 万，四只各 20% = 600 万，整手算好股数，剩 20% 留现金垫，分 3 批挂条件单等回踩）、<b>什么时候买</b>（日内 14:45 收盘确认 + 20 个交易日节奏 + 历史回踩概率）、<b>什么价位做T</b>（每只给出按 0.4×ATR 算好的正T买/卖价与反T卖/回补价、单次股数与净收益）。底部还有一个参数计算器：改总资金、单只仓位、每月做T次数，金额即时重算。</p>
+  <div class="cp-warn">⚠ 关于「确保持有期间不发生亏损」：没有任何策略能绝对保证不亏。本页把它落成四道纪律：<b>分批低吸不追高</b>（等回踩，不一次买满）＋<b>永远留 ≥20% 现金垫</b>（最多只投 80%）＋<b>单票 −4.5% 止损 + 组合回撤熔断</b>＋<b>用股息/现金利息/做T 攒安全垫</b>（中性情景年防守收益约 147.2 万，足以覆盖一次全部止损的 106.8 万）。做不到绝对不亏，但能做到「亏得有限、赚得可拆解」。</div>
+  <div class='cp-kpis'><div class='cp-kpi' style='--c:#2563eb;'><div class='k'>总资金 / 目标年化</div><div class='v'>3,000 万 · 10%</div><div class='n'>目标年收益 300 万（300 万）</div></div><div class='cp-kpi' style='--c:#7c3aed;'><div class='k'>目标投入（整手取整）</div><div class='v'>2,390.4 万</div><div class='n'>占 79.68% ｜ 四只各不超过 20%（600 万）</div></div><div class='cp-kpi' style='--c:#0891b2;'><div class='k'>保留现金垫</div><div class='v'>609.6 万</div><div class='n'>占 20.32% ｜ 做T弹药 + 防回撤（按年化 1.5% 计息）</div></div><div class='cp-kpi' style='--c:#059669;'><div class='k'>预估年股息</div><div class='v'>110.0 万</div><div class='n'>占总资金 3.67% ｜ 投入部分股息率 4.6%</div></div><div class='cp-kpi' style='--c:#d97706;'><div class='k'>单次做T净收益</div><div class='v'>约 4,678 元</div><div class='n'>四只均值 ｜ 每次动用底仓 10%（约 60 万）</div></div><div class='cp-kpi' style='--c:#dc2626;'><div class='k'>全部止损的最大损失</div><div class='v'>106.8 万</div><div class='n'>占总资金 3.56% ｜ 约等于一年股息 + 2 个月做T</div></div></div>
+  
+<div class="cp-calc">
+  <h3>🧮 参数调节（改数字，下面结果即时重算）</h3>
+  <div class="hint">默认：总资金 3000 万，四只各 20%（600 万），做T 每月合计 5 次。四只合计最多 80%，所以现金垫永远 ≥ 20%。所有金额按现价、100 股整数倍取整估算。</div>
+  <div class="cp-calc-grid">
+    <div class="cp-field"><label for="cp-total">总资金</label><input id="cp-total" type="number" min="100" step="100" value="3000" /><div class="unit">万元</div></div>
+    <div class='cp-field'><label for='cp-w-600519'>贵州茅台 仓位</label><input id='cp-w-600519' type='number' min='0' max='20' step='1' value='20' /><div class='unit'>%，单只上限 20% · 现价 1514.02</div></div><div class='cp-field'><label for='cp-w-600938'>中国海油 仓位</label><input id='cp-w-600938' type='number' min='0' max='20' step='1' value='20' /><div class='unit'>%，单只上限 20% · 现价 29.44</div></div><div class='cp-field'><label for='cp-w-601818'>光大银行 仓位</label><input id='cp-w-601818' type='number' min='0' max='20' step='1' value='20' /><div class='unit'>%，单只上限 20% · 现价 3.18</div></div><div class='cp-field'><label for='cp-w-601658'>邮储银行 仓位</label><input id='cp-w-601658' type='number' min='0' max='20' step='1' value='20' /><div class='unit'>%，单只上限 20% · 现价 5.55</div></div>
+    <div class="cp-field"><label for="cp-tpm">做T次数（4只合计）</label><input id="cp-tpm" type="number" min="0" max="30" step="1" value="5" /><div class="unit">次 / 月（保守 2 · 中性 5 · 积极 9）</div></div>
+  </div>
+  <div class="cp-calc-out">
+    <div class="cp-out"><div class="k">合计投入</div><div class="v"><span id="cp-out-invested">—</span> 万</div><div class="n">占 <span id="cp-out-invested-pct">—</span>%</div></div>
+    <div class="cp-out"><div class="k">现金垫</div><div class="v"><span id="cp-out-cash">—</span> 万</div><div class="n">占 <span id="cp-out-cash-pct">—</span>%</div></div>
+    <div class="cp-out"><div class="k">预估年股息</div><div class="v"><span id="cp-out-div">—</span> 万</div><div class="n">长期持有（>1 年）免税估算</div></div>
+    <div class="cp-out"><div class="k">做T单次平均净收益</div><div class="v"><span id="cp-out-tnet">—</span> 元</div><div class="n">扣除来回成本 0.14%</div></div>
+    <div class="cp-out"><div class="k">做T年收益</div><div class="v"><span id="cp-out-tannual">—</span> 万</div><div class="n">按输入的每月次数 × 12</div></div>
+    <div class="cp-out"><div class="k">防守收益合计</div><div class="v"><span id="cp-out-def">—</span> 万</div><div class="n">股息 + 现金利息 + 做T，占 <span id="cp-out-defpct">—</span>%</div></div>
+    <div class="cp-out"><div class="k">距 10% 目标还差收益</div><div class="v"><span id="cp-out-need">—</span> 万</div><div class="n">相当于投入部分年涨 <span id="cp-out-needpct">—</span>%</div></div>
+  </div>
+  <div class="cp-calc-warn" id="cp-calc-warn">总资金需大于 0。</div>
+</div>
+
+  <div class="cp-h2" style="--c:#7c3aed;"><span class="bar"></span>📋 建仓总表<span class="tag">四只各 20% · 整手取整 · 现价口径</span></div>
+  <p class="cp-note">为什么四只各 20%：用户约束是单只不超过 20%（600 万），四只都顶格刚好投出 80% = 2400 万，剩下 20% = 600 万现金垫拿来做T弹药和防回撤。如果你想只选光大或只选邮储，在上面的计算器把另一只改成 0 即可（现金会自动升到 40%）。</p>
+  
+<div class="cp-scroll"><table class="cp-t">
+<tr><th>标的</th><th class="r">现价 / 日涨跌</th><th class="r">单只预算 / 整手</th><th class="r">股息率 / 年股息</th><th class="r">买入区</th><th class="r">分批触发价（B1 / B2 / B4）</th><th class="r">止损位</th><th class="r">目标价（空间）</th></tr>
+
+<tr>
+  <td><a class="cp-nm" href="reports/600519_A_20261216.html">贵州茅台</a> <span class="cp-pill buy">建议买入</span>
+      <div class="cp-muted">600519 · 综合 72.8 分 · 长期分 73.0</div></td>
+  <td class="r"><b>1514.02</b><div class="cp-muted down">-0.72%</div></td>
+  <td class="r">600.0 万<div class="cp-muted"><span id="cp-row-amt-600519-wan">600.0</span> 万 · 整手 <span id="cp-row-lots-600519">39</span> 手</div></td>
+  <td class="r">3.43%<div class="cp-muted">年股息约 <span id="cp-row-div-600519-wan">20.6</span> 万</div></td>
+  <td class="r">1476.32 ~ 1506.45<div class="cp-muted">距上沿 -0.50%</div></td>
+  <td class="r">1506.45 / 1476.32 / 1555.44<div class="cp-muted">分 3 档 · 具体条件见下方执行卡</div></td>
+  <td class="r down">1445.89<div class="cp-muted">-4.5%</div></td>
+  <td class="r">1684.91<div class="cp-muted up">+11.3%（研报目标）</div></td>
+</tr>
+<tr>
+  <td><a class="cp-nm" href="reports/600938_A_20261216.html">中国海油</a> <span class="cp-pill buy">建议买入</span>
+      <div class="cp-muted">600938 · 综合 75.9 分 · 长期分 91.9</div></td>
+  <td class="r"><b>29.44</b><div class="cp-muted up">+0.14%</div></td>
+  <td class="r">600.0 万<div class="cp-muted"><span id="cp-row-amt-600938-wan">600.0</span> 万 · 整手 <span id="cp-row-lots-600938">2038</span> 手</div></td>
+  <td class="r">4.38%<div class="cp-muted">年股息约 <span id="cp-row-div-600938-wan">26.3</span> 万</div></td>
+  <td class="r">28.71 ~ 29.29<div class="cp-muted">距上沿 -0.51%</div></td>
+  <td class="r">29.29 / 28.71 / 28.29 / 30.14<div class="cp-muted">分 3 档 · 具体条件见下方执行卡</div></td>
+  <td class="r down">28.12<div class="cp-muted">-4.5%</div></td>
+  <td class="r">39.12<div class="cp-muted up">+32.9%（研报目标）</div></td>
+</tr>
+<tr>
+  <td><a class="cp-nm" href="reports/601818_A_20261216.html">光大银行</a> <span class="cp-pill hold">中性观望</span>
+      <div class="cp-muted">601818 · 综合 53.9 分 · 长期分 54.2</div></td>
+  <td class="r"><b>3.18</b><div class="cp-muted down">-1.55%</div></td>
+  <td class="r">600.0 万<div class="cp-muted"><span id="cp-row-amt-601818-wan">600.0</span> 万 · 整手 <span id="cp-row-lots-601818">18867</span> 手</div></td>
+  <td class="r">5.66%<div class="cp-muted">年股息约 <span id="cp-row-div-601818-wan">34.0</span> 万</div></td>
+  <td class="r">3.10 ~ 3.16<div class="cp-muted">距上沿 -0.63%</div></td>
+  <td class="r">3.16 / 3.10 / 3.23<div class="cp-muted">分 3 档 · 具体条件见下方执行卡</div></td>
+  <td class="r down">3.04<div class="cp-muted">-4.4%</div></td>
+  <td class="r">4.50<div class="cp-muted up">+41.5%（研报目标）</div></td>
+</tr>
+<tr>
+  <td><a class="cp-nm" href="reports/601658_A_20261216.html">邮储银行</a> <span class="cp-pill watch">逢低关注</span>
+      <div class="cp-muted">601658 · 综合 58.5 分 · 长期分 61.4</div></td>
+  <td class="r"><b>5.55</b><div class="cp-muted up">+0.36%</div></td>
+  <td class="r">600.0 万<div class="cp-muted"><span id="cp-row-amt-601658-wan">600.0</span> 万 · 整手 <span id="cp-row-lots-601658">10810</span> 手</div></td>
+  <td class="r">4.86%<div class="cp-muted">年股息约 <span id="cp-row-div-601658-wan">29.2</span> 万</div></td>
+  <td class="r">5.41 ~ 5.52<div class="cp-muted">距上沿 -0.54%</div></td>
+  <td class="r">5.52 / 5.41 / 5.67<div class="cp-muted">分 3 档 · 具体条件见下方执行卡</div></td>
+  <td class="r down">5.30<div class="cp-muted">-4.5%</div></td>
+  <td class="r">7.53<div class="cp-muted up">+35.7%（研报目标）</div></td>
+</tr>
+</table></div>
+<p class="cp-note">预算 = 3000 万 × 20% = 600 万，按 100 股（1 手）整数倍取整；止损价/买入区/目标价直接取自当地最新研报的 action_plan（目标价为卖方/模型保守目标，不是承诺）。</p>
+
+  <div class="cp-h2" style="--c:#b45309;"><span class="bar"></span>🎯 每只标的的执行卡<span class="tag">分批买点 · 止损 · 做T价位</span></div>
+  <p class="cp-note">每张卡上半部分是「什么价买、买多少手」（触发价按研报买入区与支撑位算出，手数按整手取整），下半部分是「什么价做T、一次赚多少」（中轴 = 最新收盘价，每日开盘前用最新收盘价重算格子）。</p>
+  
+<div class="cp-card" style="--c:#b45309;">
+
+<div class="cp-card-head">
+  <div>
+    <div class="cp-card-title"><span style="color:#b45309;">贵州茅台</span> <span class="cp-pill buy">建议买入</span></div>
+    <div class="cp-card-meta">600519 · 多头排列 · PE 23.04 / PB 6.98 · 股息率 <b>3.43%</b> · 财务安全度 <b>90.0</b> · 长期分 <b>73.0</b> · <b>39 手（3,900 股）</b> · <a class="cp-nm" href="reports/600519_A_20261216.html" style="font-weight:700;color:#2563eb;">完整研报 ›</a></div>
+  </div>
+  <div style="text-align:right;">
+    <div class="cp-card-price">1514.02 <span class="down" style="font-size:12px;">-0.72%</span></div>
+    <div class="cp-muted">ATR14 30.21（2.00%）</div>
+  </div>
+</div>
+
+<div class="cp-stats">
+  <div class="cp-stat"><div class="k">买入区（研报）</div><div class="v">1476.32 ~ 1506.45</div><div class="n">上沿距现价 -0.50%</div></div>
+  <div class="cp-stat"><div class="k">止损位（收盘价）</div><div class="v down">1445.89</div><div class="n">-4.5% · 跌破减半、3 日不收回清仓</div></div>
+  <div class="cp-stat"><div class="k">研报保守目标</div><div class="v up">1684.91</div><div class="n">空间 +11.3%（非承诺）</div></div>
+  <div class="cp-stat"><div class="k">MA20 / MA60</div><div class="v">1494.59 / 1392.92</div><div class="n">现价站上 MA20</div></div>
+  <div class="cp-stat"><div class="k">年股息（600 万）</div><div class="v">20.6 万</div><div class="n">股息率 3.43%</div></div>
+  <div class="cp-stat"><div class="k">整手目标</div><div class="v">39 手</div><div class="n">按现价约 590.5 万</div></div>
+</div>
+<div class="cp-split">
+<div class="cp-box"><h4>分批建仓表（总计 39 手 · 按触发价全部成交约 588.9 万）</h4>
+<table class="cp-mini">
+<tr><th>批次</th><th class="r">比例</th><th class="r">触发价</th><th class="r">距现价</th><th class="r">手数</th><th class="r">金额</th><th>触发条件</th></tr>
+<tr class=''><td><b>第 1 批 · 试仓</b></td><td class='r'>30%</td><td class='r'><b>1506.45</b></td><td class='r'>-0.50%</td><td class='r'>12 手</td><td class='r'>180.8 万</td><td><div class='cp-cond'>挂条件单：回踩至买入区上沿 1506.45 成交</div></td></tr><tr class='hl'><td><b>第 2 批 · 回踩主仓</b></td><td class='r'>40%</td><td class='r'><b>1476.32</b></td><td class='r'>-2.49%</td><td class='r'>15 手</td><td class='r'>221.4 万</td><td><div class='cp-cond'>回踩至买入区下沿 1476.32（约 -2.5%）挂单；不回到此价不买</div></td></tr><tr class='skip'><td>第 3 批 · 深回踩</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td><div class='cp-cond'>本标的不设第三档：布林下轨/次级支撑（1392.92 附近）低于止损位 1445.89，留给止损纪律；这一档并入右侧确认或留作现金</div></td></tr><tr class=''><td><b>第 4 批 · 右侧确认</b></td><td class='r'>30%</td><td class='r'><b>1555.44</b></td><td class='r'>+2.74%</td><td class='r'>12 手</td><td class='r'>186.7 万</td><td><div class='cp-cond'>收盘放量突破 1555.44（近端压力位）并站稳 3 个交易日后追加；不追高于触发价 2%</div></td></tr>
+</table></div>
+<div class="cp-box"><h4>做T价位表（以最新收盘 1514.02 为锚 · 单边 0.4×ATR = 12.08 元 / 0.80%）</h4>
+<table class="cp-mini">
+<tr><th>项目</th><th class="r">价位</th><th>操作</th></tr>
+<tr><td><b>正T · 先买后卖</b></td><td class="r">买 1501.94 → 卖 1526.10</td><td>回踩 1501.94 买 400 股，反弹到 1526.10 卖等量底仓</td></tr>
+<tr><td><b>反T · 先卖后买</b></td><td class="r">卖 1526.10 → 买回 1501.94</td><td>冲高 1526.10 先卖 400 股，回落到 1501.94 买回</td></tr>
+<tr><td>单次动用</td><td class="r">4 手</td><td>约 60.6 万元（底仓 10%）</td></tr>
+<tr><td>单次毛收益 − 成本</td><td class="r up"><b>≈ 3,984 元</b></td><td>毛 4,832 元 − 来回成本 848 元（0.14%）</td></tr>
+<tr><td>历史触发机会</td><td class="r">18 天 / 120 日</td><td>双向都够到格子 15.0%（约 3.1 次/月）；日均振幅 2.02%</td></tr>
+</table>
+<div class="cp-cond" style="margin-top:6px;">* 行情每天变：开盘前把「中轴」改成昨日收盘价，买入价 = 中轴 − 12.08，卖出价 = 中轴 + 12.08（按 ATR 自动伸缩）。单边价差至少 3 个最小价位（银行股取 0.03 元）才做。</div>
+</div></div>
+</div>
+<div class="cp-card" style="--c:#0369a1;">
+
+<div class="cp-card-head">
+  <div>
+    <div class="cp-card-title"><span style="color:#0369a1;">中国海油</span> <span class="cp-pill buy">建议买入</span></div>
+    <div class="cp-card-meta">600938 · 空头排列 · PE 8.81 / PB 1.66 · 股息率 <b>4.38%</b> · 财务安全度 <b>95.0</b> · 长期分 <b>91.9</b> · <b>2038 手（203,800 股）</b> · <a class="cp-nm" href="reports/600938_A_20261216.html" style="font-weight:700;color:#2563eb;">完整研报 ›</a></div>
+  </div>
+  <div style="text-align:right;">
+    <div class="cp-card-price">29.44 <span class="up" style="font-size:12px;">+0.14%</span></div>
+    <div class="cp-muted">ATR14 0.62（2.11%）</div>
+  </div>
+</div>
+
+<div class="cp-stats">
+  <div class="cp-stat"><div class="k">买入区（研报）</div><div class="v">28.71 ~ 29.29</div><div class="n">上沿距现价 -0.51%</div></div>
+  <div class="cp-stat"><div class="k">止损位（收盘价）</div><div class="v down">28.12</div><div class="n">-4.5% · 跌破减半、3 日不收回清仓</div></div>
+  <div class="cp-stat"><div class="k">研报保守目标</div><div class="v up">39.12</div><div class="n">空间 +32.9%（非承诺）</div></div>
+  <div class="cp-stat"><div class="k">MA20 / MA60</div><div class="v">30.14 / 32.00</div><div class="n">现价低于 MA20</div></div>
+  <div class="cp-stat"><div class="k">年股息（600 万）</div><div class="v">26.3 万</div><div class="n">股息率 4.38%</div></div>
+  <div class="cp-stat"><div class="k">整手目标</div><div class="v">2038 手</div><div class="n">按现价约 600.0 万</div></div>
+</div>
+<div class="cp-split">
+<div class="cp-box"><h4>分批建仓表（总计 2038 手 · 按触发价全部成交约 593.2 万）</h4>
+<table class="cp-mini">
+<tr><th>批次</th><th class="r">比例</th><th class="r">触发价</th><th class="r">距现价</th><th class="r">手数</th><th class="r">金额</th><th>触发条件</th></tr>
+<tr class=''><td><b>第 1 批 · 试仓</b></td><td class='r'>30%</td><td class='r'><b>29.29</b></td><td class='r'>-0.51%</td><td class='r'>611 手</td><td class='r'>179.0 万</td><td><div class='cp-cond'>挂条件单：回踩至买入区上沿 29.29 成交</div></td></tr><tr class='hl'><td><b>第 2 批 · 回踩主仓</b></td><td class='r'>35%</td><td class='r'><b>28.71</b></td><td class='r'>-2.48%</td><td class='r'>713 手</td><td class='r'>204.7 万</td><td><div class='cp-cond'>回踩至买入区下沿 28.71（约 -2.5%）挂单；不回到此价不买</div></td></tr><tr class=''><td><b>第 3 批 · 深回踩</b></td><td class='r'>15%</td><td class='r'><b>28.29</b></td><td class='r'>-3.91%</td><td class='r'>306 手</td><td class='r'>86.6 万</td><td><div class='cp-cond'>深回踩至强支撑 28.29（仍在止损位 28.12 上方）时触发；跌破止损位则取消</div></td></tr><tr class=''><td><b>第 4 批 · 右侧确认</b></td><td class='r'>20%</td><td class='r'><b>30.14</b></td><td class='r'>+2.38%</td><td class='r'>408 手</td><td class='r'>123.0 万</td><td><div class='cp-cond'>日收盘重新站上 20 日均线 30.14 且 3 日不破后追加；不追高于触发价 2%</div></td></tr>
+</table></div>
+<div class="cp-box"><h4>做T价位表（以最新收盘 29.44 为锚 · 单边 0.4×ATR = 0.25 元 / 0.85%）</h4>
+<table class="cp-mini">
+<tr><th>项目</th><th class="r">价位</th><th>操作</th></tr>
+<tr><td><b>正T · 先买后卖</b></td><td class="r">买 29.19 → 卖 29.69</td><td>回踩 29.19 买 20,400 股，反弹到 29.69 卖等量底仓</td></tr>
+<tr><td><b>反T · 先卖后买</b></td><td class="r">卖 29.69 → 买回 29.19</td><td>冲高 29.69 先卖 20,400 股，回落到 29.19 买回</td></tr>
+<tr><td>单次动用</td><td class="r">204 手</td><td>约 60.1 万元（底仓 10%）</td></tr>
+<tr><td>单次毛收益 − 成本</td><td class="r up"><b>≈ 4,259 元</b></td><td>毛 5,100 元 − 来回成本 841 元（0.14%）</td></tr>
+<tr><td>历史触发机会</td><td class="r">12 天 / 120 日</td><td>双向都够到格子 10.0%（约 2.1 次/月）；日均振幅 2.79%</td></tr>
+</table>
+<div class="cp-cond" style="margin-top:6px;">* 行情每天变：开盘前把「中轴」改成昨日收盘价，买入价 = 中轴 − 0.25，卖出价 = 中轴 + 0.25（按 ATR 自动伸缩）。单边价差至少 3 个最小价位（银行股取 0.03 元）才做。</div>
+</div></div>
+</div>
+<div class="cp-card" style="--c:#7c3aed;">
+
+<div class="cp-card-head">
+  <div>
+    <div class="cp-card-title"><span style="color:#7c3aed;">光大银行</span> <span class="cp-pill hold">中性观望</span></div>
+    <div class="cp-card-meta">601818 · 震荡偏弱 · PE 4.98 / PB 0.36 · 股息率 <b>5.66%</b> · 财务安全度 <b>74.7</b> · 长期分 <b>54.2</b> · <b>18867 手（1,886,700 股）</b> · <a class="cp-nm" href="reports/601818_A_20261216.html" style="font-weight:700;color:#2563eb;">完整研报 ›</a></div>
+  </div>
+  <div style="text-align:right;">
+    <div class="cp-card-price">3.18 <span class="down" style="font-size:12px;">-1.55%</span></div>
+    <div class="cp-muted">ATR14 0.07（2.20%）</div>
+  </div>
+</div>
+
+<div class="cp-stats">
+  <div class="cp-stat"><div class="k">买入区（研报）</div><div class="v">3.10 ~ 3.16</div><div class="n">上沿距现价 -0.63%</div></div>
+  <div class="cp-stat"><div class="k">止损位（收盘价）</div><div class="v down">3.04</div><div class="n">-4.4% · 跌破减半、3 日不收回清仓</div></div>
+  <div class="cp-stat"><div class="k">研报保守目标</div><div class="v up">4.50</div><div class="n">空间 +41.5%（非承诺）</div></div>
+  <div class="cp-stat"><div class="k">MA20 / MA60</div><div class="v">3.23 / 3.14</div><div class="n">现价低于 MA20</div></div>
+  <div class="cp-stat"><div class="k">年股息（600 万）</div><div class="v">34.0 万</div><div class="n">股息率 5.66%</div></div>
+  <div class="cp-stat"><div class="k">整手目标</div><div class="v">18867 手</div><div class="n">按现价约 600.0 万</div></div>
+</div>
+<div class="cp-split">
+<div class="cp-box"><h4>分批建仓表（总计 18867 手 · 按触发价全部成交约 595.6 万）</h4>
+<table class="cp-mini">
+<tr><th>批次</th><th class="r">比例</th><th class="r">触发价</th><th class="r">距现价</th><th class="r">手数</th><th class="r">金额</th><th>触发条件</th></tr>
+<tr class=''><td><b>第 1 批 · 试仓</b></td><td class='r'>30%</td><td class='r'><b>3.16</b></td><td class='r'>-0.63%</td><td class='r'>5660 手</td><td class='r'>178.9 万</td><td><div class='cp-cond'>挂条件单：回踩至买入区上沿 3.16 成交</div></td></tr><tr class='hl'><td><b>第 2 批 · 回踩主仓</b></td><td class='r'>40%</td><td class='r'><b>3.10</b></td><td class='r'>-2.52%</td><td class='r'>7547 手</td><td class='r'>234.0 万</td><td><div class='cp-cond'>回踩至买入区下沿 3.10（约 -2.5%）挂单；不回到此价不买</div></td></tr><tr class='skip'><td>第 3 批 · 深回踩</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td><div class='cp-cond'>本标的不设第三档：布林下轨/次级支撑（2.80 附近）低于止损位 3.04，留给止损纪律；这一档并入右侧确认或留作现金</div></td></tr><tr class=''><td><b>第 4 批 · 右侧确认</b></td><td class='r'>30%</td><td class='r'><b>3.23</b></td><td class='r'>+1.57%</td><td class='r'>5660 手</td><td class='r'>182.8 万</td><td><div class='cp-cond'>日收盘重新站上 20 日均线 3.23 且 3 日不破后追加；不追高于触发价 2%</div></td></tr>
+</table></div>
+<div class="cp-box"><h4>做T价位表（以最新收盘 3.18 为锚 · 单边 0.4×ATR = 0.03 元 / 0.94%）</h4>
+<table class="cp-mini">
+<tr><th>项目</th><th class="r">价位</th><th>操作</th></tr>
+<tr><td><b>正T · 先买后卖</b></td><td class="r">买 3.15 → 卖 3.21</td><td>回踩 3.15 买 188,700 股，反弹到 3.21 卖等量底仓</td></tr>
+<tr><td><b>反T · 先卖后买</b></td><td class="r">卖 3.21 → 买回 3.15</td><td>冲高 3.21 先卖 188,700 股，回落到 3.15 买回</td></tr>
+<tr><td>单次动用</td><td class="r">1887 手</td><td>约 60.0 万元（底仓 10%）</td></tr>
+<tr><td>单次毛收益 − 成本</td><td class="r up"><b>≈ 4,821 元</b></td><td>毛 5,661 元 − 来回成本 840 元（0.14%）</td></tr>
+<tr><td>历史触发机会</td><td class="r">20 天 / 120 日</td><td>双向都够到格子 16.7%（约 3.5 次/月）；日均振幅 1.71%</td></tr>
+</table>
+<div class="cp-cond" style="margin-top:6px;">* 行情每天变：开盘前把「中轴」改成昨日收盘价，买入价 = 中轴 − 0.03，卖出价 = 中轴 + 0.03（按 ATR 自动伸缩）。单边价差至少 3 个最小价位（银行股取 0.03 元）才做。</div>
+</div></div>
+</div>
+<div class="cp-card" style="--c:#059669;">
+
+<div class="cp-card-head">
+  <div>
+    <div class="cp-card-title"><span style="color:#059669;">邮储银行</span> <span class="cp-pill watch">逢低关注</span></div>
+    <div class="cp-card-meta">601658 · 空头排列 · PE 7.33 / PB 0.63 · 股息率 <b>4.86%</b> · 财务安全度 <b>74.7</b> · 长期分 <b>61.4</b> · <b>10810 手（1,081,000 股）</b> · <a class="cp-nm" href="reports/601658_A_20261216.html" style="font-weight:700;color:#2563eb;">完整研报 ›</a></div>
+  </div>
+  <div style="text-align:right;">
+    <div class="cp-card-price">5.55 <span class="up" style="font-size:12px;">+0.36%</span></div>
+    <div class="cp-muted">ATR14 0.14（2.52%）</div>
+  </div>
+</div>
+
+<div class="cp-stats">
+  <div class="cp-stat"><div class="k">买入区（研报）</div><div class="v">5.41 ~ 5.52</div><div class="n">上沿距现价 -0.54%</div></div>
+  <div class="cp-stat"><div class="k">止损位（收盘价）</div><div class="v down">5.30</div><div class="n">-4.5% · 跌破减半、3 日不收回清仓</div></div>
+  <div class="cp-stat"><div class="k">研报保守目标</div><div class="v up">7.53</div><div class="n">空间 +35.7%（非承诺）</div></div>
+  <div class="cp-stat"><div class="k">MA20 / MA60</div><div class="v">5.67 / 5.50</div><div class="n">现价低于 MA20</div></div>
+  <div class="cp-stat"><div class="k">年股息（600 万）</div><div class="v">29.2 万</div><div class="n">股息率 4.86%</div></div>
+  <div class="cp-stat"><div class="k">整手目标</div><div class="v">10810 手</div><div class="n">按现价约 600.0 万</div></div>
+</div>
+<div class="cp-split">
+<div class="cp-box"><h4>分批建仓表（总计 10810 手 · 按触发价全部成交约 596.8 万）</h4>
+<table class="cp-mini">
+<tr><th>批次</th><th class="r">比例</th><th class="r">触发价</th><th class="r">距现价</th><th class="r">手数</th><th class="r">金额</th><th>触发条件</th></tr>
+<tr class=''><td><b>第 1 批 · 试仓</b></td><td class='r'>30%</td><td class='r'><b>5.52</b></td><td class='r'>-0.54%</td><td class='r'>3243 手</td><td class='r'>179.0 万</td><td><div class='cp-cond'>挂条件单：回踩至买入区上沿 5.52 成交</div></td></tr><tr class='hl'><td><b>第 2 批 · 回踩主仓</b></td><td class='r'>40%</td><td class='r'><b>5.41</b></td><td class='r'>-2.52%</td><td class='r'>4324 手</td><td class='r'>233.9 万</td><td><div class='cp-cond'>回踩至买入区下沿 5.41（约 -2.5%）挂单；不回到此价不买</div></td></tr><tr class='skip'><td>第 3 批 · 深回踩</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td class='r'>—</td><td><div class='cp-cond'>本标的不设第三档：布林下轨/次级支撑（4.58 附近）低于止损位 5.30，留给止损纪律；这一档并入右侧确认或留作现金</div></td></tr><tr class=''><td><b>第 4 批 · 右侧确认</b></td><td class='r'>30%</td><td class='r'><b>5.67</b></td><td class='r'>+2.16%</td><td class='r'>3243 手</td><td class='r'>183.9 万</td><td><div class='cp-cond'>日收盘重新站上 20 日均线 5.67 且 3 日不破后追加；不追高于触发价 2%</div></td></tr>
+</table></div>
+<div class="cp-box"><h4>做T价位表（以最新收盘 5.55 为锚 · 单边 0.4×ATR = 0.06 元 / 1.08%）</h4>
+<table class="cp-mini">
+<tr><th>项目</th><th class="r">价位</th><th>操作</th></tr>
+<tr><td><b>正T · 先买后卖</b></td><td class="r">买 5.49 → 卖 5.61</td><td>回踩 5.49 买 108,100 股，反弹到 5.61 卖等量底仓</td></tr>
+<tr><td><b>反T · 先卖后买</b></td><td class="r">卖 5.61 → 买回 5.49</td><td>冲高 5.61 先卖 108,100 股，回落到 5.49 买回</td></tr>
+<tr><td>单次动用</td><td class="r">1081 手</td><td>约 60.0 万元（底仓 10%）</td></tr>
+<tr><td>单次毛收益 − 成本</td><td class="r up"><b>≈ 5,646 元</b></td><td>毛 6,486 元 − 来回成本 840 元（0.14%）</td></tr>
+<tr><td>历史触发机会</td><td class="r">24 天 / 120 日</td><td>双向都够到格子 20.0%（约 4.2 次/月）；日均振幅 2.04%</td></tr>
+</table>
+<div class="cp-cond" style="margin-top:6px;">* 行情每天变：开盘前把「中轴」改成昨日收盘价，买入价 = 中轴 − 0.06，卖出价 = 中轴 + 0.06（按 ATR 自动伸缩）。单边价差至少 3 个最小价位（银行股取 0.03 元）才做。</div>
+</div></div>
+</div>
+
+  
+<div class="cp-h2" style="--c:#2563eb;"><span class="bar"></span>⏰ 什么时候建仓<span class="tag">挂条件单，让价格来找你</span></div>
+<p class="cp-note">四只票的 B1（买区上沿）距现价都只有 0.5%–0.6%，基本是一步之遥；B2（买区下沿）在 −2.5%。所以不需要第一天冲进去买满：第一天只下「第 1 批 30%」；剩下的按下面节奏挂条件单等回踩。所有买点只在 14:45 之后按收盘确认（避免盘中假破位），并且收盘跌破止损位的当天绝不因为「便宜了」而加仓。</p>
+<div class="cp-2col">
+  <div class="cp-box"><h4>日内时间窗口（执行建仓/止损）</h4><ul><li>9:30–10:00 不追单：开盘 30 分钟情绪波动最大，除非价格已低于 B1 触发价，否则只看不动。</li><li>10:00–11:30 / 13:30–14:30 挂条件单：在分批买入价上挂限价单，让价格来找你。</li><li>14:45–14:55 收盘确认：若当天盘中跌破止损位，但收盘拉回，按收盘价判断；收盘仍跌破 → 次日执行减仓。</li><li>每周只检查一次是否触发下一批，不因盘中波动临时改变计划。</li></ul></div>
+  <div class="cp-box"><h4>20 个交易日建仓节奏</h4><div class="cp-step">
+    <b>第 1 天（今天或下一个交易日）</b>：四只若收盘价 ≤ B1（茅台 1506.45 / 中海油 29.29 / 光大 3.16 / 邮储 5.52），各下第 1 批 30%；否则挂 B1 条件单。<br>
+    <b>第 1–10 个交易日</b>：等 B2（茅台 1476.32 / 中海油 28.71 / 光大 3.10 / 邮储 5.41），成交后四只各到 70%（中海油到 65%）。<br>
+    <b>第 10–20 个交易日</b>：触发 B3 或 B4 → 补齐剩余：中海油 B3 = 28.29；右侧确认 = 茅台站上 1555.44、中海油站上 30.14、光大站上 3.23、邮储站上 5.67（收盘站稳 3 日）。<br>
+    <b>20 个交易日后</b>：仍未触发的条件单作废，按新价格重算；<b>绝不在高于 B1 的价格把仓位买满</b>。<br>
+    <b>全程止损</b>：收盘跌破 1445.89 / 28.12 / 3.04 / 5.30 → 停止加仓，已建仓位减半，3 日未收回清仓。
+  </div></div>
+</div>
+<div class="cp-scroll" style="margin-top:12px;"><table class="cp-t" style="min-width:820px;">
+<tr><th>标的（近 250 个交易日统计）</th><th class="r">20 日内回踩 1% 概率</th><th class="r">回踩 2%</th><th class="r">回踩 3%</th><th class="r">回踩 4.5%</th><th class="r">盘中触及 MA20 天数占比</th><th class="r">近 60 日均振幅</th></tr>
+<tr><td><a class='cp-nm' href='reports/600519_A_20261216.html'>贵州茅台</a><div class='cp-muted'>现价 1514.02 · B1 1506.45</div></td><td class='r'>90.0%</td><td class='r'>74.0%</td><td class='r'>62.4%</td><td class='r'>46.0%</td><td class='r'>42.0%</td><td class='r'>2.04%</td></tr><tr><td><a class='cp-nm' href='reports/600938_A_20261216.html'>中国海油</a><div class='cp-muted'>现价 29.44 · B1 29.29</div></td><td class='r'>88.8%</td><td class='r'>81.2%</td><td class='r'>72.0%</td><td class='r'>58.4%</td><td class='r'>56.0%</td><td class='r'>2.52%</td></tr><tr><td><a class='cp-nm' href='reports/601818_A_20261216.html'>光大银行</a><div class='cp-muted'>现价 3.18 · B1 3.16</div></td><td class='r'>87.2%</td><td class='r'>71.2%</td><td class='r'>48.8%</td><td class='r'>22.8%</td><td class='r'>62.0%</td><td class='r'>1.8%</td></tr><tr><td><a class='cp-nm' href='reports/601658_A_20261216.html'>邮储银行</a><div class='cp-muted'>现价 5.55 · B1 5.52</div></td><td class='r'>89.6%</td><td class='r'>76.4%</td><td class='r'>55.2%</td><td class='r'>32.4%</td><td class='r'>50.0%</td><td class='r'>2.21%</td></tr>
+</table></div>
+<p class="cp-note">回踩概率 = 历史 250 个交易日里，任一天之后的 20 个交易日内最低价触及「当时收盘价 − x%」的比例。它只是历史频率，不是预测；但足够说明：这四只票 20 天内回踩 2% 的概率在 71%–81%，等回踩比追高更划算，也是「不追高」这份纪律的数据依据。</p>
+  
+<div class="cp-h2" style="--c:#d97706;"><span class="bar"></span>🔁 做T执行手册<span class="tag">底仓不动，用 10% 仓位做日内高抛低吸</span></div>
+<div class="cp-2col">
+  <div class="cp-box"><h4>两种做法（A 股 T+1，必须有底仓）</h4><div class="cp-step">
+    <b>正 T（先买后卖，适合回踩）</b>：① 持有底仓 + 现金；② 盘中回踩到 <b>中轴 − 0.4×ATR</b>（买入价）→ 买入 10% 仓位；③ 反弹到中轴或 <b>中轴 + 0.4×ATR</b>（卖出价）→ 卖出等量底仓。净效果：底仓数量不变，现金变多。<br><br>
+    <b>反 T（先卖后买，适合冲高）</b>：① 持有底仓；② 早盘冲高到 <b>中轴 + 0.4×ATR</b>（卖出价）→ 先卖 10% 底仓；③ 回落到中轴或 <b>中轴 − 0.4×ATR</b>（买入价）→ 买回等量。净效果：底仓数量不变，赚到冲高回落的差价。<br><br>
+    <b>做T失败怎么办</b>：正T买入后没涨 → 尾盘按纪律卖回等量底仓（不增加隔夜仓位）；反T卖出后没回落 → 尾盘买回（不丢底仓）。做T永远只赚差价、不改变目标仓位。
+  </div></div>
+  <div class="cp-box"><h4>分时时间窗口</h4><ul><li>9:30–10:00 早盘冲高：只做「反T」——高开冲高到 +0.4×ATR 附近，先卖出 T 仓位，回落再买回。</li><li>10:00–11:00 回踩低吸：只做「正T」——回踩到 −0.4×ATR 附近，先买入，反弹到中轴或 +0.4×ATR 卖出等量底仓。</li><li>13:00–14:00 午后延续：补做早盘未成交的一侧；若上午已做完一次，下午不再动。</li><li>14:30–14:55 尾盘清算：未完成的 T 单全部按纪律处理（正T未涨就卖回底仓等量，反T未回落就买回），不把 T 仓位留成隔夜加仓。</li></ul></div>
+</div>
+<div class="cp-box" style="margin-top:12px;"><h4>做T纪律（照做，不例外）</h4><ul><li>做T只用底仓的 10%（每只约 60 万），总持仓永远不超过目标底仓，不借 T 加杠杆。</li><li>价差必须覆盖来回成本约 0.14%（佣金万 2.5×2 + 卖出印花税 0.05% + 过户费与滑点）；不够就不做。</li><li>一天最多做 1 次；连续 2 次做T失败，停手 1 天，检查是否趋势单边（单边下跌不做正T）。</li><li>财报披露日、分红除权除息日、重大公告当日不做T（价格跳空、除权会让格子失效）。</li><li>涨停/跌停封板附近不挂单；流动性差的时段不挂大单。</li><li>每次 T 完成后把该股「底仓成本价」下调，记录在案；成本下移是安全垫，不是加仓理由。</li></ul></div>
+<div class="cp-scroll" style="margin-top:12px;"><table class="cp-t" style="min-width:1040px;">
+<tr><th>标的</th><th class="r">ATR14（占价%）</th><th class="r">单边步长 0.4×ATR</th><th class="r">正T买 / 卖（反T卖 / 回补）</th><th class="r">单次做T规模</th><th class="r">单次净收益</th><th class="r">近120日双向触格（机会上限）</th><th class="r">近120日均振幅</th></tr>
+<tr><td><b>贵州茅台</b><div class='cp-muted'>600519 · 现价 1514.02</div></td><td class='r'>30.21（2.00%）</td><td class='r'>12.08（0.80%）</td><td class='r'>1501.94 / 1526.10</td><td class='r'>4 手（60.6 万）</td><td class='r up'><b>3,984 元</b></td><td class='r'>15.0%（约 3.1 次/月）</td><td class='r'>2.02%</td></tr><tr><td><b>中国海油</b><div class='cp-muted'>600938 · 现价 29.44</div></td><td class='r'>0.62（2.11%）</td><td class='r'>0.25（0.85%）</td><td class='r'>29.19 / 29.69</td><td class='r'>204 手（60.1 万）</td><td class='r up'><b>4,259 元</b></td><td class='r'>10.0%（约 2.1 次/月）</td><td class='r'>2.79%</td></tr><tr><td><b>光大银行</b><div class='cp-muted'>601818 · 现价 3.18</div></td><td class='r'>0.07（2.20%）</td><td class='r'>0.03（0.94%）</td><td class='r'>3.15 / 3.21</td><td class='r'>1887 手（60.0 万）</td><td class='r up'><b>4,821 元</b></td><td class='r'>16.7%（约 3.5 次/月）</td><td class='r'>1.71%</td></tr><tr><td><b>邮储银行</b><div class='cp-muted'>601658 · 现价 5.55</div></td><td class='r'>0.14（2.52%）</td><td class='r'>0.06（1.08%）</td><td class='r'>5.49 / 5.61</td><td class='r'>1081 手（60.0 万）</td><td class='r up'><b>5,646 元</b></td><td class='r'>20.0%（约 4.2 次/月）</td><td class='r'>2.04%</td></tr>
+</table></div>
+<p class="cp-note">成本假设：来回约 0.14%（佣金万 2.5×2 + 卖出印花税 0.05% + 过户费 + 滑点缓冲）。表中「双向触格」= 近 120 个交易日里当日最高、最低价分别越过「昨收 ± 0.4×ATR」两条线的天数占比——用日线只能判断区间够不够宽，<b>不能证明先跌后涨还是先涨后跌</b>，也不代表能成交在极值价，所以它是「机会上限」而不是可实现的收益预测；实际能抓到多少取决于分时执行。</p>
+  
+<div class="cp-h2" style="--c:#059669;"><span class="bar"></span>💰 分红再投资 + 年化 10% 怎么来<span class="tag">300 万目标拆账</span></div>
+<p class="cp-note">3000 万的 10% = <b>300 万/年</b>。它不靠单押股价翻倍，而是拆成三块：股息（确定的现金流）+ 做T（纪律性增强）+ 股价/估值修复（研报目标价的剩余部分）。下面的「防守收益」是前两块 + 现金利息；第三块是还差的缺口。</p>
+<div class="cp-split">
+  <div class="cp-box"><h4>① 年股息预算（默认每只 600 万）</h4><table class="cp-mini">
+  <tr><th>标的</th><th class="r">投入</th><th class="r">股息率</th><th class="r">年股息</th><th>口径</th></tr>
+  <tr><td><b>贵州茅台</b></td><td class='r'>600.0 万</td><td class='r'>3.43%</td><td class='r up'><b>20.6 万</b></td><td>按最新一期股息率估算，实际以公司分红公告为准</td></tr><tr><td><b>中国海油</b></td><td class='r'>600.0 万</td><td class='r'>4.38%</td><td class='r up'><b>26.3 万</b></td><td>按最新一期股息率估算，实际以公司分红公告为准</td></tr><tr><td><b>光大银行</b></td><td class='r'>600.0 万</td><td class='r'>5.66%</td><td class='r up'><b>34.0 万</b></td><td>按最新一期股息率估算，实际以公司分红公告为准</td></tr><tr><td><b>邮储银行</b></td><td class='r'>600.0 万</td><td class='r'>4.86%</td><td class='r up'><b>29.2 万</b></td><td>按最新一期股息率估算，实际以公司分红公告为准</td></tr><tr class='total'><td>合计</td><td class='r'>2400 万 · 实际 2,390.4 万</td><td class='r'>投入部分 4.6%</td><td class='r up'>110.0 万</td><td>占总资金 3.67%</td></tr></table>
+  <div class="cp-cond" style="margin-top:6px;">红利税：持股满 1 年免征；1 个月至 1 年 10%；不满 1 个月 20%。本表按长期持有免税估算；分红到账当天股价会除权回落，不是白捡的钱。</div></div>
+  <div class="cp-box"><h4>② 从 0 到 300 万：三种做T节奏的情景</h4><table class="cp-mini">
+  <tr><th>情景</th><th class="r">做T频率</th><th class="r">做T年收益</th><th class="r">年股息</th><th class="r">现金利息</th><th class="r">防守收益合计</th><th class="r">还需股价涨</th><th class="r">占投入部分</th></tr>
+  <tr><td><b>保守</b></td><td class='r'>2 次/月</td><td class='r'>11.2 万</td><td class='r'>110.0 万</td><td class='r'>9.1 万</td><td class='r'><b>130.4 万</b>（4.35%）</td><td class='r'>169.6 万</td><td class='r'><b>7.1%</b>（占总资金 5.65%）</td></tr><tr><td><b>中性</b></td><td class='r'>5 次/月</td><td class='r'>28.1 万</td><td class='r'>110.0 万</td><td class='r'>9.1 万</td><td class='r'><b>147.2 万</b>（4.91%）</td><td class='r'>152.8 万</td><td class='r'><b>6.39%</b>（占总资金 5.09%）</td></tr><tr><td><b>积极</b></td><td class='r'>9 次/月</td><td class='r'>50.5 万</td><td class='r'>110.0 万</td><td class='r'>9.1 万</td><td class='r'><b>169.6 万</b>（5.65%）</td><td class='r'>130.4 万</td><td class='r'><b>5.45%</b>（占总资金 4.35%）</td></tr></table>
+  <div class="cp-cond" style="margin-top:6px;">单次做T平均净收益约 4,678 元（四只均值，每次动用底仓 10%）；现金按年化 1.5% 计息。历史双向触格机会合计约 12–13 次/月，中性按 5 次/月（约 1/3 执行率）估算。</div></div>
+</div>
+<div class="cp-2col" style="margin-top:12px;">
+  <div class="cp-box"><h4>分红再投资规则</h4><ul><li>分红到账后先看 4 只标的的「市值 vs 600 万上限」：谁因下跌/除权低于 600 万，就用分红把它补回 600 万（优先补股息率高且仍在买区内的）。</li><li>若 4 只都已达到 600 万上限，分红不追高，转入现金池（国债逆回购/货基），留给下一轮回踩的买点或做T。</li><li>红利税按长期持有（&gt;1 年）免税估算；不要在分红前一个月内为博分红买入。</li></ul></div>
+  <div class="cp-box"><h4>研报保守目标价 vs 现价（只作空间参照，非承诺）</h4><table class="cp-mini">
+  <tr><th>标的</th><th class="r">现价</th><th class="r">目标价</th><th class="r">空间</th></tr><tr><td>贵州茅台</td><td class='r'>1514.02</td><td class='r'>1684.91</td><td class='r up'>+11.3%</td></tr><tr><td>中国海油</td><td class='r'>29.44</td><td class='r'>39.12</td><td class='r up'>+32.9%</td></tr><tr><td>光大银行</td><td class='r'>3.18</td><td class='r'>4.50</td><td class='r up'>+41.5%</td></tr><tr><td>邮储银行</td><td class='r'>5.55</td><td class='r'>7.53</td><td class='r up'>+35.7%</td></tr>
+  <tr class="total"><td>四只等权平均</td><td class="r">—</td><td class="r">—</td><td class="r up">+30.4%</td></tr></table>
+  <div class="cp-cond" style="margin-top:6px;">目标价来自研报 action_plan 的保守目标 / 分析师均值。按中性情景只需投入部分年涨 6.39% 即可凑够 300 万；目标空间足够覆盖，但只是「够得着」，不是「一定到」。</div></div>
+</div>
+  
+<div class="cp-h2" style="--c:#dc2626;"><span class="bar"></span>🛡 「持有期间不亏损」怎么落地<span class="tag">不承诺绝对不亏，只承诺纪律</span></div>
+<p class="cp-note">先说实话：<b>没有任何策略能保证持有期间一定不亏</b>——市场系统性下跌、财报暴雷、地缘冲突都可能让这个组合跌破成本。能做的，是把「不亏」变成四道可执行的防线：① 分批低吸不追高（等回踩再买）；② 永远留 ≥20% 现金；③ 单票止损 + 组合熔断；④ 用股息、现金利息、做T 攒「安全垫」。把这四道防线做到位，才谈「力争不亏、亏也少亏」。</p>
+<div class="cp-2col">
+  <div class="cp-box"><h4>防线 1–2：止损位与最大损失</h4><table class="cp-mini">
+  <tr><th>标的</th><th class="r">现价</th><th class="r">止损位</th><th class="r">距现价</th><th class="r">满仓止损损失</th></tr><tr><td><b>贵州茅台</b></td><td class='r'>1514.02</td><td class='r down'><b>1445.89</b></td><td class='r'>-4.5%</td><td class='r'>26.6 万</td></tr><tr><td><b>中国海油</b></td><td class='r'>29.44</td><td class='r down'><b>28.12</b></td><td class='r'>-4.5%</td><td class='r'>26.9 万</td></tr><tr><td><b>光大银行</b></td><td class='r'>3.18</td><td class='r down'><b>3.04</b></td><td class='r'>-4.4%</td><td class='r'>26.4 万</td></tr><tr><td><b>邮储银行</b></td><td class='r'>5.55</td><td class='r down'><b>5.30</b></td><td class='r'>-4.5%</td><td class='r'>27.0 万</td></tr>
+  <tr class="total"><td>合计</td><td class="r">—</td><td class="r">—</td><td class="r">—</td><td class="r down">106.8 万</td></tr></table>
+  <div class="cp-cond" style="margin-top:6px;">按现价满仓（四只各 600 万）同时触及 −4.5% 止损计算，最大损失约 106.8 万元，占总资金 3.56%。实际分批买入的成本更低，止损损失会更小。</div></div>
+  <div class="cp-box"><h4>防线 3：安全垫覆盖测算</h4><div class="cp-step">
+    中性情景下，一年「股息 110.0 万 + 现金利息 9.1 万 + 做T 28.1 万」= <b>147.2 万</b>（占总资金 4.91%），<b>足以覆盖一次四只全部止损的 106.8 万</b>。<br><br>
+    每完成一次做T（净赚约 4,678 元），摊在该股 600 万底仓上，相当于把成本降低约 <b>0.08%</b>（4,678 ÷ 600 万）；一年做 12 次就是约 0.9%。股息到账同理，是把成本「向下垫」。<br><br>
+    <b>注意</b>：安全垫只用来抵御波动，不是加仓的借口；如果连续两年收不到股息或反复止损，必须重新评估这四只票的基本面。
+  </div></div>
+</div>
+<div class="cp-box" style="margin-top:12px;"><h4>防线 4：仓位与熔断纪律</h4><ul><li>单只投入永不超过 600 万（20%）；总持仓不超过 80%（2400 万），至少保留 20% 现金垫。</li><li>收盘价跌破止损位：次日不补仓；已建仓位先减半；3 个交易日内未收回止损位之上则清仓。</li><li>组合浮亏达到总资金 3%（90 万）：暂停一切加仓与做T；达到 5%（150 万）：总仓位降到 60% 以下，只保留股息率最高、未破止损的两只。</li><li>每年分红 + 做T + 现金利息形成「安全垫」，先按上表情景把防守收益记在账上；安全垫只用来抵御波动，不提前消费。</li></ul></div>
+<div class="cp-lim">
+  <h3>⚠ 必须知道的局限与风险</h3>
+  <ol>
+    <li><b>无法保证不亏损</b>：止损只能限制单次损失，遇到一字跌停/跳空低开可能滑过止损价成交；系统性风险下四只同跌，止损也会同时触发。</li>
+    <li><b>目标价不是承诺</b>：研报目标价来自分析师与模型，光大/邮储/中海油的目标价空间很大程度依赖各自行业景气和市场风险偏好；茅台当前价甚至高于模型公允中枢（研报买入逻辑是盈利筑底+估值溢价），四只里它估值最不便宜。</li>
+    <li><b>做T不是稳定收入</b>：历史「双向触格」是日线近似，不能证明先跌后涨的先后顺序，也不代表能卖在最高/买在最低；扣除滑点后实际收益大概率低于表中估算。做T失败、卖飞、踏空都是常态，按纪律回到目标仓位。</li>
+    <li><b>集中度风险</b>：四只里两只是银行（光大 + 邮储合计 40%），同属一个行业；若只买其中一只，其他三只每只仍有 20% 上限，总仓位会降到 60%，现金垫升到 40%，目标 10% 难度更大。</li>
+    <li><b>股息不是固定</b>：银行分红率、中海油分红随油价与资本开支波动，茅台分红随利润；表中按最新股息率外推，实际到账可高可低。</li>
+    <li><b>价格与图表是 2026-12-16 收盘快照</b>：所有价位（B1/B2/B4、止损位、做T格子）都会随价格变化，每天开盘前应按文中公式用最新收盘价重算；本页不构成投资建议。</li>
+  </ol>
+</div>
+
+  <div class="cp-foot">数据来源：本地 reports/ 最新一期研报（reports/*_A_*.json + .cache/A_*.json）与 .cache 日线（380 个交易日）；价位/止损/目标价取自研报 action_plan / technical，做T格子与回踩概率由日线统计计算。页面生成时间 2026-12-16 19:36。<br>本页为量化规则与执行纪律说明，不构成投资建议；所有价格、股息率、目标价均会随行情与财报变化，请以最新数据为准。</div>
+</div>
+<script>
+const CP = {"max_weight_pct": 20.0, "target_annual_pct": 10.0, "t_atr_k": 0.4, "t_position_frac": 0.1, "cost_rate": 0.0014, "cash_yield_pct": 1.5, "stocks": [{"symbol": "600519", "name": "贵州茅台", "price": 1514.02, "atr14": 30.21, "dividend_yield_pct": 3.43}, {"symbol": "600938", "name": "中国海油", "price": 29.44, "atr14": 0.62, "dividend_yield_pct": 4.38}, {"symbol": "601818", "name": "光大银行", "price": 3.18, "atr14": 0.07, "dividend_yield_pct": 5.66}, {"symbol": "601658", "name": "邮储银行", "price": 5.55, "atr14": 0.14, "dividend_yield_pct": 4.86}]};
+const yw = function (x) { return (x / 10000).toFixed(1); };
+const yuan = function (x) { return Math.round(x).toLocaleString('zh-CN'); };
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function calc() {
+  const totalWan = Math.max(0, parseFloat(document.getElementById('cp-total').value) || 0);
+  const total = totalWan * 10000;
+  let invested = 0, divTotal = 0, lotsAll = 0, tNetSum = 0, tCnt = 0;
+  CP.stocks.forEach(function (s) {
+    const inp = document.getElementById('cp-w-' + s.symbol);
+    let w = parseFloat(inp.value);
+    if (!isFinite(w)) w = 0;
+    w = clamp(w, 0, CP.max_weight_pct);
+    const budget = total * w / 100;
+    const lots = Math.floor(budget / (s.price * 100));
+    const cost = lots * 100 * s.price;
+    const d = cost * s.dividend_yield_pct / 100;
+    invested += cost; divTotal += d; lotsAll += lots;
+    const el = function (id) { const e = document.getElementById(id); if (e) e.textContent = id.indexOf('wan') >= 0 ? yw(cost) : String(lots); };
+    el('cp-row-amt-' + s.symbol + '-wan'); el('cp-row-lots-' + s.symbol);
+    const de = document.getElementById('cp-row-div-' + s.symbol + '-wan');
+    if (de) de.textContent = yw(d);
+    if (lots > 0 && w > 0) {
+      const step = Math.max(Math.round(CP.t_atr_k * s.atr14 * 100) / 100, 0.03);
+      const tLots = Math.max(1, Math.round(lots * CP.t_position_frac));
+      const amt = tLots * 100 * s.price;
+      const gross = tLots * 100 * step;
+      const costT = amt * CP.cost_rate;
+      const net = Math.max(0, gross - costT);
+      tNetSum += net; tCnt += 1;
+    }
+  });
+  const cash = Math.max(0, total - invested);
+  const cashInc = cash * CP.cash_yield_pct / 100;
+  const perMonth = Math.max(0, parseFloat(document.getElementById('cp-tpm').value) || 0);
+  const avgNet = tCnt ? tNetSum / tCnt : 0;
+  const tAnnual = perMonth * 12 * avgNet;
+  const defensive = divTotal + cashInc + tAnnual;
+  const target = total * CP.target_annual_pct / 100;
+  const need = Math.max(0, target - defensive);
+  const needInv = invested > 0 ? need / invested * 100 : 0;
+  const set = function (id, txt) { const e = document.getElementById(id); if (e) e.textContent = txt; };
+  set('cp-out-invested', yw(invested)); set('cp-out-invested-pct', (total > 0 ? invested / total * 100 : 0).toFixed(1));
+  set('cp-out-cash', yw(cash)); set('cp-out-cash-pct', (total > 0 ? cash / total * 100 : 0).toFixed(1));
+  set('cp-out-div', yw(divTotal));
+  set('cp-out-tnet', Math.round(avgNet).toLocaleString());
+  set('cp-out-tannual', yw(tAnnual));
+  set('cp-out-def', yw(defensive));
+  set('cp-out-defpct', (total > 0 ? defensive / total * 100 : 0).toFixed(1));
+  set('cp-out-need', yw(need));
+  set('cp-out-needpct', needInv.toFixed(1));
+  const w = document.getElementById('cp-calc-warn');
+  if (w) w.style.display = total <= 0 ? 'block' : 'none';
+}
+document.addEventListener('DOMContentLoaded', function () {
+  ['cp-total', 'cp-tpm'].forEach(function (id) { const e = document.getElementById(id); if (e) { e.addEventListener('input', calc); e.addEventListener('change', calc); } });
+  CP.stocks.forEach(function (s) {
+    const e = document.getElementById('cp-w-' + s.symbol);
+    if (e) {
+      e.addEventListener('input', calc);
+      e.addEventListener('change', function () { e.value = clamp(parseFloat(e.value) || 0, 0, CP.max_weight_pct); calc(); });
+    }
+  });
+  calc();
+});
+</script>
+
+<footer class="wrap" style="padding-top:0;">
+  <div class="footer">
+    本页由本地量化引擎静态生成，驱动指标来自新浪财经外盘合约实时报价，个股数据来自已生成的研报快照。<br />
+    板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
+  </div>
+</footer>
+
+<style>
+.gs-open-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:9px;border:1px solid var(--line,#e5e9f0);background:var(--surface,#fff);color:var(--ink-2,#334155);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .14s;}
+.gs-open-btn:hover{border-color:var(--brand,#2563eb);color:var(--brand,#2563eb);}
+#gs-mask{display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);align-items:flex-start;justify-content:center;padding:7vh 12px 12px;}
+#gs-mask.gs-on{display:flex;}
+#gs-panel{width:min(680px,96vw);max-height:82vh;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--ink,#0f172a);border-radius:16px;box-shadow:0 24px 70px rgba(2,6,23,.45);overflow:hidden;border:1px solid var(--line,#e5e9f0);}
+#gs-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line,#e5e9f0);}
+#gs-ic{font-size:15px;flex:none;}
+#gs-input{flex:1;min-width:0;height:40px;border:none;outline:none;background:transparent;color:inherit;font-size:15px;font-family:inherit;font-weight:600;}
+#gs-input::placeholder{color:var(--muted-2,#94a3b8);font-weight:500;font-size:13px;}
+#gs-close{flex:none;border:none;background:var(--surface-2,#f1f5f9);color:inherit;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;}
+#gs-close:hover{background:rgba(239,68,68,.16);color:#ef4444;}
+#gs-body{overflow-y:auto;padding:4px 8px 10px;min-height:120px;}
+.gs-sec{font-size:11.5px;font-weight:800;color:var(--muted,#64748b);padding:8px 8px 4px;letter-spacing:.02em;}
+.gs-row{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;text-decoration:none;color:inherit;}
+.gs-row:hover{background:rgba(37,99,235,.10);}
+.gs-badge{flex:none;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;white-space:nowrap;}
+.gs-b-in{background:rgba(22,163,74,.15);color:#15803d;}
+.gs-b-a{background:rgba(37,99,235,.15);color:#1d4ed8;}
+.gs-b-hk{background:rgba(217,119,6,.17);color:#b45309;}
+.gs-b-us{background:rgba(124,58,237,.15);color:#6d28d9;}
+.gs-name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gs-code{font-size:12px;color:var(--muted,#64748b);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.gs-meta{font-size:12px;color:var(--muted,#64748b);margin-left:auto;white-space:nowrap;}
+.gs-arrow{flex:none;font-size:12px;font-weight:700;color:#2563eb;white-space:nowrap;}
+.gs-empty{padding:20px 14px;text-align:center;font-size:13px;color:var(--muted,#64748b);line-height:1.75;}
+.gs-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px 6px;}
+.gs-chip{border:none;background:var(--surface-2,#f1f5f9);color:inherit;font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:8px;cursor:pointer;}
+.gs-chip:hover{background:rgba(37,99,235,.15);color:#2563eb;}
+.gs-chip .gs-code{margin-left:2px;font-weight:500;}
+#gs-foot{padding:8px 14px;border-top:1px solid var(--line,#e5e9f0);font-size:11.5px;color:var(--muted,#64748b);line-height:1.5;}
+@media (max-width:560px){.gs-meta{display:none;}}
+</style>
+
+<div id="gs-mask" aria-hidden="true">
+  <div id="gs-panel" role="dialog" aria-label="全市场股票搜索">
+    <div id="gs-head">
+      <span id="gs-ic">🔎</span>
+      <input id="gs-input" type="search" autocomplete="off" spellcheck="false"
+             placeholder="输入 股票名称 / 代码 / 拼音首字母，如 邮储银行、601658、00700、NVDA、ycyh" />
+      <button id="gs-close" type="button" title="关闭 (Esc)">✕</button>
+    </div>
+    <div id="gs-body"></div>
+    <div id="gs-foot">池内标的 → 直达研报页；池外任意 A / 港 / 美股 → 进首页「即时诊股」按实时行情现场计算 · 快捷键 Ctrl / ⌘ + K</div>
+  </div>
+</div>
+
+<script>window.__AS_POOL=[{"n":"盐湖股份","s":"000792","m":"A","h":"reports/000792_A_20261216.html","r":"强烈推荐","sc":87.3},{"n":"兆易创新","s":"603986","m":"A","h":"reports/603986_A_20261216.html","r":"强烈推荐","sc":86.1},{"n":"长鑫科技","s":"688825","m":"A","h":"reports/688825_A_20261216.html","r":"强烈推荐","sc":84.4},{"n":"兆易创新","s":"03986","m":"HK","h":"reports/03986_HK_20261216.html","r":"强烈推荐","sc":83.5},{"n":"四川黄金","s":"001337","m":"A","h":"reports/001337_A_20261216.html","r":"强烈推荐","sc":82.8},{"n":"艾力斯","s":"688578","m":"A","h":"reports/688578_A_20261216.html","r":"强烈推荐","sc":82.6},{"n":"美光科技","s":"MU","m":"US","h":"reports/MU_US_20261216.html","r":"强烈推荐","sc":82.3},{"n":"安集科技","s":"688019","m":"A","h":"reports/688019_A_20261216.html","r":"强烈推荐","sc":81.7},{"n":"中际旭创","s":"300308","m":"A","h":"reports/300308_A_20261216.html","r":"强烈推荐","sc":81.1},{"n":"闪迪","s":"SNDK","m":"US","h":"reports/SNDK_US_20261216.html","r":"强烈推荐","sc":79.7},{"n":"快手w","s":"01024","m":"HK","h":"reports/01024_HK_20261216.html","r":"强烈推荐","sc":78.8},{"n":"华正新材","s":"603186","m":"A","h":"reports/603186_A_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"ONC","m":"US","h":"reports/ONC_US_20261216.html","r":"建议买入","sc":77.6},{"n":"百济神州","s":"688235","m":"A","h":"reports/688235_A_20261216.html","r":"建议买入","sc":77.3},{"n":"中际旭创","s":"03308","m":"HK","h":"reports/03308_HK_20261216.html","r":"建议买入","sc":76.6},{"n":"宁德时代","s":"300750","m":"A","h":"reports/300750_A_20261216.html","r":"建议买入","sc":76.5},{"n":"中国海油","s":"600938","m":"A","h":"reports/600938_A_20261216.html","r":"建议买入","sc":75.9},{"n":"药明康德","s":"603259","m":"A","h":"reports/603259_A_20261216.html","r":"建议买入","sc":75.9},{"n":"澜起科技","s":"06809","m":"HK","h":"reports/06809_HK_20261216.html","r":"建议买入","sc":75.6},{"n":"澜起科技","s":"688008","m":"A","h":"reports/688008_A_20261216.html","r":"建议买入","sc":75.6},{"n":"新华保险","s":"601336","m":"A","h":"reports/601336_A_20261216.html","r":"建议买入","sc":74.9},{"n":"百济神州","s":"06160","m":"HK","h":"reports/06160_HK_20261216.html","r":"建议买入","sc":74.6},{"n":"恩捷股份","s":"002812","m":"A","h":"reports/002812_A_20261216.html","r":"建议买入","sc":74.2},{"n":"中国海洋石油","s":"00883","m":"HK","h":"reports/00883_HK_20261216.html","r":"建议买入","sc":74.1},{"n":"中钨高新","s":"000657","m":"A","h":"reports/000657_A_20261216.html","r":"建议买入","sc":73.8},{"n":"药明康德","s":"02359","m":"HK","h":"reports/02359_HK_20261216.html","r":"建议买入","sc":73.6},{"n":"宁德时代","s":"03750","m":"HK","h":"reports/03750_HK_20261216.html","r":"建议买入","sc":73.5},{"n":"鼎龙股份","s":"300054","m":"A","h":"reports/300054_A_20261216.html","r":"建议买入","sc":73.2},{"n":"贵州茅台","s":"600519","m":"A","h":"reports/600519_A_20261216.html","r":"建议买入","sc":72.8},{"n":"东山精密","s":"002384","m":"A","h":"reports/002384_A_20261216.html","r":"建议买入","sc":72.5},{"n":"湖南裕能","s":"301358","m":"A","h":"reports/301358_A_20261216.html","r":"建议买入","sc":72.4},{"n":"腾讯控股","s":"00700","m":"HK","h":"reports/00700_HK_20261216.html","r":"建议买入","sc":72.3},{"n":"新华保险","s":"01336","m":"HK","h":"reports/01336_HK_20261216.html","r":"建议买入","sc":71.8},{"n":"维谛技术","s":"VRT","m":"US","h":"reports/VRT_US_20261216.html","r":"建议买入","sc":70.9},{"n":"瑞芯微","s":"603893","m":"A","h":"reports/603893_A_20261216.html","r":"建议买入","sc":70.8},{"n":"英伟达","s":"NVDA","m":"US","h":"reports/NVDA_US_20261216.html","r":"建议买入","sc":70.2},{"n":"安费诺","s":"APH","m":"US","h":"reports/APH_US_20261216.html","r":"建议买入","sc":70.0},{"n":"微软","s":"MSFT","m":"US","h":"reports/MSFT_US_20261216.html","r":"建议买入","sc":69.9},{"n":"兖矿能源","s":"01171","m":"HK","h":"reports/01171_HK_20261216.html","r":"建议买入","sc":68.8},{"n":"科沃斯","s":"603486","m":"A","h":"reports/603486_A_20261216.html","r":"建议买入","sc":68.7},{"n":"谷歌c","s":"GOOG","m":"US","h":"reports/GOOG_US_20261216.html","r":"建议买入","sc":68.6},{"n":"金山办公","s":"688111","m":"A","h":"reports/688111_A_20261216.html","r":"建议买入","sc":68.2},{"n":"泡泡玛特","s":"09992","m":"HK","h":"reports/09992_HK_20261216.html","r":"建议买入","sc":67.8},{"n":"沪电股份","s":"002463","m":"A","h":"reports/002463_A_20261216.html","r":"建议买入","sc":67.6},{"n":"分众传媒","s":"002027","m":"A","h":"reports/002027_A_20261216.html","r":"建议买入","sc":67.5},{"n":"中国石油股份","s":"00857","m":"HK","h":"reports/00857_HK_20261216.html","r":"建议买入","sc":67.3},{"n":"洽洽食品","s":"002557","m":"A","h":"reports/002557_A_20261216.html","r":"建议买入","sc":67.0},{"n":"兖矿能源","s":"600188","m":"A","h":"reports/600188_A_20261216.html","r":"建议买入","sc":66.8},{"n":"五洲新春","s":"603667","m":"A","h":"reports/603667_A_20261216.html","r":"建议买入","sc":66.6},{"n":"东山精密","s":"02384","m":"HK","h":"reports/02384_HK_20261216.html","r":"建议买入","sc":66.4},{"n":"山西汾酒","s":"600809","m":"A","h":"reports/600809_A_20261216.html","r":"建议买入","sc":66.4},{"n":"中国石油","s":"601857","m":"A","h":"reports/601857_A_20261216.html","r":"建议买入","sc":66.2},{"n":"五粮液","s":"000858","m":"A","h":"reports/000858_A_20261216.html","r":"建议买入","sc":66.0},{"n":"湖南黄金","s":"002155","m":"A","h":"reports/002155_A_20261216.html","r":"逢低关注","sc":65.4},{"n":"普冉股份","s":"688766","m":"A","h":"reports/688766_A_20261216.html","r":"逢低关注","sc":64.7},{"n":"宇树科技W","s":"688836","m":"A","h":"reports/688836_A_20261216.html","r":"逢低关注","sc":64.2},{"n":"信达生物","s":"01801","m":"HK","h":"reports/01801_HK_20261216.html","r":"逢低关注","sc":64.0},{"n":"中科曙光","s":"603019","m":"A","h":"reports/603019_A_20261216.html","r":"逢低关注","sc":63.3},{"n":"炬芯科技","s":"688049","m":"A","h":"reports/688049_A_20261216.html","r":"逢低关注","sc":63.2},{"n":"礼来","s":"LLY","m":"US","h":"reports/LLY_US_20261216.html","r":"逢低关注","sc":63.0},{"n":"金安国纪","s":"002636","m":"A","h":"reports/002636_A_20261216.html","r":"逢低关注","sc":62.5},{"n":"工商银行","s":"01398","m":"HK","h":"reports/01398_HK_20261216.html","r":"逢低关注","sc":60.0},{"n":"博迁新材","s":"605376","m":"A","h":"reports/605376_A_20261216.html","r":"逢低关注","sc":59.9},{"n":"康宁","s":"GLW","m":"US","h":"reports/GLW_US_20261216.html","r":"逢低关注","sc":59.9},{"n":"中国太保","s":"601601","m":"A","h":"reports/601601_A_20261216.html","r":"逢低关注","sc":59.4},{"n":"阿里巴巴w","s":"09988","m":"HK","h":"reports/09988_HK_20261216.html","r":"逢低关注","sc":59.1},{"n":"恒立液压","s":"601100","m":"A","h":"reports/601100_A_20261216.html","r":"逢低关注","sc":59.1},{"n":"阿里巴巴","s":"BABA","m":"US","h":"reports/BABA_US_20261216.html","r":"逢低关注","sc":58.6},{"n":"邮储银行","s":"601658","m":"A","h":"reports/601658_A_20261216.html","r":"逢低关注","sc":58.5},{"n":"伊利股份","s":"600887","m":"A","h":"reports/600887_A_20261216.html","r":"逢低关注","sc":58.2},{"n":"中兴通讯","s":"00763","m":"HK","h":"reports/00763_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"中国太保","s":"02601","m":"HK","h":"reports/02601_HK_20261216.html","r":"逢低关注","sc":58.1},{"n":"北京银行","s":"601169","m":"A","h":"reports/601169_A_20261216.html","r":"逢低关注","sc":58.0},{"n":"中国光大银行","s":"06818","m":"HK","h":"reports/06818_HK_20261216.html","r":"逢低关注","sc":57.1},{"n":"工商银行","s":"601398","m":"A","h":"reports/601398_A_20261216.html","r":"逢低关注","sc":56.9},{"n":"禾川科技","s":"688320","m":"A","h":"reports/688320_A_20261216.html","r":"逢低关注","sc":56.4},{"n":"石头科技","s":"688169","m":"A","h":"reports/688169_A_20261216.html","r":"逢低关注","sc":56.1},{"n":"邮储银行","s":"01658","m":"HK","h":"reports/01658_HK_20261216.html","r":"逢低关注","sc":56.0},{"n":"兆威机电","s":"02692","m":"HK","h":"reports/02692_HK_20261216.html","r":"中性观望","sc":55.9},{"n":"达仁堂","s":"600329","m":"A","h":"reports/600329_A_20261216.html","r":"中性观望","sc":55.8},{"n":"拓斯达","s":"300607","m":"A","h":"reports/300607_A_20261216.html","r":"中性观望","sc":55.1},{"n":"迈威尔科技","s":"MRVL","m":"US","h":"reports/MRVL_US_20261216.html","r":"中性观望","sc":54.7},{"n":"震安科技","s":"300767","m":"A","h":"reports/300767_A_20261216.html","r":"中性观望","sc":54.4},{"n":"光迅科技","s":"002281","m":"A","h":"reports/002281_A_20261216.html","r":"中性观望","sc":53.9},{"n":"光大银行","s":"601818","m":"A","h":"reports/601818_A_20261216.html","r":"中性观望","sc":53.9},{"n":"洁美科技","s":"002859","m":"A","h":"reports/002859_A_20261216.html","r":"中性观望","sc":53.8},{"n":"苹果","s":"AAPL","m":"US","h":"reports/AAPL_US_20261216.html","r":"中性观望","sc":53.6},{"n":"国城矿业","s":"000688","m":"A","h":"reports/000688_A_20261216.html","r":"中性观望","sc":52.0},{"n":"优必选","s":"09880","m":"HK","h":"reports/09880_HK_20261216.html","r":"中性观望","sc":52.0},{"n":"华大九天","s":"301269","m":"A","h":"reports/301269_A_20261216.html","r":"中性观望","sc":52.0},{"n":"工业富联","s":"601138","m":"A","h":"reports/601138_A_20261216.html","r":"中性观望","sc":52.0},{"n":"绿的谐波","s":"688017","m":"A","h":"reports/688017_A_20261216.html","r":"中性观望","sc":52.0},{"n":"联影医疗","s":"688271","m":"A","h":"reports/688271_A_20261216.html","r":"中性观望","sc":52.0},{"n":"中无人机","s":"688297","m":"A","h":"reports/688297_A_20261216.html","r":"中性观望","sc":52.0},{"n":"养元饮品","s":"603156","m":"A","h":"reports/603156_A_20261216.html","r":"中性观望","sc":51.7},{"n":"泸州老窖","s":"000568","m":"A","h":"reports/000568_A_20261216.html","r":"中性观望","sc":51.1},{"n":"利尔化学","s":"002258","m":"A","h":"reports/002258_A_20261216.html","r":"中性观望","sc":51.0},{"n":"长江电力","s":"600900","m":"A","h":"reports/600900_A_20261216.html","r":"中性观望","sc":50.3},{"n":"绿盟科技","s":"300369","m":"A","h":"reports/300369_A_20261216.html","r":"中性观望","sc":49.8},{"n":"智谱","s":"02513","m":"HK","h":"reports/02513_HK_20261216.html","r":"中性观望","sc":49.7},{"n":"蓝色光标","s":"300058","m":"A","h":"reports/300058_A_20261216.html","r":"中性观望","sc":49.2},{"n":"中船特气","s":"688146","m":"A","h":"reports/688146_A_20261216.html","r":"中性观望","sc":49.2},{"n":"华丰科技","s":"688629","m":"A","h":"reports/688629_A_20261216.html","r":"中性观望","sc":49.1},{"n":"中国平安","s":"601318","m":"A","h":"reports/601318_A_20261216.html","r":"中性观望","sc":46.3},{"n":"中国平安","s":"02318","m":"HK","h":"reports/02318_HK_20261216.html","r":"中性观望","sc":45.9},{"n":"片仔癀","s":"600436","m":"A","h":"reports/600436_A_20261216.html","r":"中性观望","sc":45.1},{"n":"兆威机电","s":"003021","m":"A","h":"reports/003021_A_20261216.html","r":"谨慎减持","sc":44.7},{"n":"华林证券","s":"002945","m":"A","h":"reports/002945_A_20261216.html","r":"谨慎减持","sc":44.5},{"n":"伟创电气","s":"688698","m":"A","h":"reports/688698_A_20261216.html","r":"谨慎减持","sc":43.8},{"n":"中巨芯U","s":"688549","m":"A","h":"reports/688549_A_20261216.html","r":"谨慎减持","sc":43.1},{"n":"老白干酒","s":"600559","m":"A","h":"reports/600559_A_20261216.html","r":"谨慎减持","sc":42.8},{"n":"英特尔","s":"INTC","m":"US","h":"reports/INTC_US_20261216.html","r":"谨慎减持","sc":41.5},{"n":"长盈精密","s":"300115","m":"A","h":"reports/300115_A_20261216.html","r":"谨慎减持","sc":40.9},{"n":"西藏天路","s":"600326","m":"A","h":"reports/600326_A_20261216.html","r":"谨慎减持","sc":40.0},{"n":"有研新材","s":"600206","m":"A","h":"reports/600206_A_20261216.html","r":"谨慎减持","sc":38.3},{"n":"光启技术","s":"002625","m":"A","h":"reports/002625_A_20261216.html","r":"谨慎减持","sc":37.9},{"n":"中兴通讯","s":"000063","m":"A","h":"reports/000063_A_20261216.html","r":"谨慎减持","sc":35.8},{"n":"高新发展","s":"000628","m":"A","h":"reports/000628_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"海南橡胶","s":"601118","m":"A","h":"reports/601118_A_20261216.html","r":"谨慎减持","sc":35.6},{"n":"中科星图","s":"688568","m":"A","h":"reports/688568_A_20261216.html","r":"谨慎减持","sc":34.3},{"n":"特斯拉","s":"TSLA","m":"US","h":"reports/TSLA_US_20261216.html","r":"谨慎减持","sc":34.2},{"n":"中航成飞","s":"302132","m":"A","h":"reports/302132_A_20261216.html","r":"回避","sc":28.7}];window.__AS_BASE="";</script>
+
+<script>
+(function(){
+  if (window.__AS_SEARCH_READY) return; window.__AS_SEARCH_READY = true;
+  var POOL = window.__AS_POOL || [];
+  var BASE = window.__AS_BASE || '';
+  var mask = document.getElementById('gs-mask');
+  var input = document.getElementById('gs-input');
+  var body = document.getElementById('gs-body');
+  if (!mask || !input || !body) return;
+
+  function normSym(m, s){
+    s = String(s == null ? '' : s).toUpperCase().trim();
+    if (m === 'HK') { s = s.replace(/[^0-9]/g, ''); s = ('00000' + s).slice(-5); }
+    else if (m === 'A') { s = s.replace(/[^0-9]/g, ''); }
+    else if (m === 'US') { s = s.split('.')[0]; }
+    return s;
+  }
+  function poolKey(m, s){ return m + '|' + normSym(m, s); }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function mktCn(m){ return m === 'A' ? 'A股' : (m === 'HK' ? '港股' : (m === 'US' ? '美股' : String(m || ''))); }
+
+  var poolMap = {};
+  for (var i = 0; i < POOL.length; i++) { poolMap[poolKey(POOL[i].m, POOL[i].s)] = POOL[i]; }
+  var topPool = POOL.slice().sort(function(a, b){ return (b.sc || 0) - (a.sc || 0); }).slice(0, 10);
+
+  function rowPool(p){
+    var sc = (p.sc == null || p.sc === '') ? '' : Number(p.sc).toFixed(1);
+    return '<div class="gs-row" data-href="' + esc(BASE + p.h) + '">'
+      + '<span class="gs-badge gs-b-in">池内研报</span>'
+      + '<span class="gs-name">' + esc(p.n) + '</span>'
+      + '<span class="gs-code">' + esc(p.s) + ' · ' + esc(mktCn(p.m)) + '</span>'
+      + '<span class="gs-meta">' + esc(p.r || '') + (sc ? ' · ' + sc + '分' : '') + '</span>'
+      + '<span class="gs-arrow">看研报 ›</span></div>';
+  }
+  function rowRemote(c){
+    var cls = c.m === 'A' ? 'gs-b-a' : (c.m === 'HK' ? 'gs-b-hk' : 'gs-b-us');
+    return '<div class="gs-row" data-qa="' + esc(c.tc) + '">'
+      + '<span class="gs-badge ' + cls + '">' + esc(mktCn(c.m)) + '</span>'
+      + '<span class="gs-name">' + esc(c.n) + '</span>'
+      + '<span class="gs-code">' + esc(c.code) + '</span>'
+      + '<span class="gs-meta">全市场 · 现场计算</span>'
+      + '<span class="gs-arrow">即时诊股 ›</span></div>';
+  }
+
+  function renderDefault(){
+    var html = '<div class="gs-sec">热门池内标的（按综合分）</div><div class="gs-chips">'
+      + topPool.map(function(p){
+          return '<button type="button" class="gs-chip" data-fill="' + esc(p.n) + '">' + esc(p.n)
+            + ' <span class="gs-code">' + esc(p.s) + '</span></button>';
+        }).join('')
+      + '</div><div class="gs-empty" style="padding-top:6px;">输入股票名称、代码或拼音首字母开始搜索<br>池内标的直达研报；池外任意 A / 港 / 美股也可搜索并现场诊股。</div>';
+    body.innerHTML = html;
+  }
+
+  function poolHit(q){
+    var t = q.toLowerCase();
+    var out = [];
+    for (var i = 0; i < POOL.length; i++) {
+      var p = POOL[i];
+      if (String(p.n).toLowerCase().indexOf(t) >= 0 || String(p.s).toLowerCase().indexOf(t) >= 0) out.push(p);
+    }
+    out.sort(function(a, b){
+      var an = String(a.n).toLowerCase(), bn = String(b.n).toLowerCase();
+      var ax = an === t ? 2 : (an.indexOf(t) === 0 ? 1 : 0);
+      var bx = bn === t ? 2 : (bn.indexOf(t) === 0 ? 1 : 0);
+      if (ax !== bx) return bx - ax;
+      return (b.sc || 0) - (a.sc || 0);
+    });
+    return out.slice(0, 12);
+  }
+
+  function parseRemote(hint){
+    var out = [];
+    String(hint || '').split('^').forEach(function(seg){
+      var f = seg.split('~');
+      if (f.length < 5 || !f[1] || !f[2]) return;
+      var mkt = String(f[0] || ''), rawCode = String(f[1] || ''), nm = String(f[2] || ''), typ = String(f[4] || '');
+      if (typ.indexOf('GP') !== 0) return;
+      var m = (mkt === 'sh' || mkt === 'sz' || mkt === 'bj') ? 'A' : (mkt === 'hk' ? 'HK' : (mkt === 'us' ? 'US' : ''));
+      if (!m) return;
+      var code = rawCode, tc = '', key = '';
+      if (m === 'A') { code = rawCode; tc = mkt + rawCode; key = poolKey('A', rawCode); }
+      else if (m === 'HK') { code = ('00000' + rawCode).slice(-5); tc = 'hk' + code; key = poolKey('HK', code); }
+      else { code = rawCode.toUpperCase(); tc = 'us' + code; key = poolKey('US', rawCode.split('.')[0]); }
+      out.push({ m: m, code: code, n: nm, tc: tc, type: typ, key: key });
+    });
+    // 主上市地优先：A 股 → 港股 → 美股（ADR / OTC），同组内保持联想原顺序
+    var rank = { A: 0, HK: 1, US: 2 };
+    out.sort(function(a, b){ return (rank[a.m] || 0) - (rank[b.m] || 0); });
+    return out;
+  }
+
+  function loadScript(src){
+    return new Promise(function(resolve){
+      var sc = document.createElement('script');
+      var done = false;
+      sc.charset = 'gbk';
+      sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+      var finish = function(ok){ if (done) return; done = true; try { sc.remove(); } catch (e) {} resolve(ok); };
+      sc.onload = function(){ finish(true); };
+      sc.onerror = function(){ finish(false); };
+      setTimeout(function(){ finish(false); }, 6000);
+      document.head.appendChild(sc);
+    });
+  }
+
+  var reqId = 0, timer = null;
+
+  function doQuery(raw){
+    var q = String(raw || '').trim();
+    if (!q) { renderDefault(); return; }
+    var myId = ++reqId;
+    var local = poolHit(q);
+    var shown = {};
+    local.forEach(function(p){ shown[poolKey(p.m, p.s)] = 1; });
+    body.innerHTML = (local.length ? '<div class="gs-sec">池内研报（' + local.length + '）</div>' + local.map(rowPool).join('') : '')
+      + '<div id="gs-remote"><div class="gs-sec">全市场联想</div><div class="gs-empty" style="padding:10px;">⏳ 正在全市场联想…</div></div>';
+
+    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(ok){
+      if (myId !== reqId) return;
+      var holder = document.getElementById('gs-remote');
+      if (!holder) return;
+      if (!ok) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">联想服务暂不可用。可按回车直接尝试，或到首页「即时诊股」输入代码。</div>';
+        return;
+      }
+      var remote = parseRemote(window.v_hint);
+      var rows = [], seen = {};
+      remote.forEach(function(c){
+        if (shown[c.key] || seen[c.key]) return;
+        seen[c.key] = 1;
+        var hit = poolMap[c.key];
+        rows.push(hit ? rowPool(hit) : rowRemote(c));
+      });
+      if (!rows.length) {
+        holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">未找到「' + esc(q) + '」的其他标的。<br>可尝试输入完整代码（A股 6 位 / 港股 5 位 / 美股代码）。</div>';
+      } else {
+        holder.innerHTML = '<div class="gs-sec">全市场联想（' + rows.length + '）</div>' + rows.join('');
+      }
+    });
+  }
+
+  function gotoQa(qa){
+    if (typeof window.__asQuickAnalyze === 'function') {
+      mask.classList.remove('gs-on');
+      window.__asQuickAnalyze(qa);
+      return;
+    }
+    location.href = BASE + 'index.html?qa=' + encodeURIComponent(qa);
+  }
+  function goRow(row){
+    var href = row.getAttribute('data-href');
+    if (href) { location.href = href; return; }
+    var qa = row.getAttribute('data-qa');
+    if (qa) gotoQa(qa);
+  }
+
+  body.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var chip = t.closest('[data-fill]');
+    if (chip) {
+      input.value = chip.getAttribute('data-fill') || '';
+      input.focus();
+      doQuery(input.value);
+      return;
+    }
+    var row = t.closest('.gs-row');
+    if (row) goRow(row);
+  });
+
+  input.addEventListener('input', function(){
+    clearTimeout(timer);
+    var v = input.value;
+    timer = setTimeout(function(){ doQuery(v); }, 220);
+  });
+  input.addEventListener('keydown', function(e){
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = body.querySelector('.gs-row');
+    if (first) { goRow(first); return; }
+    var q = input.value.trim();
+    if (q) gotoQa(q);
+  });
+
+  var lastFocus = null;
+  function openStockSearch(q){
+    lastFocus = document.activeElement;
+    mask.classList.add('gs-on');
+    if (q !== undefined && q !== null) input.value = q;
+    setTimeout(function(){
+      try { input.focus(); input.select(); } catch (e) {}
+    }, 30);
+    doQuery(input.value);
+  }
+  function closeStockSearch(){
+    mask.classList.remove('gs-on');
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+  window.openStockSearch = openStockSearch;
+  window.closeStockSearch = closeStockSearch;
+
+  mask.addEventListener('click', function(e){ if (e.target === mask) closeStockSearch(); });
+  var closeBtn = document.getElementById('gs-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeStockSearch);
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openStockSearch(); }
+    else if (e.key === 'Escape' && mask.classList.contains('gs-on')) { e.preventDefault(); closeStockSearch(); }
+  });
+  var openBtn = document.getElementById('gs-open');
+  if (openBtn) openBtn.addEventListener('click', function(){ openStockSearch(); });
+
+  renderDefault();
+})();
+</script>
+
+</body>
+</html>

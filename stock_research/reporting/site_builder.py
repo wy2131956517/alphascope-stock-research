@@ -994,6 +994,45 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 策略优化页失败不得阻断门户
         optimizer_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 大资金建仓与做T策略：3000 万 · 茅台/中海油/光大/邮储 · 单票 ≤20% · 分红再投资 · 目标年化 10%
+    capital_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies.capital_plan import build_capital_plan
+        from .capital_site import render_capital_page
+
+        capital_report = build_capital_plan(stocks, reports_dir)
+        (out_root / "capital.html").write_text(
+            render_capital_page(capital_report, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        if capital_report.get("ok"):
+            capital_result = {
+                "ok": True,
+                "summary": capital_report.get("summary"),
+                "assumptions": capital_report.get("assumptions"),
+                "stocks": [
+                    {
+                        "symbol": p.get("symbol"),
+                        "name": p.get("name"),
+                        "price": p.get("price"),
+                        "total_lots": p.get("total_lots"),
+                        "dividend_yield_pct": p.get("dividend_yield_pct"),
+                        "stop_loss": p.get("stop_loss"),
+                        "batches": [
+                            {"name": b.get("name"), "price": b.get("price"), "lots": b.get("lots")}
+                            for b in (p.get("batches") or []) if not b.get("skipped")
+                        ],
+                        "t": p.get("t"),
+                    }
+                    for p in (capital_report.get("stocks") or [])
+                ],
+                "t_scenarios": capital_report.get("t_scenarios"),
+            }
+        else:
+            capital_result = {"ok": False, "reason": capital_report.get("reason") or "未生成"}
+    except Exception as exc:  # 建仓策略页失败不得阻断门户
+        capital_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     # 历史快照：每次构建把当天综合分 + 三视角分写进 docs/history/YYYY-MM-DD.json，
     # 再拿历史档位对最新价格做「事后对账」——这是判断评分有没有用的唯一办法
     history_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
@@ -1115,6 +1154,14 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             "sample": optimizer_result.get("sample"),
             "objectives": optimizer_result.get("objectives") or [],
         },
+        "capital_plan": {
+            "ok": capital_result.get("ok"),
+            "reason": capital_result.get("reason"),
+            "summary": capital_result.get("summary"),
+            "assumptions": capital_result.get("assumptions"),
+            "stocks": capital_result.get("stocks") or [],
+            "t_scenarios": capital_result.get("t_scenarios") or [],
+        },
         "sectors": [
             {
                 "id": s["id"],
@@ -1222,6 +1269,7 @@ def _render_portal_index(
         <a class="go-btn" href="strategies.html">策略实验室 ›</a>
         <a class="go-btn" href="horizons.html">三视角评分 ›</a>
         <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
+        <a class="go-btn" href="capital.html">3000万建仓做T ›</a>
         <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
