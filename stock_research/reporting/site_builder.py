@@ -586,6 +586,13 @@ def _dedupe_latest_stock_jsons(
                 "report_href": f"reports/{html_peer.name}",
             }
         )
+        # 三视角多周期评分：短期博弈 / 中期波段 / 长期价值投资（各自独立权重与分档）
+        try:
+            from ..analysis.horizons import compute_horizons
+
+            items[-1].update(compute_horizons(items[-1], data))
+        except Exception:
+            pass
     items.sort(key=lambda x: x["overall_score"], reverse=True)
     return items, sibling_key_map, cross_file_by_key, market_snapshot
 
@@ -817,6 +824,21 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 策略层失败同样不得阻断门户
         strategy_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 三视角多周期评分：短期博弈 / 中期波段 / 长期价值投资（各自独立权重、分档与纪律位）
+    horizon_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..analysis.horizons import summarize_horizons
+        from .horizon_site import render_horizon_page
+
+        horizon_summary = summarize_horizons(stocks)
+        (out_root / "horizons.html").write_text(
+            render_horizon_page(stocks, horizon_summary, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        horizon_result = horizon_summary
+    except Exception as exc:  # 三视角页失败不得阻断门户
+        horizon_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "stock_count": len(stocks),
@@ -875,6 +897,34 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 reverse=True,
             )[:3],
             "signals": strategy_result.get("signals") or [],
+        },
+        "horizons": {
+            "ok": horizon_result.get("ok"),
+            "reason": horizon_result.get("reason"),
+            "short": {
+                "name": (horizon_result.get("short") or {}).get("name"),
+                "window": (horizon_result.get("short") or {}).get("window"),
+                "count": (horizon_result.get("short") or {}).get("count"),
+                "avg": (horizon_result.get("short") or {}).get("avg"),
+                "bands": (horizon_result.get("short") or {}).get("bands"),
+                "top": (horizon_result.get("short") or {}).get("top", [])[:5],
+            },
+            "mid": {
+                "name": (horizon_result.get("mid") or {}).get("name"),
+                "window": (horizon_result.get("mid") or {}).get("window"),
+                "count": (horizon_result.get("mid") or {}).get("count"),
+                "avg": (horizon_result.get("mid") or {}).get("avg"),
+                "bands": (horizon_result.get("mid") or {}).get("bands"),
+                "top": (horizon_result.get("mid") or {}).get("top", [])[:5],
+            },
+            "long": {
+                "name": (horizon_result.get("long") or {}).get("name"),
+                "window": (horizon_result.get("long") or {}).get("window"),
+                "count": (horizon_result.get("long") or {}).get("count"),
+                "avg": (horizon_result.get("long") or {}).get("avg"),
+                "bands": (horizon_result.get("long") or {}).get("bands"),
+                "top": (horizon_result.get("long") or {}).get("top", [])[:5],
+            },
         },
         "sectors": [
             {
@@ -975,6 +1025,7 @@ def _render_portal_index(
         <a class="go-btn" href="portfolio.html">组合风险 ›</a>
         <a class="go-btn" href="screener.html">筛选器 ›</a>
         <a class="go-btn" href="strategies.html">策略实验室 ›</a>
+        <a class="go-btn" href="horizons.html">三视角评分 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
     </section>
@@ -2193,6 +2244,7 @@ function renderAll() {{
               </div>
               <span class="r-pill" style="${{rSt}}">${{esc(s.rating)}}</span>
             </div>
+            <div class="cell-sub num" style="margin-top:3px;">短 ${{s.h_short && s.h_short.score != null ? Number(s.h_short.score).toFixed(0) : '—'}} · 中 ${{s.h_mid && s.h_mid.score != null ? Number(s.h_mid.score).toFixed(0) : '—'}} · 长 ${{s.h_long && s.h_long.score != null ? Number(s.h_long.score).toFixed(0) : '—'}}</div>
           </td>
           <td class="num">
             <div class="cell-main">${{fmt(s.pe_ttm, 'x', 1)}}</div>
