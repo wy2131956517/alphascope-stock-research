@@ -212,17 +212,19 @@ def build_selector_report(rep: Dict[str, Any]) -> Dict[str, Any]:
         champ_id = max(full_totals, key=lambda x: full_totals[x])
         champ_ret = rets[champ_id].reset_index(drop=True)
 
+        n_all, n_trusted = len(all_ids), len(trusted)
+        n_biased = n_all - n_trusted
         portfolios: List[Dict[str, Any]] = [
             _portfolio_entry("trusted_top3", "滚动优选 · 可信池 Top3", "主方案", trusted_top3_r, dates, t0,
-                             "只用当时可见的过去60日净值排名，选前3等权，每20交易日调仓，换仓扣5bp成本"),
+                             f"只用当时可见的过去{LOOKBACK}日净值排名，选前{TOP_K}等权，每{REBALANCE_DAYS}交易日调仓，换仓扣{SWITCH_COST_BPS}bp成本"),
             _portfolio_entry("trusted_top1", "滚动优选 · 可信池 Top1", "对照", trusted_top1_r, dates, t0,
                              "只买排名第1的策略；集中度高、波动更大"),
-            _portfolio_entry("all_top3", "滚动优选 · 全10套 Top3", "对照（偏乐观）", all_top3_r, dates, t0,
-                             "把3套含后视镜/幸存者偏差的策略也放进候选，收益偏乐观，只展示不作为主方案"),
-            _portfolio_entry("equal_trusted", "等权持有 · 可信池 7 套", "对照", equal_trusted_r, dates, t0,
-                             "每天等权持有7套无偏差策略，不择时、不淘汰；作为滚动优选是否有效的基准"),
-            _portfolio_entry("equal_all", "等权持有 · 全10套", "对照", equal_all_r, dates, t0,
-                             "每天等权持有全部10套策略（未扣再平衡费用）", False),
+            _portfolio_entry("all_top3", f"滚动优选 · 全部 {n_all} 套中 Top3", "对照（偏乐观）", all_top3_r, dates, t0,
+                             f"把 {n_biased} 套含后视镜/幸存者偏差的策略也放进候选，收益偏乐观，只展示不作为主方案"),
+            _portfolio_entry("equal_trusted", f"等权持有 · 可信池 {n_trusted} 套", "对照", equal_trusted_r, dates, t0,
+                             f"每天等权持有 {n_trusted} 套无偏差策略，不择时、不淘汰；作为滚动优选是否有效的基准"),
+            _portfolio_entry("equal_all", f"等权持有 · 全部 {n_all} 套", "对照", equal_all_r, dates, t0,
+                             f"每天等权持有全部 {n_all} 套有历史净值的策略（未扣再平衡费用）", False),
             _portfolio_entry("benchmark", "沪深300ETF", "基准", bench_r, dates, t0,
                              "持有沪深300ETF（510300），同期市场基准"),
             _portfolio_entry("hindsight_best", f"事后冠军 · {names.get(champ_id, champ_id)}", "不可复制",
@@ -271,13 +273,18 @@ def build_selector_report(rep: Dict[str, Any]) -> Dict[str, Any]:
         else:
             sensitivity = {"count": 0, "positive": 0, "beat_equal": 0, "median_ret": 0.0, "median_mdd": 0.0, "rows": []}
 
+        oos_days = int(n - 1 - t0)
+        oos_months = round(oos_days / 21.0, 1)
+        sens_positive = int(sensitivity.get("positive") or 0)
+        sens_beat_equal = int(sensitivity.get("beat_equal") or 0)
+        sens_count = int(sensitivity.get("count") or 0)
         main = next(p for p in portfolios if p["id"] == "trusted_top3")
         notes = [
-            "规则固定：过去60个交易日按“收益40% + 夏普35% + 回撤控制25%”的截面排名，选前3等权持有，每20个交易日调仓；不使用未来数据，也不拿全期收益反推参数。",
-            "主方案只在7套没有后视镜/幸存者偏差的策略里选；龙虎榜精英跟单、行研精选、红利价值被剔除出可信池，避免偏差策略靠虚高历史曲线长期占据第一名。",
-            "换仓按单边5bp扣成本；各策略内部买卖已各自扣过佣金、印花税、过户费和滑点，这里只额外计策略之间的切换成本。",
-            "样本外区间只有 182 个交易日（约 9 个月），且只覆盖一段市场行情；滚动优选本质是跟随近期强势风格，风格切换时可能连续跑输等权。",
-            "18组参数敏感性中多数组合为正、多数跑赢等权，说明结论不是只靠某一组幸运参数；但敏感性网格也提示参数有影响，不能把主方案当成必然最优。",
+            f"规则固定：过去{LOOKBACK}个交易日按“收益40% + 夏普35% + 回撤控制25%”的截面排名，选前{TOP_K}等权持有，每{REBALANCE_DAYS}个交易日调仓；不使用未来数据，也不拿全期收益反推参数。",
+            f"主方案只在 {n_trusted} 套没有后视镜/幸存者偏差且有完整历史净值的策略里选；其余 {len(excluded)} 套（含仅前向、历史净值不完整或含快照偏差）被剔除出可信池，避免偏差策略靠虚高历史曲线长期占据第一名。",
+            f"换仓按单边{SWITCH_COST_BPS}bp扣成本；各策略内部买卖已各自扣过佣金、印花税、过户费和滑点，这里只额外计策略之间的切换成本。",
+            f"样本外区间只有 {oos_days} 个交易日（约 {oos_months} 个月），且只覆盖一段市场行情；滚动优选本质是跟随近期强势风格，风格切换时可能连续跑输等权。",
+            f"{sens_count}组参数敏感性中有 {sens_positive} 组为正、{sens_beat_equal} 组跑赢等权；敏感性网格也提示参数有影响，不能把主方案当成必然最优。",
             "页面上的“最新信号”是截至最新收盘用同一套规则算出的下一周期候选，不是保证赚钱的推荐；历史回测和模拟结果均不构成投资建议。",
         ]
 
