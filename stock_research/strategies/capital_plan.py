@@ -54,8 +54,8 @@ def _parse_zone(text: Any) -> Tuple[Optional[float], Optional[float]]:
     return float(m.group(1)), float(m.group(2))
 
 
-def _load_latest_report(reports_dir: Path, symbol: str) -> Optional[Dict[str, Any]]:
-    files = sorted(reports_dir.glob(f"{symbol}_A_*.json"), reverse=True)
+def _load_latest_report(reports_dir: Path, symbol: str, market: str = "A") -> Optional[Dict[str, Any]]:
+    files = sorted(reports_dir.glob(f"{symbol}_{market}_*.json"), reverse=True)
     for fp in files:
         try:
             return json.loads(fp.read_text(encoding="utf-8"))
@@ -64,8 +64,8 @@ def _load_latest_report(reports_dir: Path, symbol: str) -> Optional[Dict[str, An
     return None
 
 
-def _load_kline(root: Path, symbol: str) -> List[Dict[str, Any]]:
-    fp = root / ".cache" / f"A_{symbol}.json"
+def _load_kline(root: Path, symbol: str, market: str = "A") -> List[Dict[str, Any]]:
+    fp = root / ".cache" / f"{market}_{symbol}.json"
     if not fp.exists():
         return []
     try:
@@ -187,9 +187,11 @@ def _build_stock_plan(
     reports_dir: Path,
     root: Path,
     total_capital: float,
+    weight_pct: float = MAX_WEIGHT_PCT,
+    market: str = "A",
 ) -> Optional[Dict[str, Any]]:
     sym = target["symbol"]
-    rep = _load_latest_report(reports_dir, sym)
+    rep = _load_latest_report(reports_dir, sym, market)
     if not rep:
         return None
     ticker = rep.get("ticker") or {}
@@ -217,11 +219,12 @@ def _build_stock_plan(
     supports = [float(x) for x in (tech.get("support_levels") or []) if isinstance(x, (int, float))]
     resistances = [float(x) for x in (tech.get("resistance_levels") or []) if isinstance(x, (int, float))]
 
-    kl = _load_kline(root, sym)
+    kl = _load_kline(root, sym, market)
     kstats = _kline_stats(kl, atr)
 
-    # 默认单只预算 = min(总资金 × 20%, 600 万)
-    budget = min(total_capital * MAX_WEIGHT_PCT / 100.0, round(total_capital * MAX_WEIGHT_PCT / 100.0, 0))
+    # 单只预算 = min(总资金 × 仓位%, 总资金 × 单票上限 20%)；按 100 股（1 手）整数倍取整
+    weight = max(0.0, min(MAX_WEIGHT_PCT, float(weight_pct)))
+    budget = round(total_capital * weight / 100.0, 0)
     lot_cost = price * 100.0
     total_lots = int(budget // lot_cost) if lot_cost > 0 else 0
 
@@ -288,13 +291,16 @@ def _build_stock_plan(
     step = max(round(step_raw / tick) * tick, 3 * tick)
     t_buy = round(price - step, 2)
     t_sell = round(price + step, 2)
-    t_lots = max(1, int(round(total_lots * T_POSITION_FRAC)))
-    t_lots = min(t_lots, max(1, total_lots))
+    if total_lots > 0:
+        t_lots = max(1, int(round(total_lots * T_POSITION_FRAC)))
+        t_lots = min(t_lots, total_lots)
+    else:
+        t_lots = 0
     t_shares = t_lots * 100
     t_amount = round(t_shares * price, 0)
     gross = round(t_shares * step, 0)
     cost = round(t_amount * COST_RATE, 0)
-    net = max(0.0, gross - cost)
+    net = max(0.0, gross - cost) if t_shares > 0 else 0.0
     t_plan = {
         "anchor": price,
         "k_atr": T_ATR_K,
@@ -315,7 +321,7 @@ def _build_stock_plan(
 
     div_yield = _f(quote.get("dividend_yield_pct")) or 0.0
     div_income = round(budget * div_yield / 100.0, 0)
-    hz = stocks_by_key.get((sym, "A")) or {}
+    hz = stocks_by_key.get((sym, market)) or {}
     safe = rep.get("pillar_scores") or {}
 
     return {
@@ -346,7 +352,8 @@ def _build_stock_plan(
         "dividend_yield_pct": div_yield,
         "dividend_income": div_income,
         "budget": round(budget, 0),
-        "weight_pct": MAX_WEIGHT_PCT,
+        "weight_pct": round(weight, 2),
+        "total_capital": round(total_capital, 0),
         "total_lots": total_lots,
         "total_shares": total_lots * 100,
         "est_full_cost": round(total_lots * 100 * price, 0),
@@ -500,19 +507,164 @@ def build_capital_plan(
     }
 
 
-if __name__ == "__main__":  # 自检：python -m stock_research.strategies.capital_plan
-    import sys
+# ------------------------------------------------------------------ 单股通用入口（可复用）
 
-    rd = Path(__file__).resolve().parents[2]
-    stocks_file = rd / "docs" / "manifest.json"
-    stocks = []
-    if stocks_file.exists():
-        stocks = json.loads(stocks_file.read_text(encoding="utf-8")).get("stocks") or []
-    rep = build_capital_plan(stocks, rd / "reports", rd)
-    print("ok:", rep.get("ok"))
-    if rep.get("ok"):
-        s = rep["summary"]
-        print({k: s[k] for k in ("invested", "cash", "annual_dividend", "annual_dividend_pct_total", "weighted_div_yield", "avg_t_net", "max_stop_loss")})
-        for p in rep["stocks"]:
-            print(p["name"], p["price"], "lots", p["total_lots"], "batches", [(b["name"], b["price"], b["lots"], b["weight_pct"]) for b in p["batches"]])
-            print("  T:", p["t"], "| t_stats:", {k: p["t_stats"].get(k) for k in ("t_both_pct", "t_both_per_month", "avg_amp_120", "pullback_probs_20d")})
+
+def _default_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _load_manifest_stocks(root: Path) -> List[Dict[str, Any]]:
+    fp = root / "docs" / "manifest.json"
+    if not fp.exists():
+        return []
+    try:
+        return json.loads(fp.read_text(encoding="utf-8")).get("stocks") or []
+    except Exception:
+        return []
+
+
+def build_single_stock_plan(
+    symbol: str,
+    stocks: Optional[Sequence[Dict[str, Any]]] = None,
+    reports_dir: Optional[Path] = None,
+    root: Optional[Path] = None,
+    total_capital: float = DEFAULT_TOTAL,
+    weight_pct: float = MAX_WEIGHT_PCT,
+    market: str = "A",
+) -> Dict[str, Any]:
+    """任意单只 A 股的建仓 + 做T计划（可复用计算入口）。
+
+    参数：
+      symbol        股票代码（如 600519）
+      stocks        manifest 里的股票行（可省略，自动读 docs/manifest.json）
+      reports_dir   研报目录（默认 <root>/reports）
+      root          项目根目录（默认自动推断）
+      total_capital 总资金（元）
+      weight_pct    该股占总资金比例（%，自动封顶 20%）
+    返回 {"ok": True, "plan": {...}} 或 {"ok": False, "reason": "..."}。
+    与四只组合示例使用完全相同的一套计算逻辑（研报 action_plan + 日线滚动统计）。
+    """
+    root = Path(root) if root else _default_root()
+    reports_dir = Path(reports_dir) if reports_dir else root / "reports"
+    if total_capital is None or not math.isfinite(float(total_capital)) or float(total_capital) <= 0:
+        return {"ok": False, "reason": "总资金必须大于 0"}
+    if stocks is None:
+        stocks = _load_manifest_stocks(root)
+    by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    row: Optional[Dict[str, Any]] = None
+    for s in stocks:
+        by_key[(str(s.get("symbol") or ""), str(s.get("market") or "A"))] = s
+        if str(s.get("symbol") or "") == str(symbol) and str(s.get("market") or "A") == market:
+            row = s
+    if row is None:
+        row = {}
+    target = {
+        "symbol": str(symbol),
+        "alias": str(row.get("name") or symbol),
+        "color": str(row.get("sector_color") or "#2563eb"),
+    }
+    plan = _build_stock_plan(target, by_key, reports_dir, root, float(total_capital), float(weight_pct), market)
+    if not plan:
+        return {"ok": False, "reason": f"未找到 {symbol} 的最新研报或有效价格，无法计算"}
+    return {"ok": True, "plan": plan, "assumptions": _assumptions(float(total_capital))}
+
+
+def _assumptions(total_capital: float) -> Dict[str, Any]:
+    return {
+        "total_capital": float(total_capital),
+        "max_weight_pct": MAX_WEIGHT_PCT,
+        "target_annual_pct": TARGET_ANNUAL_PCT,
+        "t_atr_k": T_ATR_K,
+        "t_position_frac": T_POSITION_FRAC,
+        "cost_rate_pct": round(COST_RATE * 100.0, 2),
+        "cash_yield_pct": CASH_YIELD_PCT,
+        "div_tax_note": DIV_TAX_NOTE,
+    }
+
+
+def build_all_stock_plans(
+    stocks: Sequence[Dict[str, Any]],
+    reports_dir: Path,
+    root: Optional[Path] = None,
+    total_capital: float = DEFAULT_TOTAL,
+    weight_pct: float = MAX_WEIGHT_PCT,
+) -> Dict[str, Any]:
+    """对股票池中每一只 A 股单独生成计算计划（默认每只按总资金 20% 顶格）。"""
+    root = Path(root) if root else Path(reports_dir).parent
+    reports_dir = Path(reports_dir)
+    by_key: Dict[Tuple[str, str], Dict[str, Any]] = {
+        (str(s.get("symbol") or ""), str(s.get("market") or "A")): s for s in stocks
+    }
+    plans: List[Dict[str, Any]] = []
+    failed: List[Dict[str, str]] = []
+    seen = set()
+    for s in stocks:
+        if str(s.get("market") or "A") != "A":
+            continue
+        sym = str(s.get("symbol") or "")
+        if not sym or sym in seen:
+            continue
+        seen.add(sym)
+        target = {
+            "symbol": sym,
+            "alias": str(s.get("name") or sym),
+            "color": str(s.get("sector_color") or "#2563eb"),
+        }
+        try:
+            plan = _build_stock_plan(target, by_key, reports_dir, root, float(total_capital), float(weight_pct), "A")
+        except Exception as exc:  # 单只失败不影响其他股票
+            failed.append({"symbol": sym, "name": str(s.get("name") or ""), "reason": f"{type(exc).__name__}: {exc}"})
+            continue
+        if plan:
+            plan["sector_name"] = s.get("sector_name") or ""
+            plan["sector_id"] = s.get("sector_id") or ""
+            plans.append(plan)
+        else:
+            failed.append({"symbol": sym, "name": str(s.get("name") or ""), "reason": "缺少最新研报或价格"})
+    plans.sort(key=lambda x: (x.get("overall_score") or 0.0), reverse=True)
+    return {
+        "ok": bool(plans),
+        "generated_from": "reports/*_A_*.json + .cache/A_*.json",
+        "assumptions": _assumptions(float(total_capital)),
+        "plans": plans,
+        "failed": failed,
+        "count": len(plans),
+    }
+
+
+if __name__ == "__main__":  # 自检：python -m stock_research.strategies.capital_plan [--symbol 600519 --total 30000000 --weight 20]
+    import argparse
+
+    ap = argparse.ArgumentParser(description="大资金建仓与做T策略（单股通用 / 四只组合）")
+    ap.add_argument("--symbol", help="单股代码；省略则打印四只组合示例")
+    ap.add_argument("--total", type=float, default=DEFAULT_TOTAL, help="总资金（元），默认 3000 万")
+    ap.add_argument("--weight", type=float, default=MAX_WEIGHT_PCT, help="单股仓位 %%（上限 20）")
+    ap.add_argument("--json", action="store_true", help="输出完整 JSON")
+    args = ap.parse_args()
+
+    rd = _default_root()
+    stocks = _load_manifest_stocks(rd)
+    if args.symbol:
+        res = build_single_stock_plan(args.symbol, stocks, rd / "reports", rd, args.total, args.weight)
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2, default=str))
+        elif res.get("ok"):
+            p = res["plan"]
+            print(f"{p['name']} {p['symbol']} 现价 {p['price']} | 预算 {p['budget']:,.0f} 元 → {p['total_lots']} 手 | 年股息 {p['dividend_income']:,.0f} 元")
+            print("  入场区", p["zone_low"], "~", p["zone_high"], "| 止损", p["stop_loss"], f"({p['stop_loss_pct']:+.2f}%)", "| 目标", p["target_price"], f"({p['target_upside_pct']:+.1f}%)")
+            for b in p["batches"]:
+                print("  ", b["name"], b["weight_pct"], b["price"], b["lots"], "手", b["amount"], "元", b["condition"] if not b.get("skipped") else b["condition"])
+            print("  做T:", p["t"])
+            print("  日线统计:", {k: p["t_stats"].get(k) for k in ("t_both_pct", "t_both_per_month", "avg_amp_120", "pullback_probs_20d")})
+        else:
+            print("失败：", res.get("reason"))
+    else:
+        rep = build_capital_plan(stocks, rd / "reports", rd, args.total)
+        print("ok:", rep.get("ok"))
+        if rep.get("ok"):
+            s = rep["summary"]
+            print({k: s[k] for k in ("invested", "cash", "annual_dividend", "annual_dividend_pct_total", "weighted_div_yield", "avg_t_net", "max_stop_loss")})
+            for p in rep["stocks"]:
+                print(p["name"], p["price"], "lots", p["total_lots"], "batches", [(b["name"], b["price"], b["lots"], b["weight_pct"]) for b in p["batches"]])
+                print("  T:", p["t"], "| t_stats:", {k: p["t_stats"].get(k) for k in ("t_both_pct", "t_both_per_month", "avg_amp_120", "pullback_probs_20d")})

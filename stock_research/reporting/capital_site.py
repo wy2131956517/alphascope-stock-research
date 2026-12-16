@@ -507,6 +507,7 @@ def render_capital_page(rep: Dict[str, Any], updated_at: str = "") -> str:
   <div class="cp-h1">🏦 3000 万建仓与做T策略</div>
   <div class="cp-sub">贵州茅台 · 中国海油 · 光大银行 · 邮储银行　｜　单票上限 20%（600 万）　｜　目标年化 10%（300 万）　｜　分红再投资　｜　底仓做T增强</div>
   <p class="cp-lead">这一页回答三件事：<b>怎么建仓</b>（总资金 3000 万，四只各 20% = 600 万，整手算好股数，剩 20% 留现金垫，分 3 批挂条件单等回踩）、<b>什么时候买</b>（日内 14:45 收盘确认 + 20 个交易日节奏 + 历史回踩概率）、<b>什么价位做T</b>（每只给出按 0.4×ATR 算好的正T买/卖价与反T卖/回补价、单次股数与净收益）。底部还有一个参数计算器：改总资金、单只仓位、每月做T次数，金额即时重算。</p>
+  <a class="cp-nm" href="stock_calc.html" style="display:inline-block;margin:2px 0 4px;font-size:12.5px;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:5px 12px;text-decoration:none;">🔍 不只这四只：任意 A 股单股建仓与做T计算器 ›</a>
   <div class="cp-warn">⚠ 关于「确保持有期间不发生亏损」：没有任何策略能绝对保证不亏。本页把它落成四道纪律：<b>分批低吸不追高</b>（等回踩，不一次买满）＋<b>永远留 ≥20% 现金垫</b>（最多只投 80%）＋<b>单票 −4.5% 止损 + 组合回撤熔断</b>＋<b>用股息/现金利息/做T 攒安全垫</b>（中性情景年防守收益约 {_wan(rep['t_scenarios'][1]['defensive'])} 万，足以覆盖一次全部止损的 {_wan(s['max_stop_loss'])} 万）。做不到绝对不亏，但能做到「亏得有限、赚得可拆解」。</div>
   {_kpis(rep)}
   {_calc_panel(rep)}

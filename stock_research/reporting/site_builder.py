@@ -1033,6 +1033,39 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 建仓策略页失败不得阻断门户
         capital_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 单股建仓与做T计算器：任意 A 股单独计算（总资金/仓位/做T次数/动用比例可调，前端即时重算）
+    stock_calc_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies.capital_plan import build_all_stock_plans
+        from .stock_calc_site import render_stock_calc_page
+
+        stock_calc_report = build_all_stock_plans(stocks, reports_dir, cfg.root_dir)
+        (out_root / "stock_calc.html").write_text(
+            render_stock_calc_page(stock_calc_report, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        stock_calc_result = {
+            "ok": bool(stock_calc_report.get("ok")),
+            "count": stock_calc_report.get("count"),
+            "failed": stock_calc_report.get("failed") or [],
+            "assumptions": stock_calc_report.get("assumptions"),
+            "top": [
+                {
+                    "symbol": p.get("symbol"),
+                    "name": p.get("name"),
+                    "price": p.get("price"),
+                    "rating": p.get("rating"),
+                    "total_lots": p.get("total_lots"),
+                    "t_net": (p.get("t") or {}).get("net"),
+                }
+                for p in (stock_calc_report.get("plans") or [])[:5]
+            ],
+        }
+        if not stock_calc_result["ok"]:
+            stock_calc_result["reason"] = stock_calc_report.get("reason") or "股票池为空"
+    except Exception as exc:  # 单股计算页失败不得阻断门户
+        stock_calc_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     # 历史快照：每次构建把当天综合分 + 三视角分写进 docs/history/YYYY-MM-DD.json，
     # 再拿历史档位对最新价格做「事后对账」——这是判断评分有没有用的唯一办法
     history_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
@@ -1162,6 +1195,14 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             "stocks": capital_result.get("stocks") or [],
             "t_scenarios": capital_result.get("t_scenarios") or [],
         },
+        "stock_calc": {
+            "ok": stock_calc_result.get("ok"),
+            "reason": stock_calc_result.get("reason"),
+            "count": stock_calc_result.get("count"),
+            "failed": [f.get("symbol") for f in (stock_calc_result.get("failed") or [])][:20],
+            "assumptions": stock_calc_result.get("assumptions"),
+            "top": stock_calc_result.get("top") or [],
+        },
         "sectors": [
             {
                 "id": s["id"],
@@ -1270,6 +1311,7 @@ def _render_portal_index(
         <a class="go-btn" href="horizons.html">三视角评分 ›</a>
         <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
         <a class="go-btn" href="capital.html">3000万建仓做T ›</a>
+        <a class="go-btn" href="stock_calc.html">单股建仓计算 ›</a>
         <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
