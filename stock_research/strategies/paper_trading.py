@@ -65,6 +65,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "短期博弈 · 5日调仓",
         "horizon": "短线",
         "horizon_label": "短期博弈",
+        "group": "核心量化策略",
         "color": "#dc2626",
         "kind": "factor",
         "rebalance_days": 5,
@@ -82,6 +83,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "短期博弈 · T+1开盘买 / T+2收盘卖",
         "horizon": "短线",
         "horizon_label": "短期博弈",
+        "group": "核心量化策略",
         "color": "#b91c1c",
         "kind": "lhb",
         "rebalance_days": 1,
@@ -100,6 +102,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "短期博弈 · 5日调仓",
         "horizon": "短线",
         "horizon_label": "短期博弈",
+        "group": "核心量化策略",
         "color": "#db2777",
         "kind": "factor",
         "rebalance_days": 5,
@@ -117,6 +120,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "中期波段 · 10日调仓",
         "horizon": "中线",
         "horizon_label": "中期波段",
+        "group": "核心量化策略",
         "color": "#2563eb",
         "kind": "factor",
         "rebalance_days": 10,
@@ -134,6 +138,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "中期波段 · 10日调仓",
         "horizon": "中线",
         "horizon_label": "中期波段",
+        "group": "核心量化策略",
         "color": "#7c3aed",
         "kind": "factor",
         "rebalance_days": 10,
@@ -151,6 +156,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "中期波段 · 10日调仓",
         "horizon": "中线",
         "horizon_label": "中期波段",
+        "group": "核心量化策略",
         "color": "#ea580c",
         "kind": "factor",
         "rebalance_days": 10,
@@ -168,6 +174,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "中期波段 · 10日调仓",
         "horizon": "中线",
         "horizon_label": "中期波段",
+        "group": "核心量化策略",
         "color": "#0891b2",
         "kind": "factor",
         "rebalance_days": 10,
@@ -185,6 +192,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "长期价值 · 20日调仓",
         "horizon": "长线",
         "horizon_label": "长期价值",
+        "group": "核心量化策略",
         "color": "#0f766e",
         "kind": "factor",
         "rebalance_days": 20,
@@ -202,6 +210,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "长期价值 · 20日调仓",
         "horizon": "长线",
         "horizon_label": "长期价值",
+        "group": "核心量化策略",
         "color": "#4338ca",
         "kind": "factor",
         "rebalance_days": 20,
@@ -220,6 +229,7 @@ STRATEGIES: List[Dict[str, Any]] = [
         "tag": "长期价值 · 20日调仓",
         "horizon": "长线",
         "horizon_label": "长期价值",
+        "group": "核心量化策略",
         "color": "#65a30d",
         "kind": "factor",
         "rebalance_days": 20,
@@ -233,6 +243,229 @@ STRATEGIES: List[Dict[str, Any]] = [
         "bias_note": "股息率/ROE/PE 使用当前快照回填历史，存在后视镜偏差；分红或财务字段缺失的股票会被排除。",
     },
 ]
+
+EXTENDED_STRATEGIES: List[Dict[str, Any]] = [
+    # ---- 策略库：价格类 6 套（可历史回测）----
+    {
+        "id": "lib_momentum", "name": "策略库·60日动量", "tag": "价格类 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
+        "color": "#2563eb", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
+        "rule": "按过去 60 个交易日涨幅排序，买最强的 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    {
+        "id": "lib_reversal", "name": "策略库·20日反转", "tag": "价格类 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
+        "color": "#0891b2", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
+        "rule": "按过去 20 个交易日跌幅排序（超跌优先），买超跌最强的 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    {
+        "id": "lib_lowvol", "name": "策略库·60日低波", "tag": "价格类 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
+        "color": "#0f766e", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
+        "rule": "按过去 60 个交易日收益率波动率升序排序，买波动最低的 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    {
+        "id": "lib_breakout", "name": "策略库·20日突破", "tag": "价格类 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
+        "color": "#ea580c", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
+        "rule": "计算收盘价相对过去 20 日最高价的突破强度，买突破最强的 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    {
+        "id": "lib_ma_dev", "name": "策略库·20日均线偏离", "tag": "价格类 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
+        "color": "#7c3aed", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
+        "rule": "按收盘价相对 20 日均线的偏离度排序，买偏离最强的 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    {
+        "id": "lib_combo3", "name": "策略库·三因子组合", "tag": "价格类 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
+        "color": "#9333ea", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
+        "rule": "60 日动量、60 日低波、20 日突破三项等权排名合成，买综合得分最高的 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    # ---- 策略库：财务与事件类 9 套（仅前向）----
+    {
+        "id": "lib_quality_value", "name": "策略库·质量价值", "tag": "财务信号 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·财务与事件",
+        "color": "#4338ca", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "ROE≥12%、0<PE≤20、PB≤3，按 ROE/PE 排名取前 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "过滤条件依赖当前财务快照，缺少历史财务数据库，不能回填历史；只从首次运行日起做真实前向模拟。",
+    },
+    {
+        "id": "lib_graham", "name": "策略库·格雷厄姆", "tag": "财务信号 · 20日调仓",
+        "horizon": "长线", "horizon_label": "长期价值", "group": "策略库·财务与事件",
+        "color": "#4f46e5", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "0<PE×PB≤22.5 的价值筛选，按 PE×PB 从低到高取前 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "依赖当前 PE/PB 快照，仅做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_dividend", "name": "策略库·高股息", "tag": "财务信号 · 20日调仓",
+        "horizon": "长线", "horizon_label": "长期价值", "group": "策略库·财务与事件",
+        "color": "#65a30d", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "股息率≥4% 的股票按股息率从高到低取前 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "依赖当前股息率快照，仅做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_piotroski", "name": "策略库·F分数", "tag": "财务信号 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·财务与事件",
+        "color": "#16a34a", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "Piotroski F 分数≥7，按 F 分数与 ROE 综合得分取前 5 只，单只 20%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "依赖当前财报 F 分数快照，仅做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_oversold", "name": "策略库·超跌反转", "tag": "技术信号 · 5日调仓",
+        "horizon": "短线", "horizon_label": "短期博弈", "group": "策略库·财务与事件",
+        "color": "#be185d", "kind": "factor", "rebalance_days": 5, "stop_loss": 0.08,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "RSI14≤35 且 20 日 BIAS≤-8%，按 BIAS 由低到高取前 5 只，单只 20%，每 5 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
+        "bias_note": "筛选阈值取自当前技术指标快照；价格类指标此后会随行情变化，但本账户只做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_volume_price", "name": "策略库·量价齐升", "tag": "技术信号 · 5日调仓",
+        "horizon": "短线", "horizon_label": "短期博弈", "group": "策略库·财务与事件",
+        "color": "#db2777", "kind": "factor", "rebalance_days": 5, "stop_loss": 0.08,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "5 日量比≥1.8 且 20 日涨幅>0，按量比从高到低取前 5 只，单只 20%，每 5 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
+        "bias_note": "量比使用当前快照字段，只做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_small_cap", "name": "策略库·小市值", "tag": "规模因子 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·财务与事件",
+        "color": "#b45309", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
+        "rule": "ROE>0 且 PE>0，按总市值升序取前 10 只，单只 10%，每 20 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "依赖当前市值/财务快照，仅做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_lhb_chase", "name": "策略库·龙虎榜净买", "tag": "事件信号 · 10日调仓",
+        "horizon": "短线", "horizon_label": "短期博弈", "group": "策略库·财务与事件",
+        "color": "#dc2626", "kind": "factor", "rebalance_days": 10, "stop_loss": 0.08,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "近 15 日龙虎榜上榜次数>0 且净买入额>0，按净买入额从高到低取前 5 只，单只 20%，每 10 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
+        "bias_note": "龙虎榜字段为当前快照，只做前向模拟，不回填历史。",
+    },
+    {
+        "id": "lib_sector_rotation", "name": "策略库·板块轮动", "tag": "板块信号 · 10日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·财务与事件",
+        "color": "#0d9488", "kind": "factor", "rebalance_days": 10, "stop_loss": 0.10,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "按 60 日板块平均涨幅选出最强板块，在板块内按综合评分取前 5 只，单只 20%，每 10 个交易日调仓。",
+        "regime_rule": "按策略库原版规则，不做大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "板块内综合评分为当前研报快照，仅做前向模拟，不回填历史。",
+    },
+    # ---- 三视角评分 3 套（仅前向）----
+    {
+        "id": "hz_short", "name": "三视角·短期评分", "tag": "三视角评分 · 10日调仓",
+        "horizon": "短线", "horizon_label": "短期博弈", "group": "三视角评分",
+        "color": "#ef4444", "kind": "factor", "rebalance_days": 10, "stop_loss": 0.08,
+        "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
+        "rule": "取三视角短期评分最高且为 A 级的前 10 只，等权（单只 10%），每 10 个交易日调仓。",
+        "regime_rule": "不叠加大盘择时，直接跟踪评分榜。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
+        "bias_note": "三视角评分为当前快照且由同一套模型生成，未通过显著性检验；只能做前向观察，不能回填历史证明有效。",
+    },
+    {
+        "id": "hz_mid", "name": "三视角·中期评分", "tag": "三视角评分 · 20日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "三视角评分",
+        "color": "#f59e0b", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
+        "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
+        "rule": "取三视角中期评分最高且为 A 级的前 10 只，等权（单只 10%），每 20 个交易日调仓。",
+        "regime_rule": "不叠加大盘择时，直接跟踪评分榜。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "三视角评分为当前快照，只做前向观察，不回填历史。",
+    },
+    {
+        "id": "hz_long", "name": "三视角·长期评分", "tag": "三视角评分 · 20日调仓",
+        "horizon": "长线", "horizon_label": "长期价值", "group": "三视角评分",
+        "color": "#10b981", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.12,
+        "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
+        "rule": "取三视角长期评分最高且为 A 级的前 10 只，等权（单只 10%），每 20 个交易日调仓。",
+        "regime_rule": "不叠加大盘择时，直接跟踪评分榜。",
+        "stop_rule": "持仓收盘价跌破成本价 12% → 次日开盘卖出。",
+        "bias_note": "三视角评分为当前快照，只做前向观察，不回填历史。",
+    },
+    # ---- 因子验证三方案（仅前向）----
+    {
+        "id": "opt_return_top10", "name": "安全度·收益Top10", "tag": "收益优先 · 60日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "因子验证三方案",
+        "color": "#7c3aed", "kind": "factor", "rebalance_days": 60, "stop_loss": 0.10,
+        "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
+        "rule": "财务安全度最高的前 10 只等权（单只 10%），每 60 个交易日调仓，对应收益优先方案。",
+        "regime_rule": "不叠加大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "财务安全度来自当前研报快照，无历史快照；只做前向验证，不能回填历史。",
+    },
+    {
+        "id": "opt_win_top20", "name": "安全度·胜率Top20", "tag": "胜率优先 · 60日调仓",
+        "horizon": "中期", "horizon_label": "中期波段", "group": "因子验证三方案",
+        "color": "#6d28d9", "kind": "factor", "rebalance_days": 60, "stop_loss": 0.10,
+        "slots_normal": 20, "slots_weak": 20, "bench_ma": "", "weight": 0.05, "history": False,
+        "rule": "财务安全度最高的前 20 只等权（单只 5%），每 60 个交易日调仓，对应胜率优先方案。",
+        "regime_rule": "不叠加大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "财务安全度来自当前研报快照，只做前向验证，不回填历史。",
+    },
+    {
+        "id": "opt_long_top30", "name": "安全度·长期Top30", "tag": "长期稳健 · 120日调仓",
+        "horizon": "长线", "horizon_label": "长期价值", "group": "因子验证三方案",
+        "color": "#5b21b6", "kind": "factor", "rebalance_days": 120, "stop_loss": 0.12,
+        "slots_normal": 30, "slots_weak": 30, "bench_ma": "", "weight": 1.0 / 30.0, "history": False,
+        "rule": "财务安全度最高的前 30 只等权（单只约 3.3%），每 120 个交易日调仓，对应长期方案。",
+        "regime_rule": "不叠加大盘择时。",
+        "stop_rule": "持仓收盘价跌破成本价 12% → 次日开盘卖出。",
+        "bias_note": "财务安全度来自当前研报快照，只做前向验证，不回填历史。",
+    },
+    # ---- 固定大资金方案（仅前向）----
+    {
+        "id": "capital_3000w", "name": "3000万四股组合", "tag": "固定四股 · 20日再平衡",
+        "horizon": "长线", "horizon_label": "长期价值", "group": "固定大资金方案",
+        "color": "#b45309", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.045,
+        "slots_normal": 4, "slots_weak": 4, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "贵州茅台、中国海油、光大银行、邮储银行四只标的，单只上限 20%（合计 80%），保留 20% 现金；每 20 个交易日再平衡，单只收盘跌破成本 4.5% 止损。",
+        "regime_rule": "不按指数择时，按固定四股规则执行。",
+        "stop_rule": "持仓收盘价跌破成本价 4.5% → 次日开盘卖出。",
+        "bias_note": "简化前向版本：按次日开盘等权买入四只标的，不做盘中做T、不逐日复刻分批建仓与分红再投资；不能据此认为不会亏损。",
+    },
+]
+STRATEGIES = STRATEGIES + EXTENDED_STRATEGIES
 
 GITHUB_REFERENCES = [
     {
@@ -263,6 +496,8 @@ ASSUMPTIONS = [
     "成本按佣金万 2.5（单笔最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5 计算，全部从虚拟账户扣除。",
     "一字涨停买不到、一字跌停卖不出、停牌或缺少开盘价的订单当日自动放弃；涨停/跌停用开盘价相对前收盘判断；龙虎榜买入额外要求 T+1 开盘涨幅在 0~5% 区间。",
     "价量类策略只使用截至当日可得的价量数据；行研精选、红利价值使用当前研报/财务快照，龙虎榜使用历史战绩席位筛选，均存在后视镜/幸存者偏差，已在对应策略卡片单独标注。",
+    "当前全量模拟盘覆盖 32 套可执行规则：核心量化 10 套 + 策略库价格类 6 套 + 策略库财务与事件 9 套 + 三视角评分 3 套 + 财务安全度三方案 3 套 + 3000万四股组合 1 套，每套独立 100 万元虚拟账户，按同一交易日历自动推进。",
+    "其中 16 套有同一口径的历史回测，另外 16 套依赖当前财务/评分快照（或固定组合），缺少历史快照，严禁回填历史，只从首次运行日起做前向模拟并在页面标注“仅前向”。",
     "前向模拟盘从首次运行日（2026-12-16）收盘建立首批信号，后续新增策略会在新增当日收盘生成下一交易日指令，不影响原有策略账户；历史回测不代表未来收益。",
 ]
 
@@ -351,8 +586,37 @@ def _num_or_none(v: Any) -> Optional[float]:
         return None
 
 
+def _report_extras(root: Path, code: str, report_file: Any) -> Tuple[Optional[float], Optional[float]]:
+    """从最新研报 JSON 读取财务安全度与 Piotroski F 分数；缺失返回 None。"""
+    roots = [Path(root) / "reports", Path(root) / "docs" / "reports"]
+    p: Optional[Path] = None
+    fname = str(report_file).replace(".html", ".json") if report_file else ""
+    if fname:
+        for d in roots:
+            cand = d / fname
+            if cand.exists():
+                p = cand
+                break
+    if p is None:
+        for d in roots:
+            matches = sorted(d.glob(f"{code}_A_*.json")) if d.exists() else []
+            if matches:
+                p = matches[-1]
+                break
+    if p is None:
+        return None, None
+    doc = _load_json(p, {}) or {}
+    safety = None
+    if isinstance(doc.get("pillar_scores"), dict):
+        safety = _num_or_none((doc.get("pillar_scores") or {}).get("财务安全度"))
+    f_score = None
+    if isinstance(doc.get("fundamental"), dict):
+        f_score = _num_or_none((doc.get("fundamental") or {}).get("piotroski_f_score"))
+    return safety, f_score
+
+
 def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
-    """读取 docs/manifest.json 的 A 股池，剔除 ST / 退市整理股，并保留行研/红利字段。"""
+    """读取 docs/manifest.json 的 A 股池，剔除 ST / 退市整理股，并保留行研/红利/评分字段。"""
     manifest = _load_json(Path(root) / "docs" / "manifest.json", {}) or {}
     out: Dict[str, Dict[str, Any]] = {}
     for s in manifest.get("stocks") or []:
@@ -377,10 +641,12 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
         div_y = _num_or_none(s.get("dividend_yield_pct"))
         roe = _num_or_none(s.get("roe_pct"))
         pe = _num_or_none(s.get("pe_ttm"))
+        pb = _num_or_none(s.get("pb"))
         dividend_score = None
         if div_y is not None and roe is not None and pe is not None and div_y >= 2.0 and roe >= 8.0 and 0 < pe < 30:
             dividend_score = round(div_y * 0.5 + roe * 0.3 + (100.0 / pe) * 0.2, 2)
         rating = str(s.get("rating") or "")
+        safety_score, f_score = _report_extras(Path(root), code, s.get("report_file"))
         out[code] = {
             "code": code,
             "name": name,
@@ -388,15 +654,28 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
             "industry": str(s.get("industry") or ""),
             "report_href": str(s.get("report_href") or ""),
             "score": overall,
+            "overall_score": overall,
             "rating": rating,
             "h_short_score": hs_score,
             "h_mid_score": hm_score,
             "h_long_score": hl_score,
+            "h_short_grade": str(hs.get("grade") or "") if isinstance(hs, dict) else "",
+            "h_mid_grade": str(hm.get("grade") or "") if isinstance(hm, dict) else "",
+            "h_long_grade": str(hl.get("grade") or "") if isinstance(hl, dict) else "",
             "research_score": research_score,
             "research_eligible": bool(research_score is not None and rating in ("强烈推荐", "建议买入", "逢低关注")),
             "dividend_yield_pct": div_y,
             "roe_pct": roe,
             "pe_ttm": pe,
+            "pb": pb,
+            "rsi14": _num_or_none(s.get("rsi14")),
+            "bias20_pct": _num_or_none(s.get("bias20_pct")),
+            "volume_ratio_5d": _num_or_none(s.get("volume_ratio_5d")),
+            "market_cap_yi": _num_or_none(s.get("market_cap_yi")),
+            "lhb_times_15d": _num_or_none(s.get("lhb_times_15d")),
+            "lhb_net_buy_yi": _num_or_none(s.get("lhb_net_buy_yi")),
+            "safety_score": safety_score,
+            "f_score": f_score,
             "dividend_score": dividend_score,
             "dividend_eligible": bool(dividend_score is not None),
         }
@@ -869,10 +1148,110 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
         mom = _clean_num(ctx.mom60.iloc[i].reindex(codes))
         in_pool = pd.Series([c in ctx.dividend_pool for c in codes], index=codes)
         mask = valid & score.notna() & in_pool & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 61)
+    elif sid == "lib_sector_rotation":
+        mom60 = _clean_num(ctx.mom60.iloc[i].reindex(codes))
+        sectors = pd.Series([ctx.sector_map.get(c, "未分类") for c in codes], index=codes, dtype=object)
+        tmp = pd.DataFrame({"sector": sectors.values, "mom": mom60.values, "valid": valid.values}, index=codes)
+        tmp = tmp[tmp["valid"] & tmp["mom"].notna()]
+        if tmp.empty:
+            return empty, slots, bench_ok
+        sec_mom = tmp.groupby("sector")["mom"].mean()
+        top_sec = str(sec_mom.idxmax())
+        score = _clean_num(pd.Series([ctx.universe.get(c, {}).get("overall_score") for c in codes], index=codes, dtype=float))
+        in_sec = sectors == top_sec
+        mask = valid & in_sec & score.notna()
+    elif sid == "lib_momentum":
+        score = _clean_num(ctx.mom60.iloc[i].reindex(codes))
+        mask = valid & score.notna()
+    elif sid == "lib_reversal":
+        mom20 = _clean_num(ctx.mom20.iloc[i].reindex(codes))
+        score = -mom20
+        mask = valid & mom20.notna()
+    elif sid == "lib_lowvol":
+        vol60 = _clean_num(ctx.vol60.iloc[i].reindex(codes))
+        score = -vol60
+        mask = valid & vol60.notna()
+    elif sid == "lib_breakout":
+        brk = _clean_num(ctx.breakout20.iloc[i].reindex(codes))
+        score = brk
+        mask = valid & brk.notna()
+    elif sid == "lib_ma_dev":
+        ma20 = _clean_num(ctx.ma20.iloc[i].reindex(codes))
+        score = close_i / ma20 - 1.0
+        mask = valid & ma20.notna() & score.notna()
+    elif sid == "lib_combo3":
+        mom = _clean_num(ctx.mom60.iloc[i].reindex(codes))
+        vol60 = _clean_num(ctx.vol60.iloc[i].reindex(codes))
+        brk = _clean_num(ctx.breakout20.iloc[i].reindex(codes))
+        score = mom.rank(pct=True) + (-vol60).rank(pct=True) + brk.rank(pct=True)
+        mask = valid & mom.notna() & vol60.notna() & brk.notna()
+    elif sid in (
+        "lib_quality_value", "lib_graham", "lib_dividend", "lib_piotroski",
+        "lib_oversold", "lib_volume_price", "lib_small_cap", "lib_lhb_chase",
+        "hz_short", "hz_mid", "hz_long",
+        "opt_return_top10", "opt_win_top20", "opt_long_top30",
+        "capital_3000w",
+    ):
+        def _u(field: str) -> pd.Series:
+            return _clean_num(pd.Series([ctx.universe.get(c, {}).get(field) for c in codes], index=codes, dtype=float))
+
+        if sid == "lib_quality_value":
+            roe, pe, pb = _u("roe_pct"), _u("pe_ttm"), _u("pb")
+            score = roe / pe
+            mask = valid & roe.notna() & pe.notna() & pb.notna() & (roe >= 12.0) & (pe > 0) & (pe <= 20.0) & (pb > 0) & (pb <= 3.0)
+        elif sid == "lib_graham":
+            pe, pb = _u("pe_ttm"), _u("pb")
+            g = pe * pb
+            score = -g
+            mask = valid & pe.notna() & pb.notna() & (pe > 0) & (pb > 0) & (g > 0) & (g <= 22.5)
+        elif sid == "lib_dividend":
+            dy = _u("dividend_yield_pct")
+            score = dy
+            mask = valid & dy.notna() & (dy >= 4.0)
+        elif sid == "lib_piotroski":
+            f, roe = _u("f_score"), _u("roe_pct")
+            score = f + roe.fillna(0.0) * 0.01
+            mask = valid & f.notna() & (f >= 7.0)
+        elif sid == "lib_oversold":
+            rsi, bias = _u("rsi14"), _u("bias20_pct")
+            score = -bias
+            mask = valid & rsi.notna() & bias.notna() & (rsi <= 35.0) & (bias <= -8.0)
+        elif sid == "lib_volume_price":
+            vr = _u("volume_ratio_5d")
+            mom20 = _clean_num(ctx.mom20.iloc[i].reindex(codes))
+            score = vr
+            mask = valid & vr.notna() & (vr >= 1.8) & mom20.notna() & (mom20 > 0)
+        elif sid == "lib_small_cap":
+            roe, pe, cap = _u("roe_pct"), _u("pe_ttm"), _u("market_cap_yi")
+            score = -cap
+            mask = valid & roe.notna() & pe.notna() & cap.notna() & (roe > 0) & (pe > 0) & (cap > 0)
+        elif sid == "lib_lhb_chase":
+            times, netbuy = _u("lhb_times_15d"), _u("lhb_net_buy_yi")
+            score = netbuy
+            mask = valid & times.notna() & netbuy.notna() & (times > 0) & (netbuy > 0)
+        elif sid == "hz_short":
+            score = _u("h_short_score")
+            grade = pd.Series([str(ctx.universe.get(c, {}).get("h_short_grade") or "") for c in codes], index=codes, dtype=object)
+            mask = valid & score.notna() & (grade == "A")
+        elif sid == "hz_mid":
+            score = _u("h_mid_score")
+            grade = pd.Series([str(ctx.universe.get(c, {}).get("h_mid_grade") or "") for c in codes], index=codes, dtype=object)
+            mask = valid & score.notna() & (grade == "A")
+        elif sid == "hz_long":
+            score = _u("h_long_score")
+            grade = pd.Series([str(ctx.universe.get(c, {}).get("h_long_grade") or "") for c in codes], index=codes, dtype=object)
+            mask = valid & score.notna() & (grade == "A")
+        elif sid in ("opt_return_top10", "opt_win_top20", "opt_long_top30"):
+            score = _u("safety_score")
+            mask = valid & score.notna()
+        else:  # capital_3000w
+            score = _u("safety_score")
+            codes4 = set(getattr(ctx, "capital_codes", []) or [])
+            mask = valid & pd.Series([c in codes4 for c in codes], index=codes)
     else:
         return empty, slots, bench_ok
 
-    df = pd.DataFrame({"code": codes, "score": score.values, "close": close_i.values})
+    df = pd.DataFrame({"code": codes, "score": pd.Series(score, index=codes).values, "close": close_i.values})
     df = df[mask.fillna(False).values & df["score"].notna()].copy()
     df = df.sort_values(["score", "code"], ascending=[False, True])
     return df, slots, bench_ok
@@ -893,6 +1272,16 @@ def _mark_equity(ctx: MarketContext, account: Dict[str, Any], i: int) -> float:
     return total
 
 
+def _asset_weight(strategy: Dict[str, Any]) -> float:
+    try:
+        w = float(strategy.get("weight") or MAX_WEIGHT)
+    except Exception:
+        w = MAX_WEIGHT
+    if w <= 0:
+        w = MAX_WEIGHT
+    return min(w, MAX_WEIGHT)
+
+
 def make_orders(
     ctx: MarketContext,
     account: Dict[str, Any],
@@ -910,7 +1299,7 @@ def make_orders(
     for code, pos in positions.items():
         px = ctx.close_at(i, code)
         cost = _safe_float(pos.get("cost_price"), 0.0)
-        if px > 0 and cost > 0 and px <= cost * (1.0 - stop_ratio):
+        if px > 0 and cost > 0 and stop_ratio > 0 and px <= cost * (1.0 - stop_ratio):
             stops[code] = f"止损：收盘 {px:.2f} 跌破成本 {cost:.2f} 的 -{stop_ratio * 100:.0f}%"
 
     orders: List[Dict[str, Any]] = []
@@ -976,7 +1365,7 @@ def make_orders(
                 "side": "BUY",
                 "code": code,
                 "name": meta.get("name") or code,
-                "amount": _r(equity * MAX_WEIGHT, 2),
+                "amount": _r(equity * _asset_weight(strategy), 2),
                 "reason": f"定期调仓买入（策略排名前 {slots}）",
                 "signal_date": date,
                 "score": score_map.get(code),
@@ -1513,6 +1902,16 @@ def update_live_state(
         state["created_date"] = state.get("created_date") or latest_date
         return state
     if last_i >= latest_i:
+        # 同日重跑时，若新账户尚未成交且无委托（例如修复字段后重建），刷新首批信号
+        for st in STRATEGIES:
+            acc = strategies_state.get(st["id"])
+            if not isinstance(acc, dict):
+                continue
+            if not acc.get("trades") and not acc.get("positions") and str(acc.get("created_date") or "") == latest_date:
+                if str(st.get("kind") or "factor") == "lhb":
+                    acc["pending_orders"] = make_lhb_orders(ctx, acc, latest_i, ctx.universe)
+                else:
+                    acc["pending_orders"] = make_orders(ctx, acc, st, latest_i, ctx.universe, rebalance=True)
         return state
 
     for st in STRATEGIES:
@@ -1631,6 +2030,13 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
             raise RuntimeError("A 股池为空")
         lhb_doc = load_lhb_signals(root)
         ctx = MarketContext(data, universe, meta, lhb_signals=lhb_doc)
+        manifest_doc = _load_json(Path(root) / "docs" / "manifest.json", {}) or {}
+        cap_stocks = (manifest_doc.get("capital_plan") or {}).get("stocks") or []
+        ctx.capital_codes = [
+            str(s.get("symbol") or "").zfill(6)
+            for s in cap_stocks
+            if str(s.get("symbol") or "").isdigit() and len(str(s.get("symbol") or "")) == 6
+        ] or ["600519", "600938", "601818", "601658"]
         latest_i = ctx.latest_index()
         latest_date = ctx.dates[latest_i]
         start_i = next((i for i, d in enumerate(ctx.dates) if d >= HISTORY_START), latest_i)
@@ -1641,7 +2047,10 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
 
         hist_results: Dict[str, Any] = {}
         for st in STRATEGIES:
-            hist_results[st["id"]] = simulate_history(ctx, st)
+            if st.get("history", True):
+                hist_results[st["id"]] = simulate_history(ctx, st)
+            else:
+                hist_results[st["id"]] = None
 
         state_path = _state_path(root)
         state = _load_json(state_path, {}) or {}
@@ -1657,6 +2066,26 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
             hr = hist_results[sid]
             acc = (state.get("strategies") or {}).get(sid) or _new_live_strategy()
             live = _live_view(ctx, st, acc, latest_i, universe)
+            history_available = hr is not None
+            if history_available:
+                history_payload: Dict[str, Any] = {
+                    "available": True,
+                    "metrics": hr["metrics"],
+                    "equity": hr["equity"],
+                    "monthly": hr["monthly"],
+                    "recent_trades": hr["recent_trades"],
+                    "trade_count": hr["trade_count"],
+                }
+            else:
+                history_payload = {
+                    "available": False,
+                    "metrics": {},
+                    "equity": [],
+                    "monthly": [],
+                    "recent_trades": [],
+                    "trade_count": 0,
+                    "note": "依赖当前快照/评分，仅从首次运行日起做前向模拟，不回填历史。",
+                }
             strategies_out.append(
                 {
                     "id": sid,
@@ -1664,6 +2093,7 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                     "tag": st["tag"],
                     "horizon": st["horizon"],
                     "horizon_label": st.get("horizon_label") or st["horizon"],
+                    "group": st.get("group") or st.get("horizon_label") or st["horizon"],
                     "color": st["color"],
                     "kind": st.get("kind") or "factor",
                     "rule": st["rule"],
@@ -1672,14 +2102,11 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                     "bias_note": st.get("bias_note") or "",
                     "rebalance_days": st["rebalance_days"],
                     "stop_loss": st["stop_loss"],
+                    "weight": _asset_weight(st),
                     "top_n": st["slots_normal"],
-                    "history": {
-                        "metrics": hr["metrics"],
-                        "equity": hr["equity"],
-                        "monthly": hr["monthly"],
-                        "recent_trades": hr["recent_trades"],
-                        "trade_count": hr["trade_count"],
-                    },
+                    "history_available": history_available,
+                    "forward_only": not history_available,
+                    "history": history_payload,
                     "live": live,
                 }
             )
@@ -1728,6 +2155,8 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                 "equity": round(total_live, 2),
                 "total_ret": round((total_live / (INITIAL_CAPITAL * len(STRATEGIES)) - 1.0) * 100.0, 2),
                 "strategy_count": len(STRATEGIES),
+                "history_backtest_count": sum(1 for s in strategies_out if s.get("history_available")),
+                "forward_only_count": sum(1 for s in strategies_out if s.get("forward_only")),
                 "created_date": state.get("created_date"),
                 "last_update_date": state.get("last_update_date"),
                 "pending_orders": sum(len(s["live"].get("pending_orders") or []) for s in strategies_out),
@@ -1766,8 +2195,11 @@ def paper_manifest_summary(rep: Dict[str, Any]) -> Dict[str, Any]:
                 "id": s.get("id"),
                 "name": s.get("name"),
                 "tag": s.get("tag"),
+                "group": s.get("group"),
                 "horizon": s.get("horizon_label") or s.get("horizon"),
-                "history": s.get("history", {}).get("metrics") or {},
+                "history_available": bool(s.get("history_available")),
+                "forward_only": bool(s.get("forward_only")),
+                "history": (s.get("history") or {}).get("metrics") or {},
                 "live": {
                     "equity": (s.get("live") or {}).get("equity"),
                     "total_ret": (s.get("live") or {}).get("total_ret"),

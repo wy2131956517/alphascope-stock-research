@@ -1154,7 +1154,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 龙虎榜页失败不得阻断门户
         lhb_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
-    # 量化模拟盘：十套规则公开的 A 股策略，各 100 万虚拟资金；历史回测 + 前向模拟盘 + 次日委托
+    # 量化模拟盘：32 套可执行策略各 100 万虚拟资金；16 套历史回测 + 16 套仅前向 + 次日委托
     paper_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
         from ..strategies.paper_trading import build_paper_report, paper_manifest_summary, write_paper_snapshot
@@ -1449,7 +1449,7 @@ def _render_portal_index(
         ]),
         ("管组合", "💼", [
             ("capital.html", "3000万组合方案", "四股组合建仓、做T、分红再投资与逐年路径模拟。"),
-            ("paper.html", "量化模拟盘", "用虚拟资金自动跟踪量化策略，看每日买卖指令和净值。"),
+            ("paper.html", "量化模拟盘", "32 套策略同时跑虚拟盘：核心量化 + 策略库 + 三视角评分 + 安全度方案 + 四股组合。"),
         ]),
     ]
     more_tools = [
