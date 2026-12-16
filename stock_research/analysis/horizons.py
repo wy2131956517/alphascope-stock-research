@@ -789,7 +789,8 @@ def _annual_roe_series(rep: Dict[str, Any]) -> List[float]:
     out: List[float] = []
     for x in fp:
         per = str(x.get("period") or "")
-        if "年报" in per and "中报" not in per and "季报" not in per:
+        is_annual = ("年报" in per and "中报" not in per and "季报" not in per) or bool(re.match(r"^FY\d{4}$", per))
+        if is_annual:
             v = _num(x.get("roe_pct"))
             if v is not None:
                 out.append(v)
