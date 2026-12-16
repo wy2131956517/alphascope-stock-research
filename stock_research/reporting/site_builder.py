@@ -710,6 +710,21 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception:
         pass
 
+    # 商誉占比补丁：A 股取东财合并资产负债表 GOODWILL ÷ 归母净资产，供长期价值「生意质量」使用
+    try:
+        from ..providers.goodwill_bridge import fetch_goodwill_map
+
+        a_syms = [str(s["symbol"]) for s in stocks if s.get("market") == "A"]
+        if a_syms:
+            gw_map = fetch_goodwill_map(cfg, a_syms)
+            for s in stocks:
+                if s.get("market") == "A":
+                    v = gw_map.get(str(s.get("symbol")))
+                    if v is not None:
+                        s["goodwill_ratio_pct"] = v
+    except Exception:
+        pass
+
     # A+H 双口径：还原公司整体市值与 PE/PB，并计算 A/H 溢价
     try:
         dual_info = enrich_items(stocks, sibling_key_map, cfg)

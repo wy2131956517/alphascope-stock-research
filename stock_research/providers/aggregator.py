@@ -26,6 +26,7 @@ from .eastmoney import EastmoneyProvider
 from .optional_apis import fetch_finnhub_news
 from .resolver import TickerResolver
 from .tencent import TencentProvider
+from .valuation_bridge import fetch_valuation_history_baidu
 from .yahoo import YahooProvider
 
 
@@ -229,6 +230,12 @@ class DataAggregator:
         bench_name, bench_recs = res["bench"] or ("沪深300", [])
         yf_res = res["yf"] or {}
         val_hist = res["bs"]
+        if val_hist is None:
+            # Baostock 缺序列（超时/停服）时用百度股市通兜底
+            try:
+                val_hist = fetch_valuation_history_baidu(ticker, self.cfg, years=val_years)
+            except Exception:
+                val_hist = None
 
         # 行情降级与融合（东财主源 -> 腾讯备用 -> Yahoo补充机构预期与FCF）
         quote = em_quote
@@ -281,7 +288,8 @@ class DataAggregator:
             sources["broker_reports"] = f"东方财富券商研报({len(broker_reports)}篇)"
 
         if val_hist:
-            sources["valuation_history"] = f"Baostock({val_hist.years}年/{val_hist.sample_days}日)"
+            _src_tag = "Baostock" if res["bs"] is not None else "百度股市通(兜底)"
+            sources["valuation_history"] = f"{_src_tag}({val_hist.years}年/{val_hist.sample_days}日)"
         else:
             warnings.append("未能拉取 Baostock 多年历史PE/PB序列（超时或暂不可用），已自动使用多模型交叉估值。")
 
@@ -331,6 +339,8 @@ class DataAggregator:
                 "em_fin": lambda: self.eastmoney.fetch_financials_global(ticker, 8),
                 "bench": lambda: self._get_benchmark(ticker.market),
                 "fh": lambda: fetch_finnhub_news(self.cfg, ticker, 6),
+                # 港/美股的 PE/PB 三年历史分位（原来只有 A 股有，港美为空）
+                "valh": lambda: fetch_valuation_history_baidu(ticker, self.cfg, years=3),
             },
             timeout=max(self.cfg.timeout + 6, 18),
         )
@@ -340,6 +350,9 @@ class DataAggregator:
         em_fin_list, em_fin_ex = res["em_fin"] if isinstance(res.get("em_fin"), tuple) else ([], {})
         bench_name, bench_recs = res["bench"] or ("", [])
         fh_news = res["fh"] or []
+        val_hist = res.get("valh")
+        if val_hist:
+            sources["valuation_history"] = f"百度股市通({val_hist.years}年/{val_hist.sample_days}日)"
 
         # Yahoo 为港/美股深度基本面主源，东方财富 F10 / 腾讯作为国内高速高可用主备补充
         yf_q: Optional[QuoteData] = yf_res.get("quote")
@@ -407,7 +420,7 @@ class DataAggregator:
             kline_records=kline,
             financials=financials,
             capital_flows=[],
-            valuation_history=None,
+            valuation_history=val_hist,
             news=news[:12],
             announcements=[],
             broker_reports=[],

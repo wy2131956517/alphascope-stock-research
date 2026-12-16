@@ -413,16 +413,29 @@ class EastmoneyProvider:
         """拉取 A股近 N 日主力/超大单/大单资金流向。"""
         if ticker.market != "A":
             return []
-        payload = self._get_json(
-            "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get",
-            {
-                "secid": ticker.eastmoney_secid,
-                "lmt": str(limit),
-                "klt": "101",
-                "fields1": "f1,f2,f3,f7",
-                "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63",
-            },
-        )
+        params = {
+            "secid": ticker.eastmoney_secid,
+            "lmt": str(limit),
+            "klt": "101",
+            "fields1": "f1,f2,f3,f7",
+            "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63",
+        }
+        # push2his 的主资金接口：https 域在高并发下经常直接断连（81 只 A 股只成功约四成），
+        # 同路径的 http 域实测稳定（15/15，数据一致）。按 https → http 双镜像依次重试，每个镜像试 2 次。
+        payload = None
+        for host in ("https://push2his.eastmoney.com", "http://push2his.eastmoney.com"):
+            for attempt in range(2):
+                try:
+                    resp = requests.get(host + "/api/qt/stock/fflow/daykline/get", params=params, headers=self.headers, timeout=self.timeout)
+                    if resp.status_code == 200:
+                        payload = resp.json()
+                        if ((payload or {}).get("data") or {}).get("klines"):
+                            break
+                except Exception:
+                    payload = None
+                time.sleep(0.2)
+            if ((payload or {}).get("data") or {}).get("klines"):
+                break
         klines = ((payload or {}).get("data") or {}).get("klines") or []
         flows: List[CapitalFlowItem] = []
         for line in klines:

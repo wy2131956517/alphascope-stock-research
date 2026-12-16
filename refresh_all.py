@@ -82,6 +82,7 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--no-cache", action="store_true", help="忽略缓存，强制重新取数")
     ap.add_argument("--only", default="", help="只刷某个市场：A / HK / US")
+    ap.add_argument("--symbols", default="", help="只刷指定代码，逗号分隔，如 000063,600519")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--push", action="store_true")
     ap.add_argument("--skip-build", action="store_true", help="只重跑研报，不重建站点")
@@ -92,6 +93,9 @@ def main() -> int:
         print("未找到 docs/manifest.json 或其中没有股票池，退出。")
         return 2
     print(f"[刷新] 门户全池 {len(pool)} 只，开始解析标的…", flush=True)
+    if args.symbols:
+        want = {s.strip() for s in args.symbols.split(",") if s.strip()}
+        pool = [r for r in pool if r["symbol"] in want]
     tickers, skipped = _resolve_pool(pool, args.only, args.limit)
     print(f"[刷新] 解析成功 {len(tickers)} 只，跳过 {len(skipped)} 只" + (f"：{skipped[:6]}" if skipped else ""), flush=True)
 

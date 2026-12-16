@@ -101,7 +101,7 @@ RULES: list[dict] = [
         "id": "openai-token",
         "level": "error",
         "desc": "sk- 型 API 密钥",
-        "pattern": re.compile(r"\bsk" + r"-[A-Za-z0-9_\-]{20,}"),
+        "pattern": re.compile(r"\bsk-(?:proj-|ant-api\d+-)?[A-Za-z0-9_]{20,}"),
         "group": 0,
         "hint": "撤销密钥，改用 .env（已在 .gitignore）",
     },

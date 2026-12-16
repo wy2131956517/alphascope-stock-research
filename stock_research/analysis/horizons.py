@@ -783,6 +783,60 @@ def score_mid_term(item: Dict[str, Any], rep: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------- 长期价值
 
 
+def _annual_roe_series(rep: Dict[str, Any]) -> List[float]:
+    """从研报的财务多期数据里挑出年报口径的 ROE 序列（用于看稳定性，不是只看最新一期）。"""
+    fp = rep.get("financial_periods") or []
+    out: List[float] = []
+    for x in fp:
+        per = str(x.get("period") or "")
+        if "年报" in per and "中报" not in per and "季报" not in per:
+            v = _num(x.get("roe_pct"))
+            if v is not None:
+                out.append(v)
+    return out
+
+
+def _long_quality_extra(item: Dict[str, Any], rep: Dict[str, Any]) -> Tuple[float, List[str]]:
+    """长期「生意质量」的附加扣分项：ROE 年度稳定性、商誉占净资产、近半年高管增减持。"""
+    delta = 0.0
+    tags: List[str] = []
+
+    roes = _annual_roe_series(rep)
+    if len(roes) >= 3:
+        mean = sum(roes) / len(roes)
+        std = (sum((x - mean) ** 2 for x in roes) / len(roes)) ** 0.5
+        if std <= 2.5:
+            delta += 6
+            tags.append("ROE稳")
+        elif std <= 5:
+            delta += 2
+        elif std > 10:
+            delta -= 6
+            tags.append("ROE波动大")
+        else:
+            delta -= 2
+
+    gw = _num(item.get("goodwill_ratio_pct"))
+    if gw is not None:
+        if gw >= 30:
+            delta -= 8
+            tags.append("商誉占比高")
+        elif gw >= 15:
+            delta -= 3
+            tags.append("商誉偏高")
+
+    ex = ((rep.get("sentiment_flow") or {}).get("extras")) or {}
+    ins = _num(ex.get("insider_180d_net_pct"))
+    if ins is not None:
+        if ins <= -1:
+            delta -= 5
+            tags.append("近半年净减持")
+        elif ins >= 1:
+            delta += 3
+            tags.append("近半年净增持")
+    return delta, tags
+
+
 def _long_quality(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
     fd = rep.get("fundamental") or {}
     roe = _num(item.get("roe_pct"))
@@ -834,6 +888,8 @@ def _long_quality(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
             s -= 10
     qg = _s(fd.get("quality_grade"))
     s += {"A+": 10, "A": 6, "B+": 3, "B": 0, "C": -6, "D": -15}.get(qg, 0)
+    extra_delta, _extra_tags = _long_quality_extra(item, rep)
+    s += extra_delta
     return _clip(s)
 
 
@@ -1046,7 +1102,21 @@ def _long_view(item: Dict[str, Any], rep: Dict[str, Any], score: float) -> Tuple
     if rl == "高风险":
         neg.append("风险等级：高风险")
         tags.append("高风险")
-    return _view(pos, neg, score, hi=64.0, lo=50.0), tags[:4]
+    # 附加项：ROE 年度稳定性 / 商誉占比 / 近半年高管增减持
+    try:
+        _d, extra_tags = _long_quality_extra(item, rep)
+        for t in extra_tags:
+            if t not in tags:
+                tags.append(t)
+        if "ROE波动大" in extra_tags:
+            neg.append("ROE 年度波动大")
+        if "商誉占比高" in extra_tags:
+            neg.append("商誉占净资产超 30%")
+        if "近半年净减持" in extra_tags:
+            neg.append("近半年高管净减持")
+    except Exception:
+        pass
+    return _view(pos, neg, score, hi=64.0, lo=50.0), tags[:5]
 
 
 def score_long_term(item: Dict[str, Any], rep: Dict[str, Any]) -> Dict[str, Any]:

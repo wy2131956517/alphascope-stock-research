@@ -100,6 +100,8 @@ python -m venv .venv
 | **历史留痕与事后对账（别无他法判断「有没有用」）** | **每日快照 + 复盘页**：每次重建站点把每只标的的综合分与三视角分写进 `docs/history/YYYY-MM-DD.json`（同日覆盖为最新一次），已从历史研报回填 12-14 / 12-15 两天。`docs/history.html` 给出：快照时间线、按当天档位（A/B/C/D）分组到最新价的事后收益对账与「A−D 组收益差」、以及最新 vs 上一日的评分变迁榜。样本会随天数累积变多，起步阶段只宜观察不宜下结论。 |
 | **数据时效统一（不再拿构建时间冒充数据时间）** | **全池一键刷新 `refresh_all.py`**：读 `docs/manifest.json` 全池 → 并发重跑 120 只研报（行情 / K 线 / 技术面 / 估值 / 三视角）→ 重建 docs/（含当日历史快照）→ 可选推送，6 进程全量约 1.5 分钟。首页「📅 基准日线」改用研报快照里最晚一份 `generated_at`，不再是构建时刻。同时修了港股 K 线降级链（腾讯多镜像 + 重试，东财阈值 30→5 日）：12-15 快照 23/24 只港股日线为 0 根导致短期分整批 NA 的问题已解，本次 24/24 全部取到技术面。A 股股息率用东财分红送配表（2025 年报 + 2026 中报）重建写回，覆盖 19 → 87/120。 |
 
+| **数据缺口补齐（估值分位 / 商誉 / 减持 / 主力资金）** | ① **港美股三年 PE/PB 分位**：新建 `providers/valuation_bridge.py`，用 akshare 的百度股市通 `stock_hk_valuation_baidu` / `stock_us_valuation_baidu`（近三年日度 PE-TTM、PB 序列）算分位，A 股 Baostock 失败时也用 `stock_zh_valuation_baidu` 兜底；根因修复是新建 `stock_research/ssl_fix.py`——certifi 证书路径含中文导致 Windows 下 curl/yfinance 报 `SSLError(77)`，启动时把证书复制到纯 ASCII 路径并设 `CURL_CA_BUNDLE`/`SSL_CERT_FILE`/`REQUESTS_CA_BUNDLE`，yfinance 与百度估值全部恢复。② **长期价值「生意质量」加强**：ROE 年度稳定性（取 `financial_periods` 年报口径 ≥3 年样本的离散度：≤2.5 加 6 分 / >10 减 6 分）、商誉占归母净资产（新建 `providers/goodwill_bridge.py`，东财合并资产负债表 GOODWILL ÷ 归母净资产，≥30% 减 8、15–30% 减 3，A 股 81/81 覆盖，缓存 7 天）、近半年高管增减持（`insider_180d_net_pct`：净减持 ≤−1% 减 5、净增持 ≥1% 加 3），对应打上 `ROE稳 / ROE波动大 / 商誉偏高 / 近半年净减持` 等标签并写进「看法」。③ 主力资金接口（push2his）改了 https→http 双镜像重试，港美股本机仍无接口，维持缺省不臆造。 |
+
 > 本轮调研的完整记录（含星标、可借鉴点、逐项是否落地、以及**看过但决定不采纳的原因**）见仓库根目录 `调研-GitHub开源股票项目.md`。
 
 ---
@@ -111,8 +113,10 @@ python -m venv .venv
 | **东方财富 (Eastmoney)** | A/HK/US 实时行情、前复权 K 线、A股 F10 多期财报、主力资金流向、官方公告、近半年券商研报与盈利预测 | A股核心主源 / 港美股实时补充 | 免密钥 |
 | **腾讯财经 (Tencent)** | 跨市场中文名/拼音/代码智能检索（Smartbox）+ 高速备用行情与前复权 K 线 | 代码解析 + 高可用备用源 | 免密钥 |
 | **Yahoo Finance (`yfinance`)** | 美股/港股深度年报、自由现金流 (FCF)、估值乘数、国际机构一致目标价与新闻 | 港股/美股主源 + A股国际视角补充 | 免密钥 |
-| **Baostock 证券宝** | A股近 3 年日度 PE-TTM / PB-MRQ 序列，用于精准计算历史估值分位点 | A股历史估值分位专源 | 免密钥 |
-| **akshare（开源库，已装入 `.venv`）** | 沪深两融合计余额与平均维持担保比例、当日涨停池（连板高度/炸板率/行业分布）、龙虎榜区间明细（15 天全市场）、南向资金、分红送配（用于重建股息率）、沪深300 等指数日线（基准）。封装在 `stock_research/providers/akshare_bridge.py`、`dividend_bridge.py`、`index_bridge.py`，6 小时缓存，单接口失败只丢该块 | 市场情绪层 + 策略层数据 + 指数基准 | 免密钥 |
+| **Baostock 证券宝** | A股近 3 年日度 PE-TTM / PB-MRQ 序列，用于精准计算历史估值分位点 | A股历史估值分位主源 | 免密钥 |
+| **百度股市通（via akshare `valuation_bridge.py`）** | 港股 / 美股近三年日度 PE-TTM、PB 序列（A 股作 Baostock 失败时的兜底），算三年分位写入 `valuation_history`；实测 00700 三年 1096 个交易日、NVDA 751 个交易日 | 港美股历史估值分位专源（补上原先只有 A 股有分位的缺口） | 免密钥 |
+| **东方财富合并资产负债表（via akshare `goodwill_bridge.py`）** | A 股最新一期商誉 GOODWILL ÷ 归母净资产 → `goodwill_ratio_pct`，长期价值「生意质量」用来识别高商誉风险，6 并发 + 7 天缓存 | A 股商誉占比专源 | 免密钥 |
+| **akshare（开源库，已装入 `.venv`）** | 沪深两融合计余额与平均维持担保比例、当日涨停池（连板高度/炸板率/行业分布）、龙虎榜区间明细（15 天全市场）、南向资金、分红送配（用于重建股息率）、商誉占比（东财资产负债表）、沪深300 等指数日线（基准）。封装在 `stock_research/providers/akshare_bridge.py`、`dividend_bridge.py`、`index_bridge.py`、`goodwill_bridge.py`，6 小时缓存，单接口失败只丢该块 | 市场情绪层 + 策略层数据 + 指数基准 | 免密钥 |
 | **扩展接口 (`.env` 可选)** | Finnhub 美股新闻情绪、Tushare Pro、以及任意 OpenAI 兼容 LLM（DeepSeek/OpenAI/Gemini/Qwen/Ollama）追加投委会点评 | 按需插拔扩展 | 可选 |
 
 ---
