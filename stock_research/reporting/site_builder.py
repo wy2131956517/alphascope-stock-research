@@ -963,6 +963,19 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:
         valuation_map_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 多股 PK 对比（独立投研工具页，不再占首页一级 tab）
+    pk_compare_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from .pk_site import render_pk_page
+
+        (out_root / "pk.html").write_text(
+            render_pk_page(stocks, data_asof or datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        pk_compare_result = {"ok": True, "count": len(stocks)}
+    except Exception as exc:
+        pk_compare_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     # 策略优化实验室：用点时间回测明细回答「收益最大 / 胜率最大 / 长期投资」怎么配
     optimizer_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
@@ -1286,6 +1299,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         },
         "history": history_result,
         "valuation_map": valuation_map_result,
+        "pk_compare": pk_compare_result,
         "optimizer": {
             "ok": optimizer_result.get("ok"),
             "reason": optimizer_result.get("reason"),
@@ -1438,6 +1452,7 @@ def _render_portal_index(
             ("valuation_map.html", "质量×估值矩阵", "把全池股票的质量分和估值分画在同一张矩阵里，直观看谁是好公司 + 好价格。"),
             ("strategies.html", "选股策略库", "把常见选股思路整理成规则，看当前命中名单和历史表现。"),
             ("horizons.html", "三视角评分", "短线、中线、长线分开打分，避免用一个总分回答所有问题。"),
+            ("pk.html", "多股PK对比", "最多选 6 只股票放在同一张评分图和指标表里逐项比较，自动标出每项最优。"),
         ]),
         ("单股", "一只股票具体怎么买、怎么卖", "🎯", [
             ("stock_opt.html", "单股策略回测", "对每只股票逐一测试 10 类策略，直接回答：这只股票用什么办法更合适。"),
@@ -2002,7 +2017,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
         <button class="ntab active" data-ptab="stocks">自选看盘</button>
         <button class="ntab" data-ptab="monitor">📡 买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
         <button class="ntab" data-ptab="analyze">🔍 即时诊股</button>
-        <button class="ntab" data-ptab="pk">⚖️ 多股PK <span id="pk-badge" class="ah-tag" style="margin-left:3px;display:none;">0</span></button>
         <button class="ntab" data-ptab="tools">🧰 投研工具</button>
         <button class="ntab" data-ptab="sector">🧭 板块研究</button>
       </nav>
@@ -2217,24 +2231,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
     </div>
   </div>
 
-  <!-- 面板 4：⚖️ 多股横向对比工作台（网页端自选 PK） -->
-  <div id="pp-pk" class="ppanel">
-    <div class="panel" style="margin-top:16px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div>
-          <strong style="font-size:16.5px;">⚖️ 多股横向对比工作台（PK 台）</strong>
-          <div class="muted" style="font-size:12.5px;margin-top:2px;">可在下方下拉选择或直接在「自选看盘」勾选最多 6 只股票进行同台对比</div>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <select id="pk-add-sel" class="sort-sel" style="min-width:190px;"><option value="">+ 添加股票到对比...</option></select>
-          <button id="pk-clear-btn" type="button" class="xl-btn">清空对比</button>
-        </div>
-      </div>
-      <div id="pk-body"></div>
-      <div id="pk-chart" style="width:100%;height:340px;margin-top:14px;display:none;"></div>
-    </div>
-  </div>
-
   <footer class="footer">
     <strong>看盘说明与免责声明：</strong>涨跌遵循 A/港股红涨绿跌惯例；<strong>A+H</strong> 徽标可直达个股研报内置的「跨市场 A+H 对比」分栏；<strong>防追高</strong> 表示短线 20 日乖离率 ≥ 15%，<strong>排雷×N</strong> 表示触发多项财务风险提示。全部数据源自公开市场接口确定性计算，仅供投研参考，不构成任何投资建议。
   </footer>
@@ -2313,25 +2309,11 @@ let sortDir = 'desc';
 const colFilters = {{}};
 let openPopCol = null;
 const favSet = new Set((() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_favs') || '[]'); }} catch (e) {{ return []; }} }})());
-const pkKeys = (() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_pk') || '[]'); }} catch (e) {{ return []; }} }})()
-  .filter(k => STOCKS.some(s => s.key === k));
-if (!pkKeys.length && STOCKS.length >= 3) {{
-  pkKeys.push(STOCKS[0].key, STOCKS[1].key, STOCKS[2].key);
-}}
 function saveFavs() {{ try {{ localStorage.setItem('alphascope_favs', JSON.stringify(Array.from(favSet))); }} catch (e) {{}} }}
 function toggleFav(key, ev) {{
   if (ev) ev.stopPropagation();
   if (favSet.has(key)) favSet.delete(key); else favSet.add(key);
   saveFavs(); renderAll();
-}}
-function togglePk(key, ev) {{
-  if (ev) ev.stopPropagation();
-  const idx = pkKeys.indexOf(key);
-  if (idx >= 0) pkKeys.splice(idx, 1);
-  else if (pkKeys.length < 6) pkKeys.push(key);
-  else alert('最多同时对比 6 只股票');
-  try {{ localStorage.setItem('alphascope_pk', JSON.stringify(pkKeys)); }} catch (e) {{}}
-  renderPk(); renderAll();
 }}
 
 // 💼 持仓成本管理 & 自定义细分板块覆盖 (localStorage 持久化)
@@ -2891,9 +2873,7 @@ function renderAll() {{
         const smMacd = shortMacd(s.macd_signal);
         const patHint = (s.top_pattern && s.top_pattern !== '常态震荡') ? ` · ${{s.top_pattern}}` : '';
         const isFav = favSet.has(s.key);
-        const isPk = pkKeys.includes(s.key);
         const starBtn = `<button type="button" onclick="toggleFav('${{esc(s.key)}}',event)" title="收藏到我的自选" style="border:none;background:transparent;cursor:pointer;padding:0 2px;font-size:13px;color:${{isFav ? '#f59e0b' : 'var(--muted-2)'}};">${{isFav ? '★' : '☆'}}</button>`;
-        const pkBtn = `<button type="button" onclick="togglePk('${{esc(s.key)}}',event)" title="加入/移出多股PK" style="border:1px solid ${{isPk ? 'var(--brand)' : 'var(--line)'}};background:${{isPk ? 'var(--brand-soft)' : 'transparent'}};color:${{isPk ? 'var(--brand)' : 'var(--muted)'}};border-radius:4px;font-size:10px;padding:0 4px;cursor:pointer;margin-left:3px;">${{isPk ? '✓PK' : '+PK'}}</button>`;
         const hInfo = holdingsMap[s.key];
         const hPnlPct = (hInfo && hInfo.cost > 0) ? ((Number(s.price) - hInfo.cost) / hInfo.cost * 100) : null;
         const holdBtn = `<button type="button" onclick="openHoldModal('${{esc(s.key)}}',event)" title="录入持仓成本或修改所属板块" style="border:1px solid ${{hInfo ? 'var(--amber)' : 'var(--line)'}};background:${{hInfo ? 'var(--amber-soft)' : 'transparent'}};color:${{hInfo ? 'var(--amber)' : 'var(--muted)'}};border-radius:4px;font-size:10px;padding:0 4px;cursor:pointer;margin-left:3px;">${{hInfo ? `持 ${{hPnlPct >= 0 ? '+' : ''}}${{hPnlPct.toFixed(1)}}%` : '+仓'}}</button>`;
@@ -2901,7 +2881,7 @@ function renderAll() {{
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
           <td class="center num muted">${{starBtn}}${{rowNum}}</td>
           <td class="left">
-            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}${{pkBtn}}${{holdBtn}}</div>
+            <div class="stock-title"><a class="stock-name" href="${{esc(s.report_href)}}" onclick="event.stopPropagation()">${{esc(s.name)}}</a>${{ahTag}}${{holdBtn}}</div>
             <div class="cell-sub num" style="display:flex;align-items:center;gap:5px;"><span class="${{boardCls(s)}}">${{esc(s.board)}}</span>${{esc(s.symbol)}}</div>
           </td>
           <td class="left"><span class="ind-tag" title="${{esc(s.industry)}}">${{esc(s.industry)}}</span></td>
@@ -3107,8 +3087,6 @@ function renderAll() {{
   if (fc) fc.textContent = String(favSet.size);
   const hc = document.getElementById('hold-cnt');
   if (hc) hc.textContent = String(Object.keys(holdingsMap).length);
-  const pkb = document.getElementById('pk-badge');
-  if (pkb) {{ pkb.textContent = String(pkKeys.length); pkb.style.display = pkKeys.length ? 'inline-flex' : 'none'; }}
 }}
 
 /* ================= Excel 列头筛选弹窗 ================= */
@@ -3330,9 +3308,6 @@ document.querySelectorAll('.ntab').forEach(btn => {{
     const target = btn.dataset.ptab;
     document.querySelectorAll('.ntab').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.ppanel').forEach(p => p.classList.toggle('active', p.id === 'pp-' + target));
-    if (target === 'pk') {{
-      requestAnimationFrame(renderPk);
-    }}
   }});
 }});
 
@@ -4100,69 +4075,6 @@ if (qaBtn) qaBtn.addEventListener('click', () => runQuickAnalyze());
 const qaInp = document.getElementById('qa-input');
 if (qaInp) qaInp.addEventListener('keydown', ev => {{ if (ev.key === 'Enter') runQuickAnalyze(); }});
 
-/* ================= ⚖️ 多股横向对比 PK 台 ================= */
-function renderPk() {{
-  const sel = document.getElementById('pk-add-sel');
-  if (sel && sel.options.length <= 1) {{
-    STOCKS.forEach(s => {{
-      const o = document.createElement('option');
-      o.value = s.key;
-      o.textContent = `${{s.name}} (${{s.symbol}} · ${{s.overall_score.toFixed(1)}}分)`;
-      sel.appendChild(o);
-    }});
-    sel.addEventListener('change', () => {{
-      if (sel.value) togglePk(sel.value);
-      sel.value = '';
-    }});
-  }}
-  const clrBtn = document.getElementById('pk-clear-btn');
-  if (clrBtn && !clrBtn.dataset.bound) {{
-    clrBtn.dataset.bound = '1';
-    clrBtn.addEventListener('click', () => {{
-      pkKeys.length = 0;
-      try {{ localStorage.setItem('alphascope_pk', '[]'); }} catch (e) {{}}
-      renderPk(); renderAll();
-    }});
-  }}
-
-  const body = document.getElementById('pk-body');
-  const chEl = document.getElementById('pk-chart');
-  if (!body || !chEl) return;
-  const list = pkKeys.map(k => STOCKS.find(s => s.key === k)).filter(Boolean);
-  if (!list.length) {{
-    body.innerHTML = '<div class="empty-box">暂未选择对比标的，可在上方下拉框添加或去「自选看盘」点击 +PK。</div>';
-    chEl.style.display = 'none';
-    return;
-  }}
-  const rows = [
-    ['行业领域', s => esc(s.industry)],
-    ['现价 / 涨跌', s => `${{Number(s.price).toFixed(2)}} (${{fmt(s.change_pct,'%',2,true)}})`],
-    ['综合评分 / 评级', s => `<strong>${{s.overall_score.toFixed(1)}}</strong> (${{esc(s.rating)}})`],
-    ['基本面 / 估值 / 技术', s => `${{fmt(s.fund_score,'',0)}} / ${{fmt(s.val_score,'',0)}} / ${{fmt(s.tech_score,'',0)}}`],
-    ['PE-TTM / 股息率', s => `${{fmt(s.pe_ttm,'x',1)}} / ${{fmt(s.dividend_yield_pct,'%',2)}}`],
-    ['估值空间', s => fmt(s.upside_pct,'%',1,true)],
-    ['ROE / 净利同比', s => `${{fmt(s.roe_pct,'%',1)}} / ${{fmt(s.profit_yoy_pct,'%',1,true)}}`],
-    ['均线 / MACD / RSI', s => `${{esc(s.trend_status)}} · ${{esc(shortMacd(s.macd_signal))}} · RSI ${{fmt(s.rsi14,'',0)}}`],
-    ['理想买区 / 短线止损', s => `${{esc(s.ideal_buy_zone)}} / ${{fmt(s.st_stop || s.stop_loss_price,'',2)}}`],
-  ];
-  body.innerHTML = `<div style="overflow-x:auto;"><table class="fin-table"><thead><tr><th class="left">对比维度</th>${{list.map(s => `<th class="center">${{esc(s.name)}}<div class="muted num" style="font-size:11px;font-weight:600;">${{esc(s.symbol)}} · ${{esc(s.market)}}</div><button type="button" onclick="togglePk('${{esc(s.key)}}')" style="border:none;background:transparent;cursor:pointer;color:var(--muted);">×</button></th>`).join('')}}</tr></thead><tbody>${{rows.map(([lbl, fn]) => `<tr><td class="left"><strong>${{lbl}}</strong></td>${{list.map(s => `<td class="center num">${{fn(s)}}</td>`).join('')}}</tr>`).join('')}}</tbody></table></div>`;
-
-  if (typeof Plotly !== 'undefined') {{
-    chEl.style.display = 'block';
-    const isDark = document.body.classList.contains('dark');
-    const xLabels = list.map(s => `${{s.name}}(${{s.symbol}})`);
-    Plotly.newPlot(chEl, [
-      {{type:'bar', name:'综合分', x:xLabels, y:list.map(s=>s.overall_score), marker:{{color:'#2563eb'}}}},
-      {{type:'bar', name:'基本面', x:xLabels, y:list.map(s=>s.fund_score), marker:{{color:'#059669'}}}},
-      {{type:'bar', name:'估值性价比', x:xLabels, y:list.map(s=>s.val_score), marker:{{color:'#d97706'}}}},
-      {{type:'bar', name:'技术面', x:xLabels, y:list.map(s=>s.tech_score), marker:{{color:'#7c3aed'}}}}
-    ], {{
-      barmode:'group', yaxis:{{range:[0,104], title:'得分'}}, legend:{{orientation:'h', y:1.12}},
-      margin:{{t:32, b:40, l:46, r:16}}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
-      font:{{family:'PingFang SC, Microsoft YaHei, sans-serif', size:12, color: isDark ? '#cbd5e1' : '#334155'}}
-    }}, {{responsive:true, displaylogo:false}});
-  }}
-}}
 /* ================= 全市场搜索深链：index.html?qa=<腾讯代码或关键词> ================= */
 window.__asQuickAnalyze = function(q) {{
   try {{
