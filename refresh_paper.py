@@ -3,14 +3,17 @@
 
 用法：
     .\\.venv\\Scripts\\python.exe refresh_paper.py --refresh
+    .\\.venv\\Scripts\\python.exe refresh_paper.py --refresh --no-refresh-lhb   # 龙虎榜信号不联网
+    .\\.venv\\Scripts\\python.exe refresh_paper.py --no-refresh --force         # 只用本地缓存重写页面
 
 流程：
-1. 抓取全 A 股池 + 沪深300ETF 前复权日线到 .cache/paper/kline.pkl；
-2. 重算历史回测、推进前向模拟盘账户，写 stock_research/data/paper_state.json 与 paper_snapshot.json；
-3. 渲染 docs/paper.html，注入全市场搜索浮层；
-4. 更新 docs/manifest.json 里的 paper_trading 摘要。
+1. 增量更新龙虎榜精英信号（stock_research/data/lhb_elite_signals.json）；
+2. 抓取 A 股池 + 龙虎榜信号扩展标的 + 沪深300ETF 前复权日线到 .cache/paper/kline.pkl；
+3. 重算 10 套策略历史回测、推进前向模拟盘账户，写 paper_state.json 与 paper_snapshot.json；
+4. 渲染 docs/paper.html，注入全市场搜索浮层；
+5. 更新 docs/manifest.json 里的 paper_trading 摘要。
 
-如果当天没有新的交易日数据（周末/节假日/盘后还没出数据），默认不重写页面，避免产生无意义提交。
+如果当天没有新的交易日数据（周末/节假日/盘后还没出数据）且策略数量/内容未变，默认不重写页面，避免产生无意义提交。
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ ROOT = Path(__file__).resolve().parent
 
 from stock_research.reporting.paper_site import render_paper_page
 from stock_research.reporting.search_overlay import apply_search_overlay
+from stock_research.strategies.lhb_paper import sync_lhb_signals
 from stock_research.strategies.paper_trading import (
     SNAPSHOT_PATH,
     build_paper_report,
@@ -43,13 +47,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="AlphaScope 量化模拟盘每日更新")
     parser.add_argument("--refresh", action="store_true", default=True, help="重新抓取全池日线（默认开启）")
     parser.add_argument("--no-refresh", dest="refresh", action="store_false", help="只用本地行情缓存，不联网")
-    parser.add_argument("--force", action="store_true", help="即使没有新交易日数据也强制重写页面")
+    parser.add_argument("--refresh-lhb", dest="refresh_lhb", action="store_true", default=True, help="增量更新龙虎榜精英信号（默认开启）")
+    parser.add_argument("--no-refresh-lhb", dest="refresh_lhb", action="store_false", help="不更新龙虎榜信号，只用已有 JSON")
+    parser.add_argument("--force", action="store_true", help="即使没有新交易日数据也强制重写页面/快照")
     args = parser.parse_args()
 
     root = ROOT
     snap_path = root / SNAPSHOT_PATH
     old_snap = _load_json(snap_path, {}) or {}
     old_asof = old_snap.get("asof")
+
+    if args.refresh and args.refresh_lhb:
+        try:
+            lhb_doc = sync_lhb_signals(root, refresh_lhb=True)
+            print(f"[paper] 龙虎榜精英信号已更新：asof={lhb_doc.get('asof')}，信号日 {len(lhb_doc.get('days') or {})} 天")
+        except Exception as exc:
+            print(f"[paper] 龙虎榜信号更新失败，沿用已有信号：{type(exc).__name__}: {exc}")
 
     rep = build_paper_report(root, refresh=args.refresh)
     if not rep.get("ok"):
@@ -60,9 +73,13 @@ def main() -> int:
         return 1
 
     new_asof = rep.get("asof")
-    if not args.force and old_asof and new_asof <= str(old_asof):
+    old_count = len(old_snap.get("strategies") or [])
+    new_count = len(rep.get("strategies") or [])
+    if not args.force and old_asof and new_asof <= str(old_asof) and old_count == new_count:
         print(f"[paper] 没有新交易日数据（最新 {new_asof}，已有快照 {old_asof}），跳过重写。")
         return 0
+    if old_count and old_count != new_count:
+        print(f"[paper] 策略数量变化：{old_count} → {new_count}，强制重写页面与快照（新策略从 {new_asof} 收盘起步）")
 
     write_paper_snapshot(rep, root)
     docs = root / "docs"

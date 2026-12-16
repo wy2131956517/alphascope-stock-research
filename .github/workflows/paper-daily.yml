@@ -25,6 +25,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Restore LHB cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/lhb
+          key: lhb-cache-${{ github.run_id }}
+          restore-keys: |
+            lhb-cache-
+
       - name: Refresh paper trading state and page
         run: python refresh_paper.py --refresh
 
@@ -32,7 +40,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add stock_research/data/paper_state.json stock_research/data/paper_snapshot.json docs/paper.html docs/manifest.json
+          git add stock_research/data/paper_state.json stock_research/data/paper_snapshot.json stock_research/data/lhb_elite_signals.json docs/paper.html docs/manifest.json
           if git diff --staged --quiet; then
             echo "No new trading data; nothing to commit."
           else

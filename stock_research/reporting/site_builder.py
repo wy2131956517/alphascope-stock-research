@@ -1154,7 +1154,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 龙虎榜页失败不得阻断门户
         lhb_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
-    # 量化模拟盘：三套规则公开的 A 股策略，各 100 万虚拟资金；历史回测 + 前向模拟盘 + 次日委托
+    # 量化模拟盘：十套规则公开的 A 股策略，各 100 万虚拟资金；历史回测 + 前向模拟盘 + 次日委托
     paper_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
         from ..strategies.paper_trading import build_paper_report, paper_manifest_summary, write_paper_snapshot
@@ -1450,7 +1450,7 @@ def _render_portal_index(
             ("stock_calc.html", "建仓与做T", "全市场单股计划：分批买入区、止损位、做T价位全部自动计算。"),
         ]),
         ("组合", "多只股票怎么分配、怎么模拟", "💼", [
-            ("paper.html", "量化模拟盘", "三套量化策略各用 100 万虚拟资金自动交易，每日盘后给出下一交易日买卖指令与净值。"),
+            ("paper.html", "量化模拟盘", "十套量化策略（短线/中线/长线，含行研精选、龙虎榜精英跟单、红利价值等）各用 100 万虚拟资金自动交易，每日盘后给出下一交易日指令与净值。"),
             ("capital.html", "3000万组合方案", "贵州茅台 / 中国海油 / 光大银行 / 邮储银行的四股组合建仓与纪律说明。"),
             ("portfolio.html", "组合风险", "查看集中度、行业暴露、波动与回撤，判断当前组合是否过于单一。"),
             ("lhb.html", "龙虎榜跟单模拟", "按普通投资者能成交的时间，模拟龙虎榜席位跟单是否真的有效。"),

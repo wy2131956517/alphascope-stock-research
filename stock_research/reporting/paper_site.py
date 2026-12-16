@@ -89,6 +89,15 @@ table.pp-mini tr.hl td{background:#eff6ff;font-weight:700;}
 .pp-chip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#eef2f8;color:#475569;}
 .pp-chip.buy{background:#fee2e2;color:#b91c1c;}
 .pp-chip.ok{background:#dcfce7;color:#166534;}
+.pp-group-title{display:flex;align-items:center;gap:8px;margin:14px 0 2px;font-size:13.5px;font-weight:800;color:#334155;}
+.pp-group-title:before{content:"";width:4px;height:14px;border-radius:2px;background:#0f766e;display:inline-block;}
+.pp-group-title span{font-size:11px;font-weight:600;color:#94a3b8;}
+.pp-refs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px;}
+@media(max-width:860px){.pp-refs{grid-template-columns:1fr;}}
+.pp-ref{background:#fbfdff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.7;color:#475569;}
+.pp-ref a{font-weight:800;color:#0f766e;text-decoration:none;}
+.pp-ref a:hover{text-decoration:underline;}
+.pp-ref p{margin:4px 0 0;}
 """
 
 
@@ -238,17 +247,18 @@ def _svg_equity(rep: Dict[str, Any]) -> str:
 def _render_kpis(rep: Dict[str, Any]) -> str:
     live = rep.get("live_summary") or {}
     strat = rep.get("strategies") or []
+    n_strat = live.get("strategy_count") or len(strat)
     bench = (rep.get("benchmark") or {}).get("metrics") or {}
     hist_best = max(strat, key=lambda s: ((s.get("history") or {}).get("metrics") or {}).get("total_ret") or -999) if strat else {}
     hb = (hist_best.get("history") or {}).get("metrics") or {}
     worst_dd = min([((s.get("history") or {}).get("metrics") or {}).get("max_dd") or 0 for s in strat] or [0])
     pending = live.get("pending_orders") or 0
     cards = [
-        ("#2563eb", "模拟盘总权益", _money(live.get("equity")), f"3 个账户 × 100 万，起始 {(_esc(live.get('created_date') or '—'))}"),
+        ("#2563eb", "模拟盘总权益", _money(live.get("equity")), f"{n_strat} 个策略账户 × 100 万，起始 {(_esc(live.get('created_date') or '—'))}"),
         ("#0f766e", "模拟盘累计收益", _pct(live.get("total_ret")), "前向模拟盘，仅统计启动后的真实行情"),
-        ("#dc2626", f"历史回测最佳 · {hist_best.get('name', '—')}", _pct(hb.get("total_ret")), f"年化 {_pct(hb.get('ann_ret'))} · 最大回撤 {_pct(hb.get('max_dd'))}"),
+        ("#dc2626", f"历史回测最佳 · {hist_best.get('name', '—')}", _pct(hb.get("total_ret")), f"年化 {_pct(hb.get('ann_ret'))} · 最大回撤 {_pct(hb.get('max_dd'))}" + (" · ⚠含后视镜偏差" if hist_best.get("bias_note") else "")),
         ("#64748b", "同期沪深300ETF", _pct(bench.get("total_ret")), f"年化 {_pct(bench.get('ann_ret'))} · 最大回撤 {_pct(bench.get('max_dd'))}"),
-        ("#b45309", "历史最大回撤（最差）", _pct(worst_dd), "三套策略中回撤最大的一套；高收益伴随高波动"),
+        ("#b45309", "历史最大回撤（最差）", _pct(worst_dd), f"{n_strat} 套策略中回撤最大的一套；高收益伴随高波动"),
         ("#7c3aed", "下一交易日模拟指令", f"{pending} 单", "每日盘后自动生成，下一交易日开盘按规则执行"),
     ]
     html_cards = "".join(
@@ -258,43 +268,61 @@ def _render_kpis(rep: Dict[str, Any]) -> str:
     return f'<div class="pp-kpis">{html_cards}</div>'
 
 
+def _group_strategies(strat: List[Dict[str, Any]]) -> List[tuple]:
+    order = ["短期博弈", "中期波段", "长期价值"]
+    groups: Dict[str, List[Dict[str, Any]]] = {}
+    for s in strat:
+        key = str(s.get("horizon_label") or s.get("horizon") or "其他")
+        groups.setdefault(key, []).append(s)
+    out = [(g, groups[g]) for g in order if g in groups]
+    out.extend((g, v) for g, v in groups.items() if g not in order)
+    return out
+
+
 def _render_live_cards(rep: Dict[str, Any]) -> str:
+    strat = rep.get("strategies") or []
+    live_sum = rep.get("live_summary") or {}
+    n_strat = live_sum.get("strategy_count") or len(strat)
     out = ['<div class="pp-sec" id="live">']
     out.append('<h3>模拟盘现在进行到哪一步了</h3>')
     out.append(
-        '<p class="desc">从 2026-12-16 收盘建立首批信号，下一交易日开盘成交。每个策略独立 100 万虚拟资金，'
+        f'<p class="desc">从 {_esc(live_sum.get("created_date") or "2026-12-16")} 收盘建立首批信号，下一交易日开盘成交。'
+        f'共 {n_strat} 套策略，每套独立 100 万虚拟资金，按短期/中期/长期分组并行运行；'
         '自动按规则交易、自动扣费，不需要手动下单；后续每个交易日盘后更新净值、持仓和下一日指令。</p>'
     )
-    out.append('<div class="pp-live-grid">')
-    for s in rep.get("strategies") or []:
-        lv = s.get("live") or {}
-        orders = lv.get("pending_orders") or []
-        pos = lv.get("positions") or []
-        color = s.get("color") or "#2563eb"
-        if orders:
-            items = []
-            for o in orders[:5]:
-                items.append(
-                    f'<div>{_side_badge(o.get("side"))}<b>{_esc(o.get("name"))}</b> '
-                    f'{_esc(o.get("code"))} · {(_wan(o.get("amount") or o.get("est_amount")) if o.get("side") == "BUY" else _num(o.get("shares"), 0) + " 股")}</div>'
-                )
-            if len(orders) > 5:
-                items.append(f'<div class="pp-sub">另有 {len(orders) - 5} 单，详见下方清单</div>')
-            order_html = "".join(items)
-        elif pos:
-            order_html = f'<div class="pp-sub">当前持有 {len(pos)} 只；下一交易日无调仓/止损指令，继续持有观察。</div>'
-        else:
-            order_html = '<div class="pp-sub">当前空仓，等待下一次调仓信号。</div>'
-        out.append(
-            f'<div class="pp-live-card" style="--c:{color};">'
-            f'<div class="lh"><div><div class="nm">{_esc(s.get("name"))}</div><div class="tag">{_esc(s.get("tag"))}</div></div>'
-            f'<span class="pp-chip" style="background:{color}14;color:{color};">{_esc(s.get("horizon"))}</span></div>'
-            f'<div class="eq">{_money(lv.get("equity"))}</div>'
-            f'<div class="eqs">累计 {_pct(lv.get("total_ret"))} · 现金 {_wan(lv.get("cash"))} · 持仓 {len(pos)} 只</div>'
-            f'<div class="orders"><b>待执行：</b>{len(orders)} 单<br>{order_html}</div>'
-            f'</div>'
-        )
-    out.append("</div></div>")
+    for gname, items in _group_strategies(strat):
+        out.append(f'<div class="pp-group-title">{_esc(gname)}<span>{len(items)} 套策略</span></div>')
+        out.append('<div class="pp-live-grid">')
+        for s in items:
+            lv = s.get("live") or {}
+            orders = lv.get("pending_orders") or []
+            pos = lv.get("positions") or []
+            color = s.get("color") or "#2563eb"
+            if orders:
+                order_items = []
+                for o in orders[:5]:
+                    order_items.append(
+                        f'<div>{_side_badge(o.get("side"))}<b>{_esc(o.get("name"))}</b> '
+                        f'{_esc(o.get("code"))} · {(_wan(o.get("amount") or o.get("est_amount")) if o.get("side") == "BUY" else _num(o.get("shares"), 0) + " 股")}</div>'
+                    )
+                if len(orders) > 5:
+                    order_items.append(f'<div class="pp-sub">另有 {len(orders) - 5} 单，详见下方清单</div>')
+                order_html = "".join(order_items)
+            elif pos:
+                order_html = f'<div class="pp-sub">当前持有 {len(pos)} 只；下一交易日无调仓/止损指令，继续持有观察。</div>'
+            else:
+                order_html = '<div class="pp-sub">当前空仓，等待下一次策略信号。</div>'
+            out.append(
+                f'<div class="pp-live-card" style="--c:{color};">'
+                f'<div class="lh"><div><div class="nm">{_esc(s.get("name"))}</div><div class="tag">{_esc(s.get("tag"))}</div></div>'
+                f'<span class="pp-chip" style="background:{color}14;color:{color};">{_esc(s.get("horizon"))}</span></div>'
+                f'<div class="eq">{_money(lv.get("equity"))}</div>'
+                f'<div class="eqs">累计 {_pct(lv.get("total_ret"))} · 现金 {_wan(lv.get("cash"))} · 持仓 {len(pos)} 只</div>'
+                f'<div class="orders"><b>待执行：</b>{len(orders)} 单<br>{order_html}</div>'
+                f'</div>'
+            )
+        out.append("</div>")
+    out.append("</div>")
     return "".join(out)
 
 
@@ -310,7 +338,10 @@ def _render_orders(rep: Dict[str, Any]) -> str:
             if side == "BUY":
                 total_buy += amt
                 qty = f'买入金额 {_wan(o.get("amount"))}'
-                rule = "下一交易日开盘价成交；一字涨停买不到则跳过"
+                if o.get("gap_max") is not None:
+                    rule = f'T+1 开盘涨幅 0~{float(o.get("gap_max") or 0) * 100:.0f}% 且非涨停才成交；不符合则放弃'
+                else:
+                    rule = "下一交易日开盘价成交；一字涨停买不到则跳过"
             else:
                 total_sell += amt
                 qty = f'{_num(o.get("shares"), 0)} 股（约 {_wan(o.get("est_amount"))}）'
@@ -341,8 +372,9 @@ def _render_orders(rep: Dict[str, Any]) -> str:
         )
         out.append(
             '<div class="pp-rule"><b>注意：</b>以上全部是模拟盘委托，不是实盘下单。账户保留现金是策略的一部分：'
-            '当沪深300ETF 跌破对应均线时，短线/中线/长线分别只允许持有 2 / 3 / 3 只，因此首批只用了部分资金，'
-            '并非满仓梭哈；后续调仓日会重新计算。</div>'
+            '沪深300ETF 跌破某策略对应的均线时，该策略自动把最多持仓数降到 2~3 只；'
+            '龙虎榜跟单还必须满足次日高开 0~5%，因此经常只有部分账户出手，并非满仓梭哈；'
+            '后续调仓日会重新计算。</div>'
         )
     else:
         out.append('<div class="pp-empty">下一交易日没有待执行委托。持仓按规则继续持有，直到下一次定期调仓或触发止损。</div>')
@@ -356,11 +388,14 @@ def _render_comparison(rep: Dict[str, Any]) -> str:
     rows = []
     for s in strat:
         m = (s.get("history") or {}).get("metrics") or {}
+        is_lhb = str(s.get("kind") or "") == "lhb"
+        reb = "事件驱动" if is_lhb else f'{int(s.get("rebalance_days") or 0)} 日'
+        stop_txt = "不设固定" if not float(s.get("stop_loss") or 0) else f'-{_num(float(s.get("stop_loss") or 0) * 100, 0)}%'
         rows.append(
             f'<tr style="border-left:4px solid {_esc(s.get("color"))};">'
-            f'<td><b style="color:{_esc(s.get("color"))};">{_esc(s.get("name"))}</b><div class="pp-sub">{_esc(s.get("tag"))}</div></td>'
-            f'<td>{int(s.get("rebalance_days") or 0)} 日</td>'
-            f'<td class="r">-{_num(float(s.get("stop_loss") or 0) * 100, 0)}%</td>'
+            f'<td><b style="color:{_esc(s.get("color"))};">{_esc(s.get("name"))}</b><div class="pp-sub">{_esc(s.get("horizon_label") or "")} · {_esc(s.get("tag"))}</div></td>'
+            f'<td>{reb}</td>'
+            f'<td class="r">{stop_txt}</td>'
             f'<td class="r"><b>{_pct(m.get("total_ret"))}</b></td>'
             f'<td class="r">{_pct(m.get("ann_ret"))}</td>'
             f'<td class="r">{_pct(m.get("max_dd"))}</td>'
@@ -383,12 +418,14 @@ def _render_comparison(rep: Dict[str, Any]) -> str:
         f'<td class="r">{_money(bench.get("final_equity"))}</td></tr>'
     )
     win = rep.get("window") or {}
+    n_strat = len(strat)
     out = ['<div class="pp-sec" id="history">']
-    out.append('<h3>历史回测对比：三套规则，同一区间，同一起点</h3>')
+    out.append(f'<h3>历史回测对比：{n_strat} 套规则，同一区间，同一起点</h3>')
     out.append(
         f'<p class="desc">回测区间 {_esc(win.get("start", "—"))} ~ {_esc(win.get("end", "—"))}'
-        f'（{win.get("trading_days", "—")} 个交易日），三套策略各从 100 万开始，T+1 开盘成交、扣全部成本。'
-        '胜率 = 已平仓交易中盈利笔数占比；夏普按无风险利率 2% 估算。历史回测仅用于验证规则，不代表未来收益。</p>'
+        f'（{win.get("trading_days", "—")} 个交易日），{n_strat} 套策略各从 100 万开始，T+1 开盘成交、扣全部成本。'
+        '胜率 = 已平仓交易中盈利笔数占比；夏普按无风险利率 2% 估算。行研精选、红利价值、龙虎榜存在快照/后视镜偏差，'
+        '已在下方各自卡片标注；历史回测仅用于验证规则，不代表未来收益。</p>'
     )
     out.append(
         '<div class="cp-scroll"><table class="cp-t" style="min-width:1080px;"><thead><tr>'
@@ -398,7 +435,7 @@ def _render_comparison(rep: Dict[str, Any]) -> str:
         + "".join(rows)
         + "</tbody></table></div>"
     )
-    out.append("<h3 style='margin-top:18px;'>三套策略历史净值曲线</h3>")
+    out.append(f"<h3 style='margin-top:18px;'>{n_strat} 套策略历史净值曲线（归一为 1.0）</h3>")
     out.append(_svg_equity(rep))
     # 结论用实际回测数字动态生成，避免下次更新后文案与数据不一致
     if strat:
@@ -412,7 +449,7 @@ def _render_comparison(rep: Dict[str, Any]) -> str:
         out.append(
             '<div class="pp-rule"><b>怎么读：</b>'
             + "；".join(parts)
-            + "。收益越高往往回撤越大，没有“全都最好”的策略；模拟盘三套并行跑，用时间检验，"
+            + f"。收益越高往往回撤越大，没有“全都最好”的策略；模拟盘 {len(strat)} 套策略并行跑，用时间检验，"
             "不要只盯着收益最高的一条曲线就把全部资金押上去。</div>"
         )
     out.append("</div>")
@@ -471,82 +508,108 @@ def _render_trades_table(trades: List[Dict[str, Any]], universe_href: Dict[str, 
 
 
 def _render_strategies(rep: Dict[str, Any], universe_href: Dict[str, str]) -> str:
-    out = []
-    for s in rep.get("strategies") or []:
-        sid = s.get("id")
-        lv = s.get("live") or {}
-        hist = s.get("history") or {}
-        m = hist.get("metrics") or {}
-        color = s.get("color") or "#2563eb"
-        out.append(f'<div class="pp-sec pp-stratum" id="s-{_esc(sid)}" style="--c:{color};">')
-        out.append(
-            f'<div class="head"><div><div class="nm">{_esc(s.get("name"))}</div>'
-            f'<div class="tag">{_esc(s.get("tag"))}</div></div>'
-            f'<div class="pp-chips"><span class="pp-chip">历史 {_pct(m.get("total_ret"))}</span>'
-            f'<span class="pp-chip">年化 {_pct(m.get("ann_ret"))}</span>'
-            f'<span class="pp-chip">回撤 {_pct(m.get("max_dd"))}</span>'
-            f'<span class="pp-chip">胜率 {_num(m.get("win_rate"), 1)}%</span></div></div>'
-        )
-        out.append(
-            f'<div class="rule"><b>选股：</b>{_esc(s.get("rule"))}<br>'
-            f'<b>风控：</b>{_esc(s.get("regime_rule"))} {_esc(s.get("stop_rule"))}</div>'
-        )
-        out.append('<div class="pp-grid2">')
-        out.append(
-            '<div class="pp-box"><h4>当前模拟持仓<span>'
-            + _money(lv.get("equity"))
-            + ' · 现金 ' + _wan(lv.get("cash"))
-            + '</span></h4>'
-            + _render_holdings_table(s, universe_href)
-            + "</div>"
-        )
-        live_trades = lv.get("trades_recent") or []
-        if live_trades:
+    strat = rep.get("strategies") or []
+    out: List[str] = []
+    for gname, items in _group_strategies(strat):
+        out.append(f'<div class="pp-group-title" style="margin-top:18px;">{_esc(gname)}<span>{len(items)} 套策略</span></div>')
+        for s in items:
+            sid = s.get("id")
+            lv = s.get("live") or {}
+            hist = s.get("history") or {}
+            m = hist.get("metrics") or {}
+            color = s.get("color") or "#2563eb"
+            out.append(f'<div class="pp-sec pp-stratum" id="s-{_esc(sid)}" style="--c:{color};">')
             out.append(
-                '<div class="pp-box"><h4>模拟盘成交记录<span>前向模拟，最近 ' + str(len(live_trades)) + ' 笔</span></h4>'
-                + _render_trades_table(live_trades, universe_href)
+                f'<div class="head"><div><div class="nm">{_esc(s.get("name"))}</div>'
+                f'<div class="tag">{_esc(s.get("tag"))}</div></div>'
+                f'<div class="pp-chips"><span class="pp-chip">历史 {_pct(m.get("total_ret"))}</span>'
+                f'<span class="pp-chip">年化 {_pct(m.get("ann_ret"))}</span>'
+                f'<span class="pp-chip">回撤 {_pct(m.get("max_dd"))}</span>'
+                f'<span class="pp-chip">胜率 {_num(m.get("win_rate"), 1)}%</span></div></div>'
+            )
+            out.append(
+                f'<div class="rule"><b>选股/信号：</b>{_esc(s.get("rule"))}<br>'
+                f'<b>风控：</b>{_esc(s.get("regime_rule"))} {_esc(s.get("stop_rule"))}</div>'
+            )
+            if s.get("bias_note"):
+                out.append(f'<div class="pp-warnbox"><b>偏差提示：</b>{_esc(s.get("bias_note"))}</div>')
+            out.append('<div class="pp-grid2">')
+            out.append(
+                '<div class="pp-box"><h4>当前模拟持仓<span>'
+                + _money(lv.get("equity"))
+                + ' · 现金 ' + _wan(lv.get("cash"))
+                + '</span></h4>'
+                + _render_holdings_table(s, universe_href)
                 + "</div>"
             )
-        else:
-            out.append(
-                '<div class="pp-box"><h4>历史回测最近交易<span>示例，真实模拟盘成交后这里会显示模拟盘记录</span></h4>'
-                + _render_trades_table(hist.get("recent_trades") or [], universe_href)
-                + "</div>"
-            )
-        out.append("</div>")
-        months = hist.get("monthly") or []
-        if months:
-            chips = "".join(
-                f'<span class="{"up" if float(mo.get("ret") or 0) > 0 else ("down" if float(mo.get("ret") or 0) < 0 else "")}">'
-                f'{_esc(mo.get("month"))} {_pct(mo.get("ret"), 1, plus=False, cls=False)}</span>'
-                for mo in months
-            )
-            out.append(f'<div class="pp-details"><details><summary>查看历史回测月度收益（{len(months)} 个月）</summary><div class="pp-month">{chips}</div></details></div>')
-        out.append("</div>")
+            live_trades = lv.get("trades_recent") or []
+            if live_trades:
+                out.append(
+                    '<div class="pp-box"><h4>模拟盘成交记录<span>前向模拟，最近 ' + str(len(live_trades)) + ' 笔</span></h4>'
+                    + _render_trades_table(live_trades, universe_href)
+                    + "</div>"
+                )
+            else:
+                out.append(
+                    '<div class="pp-box"><h4>历史回测最近交易<span>示例，真实模拟盘成交后这里会显示模拟盘记录</span></h4>'
+                    + _render_trades_table(hist.get("recent_trades") or [], universe_href)
+                    + "</div>"
+                )
+            out.append("</div>")
+            months = hist.get("monthly") or []
+            if months:
+                chips = "".join(
+                    f'<span class="{"up" if float(mo.get("ret") or 0) > 0 else ("down" if float(mo.get("ret") or 0) < 0 else "")}">'
+                    f'{_esc(mo.get("month"))} {_pct(mo.get("ret"), 1, plus=False, cls=False)}</span>'
+                    for mo in months
+                )
+                out.append(f'<div class="pp-details"><details><summary>查看历史回测月度收益（{len(months)} 个月）</summary><div class="pp-month">{chips}</div></details></div>')
+            out.append("</div>")
     return "".join(out)
 
 
 def _render_sop(rep: Dict[str, Any]) -> str:
     asof = rep.get("asof") or "—"
+    n_strat = len(rep.get("strategies") or [])
     out = ['<div class="pp-sec" id="sop">']
     out.append('<h3>这套量化模拟盘每天怎么运转</h3>')
     out.append('<p class="desc">目标是让每一步都可复现、可复盘：系统只做规则内的动作，不因为盘中的涨跌临时改变计划。</p>')
     steps = [
-        ("盘后抓取数据", f"每个交易日收盘后（约 16:30 后）自动抓取全 A 股池前复权日线，更新到最近交易日 {_esc(asof)}。"),
-        ("收盘计算信号", "按三套策略各自的条件计算排名、目标持仓和止损名单；不使用未来数据，也不看当天收盘后才公布的消息。"),
-        ("生成次日委托", "生成下一交易日开盘的买入/卖出委托：单只上限 20%、每套最多 5 只、按大盘均线状态自动降到 2~3 只。"),
-        ("次日开盘模拟成交", "下一交易日 09:30 按开盘价模拟成交并扣费；一字涨停买不到、一字跌停卖不出会自动跳过；随后更新净值、持仓与成交记录。"),
+        ("盘后抓取数据", f"每个交易日收盘后（约 16:40 后）自动抓取 A 股池与龙虎榜扩展标的前复权日线，并增量更新龙虎榜精英信号，更新到最近交易日 {_esc(asof)}。"),
+        ("收盘计算信号", f"按 {n_strat} 套策略各自的条件计算排名、目标持仓和止损名单；价量策略只看截至当日收盘的行情，行研/红利使用最新研报快照，龙虎榜使用当日盘后公布数据。"),
+        ("生成次日委托", "生成下一交易日开盘的买入/卖出委托：单只上限 20%，各策略按自己的规则最多持 2~5 只；龙虎榜策略额外要求 T+1 开盘涨幅在 0~5%。"),
+        ("次日开盘模拟成交", "下一交易日 09:30 按开盘价模拟成交并扣费；一字涨停买不到、一字跌停卖不出会自动跳过；龙虎榜仓位在 T+2 收盘卖出，随后更新净值、持仓与成交记录。"),
     ]
     out.append('<div class="pp-steps">')
     for t, p in steps:
         out.append(f'<div class="pp-step"><div class="t">{_esc(t)}</div><p>{_esc(p)}</p></div>')
     out.append("</div>")
     out.append(
-        '<div class="pp-rule"><b>为什么不做“看着涨了就追”：</b>三套策略都是收盘后出信号、次日开盘执行，'
+        '<div class="pp-rule"><b>为什么不做“看着涨了就追”：</b>所有策略都是收盘后出信号、次日开盘执行，'
         '回测已经把这部分高开/滑点和交易成本扣掉；模拟盘继续按同样规则跑，才能看出规则未来是否还有效。'
         '如果连续 20 个交易日跑输基准或回撤超过历史最大回撤，先暂停加仓，只记录不下结论。</div>'
     )
     out.append("</div>")
+    return "".join(out)
+
+
+def _render_references(rep: Dict[str, Any]) -> str:
+    refs = rep.get("github_references") or []
+    if not refs:
+        return ""
+    out = ['<div class="pp-sec" id="refs">']
+    out.append('<h3>借鉴的 GitHub 开源量化项目</h3>')
+    out.append(
+        '<p class="desc">这次扩展策略前重新检索了 GitHub 上的量化回测/模拟盘项目，'
+        '把适合 A 股日线模拟盘的做法整合进来；策略本身仍保持规则公开、参数固定，便于之后复盘。</p>'
+    )
+    out.append('<div class="pp-refs">')
+    for r in refs:
+        out.append(
+            f'<div class="pp-ref"><a href="{_esc(r.get("url") or "#")}" target="_blank" rel="noopener noreferrer">{_esc(r.get("repo"))}</a>'
+            f'<p>{_esc(r.get("learned"))}</p></div>'
+        )
+    out.append("</div></div>")
     return "".join(out)
 
 
@@ -560,7 +623,9 @@ def _render_rules(rep: Dict[str, Any]) -> str:
     extra = [
         "历史回测收益不等于未来收益，也不代表这套规则在实盘一定有效；策略参数（20/60/120 日等）是常用先验值，未按今年数据反复调参。",
         "模拟盘不接券商、不会发真实委托、不构成投资建议。数据源或网络异常时会沿用上一份快照，并在页面顶部显示降级提示。",
-        "单只股票上限 20%、最多 5 只，行业集中度可能偏高；ST 股已从股票池剔除，但若持仓期间被 ST 或停牌，模拟成交可能无法按理想价格完成。",
+        "单只股票上限 20%、多数策略最多 5 只（行业轮动最多 4 只），行业集中度可能偏高；ST 股已从股票池剔除，但若持仓期间被 ST 或停牌，模拟成交可能无法按理想价格完成。",
+        "龙虎榜策略按 T+1 开盘买、T+2 收盘卖，不设固定止损；一字跌停卖不出时会在下一交易日收盘继续尝试卖出。",
+        "行研精选与红利价值使用当前研报/财务评分回看历史，存在后视镜偏差；它们的未来表现只看前向模拟盘，不要用历史曲线给它们下结论。",
     ]
     out.append('<ul style="margin:8px 0 0;padding-left:20px;font-size:12.5px;line-height:1.85;color:#475569;">')
     for e in extra:
@@ -585,17 +650,23 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
     live = rep.get("live_summary") or {}
     win = rep.get("window") or {}
     strat = rep.get("strategies") or []
-    hb = ((max(strat, key=lambda s: ((s.get("history") or {}).get("metrics") or {}).get("total_ret") or -999)
-           .get("history") or {}).get("metrics") or {}) if strat else {}
-    best_name = max(strat, key=lambda s: ((s.get("history") or {}).get("metrics") or {}).get("total_ret") or -999).get("name") if strat else "—"
+    best_strategy = max(strat, key=lambda s: ((s.get("history") or {}).get("metrics") or {}).get("total_ret") or -999) if strat else {}
+    hb = (best_strategy.get("history") or {}).get("metrics") or {}
+    best_name = best_strategy.get("name") if best_strategy else "—"
+    best_bias = "（⚠含后视镜/幸存者偏差，见下方标注）" if best_strategy.get("bias_note") else ""
     bench_m = (rep.get("benchmark") or {}).get("metrics") or {}
     asof = rep.get("asof") or "—"
     pending = live.get("pending_orders") or 0
+    n_strat = live.get("strategy_count") or len(strat)
+    univ = rep.get("universe") or {}
+    quote_note = f'{univ.get("used", "—")} 只 A 股'
+    if univ.get("quote_codes") and int(univ.get("quote_codes")) > int(univ.get("used") or 0):
+        quote_note += f'（含龙虎榜扩展行情共 {univ.get("quote_codes")} 只）'
     lead = (
-        f"模拟盘自 {_esc(live.get('created_date') or asof)} 收盘开始，3 个账户各 100 万，"
-        f"当前合计权益 <b>{_money(live.get('equity'))}</b>（累计 {_pct(live.get('total_ret'))}），"
+        f"模拟盘自 {_esc(live.get('created_date') or asof)} 收盘开始，{n_strat} 套策略各 100 万、分别独立记账，"
+        f"覆盖短期博弈 / 中期波段 / 长期价值；当前合计权益 <b>{_money(live.get('equity'))}</b>（累计 {_pct(live.get('total_ret'))}），"
         f"下一交易日有 <b>{pending} 单</b>待系统模拟执行。历史回测区间 {_esc(win.get('start', '—'))} ~ {_esc(win.get('end', asof))}："
-        f"最佳是 <b>{_esc(best_name)} {_pct(hb.get('total_ret'))}</b>，同期沪深300ETF {_pct(bench_m.get('total_ret'))}；"
+        f"最佳是 <b>{_esc(best_name)} {_pct(hb.get('total_ret'))}</b>{best_bias}，同期沪深300ETF {_pct(bench_m.get('total_ret'))}；"
         f"历史回测不代表未来，前向模拟盘需要持续跑几个月再判断。"
     )
 
@@ -606,8 +677,8 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         _header("index.html", "返回首页", "量化模拟盘"),
         '<div class="cp-wrap">',
         '<div class="pp-hero">',
-        "<h1>量化模拟盘：三套策略，各 100 万，系统自动按规则模拟交易</h1>",
-        f'<div class="sub">数据截至 {_esc(asof)} · 行情源：腾讯证券前复权日线 · 股票池 {rep.get("universe", {}).get("used", "—")} 只 A 股 · '
+        f"<h1>量化模拟盘：{n_strat} 套策略，各 100 万，覆盖短期 / 中期 / 长期</h1>",
+        f'<div class="sub">数据截至 {_esc(asof)} · 行情源：腾讯证券前复权日线 · 股票池 {_esc(quote_note)} · '
         f'历史回测 + 前向模拟盘 · 不接实盘、不构成投资建议</div>',
         f'<div class="verdict">{lead}</div>',
         "</div>",
@@ -619,6 +690,7 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
     body.append(_render_orders(rep))
     body.append(_render_comparison(rep))
     body.append(_render_strategies(rep, universe_href))
+    body.append(_render_references(rep))
     body.append(_render_sop(rep))
     body.append(_render_rules(rep))
     body.append(

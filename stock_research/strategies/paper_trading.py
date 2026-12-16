@@ -1,13 +1,15 @@
 """量化模拟盘（paper_trading.py）。
 
-三套规则完全公开的 A 股量化策略，各用 100 万虚拟资金：
-- 短线动量：20 日动量，5 个交易日调仓，最多 5 只，单只上限 20%，止损 7%；
-- 中线多因子：60 日动量 + 低波 + 20 日突破 + 量能趋势，10 个交易日调仓，止损 10%；
-- 长线低波：120 日低波 + 趋势 + 稳定性，20 个交易日调仓，止损 12%。
+十套规则公开的 A 股策略，各用 100 万虚拟资金，覆盖短期博弈 / 中期波段 / 长期价值：
+- 短期博弈：短线动量、龙虎榜精英跟单、RSI 超跌反转；
+- 中期波段：中线多因子、RSRS 趋势、海龟突破、行业轮动；
+- 长期价值：长线低波、行研精选、红利价值。
+策略框架与风险指标借鉴 akquant、ai-trader、quant-trading、QuantDinger 等开源项目。
 
 两套账本：
-1) 历史回测：2025-12-16 ~ 最新交易日，严格按「T 日收盘出信号、T+1 开盘成交」执行，
-   前复权日线、100 股整数手、佣金/印花税/过户费/滑点全部扣除，不使用未来数据；
+1) 历史回测：2025-12-16 ~ 最新交易日，价量策略严格按「T 日收盘出信号、T+1 开盘成交」执行，
+   前复权日线、100 股整数手、佣金/印花税/过户费/滑点全部扣除；龙虎榜策略按 T+1 开盘买 / T+2 收盘卖；
+   行研精选、红利价值、龙虎榜使用了当前或历史战绩快照，存在后视镜偏差，报告中单独标明；
 2) 前向模拟盘：从首次运行当日收盘建立信号，下一交易日开盘按同样规则成交，并逐日持久化到
    stock_research/data/paper_state.json。没有新交易日时状态不变。
 
@@ -30,6 +32,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 import requests
+
+from stock_research.strategies.lhb_paper import load_lhb_signals
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 CACHE_SUBDIR = Path(".cache") / "paper"
@@ -60,52 +64,206 @@ STRATEGIES: List[Dict[str, Any]] = [
         "name": "短线动量",
         "tag": "短期博弈 · 5日调仓",
         "horizon": "短线",
+        "horizon_label": "短期博弈",
         "color": "#dc2626",
+        "kind": "factor",
         "rebalance_days": 5,
         "stop_loss": 0.07,
         "slots_normal": 5,
         "slots_weak": 2,
+        "bench_ma": "ma20",
         "rule": "按过去 20 个交易日涨幅排序，只买涨幅为正且站上 20 日均线的股票；每 5 个交易日调仓，最多 5 只、单只上限 20%。",
         "regime_rule": "沪深300ETF 收盘跌破 20 日均线时，最多只持 2 只（仓位降到约 40%）。",
         "stop_rule": "持仓收盘价跌破成本价 7% → 次日开盘卖出；跌停卖不出则顺延到下一个交易日。",
+    },
+    {
+        "id": "lhb_elite",
+        "name": "龙虎榜精英跟单",
+        "tag": "短期博弈 · T+1开盘买 / T+2收盘卖",
+        "horizon": "短线",
+        "horizon_label": "短期博弈",
+        "color": "#b91c1c",
+        "kind": "lhb",
+        "rebalance_days": 1,
+        "stop_loss": 0.0,
+        "slots_normal": 5,
+        "slots_weak": 5,
+        "bench_ma": "",
+        "rule": "每日盘后读取龙虎榜：近一年战绩榜筛出的精英席位出现在活跃营业部买入名单中即为信号；T+1 开盘涨幅 0~5% 且非涨停才买入，单只 20%、最多 5 只，T+2 收盘卖出。",
+        "regime_rule": "不做大盘均线过滤；若次日高开≥5%、一字涨停或没有信号则自动空仓等待。",
+        "stop_rule": "不设固定止损，严格按 T+2 收盘卖出；一字涨停买不到、一字跌停卖不出则按规则跳过或顺延。",
+        "bias_note": "精英席位按近一年战绩筛选，历史回测存在后视镜与幸存者偏差；该策略只做模拟复盘，不代表未来收益。",
+    },
+    {
+        "id": "rsi_reversion",
+        "name": "RSI 超跌反转",
+        "tag": "短期博弈 · 5日调仓",
+        "horizon": "短线",
+        "horizon_label": "短期博弈",
+        "color": "#db2777",
+        "kind": "factor",
+        "rebalance_days": 5,
+        "stop_loss": 0.08,
+        "slots_normal": 4,
+        "slots_weak": 2,
+        "bench_ma": "ma60",
+        "rule": "计算 14 日 RSI 与 20 日布林带；只买 RSI≤35、收盘接近或跌破布林下轨、但仍在 120 日均线上方且 120 日动量为正的股票，按超跌程度排序，每 5 日调仓，最多 4 只。",
+        "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 2 只。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
     },
     {
         "id": "mid_multifactor",
         "name": "中线多因子",
         "tag": "中期波段 · 10日调仓",
         "horizon": "中线",
+        "horizon_label": "中期波段",
         "color": "#2563eb",
+        "kind": "factor",
         "rebalance_days": 10,
         "stop_loss": 0.10,
         "slots_normal": 5,
         "slots_weak": 3,
+        "bench_ma": "ma60",
         "rule": "60 日动量 35% + 60 日低波 25% + 20 日突破 20% + 5/20 日量能比 20%，等权排名合成；只买站上 60 日均线且 60 日动量为正的股票，每 10 个交易日调仓。",
         "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 3 只（仓位降到约 60%）。",
         "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
     },
     {
+        "id": "rsrs_trend",
+        "name": "RSRS 趋势",
+        "tag": "中期波段 · 10日调仓",
+        "horizon": "中线",
+        "horizon_label": "中期波段",
+        "color": "#7c3aed",
+        "kind": "factor",
+        "rebalance_days": 10,
+        "stop_loss": 0.10,
+        "slots_normal": 5,
+        "slots_weak": 3,
+        "bench_ma": "ma60",
+        "rule": "借鉴开源量化框架的 RSRS 思路：对每只股票做 18 日最高价/最低价线性回归，取斜率 beta 的 120 日标准化 z 值；只买 RSRS 靠前、站上 20 日均线且 20 日动量为正的股票，每 10 日调仓。",
+        "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 3 只。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+    },
+    {
+        "id": "turtle_breakout",
+        "name": "海龟突破",
+        "tag": "中期波段 · 10日调仓",
+        "horizon": "中线",
+        "horizon_label": "中期波段",
+        "color": "#ea580c",
+        "kind": "factor",
+        "rebalance_days": 10,
+        "stop_loss": 0.09,
+        "slots_normal": 5,
+        "slots_weak": 3,
+        "bench_ma": "ma60",
+        "rule": "借鉴海龟交易法则：收盘价突破过去 20 个交易日最高价且站上 60 日均线；按突破强度 50% + 20 日动量 30% + 5/20 日量能 20% 排名，每 10 日调仓。",
+        "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 3 只。",
+        "stop_rule": "持仓收盘价跌破成本价 9% → 次日开盘卖出。",
+    },
+    {
+        "id": "sector_rotation",
+        "name": "行业轮动",
+        "tag": "中期波段 · 10日调仓",
+        "horizon": "中线",
+        "horizon_label": "中期波段",
+        "color": "#0891b2",
+        "kind": "factor",
+        "rebalance_days": 10,
+        "stop_loss": 0.09,
+        "slots_normal": 4,
+        "slots_weak": 2,
+        "bench_ma": "ma20",
+        "rule": "按行研行业分类计算各行业成分股 20 日平均涨幅，只选最强且为正收益的 2 个行业；每个行业再选 20 日动量最强、站上 20 日均线的 2 只股票，最多 4 只，每 10 日调仓。",
+        "regime_rule": "沪深300ETF 收盘跌破 20 日均线时，最多只持 2 只。",
+        "stop_rule": "持仓收盘价跌破成本价 9% → 次日开盘卖出。",
+    },
+    {
         "id": "long_lowvol",
         "name": "长线低波",
-        "tag": "长期配置 · 20日调仓",
+        "tag": "长期价值 · 20日调仓",
         "horizon": "长线",
+        "horizon_label": "长期价值",
         "color": "#0f766e",
+        "kind": "factor",
         "rebalance_days": 20,
         "stop_loss": 0.12,
         "slots_normal": 5,
         "slots_weak": 3,
+        "bench_ma": "ma120",
         "rule": "120 日低波 45% + 120 日趋势 30% + 站上 120 日均线的稳定性 25%；只买站上 120 日均线且 120 日动量为正的股票，每 20 个交易日调仓。",
         "regime_rule": "沪深300ETF 收盘跌破 120 日均线时，最多只持 3 只（仓位降到约 60%）。",
         "stop_rule": "持仓收盘价跌破成本价 12% → 次日开盘卖出。",
     },
+    {
+        "id": "research_picks",
+        "name": "行研精选",
+        "tag": "长期价值 · 20日调仓",
+        "horizon": "长线",
+        "horizon_label": "长期价值",
+        "color": "#4338ca",
+        "kind": "factor",
+        "rebalance_days": 20,
+        "stop_loss": 0.10,
+        "slots_normal": 5,
+        "slots_weak": 3,
+        "bench_ma": "ma60",
+        "rule": "使用本软件前面的行研/研报评分：每个行业取综合得分最高的 2 家公司组成行研池（长期 40% + 中期 35% + 综合 25%），只买站上 60 日均线且 60 日动量为正的行研池公司，每 20 日调仓。",
+        "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 3 只。",
+        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "bias_note": "行研池和评分为当前快照，回看过去一年存在明显后视镜/入选偏差，历史收益不代表策略未来表现；只有前向模拟盘才反映真实使用效果。",
+    },
+    {
+        "id": "dividend_value",
+        "name": "红利价值",
+        "tag": "长期价值 · 20日调仓",
+        "horizon": "长线",
+        "horizon_label": "长期价值",
+        "color": "#65a30d",
+        "kind": "factor",
+        "rebalance_days": 20,
+        "stop_loss": 0.12,
+        "slots_normal": 5,
+        "slots_weak": 3,
+        "bench_ma": "ma120",
+        "rule": "筛选股息率≥2%、ROE≥8%、0<PE(TTM)<30 的股票，按股息率 50% + ROE 30% + 低市盈率 20% 排名；只买站上 60 日均线且 60 日动量为正的股票，每 20 日调仓，最多 5 只。",
+        "regime_rule": "沪深300ETF 收盘跌破 120 日均线时，最多只持 3 只。",
+        "stop_rule": "持仓收盘价跌破成本价 12% → 次日开盘卖出。",
+        "bias_note": "股息率/ROE/PE 使用当前快照回填历史，存在后视镜偏差；分红或财务字段缺失的股票会被排除。",
+    },
+]
+
+GITHUB_REFERENCES = [
+    {
+        "repo": "akfamily/akquant",
+        "url": "https://github.com/akfamily/akquant",
+        "learned": "A股 T+1、100股整手、涨跌停与交易费用建模；与基准对比、最大回撤/夏普等风险指标；括号单式止盈止损与多策略资金曲线。",
+    },
+    {
+        "repo": "whchien/ai-trader",
+        "url": "https://github.com/whchien/ai-trader",
+        "learned": "配置化多策略（海龟突破、RSRS 阻力支撑轮动、RSI、布林带、双均线等）；按日信号调度与止损风险控制。",
+    },
+    {
+        "repo": "je-suis-tm/quant-trading",
+        "url": "https://github.com/je-suis-tm/quant-trading",
+        "learned": "RSI 形态、布林带均值回归、Dual Thrust 等公开策略实现方式，按统一口径做回测对照。",
+    },
+    {
+        "repo": "OpenByteInc/QuantDinger",
+        "url": "https://github.com/OpenByteInc/QuantDinger",
+        "learned": "纯信号模拟账户记录固定佣金/滑点、权益曲线、成交明细，并提示回测需区分样本内外与交易成本压力测试。",
+    },
 ]
 
 ASSUMPTIONS = [
-    "信号在 T 日收盘后生成，统一在 T+1 开盘价附近成交（模拟盘由系统按规则自动执行，不需要手动下单）。",
-    "价格使用腾讯证券前复权日线；按 100 股一手取整，单只股票最多投入账户权益的 20%，同一策略最多同时持 5 只，不加杠杆、不做空。",
+    "信号在 T 日收盘后生成，价量类与行研策略统一在 T+1 开盘价附近成交；龙虎榜策略同样 T+1 开盘买、T+2 收盘卖（模拟盘由系统自动执行）。",
+    "价格使用腾讯证券前复权日线；按 100 股一手取整，单只股票最多投入账户权益的 20%，同一策略最多同时持 5 只（行业轮动等策略按各自规则），不加杠杆、不做空。",
     "成本按佣金万 2.5（单笔最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5 计算，全部从虚拟账户扣除。",
-    "一字涨停买不到、一字跌停卖不出、停牌或缺少开盘价的订单当日自动放弃；涨停/跌停用开盘价相对前收盘判断。",
-    "不使用当前财务/评分数据回填历史（避免前视偏差），三套历史回测只使用截至当日可得的价量数据；因此结果不代表未来收益。",
-    "前向模拟盘从首次运行日（2026-12-16）收盘建立首批信号，下一交易日开盘成交；历史回测与模拟盘使用同一套规则，但模拟盘样本刚开始，需要持续跟踪。",
+    "一字涨停买不到、一字跌停卖不出、停牌或缺少开盘价的订单当日自动放弃；涨停/跌停用开盘价相对前收盘判断；龙虎榜买入额外要求 T+1 开盘涨幅在 0~5% 区间。",
+    "价量类策略只使用截至当日可得的价量数据；行研精选、红利价值使用当前研报/财务快照，龙虎榜使用历史战绩席位筛选，均存在后视镜/幸存者偏差，已在对应策略卡片单独标注。",
+    "前向模拟盘从首次运行日（2026-12-16）收盘建立首批信号，后续新增策略会在新增当日收盘生成下一交易日指令，不影响原有策略账户；历史回测不代表未来收益。",
 ]
 
 
@@ -183,8 +341,18 @@ def _tx_symbol(code: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _num_or_none(v: Any) -> Optional[float]:
+    try:
+        f = float(v)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return f
+    except Exception:
+        return None
+
+
 def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
-    """读取 docs/manifest.json 的 A 股池，剔除 ST / 退市整理股。"""
+    """读取 docs/manifest.json 的 A 股池，剔除 ST / 退市整理股，并保留行研/红利字段。"""
     manifest = _load_json(Path(root) / "docs" / "manifest.json", {}) or {}
     out: Dict[str, Dict[str, Any]] = {}
     for s in manifest.get("stocks") or []:
@@ -196,12 +364,41 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
             continue
         if "ST" in name.upper() or "退" in name:
             continue
+        hs = s.get("h_short") or {}
+        hm = s.get("h_mid") or {}
+        hl = s.get("h_long") or {}
+        hs_score = _num_or_none(hs.get("score") if isinstance(hs, dict) else None)
+        hm_score = _num_or_none(hm.get("score") if isinstance(hm, dict) else None)
+        hl_score = _num_or_none(hl.get("score") if isinstance(hl, dict) else None)
+        overall = _num_or_none(s.get("overall_score"))
+        research_score = None
+        if hl_score is not None and hm_score is not None and overall is not None:
+            research_score = round(0.40 * hl_score + 0.35 * hm_score + 0.25 * overall, 2)
+        div_y = _num_or_none(s.get("dividend_yield_pct"))
+        roe = _num_or_none(s.get("roe_pct"))
+        pe = _num_or_none(s.get("pe_ttm"))
+        dividend_score = None
+        if div_y is not None and roe is not None and pe is not None and div_y >= 2.0 and roe >= 8.0 and 0 < pe < 30:
+            dividend_score = round(div_y * 0.5 + roe * 0.3 + (100.0 / pe) * 0.2, 2)
+        rating = str(s.get("rating") or "")
         out[code] = {
             "code": code,
             "name": name,
             "sector_name": str(s.get("sector_name") or s.get("industry") or ""),
+            "industry": str(s.get("industry") or ""),
             "report_href": str(s.get("report_href") or ""),
-            "score": s.get("overall_score"),
+            "score": overall,
+            "rating": rating,
+            "h_short_score": hs_score,
+            "h_mid_score": hm_score,
+            "h_long_score": hl_score,
+            "research_score": research_score,
+            "research_eligible": bool(research_score is not None and rating in ("强烈推荐", "建议买入", "逢低关注")),
+            "dividend_yield_pct": div_y,
+            "roe_pct": roe,
+            "pe_ttm": pe,
+            "dividend_score": dividend_score,
+            "dividend_eligible": bool(dividend_score is not None),
         }
     return out
 
@@ -310,11 +507,14 @@ def ensure_price_cache(root: Path, refresh: bool = False) -> Tuple[Dict[str, Lis
             old_meta = {}
 
     universe = load_universe(root)
-    codes = sorted(set(universe.keys()) | {BENCHMARK_CODE})
+    lhb_doc = load_lhb_signals(root)
+    lhb_codes = {str(r.get("code") or "").zfill(6) for rows in (lhb_doc.get("days") or {}).values() for r in (rows or [])}
+    lhb_codes = {c for c in lhb_codes if c.isdigit() and len(c) == 6}
+    codes = sorted(set(universe.keys()) | {BENCHMARK_CODE} | lhb_codes)
     today = datetime.now().strftime("%Y-%m-%d")
     result: Dict[str, List[Dict[str, Any]]] = {}
     failed: List[str] = []
-    print(f"[paper] 拉取 {len(codes)} 只标的前复权日线（{FETCH_START} ~ {today}）...")
+    print(f"[paper] 拉取 {len(codes)} 只标的（A股池 {len(universe)} + 龙虎榜信号扩展 {len(lhb_codes)}）前复权日线（{FETCH_START} ~ {today}）...")
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=8) as ex:
         futs = {ex.submit(fetch_tencent_qfq, c, FETCH_START, today): c for c in codes}
@@ -365,12 +565,25 @@ def ensure_price_cache(root: Path, refresh: bool = False) -> Tuple[Dict[str, Lis
 
 
 class MarketContext:
-    def __init__(self, data: Dict[str, List[Dict[str, Any]]], universe: Dict[str, Dict[str, Any]], meta: Dict[str, Any]):
+    def __init__(
+        self,
+        data: Dict[str, List[Dict[str, Any]]],
+        universe: Dict[str, Dict[str, Any]],
+        meta: Dict[str, Any],
+        lhb_signals: Optional[Dict[str, Any]] = None,
+    ):
         self.universe = universe
         self.meta = meta
-        codes = sorted(c for c in (set(universe.keys()) | {BENCHMARK_CODE}) if c in data and data.get(c))
+        self.lhb_signals = lhb_signals or {"days": {}, "latest": []}
+        extra_codes = {
+            str(r.get("code") or "").zfill(6)
+            for rows in (self.lhb_signals.get("days") or {}).values()
+            for r in (rows or [])
+        }
+        wanted = set(universe.keys()) | {BENCHMARK_CODE} | {c for c in extra_codes if c.isdigit() and len(c) == 6}
+        codes_all = sorted(c for c in wanted if c in data and data.get(c))
         rows_by: Dict[str, pd.DataFrame] = {}
-        for c in codes:
+        for c in codes_all:
             rows = data.get(c) or []
             if not rows:
                 continue
@@ -384,7 +597,10 @@ class MarketContext:
         self.dates: List[str] = dates
         self.date_to_i = {d: i for i, d in enumerate(dates)}
         self.codes: List[str] = [c for c in universe if c in rows_by]
-        cols = self.codes + ([BENCHMARK_CODE] if BENCHMARK_CODE in rows_by else [])
+        cols = [c for c in sorted(rows_by.keys()) if c != BENCHMARK_CODE]
+        if BENCHMARK_CODE in rows_by:
+            cols.append(BENCHMARK_CODE)
+        self.quote_codes: List[str] = cols
 
         def _mat(field: str) -> pd.DataFrame:
             ser = {}
@@ -404,7 +620,7 @@ class MarketContext:
         self.close = self.close_raw.ffill()
         self.prev_close = self.close.shift(1)
 
-        # 因子（全部使用截至当日的收盘价与成交量，无未来数据）
+        # 价量因子（全部使用截至当日的收盘价与成交量，无未来数据）
         ret1 = self.close.pct_change(fill_method=None)
         self.mom20 = self.close.pct_change(20, fill_method=None)
         self.mom60 = self.close.pct_change(60, fill_method=None)
@@ -421,6 +637,52 @@ class MarketContext:
         v20 = self.volume.rolling(20, min_periods=20).mean()
         self.vol_ratio = v5 / v20
         self.bar_count = self.close_raw.notna().cumsum()
+
+        # RSI(14)：Wilder 平滑（开源策略常用口径）
+        delta = self.close.diff()
+        gain = delta.clip(lower=0)
+        loss = -delta.clip(upper=0)
+        avg_gain = gain.ewm(alpha=1.0 / 14.0, adjust=False, min_periods=14).mean()
+        avg_loss = loss.ewm(alpha=1.0 / 14.0, adjust=False, min_periods=14).mean()
+        rs = avg_gain / avg_loss.replace(0.0, np.nan)
+        self.rsi14 = 100.0 - 100.0 / (1.0 + rs)
+        self.rsi14 = self.rsi14.where(~((avg_loss <= 0) & (avg_gain > 0)), 100.0)
+        std20 = self.close.rolling(20, min_periods=20).std()
+        self.boll_lower = self.ma20 - 2.0 * std20
+
+        # RSRS：18 日 high/low 回归斜率，再做 120 日 z-score 标准化
+        low = self.low
+        high = self.high
+        m_low = low.rolling(18, min_periods=18).mean()
+        m_high = high.rolling(18, min_periods=18).mean()
+        cov_hl = (high * low).rolling(18, min_periods=18).mean() - m_high * m_low
+        var_l = (low * low).rolling(18, min_periods=18).mean() - m_low * m_low
+        beta = cov_hl / var_l.replace(0.0, np.nan)
+        b_mean = beta.rolling(120, min_periods=120).mean()
+        b_std = beta.rolling(120, min_periods=120).std().replace(0.0, np.nan)
+        self.rsrs = (beta - b_mean) / b_std
+
+        # 行研池：每个行业按行研综合分取前 2 家（长期/中期/综合加权）
+        self.sector_map: Dict[str, str] = {}
+        sector_rows: Dict[str, List[Tuple[float, str]]] = {}
+        self.research_scores: Dict[str, float] = {}
+        self.dividend_scores: Dict[str, float] = {}
+        for code, u in universe.items():
+            sec = str(u.get("sector_name") or "").strip() or "未分类"
+            self.sector_map[code] = sec
+            rs = _num_or_none(u.get("research_score"))
+            if rs is not None and u.get("research_eligible") and code in rows_by:
+                self.research_scores[code] = rs
+                sector_rows.setdefault(sec, []).append((rs, code))
+            ds = _num_or_none(u.get("dividend_score"))
+            if ds is not None and u.get("dividend_eligible") and code in rows_by:
+                self.dividend_scores[code] = ds
+        self.research_pool: set = set()
+        for sec, items in sector_rows.items():
+            items.sort(key=lambda x: (-x[0], x[1]))
+            for _, code in items[:2]:
+                self.research_pool.add(code)
+        self.dividend_pool: set = set(self.dividend_scores.keys())
 
         self.has_bench = BENCHMARK_CODE in self.close.columns
         if self.has_bench:
@@ -448,6 +710,15 @@ class MarketContext:
         except Exception:
             return 0.0
 
+    def open_at(self, i: int, code: str) -> float:
+        if code not in self.open.columns:
+            return 0.0
+        try:
+            v = self.open.iat[i, self.open.columns.get_loc(code)]
+            return _safe_float(v, 0.0)
+        except Exception:
+            return 0.0
+
 
 def _clean_num(series: pd.Series) -> pd.Series:
     out = pd.to_numeric(series, errors="coerce")
@@ -457,8 +728,9 @@ def _clean_num(series: pd.Series) -> pd.Series:
 def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> Tuple[pd.DataFrame, int, bool]:
     """在截至第 i 个交易日收盘时选股。返回 (候选表, 本日最多持仓数, 大盘是否正常)。"""
     codes = [c for c in ctx.codes if c in ctx.close.columns]
+    empty = pd.DataFrame(columns=["code", "score", "close"])
     if not codes:
-        return pd.DataFrame(columns=["code", "score", "close"]), 0, True
+        return empty, 0, True
 
     close_i = ctx.close.iloc[i].reindex(codes)
     raw_close_i = ctx.close_raw.iloc[i].reindex(codes)
@@ -475,22 +747,67 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
         & (close_i > 0)
     )
 
+    bench_ok = True
+    bma_key = str(strategy.get("bench_ma") or "")
+    if ctx.has_bench and bma_key:
+        bma = getattr(ctx, f"bench_{bma_key}", None)
+        if bma is not None and len(bma) > i and pd.notna(ctx.bench_close.iloc[i]) and pd.notna(bma.iloc[i]):
+            bench_ok = bool(ctx.bench_close.iloc[i] > bma.iloc[i])
+    slots = int(strategy["slots_normal"] if bench_ok else strategy["slots_weak"])
+
     sid = strategy["id"]
+    if sid == "sector_rotation":
+        mom = _clean_num(ctx.mom20.iloc[i].reindex(codes))
+        ma = _clean_num(ctx.ma20.iloc[i].reindex(codes))
+        sectors = pd.Series([ctx.sector_map.get(c, "未分类") for c in codes], index=codes, dtype=object)
+        tmp = pd.DataFrame(
+            {
+                "code": codes,
+                "sector": sectors.values,
+                "mom": mom.values,
+                "close": close_i.values,
+                "ma": ma.values,
+                "valid": valid.values,
+            }
+        ).set_index("code")
+        tmp = tmp[tmp["valid"] & tmp["mom"].notna() & np.isfinite(tmp["mom"].astype(float))]
+        if tmp.empty:
+            return empty, slots, bench_ok
+        sec_mom = tmp.groupby("sector")["mom"].mean()
+        top_secs = sec_mom[sec_mom > 0].nlargest(2)
+        picks: List[Dict[str, Any]] = []
+        for secname, sm in top_secs.items():
+            g = tmp[
+                (tmp["sector"] == secname)
+                & (tmp["mom"] > 0)
+                & tmp["ma"].notna()
+                & (tmp["close"] > tmp["ma"])
+            ].sort_values("mom", ascending=False).head(2)
+            for code, row in g.iterrows():
+                picks.append(
+                    {
+                        "code": code,
+                        "score": round(0.5 * float(sm) + 0.5 * float(row["mom"]), 6),
+                        "close": float(row["close"]),
+                    }
+                )
+        cand = pd.DataFrame(picks, columns=["code", "score", "close"])
+        if not cand.empty:
+            cand = cand.sort_values(["score", "code"], ascending=[False, True]).reset_index(drop=True)
+        return cand, slots, bench_ok
+
+    bc = ctx.bar_count.iloc[i].reindex(codes)
     if sid == "short_momentum":
-        mom = ctx.mom20.iloc[i].reindex(codes)
-        ma = ctx.ma20.iloc[i].reindex(codes)
-        score = _clean_num(mom)
+        mom = _clean_num(ctx.mom20.iloc[i].reindex(codes))
+        ma = _clean_num(ctx.ma20.iloc[i].reindex(codes))
+        score = mom
         mask = valid & score.notna() & (score > 0) & ma.notna() & (close_i > ma)
-        bench_ok = True
-        if ctx.has_bench and pd.notna(ctx.bench_close.iloc[i]) and pd.notna(ctx.bench_ma20.iloc[i]):
-            bench_ok = bool(ctx.bench_close.iloc[i] > ctx.bench_ma20.iloc[i])
     elif sid == "mid_multifactor":
         mom = _clean_num(ctx.mom60.iloc[i].reindex(codes))
         v60 = _clean_num(ctx.vol60.iloc[i].reindex(codes))
         brk = _clean_num(ctx.breakout20.iloc[i].reindex(codes))
         vr = _clean_num(ctx.vol_ratio.iloc[i].reindex(codes)).clip(lower=0, upper=10)
-        ma = ctx.ma60.iloc[i].reindex(codes)
-        bc = ctx.bar_count.iloc[i].reindex(codes)
+        ma = _clean_num(ctx.ma60.iloc[i].reindex(codes))
         score = (
             mom.rank(pct=True) * 0.35
             + (-v60).rank(pct=True) * 0.25
@@ -498,14 +815,10 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             + vr.rank(pct=True) * 0.20
         )
         mask = valid & score.notna() & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 121)
-        bench_ok = True
-        if ctx.has_bench and pd.notna(ctx.bench_close.iloc[i]) and pd.notna(ctx.bench_ma60.iloc[i]):
-            bench_ok = bool(ctx.bench_close.iloc[i] > ctx.bench_ma60.iloc[i])
-    else:
+    elif sid == "long_lowvol":
         v120 = _clean_num(ctx.vol120.iloc[i].reindex(codes))
         mom = _clean_num(ctx.mom120.iloc[i].reindex(codes))
-        ma = ctx.ma120.iloc[i].reindex(codes)
-        bc = ctx.bar_count.iloc[i].reindex(codes)
+        ma = _clean_num(ctx.ma120.iloc[i].reindex(codes))
         stability = _clean_num(close_i / ma)
         score = (
             (-v120).rank(pct=True) * 0.45
@@ -513,13 +826,54 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             + stability.rank(pct=True) * 0.25
         )
         mask = valid & score.notna() & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 130)
-        bench_ok = True
-        if ctx.has_bench and pd.notna(ctx.bench_close.iloc[i]) and pd.notna(ctx.bench_ma120.iloc[i]):
-            bench_ok = bool(ctx.bench_close.iloc[i] > ctx.bench_ma120.iloc[i])
+    elif sid == "rsrs_trend":
+        rsrs = _clean_num(ctx.rsrs.iloc[i].reindex(codes))
+        mom = _clean_num(ctx.mom20.iloc[i].reindex(codes))
+        ma = _clean_num(ctx.ma20.iloc[i].reindex(codes))
+        score = rsrs
+        mask = valid & score.notna() & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 138)
+    elif sid == "turtle_breakout":
+        brk = _clean_num(ctx.breakout20.iloc[i].reindex(codes))
+        mom = _clean_num(ctx.mom20.iloc[i].reindex(codes))
+        vr = _clean_num(ctx.vol_ratio.iloc[i].reindex(codes)).clip(lower=0, upper=10)
+        ma = _clean_num(ctx.ma60.iloc[i].reindex(codes))
+        score = brk.rank(pct=True) * 0.50 + mom.rank(pct=True) * 0.30 + vr.rank(pct=True) * 0.20
+        mask = valid & score.notna() & (brk >= 0) & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 61)
+    elif sid == "rsi_reversion":
+        rsi = _clean_num(ctx.rsi14.iloc[i].reindex(codes))
+        boll_l = _clean_num(ctx.boll_lower.iloc[i].reindex(codes))
+        ma120 = _clean_num(ctx.ma120.iloc[i].reindex(codes))
+        mom120 = _clean_num(ctx.mom120.iloc[i].reindex(codes))
+        score = 35.0 - rsi
+        mask = (
+            valid
+            & rsi.notna()
+            & (rsi <= 35.0)
+            & boll_l.notna()
+            & (close_i >= boll_l * 0.99)
+            & ma120.notna()
+            & (close_i > ma120)
+            & mom120.notna()
+            & (mom120 > 0)
+            & (bc >= 130)
+        )
+    elif sid == "research_picks":
+        score = pd.Series(ctx.research_scores, dtype=float).reindex(codes)
+        ma = _clean_num(ctx.ma60.iloc[i].reindex(codes))
+        mom = _clean_num(ctx.mom60.iloc[i].reindex(codes))
+        in_pool = pd.Series([c in ctx.research_pool for c in codes], index=codes)
+        mask = valid & score.notna() & in_pool & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 61)
+    elif sid == "dividend_value":
+        score = pd.Series(ctx.dividend_scores, dtype=float).reindex(codes)
+        ma = _clean_num(ctx.ma60.iloc[i].reindex(codes))
+        mom = _clean_num(ctx.mom60.iloc[i].reindex(codes))
+        in_pool = pd.Series([c in ctx.dividend_pool for c in codes], index=codes)
+        mask = valid & score.notna() & in_pool & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 61)
+    else:
+        return empty, slots, bench_ok
 
-    slots = int(strategy["slots_normal"] if bench_ok else strategy["slots_weak"])
     df = pd.DataFrame({"code": codes, "score": score.values, "close": close_i.values})
-    df = df[mask.values & df["score"].notna()].copy()
+    df = df[mask.fillna(False).values & df["score"].notna()].copy()
     df = df.sort_values(["score", "code"], ascending=[False, True])
     return df, slots, bench_ok
 
@@ -710,6 +1064,13 @@ def execute_orders(
             # 涨停封死买不到
             if not math.isnan(pclose) and pclose > 0 and opx >= pclose * (1.0 + limit - 0.002):
                 continue
+            # 龙虎榜等事件策略可限定开盘涨幅区间（如 0~5%）
+            if not math.isnan(pclose) and pclose > 0:
+                gap = opx / pclose - 1.0
+                if o.get("gap_min") is not None and gap < float(o.get("gap_min")):
+                    continue
+                if o.get("gap_max") is not None and gap >= float(o.get("gap_max")):
+                    continue
             px = opx * (1.0 + SLIPPAGE)
             budget = min(_safe_float(o.get("amount"), 0.0), _safe_float(account.get("cash"), 0.0))
             if budget < px * 100:
@@ -736,6 +1097,7 @@ def execute_orders(
                 "shares": int(shares),
                 "cost_price": round(total / shares, 4),
                 "entry_date": date,
+                "signal_date": o.get("signal_date") or "",
             }
             trade = {
                 "date": date,
@@ -841,7 +1203,190 @@ def _benchmark_curve(ctx: MarketContext, start_i: int, end_i: int) -> Tuple[List
     return curve, stats
 
 
+def _lhb_signals_for_date(ctx: MarketContext, date: str) -> List[Dict[str, Any]]:
+    doc = ctx.lhb_signals or {}
+    days = doc.get("days") or {}
+    rows = days.get(date)
+    if rows is None and str(doc.get("asof") or "")[:10] == date:
+        rows = doc.get("latest") or []
+    return list(rows or [])
+
+
+def make_lhb_orders(
+    ctx: MarketContext,
+    account: Dict[str, Any],
+    i: int,
+    universe: Dict[str, Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """T 日收盘：把当日龙虎榜精英席位信号转成 T+1 开盘的条件买单。"""
+    date = ctx.dates[i]
+    signals = _lhb_signals_for_date(ctx, date)
+    if not signals:
+        return []
+    positions = account.get("positions") or {}
+    slots = max(0, MAX_HOLDINGS - len(positions))
+    if slots <= 0:
+        return []
+    equity = _mark_equity(ctx, account, i)
+
+    def _priority(s: Dict[str, Any]) -> Tuple[float, float, str]:
+        return (-float(s.get("nseat") or 0), -_safe_float(s.get("net_ratio"), -999.0), str(s.get("code") or ""))
+
+    orders: List[Dict[str, Any]] = []
+    seen = set(positions.keys())
+    for s in sorted(signals, key=_priority):
+        if s.get("is_st"):
+            continue
+        code = str(s.get("code") or "").zfill(6)
+        if not code or code in seen or code not in ctx.open.columns:
+            continue
+        px = ctx.close_at(i, code)
+        if px <= 0:
+            continue
+        seats = [str(x) for x in (s.get("seats") or []) if x]
+        seat_txt = "、".join(seats[:2]) if seats else "精英席位"
+        nseat = int(s.get("nseat") or len(seats) or 1)
+        name = s.get("name") or universe.get(code, {}).get("name") or code
+        orders.append(
+            {
+                "side": "BUY",
+                "code": code,
+                "name": name,
+                "amount": _r(equity * MAX_WEIGHT, 2),
+                "reason": f"龙虎榜精英席位 {nseat} 席：{seat_txt[:24]}（T+1 高开 0~5% 才买，T+2 收盘卖）",
+                "signal_date": date,
+                "score": nseat,
+                "price_hint": _r(px, 2),
+                "gap_min": 0.0,
+                "gap_max": 0.05,
+                "bench_ok": True,
+            }
+        )
+        seen.add(code)
+        if len(orders) >= slots:
+            break
+    return orders
+
+
+def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int) -> List[Dict[str, Any]]:
+    """龙虎榜持仓在买入后的下一个交易日收盘卖出（T+1 开盘买 → T+2 收盘卖）。"""
+    positions: Dict[str, Dict[str, Any]] = account.setdefault("positions", {})
+    trades: List[Dict[str, Any]] = account.setdefault("trades", [])
+    sold: List[Dict[str, Any]] = []
+    date = ctx.dates[i]
+    for code in list(positions.keys()):
+        pos = positions.get(code) or {}
+        entry_date = str(pos.get("entry_date") or "")
+        entry_i = ctx.date_to_i.get(entry_date, i)
+        if i <= entry_i:
+            continue  # A股 T+1：买入当日不能卖
+        px_close = ctx.close_at(i, code)
+        if px_close <= 0:
+            continue
+        shares = int(pos.get("shares") or 0)
+        if shares <= 0:
+            del positions[code]
+            continue
+        px = px_close * (1.0 - SLIPPAGE)
+        gross = shares * px
+        fee = max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE
+        net = gross - fee
+        cost_basis = shares * _safe_float(pos.get("cost_price"), 0.0)
+        pnl = net - cost_basis
+        pnl_pct = (pnl / cost_basis * 100.0) if cost_basis > 0 else 0.0
+        account["cash"] = _safe_float(account.get("cash"), 0.0) + net
+        trade = {
+            "date": date,
+            "side": "SELL",
+            "code": code,
+            "name": pos.get("name") or code,
+            "price": _r(px, 3),
+            "shares": shares,
+            "amount": _r(gross, 2),
+            "fee": _r(fee, 2),
+            "pnl": _r(pnl, 2),
+            "pnl_pct": _r(pnl_pct, 2),
+            "hold_days": max(0, i - entry_i),
+            "reason": "龙虎榜规则：T+2 收盘卖出",
+            "signal_date": pos.get("signal_date") or "",
+        }
+        sold.append(trade)
+        trades.append(trade)
+        del positions[code]
+    return sold
+
+
+def simulate_lhb_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: str = HISTORY_START) -> Dict[str, Any]:
+    """龙虎榜策略历史回测：T 日收盘信号、T+1 开盘买、T+2 收盘卖。"""
+    start_i = next((k for k, d in enumerate(ctx.dates) if d >= start_date), None)
+    if start_i is None:
+        raise RuntimeError(f"no trading date >= {start_date}")
+    last_i = len(ctx.dates) - 1
+    account: Dict[str, Any] = {"cash": INITIAL_CAPITAL, "positions": {}, "trades": [], "pending_orders": []}
+    equity_history: List[Dict[str, Any]] = []
+    idxs = list(range(start_i, last_i + 1))
+    for j, i in enumerate(idxs):
+        if j > 0 and account["pending_orders"]:
+            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe)
+            account["pending_orders"] = []
+        _sell_lhb_due(ctx, account, i)
+        equity = _mark_equity(ctx, account, i)
+        equity_history.append(
+            {
+                "date": ctx.dates[i],
+                "equity": round(equity, 2),
+                "cash": round(_safe_float(account.get("cash")), 2),
+                "positions": len(account.get("positions") or {}),
+            }
+        )
+        if j == len(idxs) - 1:
+            break
+        account["pending_orders"] = make_lhb_orders(ctx, account, i, ctx.universe)
+
+    eq_values = [p["equity"] for p in equity_history]
+    stats = _equity_stats(eq_values, INITIAL_CAPITAL)
+    stats.update(_trade_stats(account["trades"]))
+    stats["trade_records"] = len(account["trades"])
+    nav_curve = [{"date": p["date"], "nav": round(p["equity"] / INITIAL_CAPITAL, 4)} for p in equity_history]
+    recent = account["trades"][-16:][::-1]
+    return {
+        "metrics": stats,
+        "equity": nav_curve,
+        "monthly": _monthly_returns(equity_history),
+        "recent_trades": recent,
+        "trade_count": len(account["trades"]),
+        "equity_history": equity_history,
+    }
+
+
+def _advance_lhb_live(
+    ctx: MarketContext,
+    acc: Dict[str, Any],
+    last_i: int,
+    latest_i: int,
+    universe: Dict[str, Dict[str, Any]],
+) -> None:
+    for i in range(last_i + 1, latest_i + 1):
+        date = ctx.dates[i]
+        if acc.get("pending_orders"):
+            execute_orders(ctx, acc, acc["pending_orders"], i, universe)
+            acc["pending_orders"] = []
+        _sell_lhb_due(ctx, acc, i)
+        eq = _mark_equity(ctx, acc, i)
+        acc.setdefault("equity_history", []).append(
+            {
+                "date": date,
+                "equity": round(eq, 2),
+                "cash": round(_safe_float(acc.get("cash")), 2),
+                "positions": len(acc.get("positions") or {}),
+            }
+        )
+        acc["pending_orders"] = make_lhb_orders(ctx, acc, i, universe)
+
+
 def simulate_history(ctx: MarketContext, strategy: Dict[str, Any], start_date: str = HISTORY_START) -> Dict[str, Any]:
+    if str(strategy.get("kind") or "factor") == "lhb":
+        return simulate_lhb_history(ctx, strategy, start_date)
     start_i = None
     for i, d in enumerate(ctx.dates):
         if d >= start_date:
@@ -902,6 +1447,20 @@ def _new_live_strategy() -> Dict[str, Any]:
     }
 
 
+def _init_live_account(ctx: MarketContext, st: Dict[str, Any], latest_i: int) -> Dict[str, Any]:
+    acc = _new_live_strategy()
+    latest_date = ctx.dates[latest_i]
+    acc["created_date"] = latest_date
+    acc["equity_history"] = [
+        {"date": latest_date, "equity": INITIAL_CAPITAL, "cash": INITIAL_CAPITAL, "positions": 0}
+    ]
+    if str(st.get("kind") or "factor") == "lhb":
+        acc["pending_orders"] = make_lhb_orders(ctx, acc, latest_i, ctx.universe)
+    else:
+        acc["pending_orders"] = make_orders(ctx, acc, st, latest_i, ctx.universe, rebalance=True)
+    return acc
+
+
 def _state_path(root: Path) -> Path:
     return Path(root) / STATE_PATH
 
@@ -915,22 +1474,17 @@ def update_live_state(
     state: Dict[str, Any],
     latest_i: int,
 ) -> Dict[str, Any]:
-    """从上次更新的下一个交易日开始逐日推进模拟盘；没有新交易日时保持不变。"""
+    """从上次更新的下一个交易日开始逐日推进模拟盘；新策略只从新增当日开始，不回填历史。"""
     latest_date = ctx.dates[latest_i]
     if not state or not isinstance(state.get("strategies"), dict) or not state.get("strategies"):
         state = {
-            "version": 1,
+            "version": 2,
             "created_date": latest_date,
             "last_update_date": latest_date,
             "strategies": {},
         }
         for st in STRATEGIES:
-            acc = _new_live_strategy()
-            acc["equity_history"] = [
-                {"date": latest_date, "equity": INITIAL_CAPITAL, "cash": INITIAL_CAPITAL, "positions": 0}
-            ]
-            acc["pending_orders"] = make_orders(ctx, acc, st, latest_i, ctx.universe, rebalance=True)
-            state["strategies"][st["id"]] = acc
+            state["strategies"][st["id"]] = _init_live_account(ctx, st, latest_i)
         return state
 
     last_date = str(state.get("last_update_date") or "")
@@ -940,22 +1494,37 @@ def update_live_state(
     if created_i is None:
         created_i = latest_i
         state["created_date"] = latest_date
-    if last_i is None or last_i >= latest_i:
-        # 若首次记录日期不在行情中，补一次初始信号
-        if last_i is None and not any((state.get("strategies", {}).get(s["id"], {}).get("pending_orders")) for s in STRATEGIES):
-            for st in STRATEGIES:
-                acc = state["strategies"].setdefault(st["id"], _new_live_strategy())
-                if not acc.get("equity_history"):
-                    acc["equity_history"] = [
-                        {"date": latest_date, "equity": INITIAL_CAPITAL, "cash": INITIAL_CAPITAL, "positions": 0}
-                    ]
-                acc["pending_orders"] = make_orders(ctx, acc, st, latest_i, ctx.universe, rebalance=True)
-            state["last_update_date"] = latest_date
-            state["created_date"] = latest_date
+
+    # 向后兼容：老状态原有策略保留账户和待执行委托；新策略在最新收盘建立账户与首批信号
+    strategies_state = state.setdefault("strategies", {})
+    new_ids = set()
+    for st in STRATEGIES:
+        sid = st["id"]
+        if sid not in strategies_state or not isinstance(strategies_state.get(sid), dict):
+            strategies_state[sid] = _init_live_account(ctx, st, latest_i)
+            new_ids.add(sid)
+        else:
+            acc = strategies_state[sid]
+            acc.setdefault("created_date", ctx.dates[created_i] if 0 <= created_i < len(ctx.dates) else latest_date)
+    state["version"] = 2
+
+    if last_i is None:
+        state["last_update_date"] = latest_date
+        state["created_date"] = state.get("created_date") or latest_date
+        return state
+    if last_i >= latest_i:
         return state
 
     for st in STRATEGIES:
-        acc = state["strategies"].setdefault(st["id"], _new_live_strategy())
+        sid = st["id"]
+        if sid in new_ids:
+            continue  # 新策略从最新交易日收盘起步，不能拿最新信号去回填过去
+        acc = strategies_state[sid]
+        acc_created_date = str(acc.get("created_date") or ctx.dates[created_i])
+        acc_created_i = ctx.date_to_i.get(acc_created_date, created_i)
+        if str(st.get("kind") or "factor") == "lhb":
+            _advance_lhb_live(ctx, acc, last_i, latest_i, ctx.universe)
+            continue
         for i in range(last_i + 1, latest_i + 1):
             date = ctx.dates[i]
             if acc.get("pending_orders"):
@@ -970,7 +1539,7 @@ def update_live_state(
                     "positions": len(acc.get("positions") or {}),
                 }
             )
-            j = i - created_i
+            j = i - acc_created_i
             rebalance = j % int(st["rebalance_days"]) == 0
             acc["pending_orders"] = make_orders(ctx, acc, st, i, ctx.universe, rebalance)
     state["last_update_date"] = latest_date
@@ -1060,7 +1629,8 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
         universe = load_universe(root)
         if not universe:
             raise RuntimeError("A 股池为空")
-        ctx = MarketContext(data, universe, meta)
+        lhb_doc = load_lhb_signals(root)
+        ctx = MarketContext(data, universe, meta, lhb_signals=lhb_doc)
         latest_i = ctx.latest_index()
         latest_date = ctx.dates[latest_i]
         start_i = next((i for i, d in enumerate(ctx.dates) if d >= HISTORY_START), latest_i)
@@ -1093,10 +1663,13 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                     "name": st["name"],
                     "tag": st["tag"],
                     "horizon": st["horizon"],
+                    "horizon_label": st.get("horizon_label") or st["horizon"],
                     "color": st["color"],
+                    "kind": st.get("kind") or "factor",
                     "rule": st["rule"],
                     "regime_rule": st["regime_rule"],
                     "stop_rule": st["stop_rule"],
+                    "bias_note": st.get("bias_note") or "",
                     "rebalance_days": st["rebalance_days"],
                     "stop_loss": st["stop_loss"],
                     "top_n": st["slots_normal"],
@@ -1111,6 +1684,9 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                 }
             )
 
+        lhb_days = lhb_doc.get("days") or {}
+        lhb_rows = sum(len(v or []) for v in lhb_days.values())
+        lhb_codes = len({str(r.get("code") or "") for v in lhb_days.values() for r in (v or []) if r.get("code")})
         total_live = sum(float(s["live"]["equity"]) for s in strategies_out)
         rep: Dict[str, Any] = {
             "ok": True,
@@ -1126,8 +1702,11 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
             "universe": {
                 "total": len(universe),
                 "used": len(ctx.codes),
+                "quote_codes": len(ctx.quote_codes),
+                "lhb_signal_codes": lhb_codes,
+                "lhb_signal_rows": lhb_rows,
                 "st_excluded": True,
-                "source": "docs/manifest.json A股池",
+                "source": "docs/manifest.json A股池 + 龙虎榜精英信号扩展行情",
             },
             "benchmark": {
                 "code": BENCHMARK_CODE,
@@ -1141,11 +1720,14 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                 "updated_at": (meta or {}).get("updated_at"),
                 "end": (meta or {}).get("end") or latest_date,
                 "codes": (meta or {}).get("codes") or len(data),
+                "lhb_signal_asof": lhb_doc.get("asof") or "",
             },
+            "github_references": list(GITHUB_REFERENCES),
             "live_summary": {
                 "initial_total": round(INITIAL_CAPITAL * len(STRATEGIES), 2),
                 "equity": round(total_live, 2),
                 "total_ret": round((total_live / (INITIAL_CAPITAL * len(STRATEGIES)) - 1.0) * 100.0, 2),
+                "strategy_count": len(STRATEGIES),
                 "created_date": state.get("created_date"),
                 "last_update_date": state.get("last_update_date"),
                 "pending_orders": sum(len(s["live"].get("pending_orders") or []) for s in strategies_out),
@@ -1178,6 +1760,7 @@ def paper_manifest_summary(rep: Dict[str, Any]) -> Dict[str, Any]:
                 "id": s.get("id"),
                 "name": s.get("name"),
                 "tag": s.get("tag"),
+                "horizon": s.get("horizon_label") or s.get("horizon"),
                 "history": s.get("history", {}).get("metrics") or {},
                 "live": {
                     "equity": (s.get("live") or {}).get("equity"),
