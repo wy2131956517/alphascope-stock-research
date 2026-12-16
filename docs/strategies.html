@@ -236,6 +236,20 @@ tbody tr:hover{background:var(--surface-2)}
 .be-v{font-size:13.5px;font-weight:800}
 .assume{margin-top:10px;font-size:11px;color:var(--muted-2);line-height:1.7}
 .ah-sub{font-size:10.5px;color:var(--muted-2);font-weight:700;margin-top:1px}
+/* 全站可读性增强：长说明默认折叠，突出数据与操作 */
+.clarity-fold{max-height:5.4em;overflow:hidden;position:relative;transition:max-height .18s ease;line-height:1.75;-webkit-mask-image:linear-gradient(#000 58%,transparent);mask-image:linear-gradient(#000 58%,transparent)}
+.clarity-fold.cl-open{max-height:none;-webkit-mask-image:none;mask-image:none}
+.clarity-more{display:inline-flex;align-items:center;gap:4px;margin:5px 0 2px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.5}
+.clarity-more:hover{color:var(--brand);border-color:var(--brand)}
+.clarity-top{position:fixed;right:18px;bottom:18px;z-index:80;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);box-shadow:var(--shadow);cursor:pointer;font-size:15px;display:none;align-items:center;justify-content:center}
+.clarity-top.show{display:flex}
+@media(max-width:640px){.clarity-fold{max-height:6.4em}}
+details.cp-foldbox{margin:8px 0 4px;border:1px solid #dbeafe;border-radius:12px;background:#fbfdff;}
+details.cp-foldbox>summary{cursor:pointer;padding:10px 12px;font-size:13px;font-weight:800;color:#0f172a;list-style:none;display:flex;align-items:center;gap:7px;}
+details.cp-foldbox>summary::-webkit-details-marker{display:none;}
+details.cp-foldbox>summary:before{content:'▸';color:#0f766e;font-weight:900;display:inline-block;width:10px;}
+details.cp-foldbox[open]>summary:before{content:'▾';}
+details.cp-foldbox>.foldbody{padding:0 12px 12px;}
 </style>
 </head>
 <body style="--sector-color:#7c3aed;">
@@ -301,7 +315,24 @@ table.st-t tr:last-child td{border-bottom:none;}
 .st-lim h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#92400e;}
 .st-lim ol{margin:0;padding-left:20px;font-size:12.5px;line-height:1.8;color:#475569;}
 .st-foot{font-size:11.5px;color:#94a3b8;margin-top:20px;}
-@media (max-width:720px){.st-h1{font-size:21px;}.st-kpi .v{font-size:17px;}}
+/* 策略净值动态对比 */
+.st-simcard{background:#fff;border:1px solid #dbeafe;border-radius:16px;padding:14px 16px 12px;margin:18px 0 4px;box-shadow:0 4px 18px rgba(15,23,42,.05);}
+.st-simhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.st-simhead b{font-size:15px;color:#0f172a;}
+.st-simhead span{font-size:11.5px;color:#64748b;margin-left:7px;}
+.st-simctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.st-simctl button{border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;color:#334155;}
+.st-simctl button.primary{background:#7c3aed;border-color:#7c3aed;color:#fff;}
+.st-simctl input[type=range]{width:170px;accent-color:#7c3aed;}
+.st-simctl .date{font-size:11.5px;font-weight:700;color:#475569;min-width:72px;font-variant-numeric:tabular-nums;}
+.st-simwrap{background:#0f172a;border-radius:12px;padding:8px 8px 2px;margin-top:10px;position:relative;}
+.st-simwrap canvas{display:block;width:100%;height:260px;cursor:crosshair;}
+.st-tip{position:absolute;display:none;pointer-events:none;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.55;color:#e2e8f0;white-space:nowrap;z-index:3;}
+.st-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;}
+.st-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;color:#334155;cursor:pointer;font-family:inherit;}
+.st-chip.off{opacity:.4;}
+.st-chip .dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+@media (max-width:720px){.st-h1{font-size:21px;}.st-kpi .v{font-size:17px;}.st-simctl input[type=range]{width:110px;}}
 </style>
 <div class="st-wrap">
   <h1 class="st-h1">选股策略库</h1>
@@ -315,6 +346,180 @@ table.st-t tr:last-child td{border-bottom:none;}
     <a href="optimizer.html" style="font-weight:800;color:#0f766e;">进入因子有效性验证 ›</a>
   </div>
   <div class="st-kpis"><div class='st-kpi'><div class='k'>价格类策略</div><div class='v'>6</div><div class='n'>可无前视回测</div></div><div class='st-kpi'><div class='k'>信号类策略</div><div class='v'>9</div><div class='n'>只出当前命中</div></div><div class='st-kpi'><div class='k'>回测调仓期</div><div class='v'>15</div><div class='n'>每 5 个交易日重排</div></div><div class='st-kpi'><div class='k'>实际评估区间</div><div class='v'>2026-08-20 → 2026-12-16</div><div class='n'>取自选池 598 只 A 股日线</div></div></div>
+
+  <div class="st-simcard">
+    <div class="st-simhead">
+      <div><b>▶ 策略净值动态对比</b><span>点下方策略名称可显示/隐藏；拖动时间条或播放，看各策略净值如何随时间拉开差距。</span></div>
+      <div class="st-simctl">
+        <button type="button" class="primary" id="st-play">▶ 播放</button>
+        <input id="st-range" type="range" min="0" max="100" value="100" step="1" />
+        <span class="date" id="st-date">2026-08-20 → 2026-12-16</span>
+      </div>
+    </div>
+    <div class="st-simwrap"><canvas id="st-canvas" role="img" aria-label="策略净值动态对比图"></canvas><div class="st-tip" id="st-tip"></div></div>
+    <div class="st-chips" id="st-chips"></div>
+  </div>
+  <script>
+const STSIM = {"rows": [{"n": "三因子等权合成", "v": [1.0, 1.0019, 1.0114, 1.0113, 1.003, 1.0332, 1.0374, 1.0216, 1.0493, 1.0464, 1.0454, 1.0873, 1.0605, 1.0561, 1.0686, 1.0599], "tr": 5.99, "mdd": -2.87, "win": 46.7}, {"n": "低波动", "v": [1.0, 1.0139, 1.0148, 1.0214, 0.9962, 1.0178, 1.0218, 1.0021, 1.0179, 1.0342, 1.0151, 1.0181, 1.0124, 0.9995, 1.0155, 1.0321], "tr": 3.21, "mdd": -3.35, "win": 66.7}, {"n": "短期反转", "v": [1.0, 1.0355, 1.041, 1.0608, 1.0782, 1.06, 0.9304, 0.9126, 0.7617, 0.7663, 0.7657, 0.6755, 0.7809, 0.7935, 0.8138, 0.8195], "tr": -18.05, "mdd": -37.35, "win": 60.0}, {"n": "中期动量", "v": [1.0, 0.8845, 0.8585, 0.8885, 1.0272, 1.0561, 0.9724, 0.913, 0.8786, 0.9323, 0.8933, 0.773, 0.7673, 0.7828, 0.7932, 0.8075], "tr": -19.25, "mdd": -27.35, "win": 46.7}, {"n": "通道突破", "v": [1.0, 0.9663, 0.9182, 0.8815, 0.8801, 0.8534, 0.8171, 0.7988, 0.7447, 0.7691, 0.7377, 0.7147, 0.7006, 0.7291, 0.7424, 0.7453], "tr": -25.47, "mdd": -29.94, "win": 26.7}, {"n": "均线偏离", "v": [1.0, 0.919, 0.8846, 0.8575, 0.8869, 0.8336, 0.7717, 0.7634, 0.7155, 0.7415, 0.7064, 0.6223, 0.6222, 0.6215, 0.5957, 0.6148], "tr": -38.52, "mdd": -40.43, "win": 20.0}], "base": [1.0, 1.0114, 1.0007, 0.9812, 0.9802, 0.9747, 0.9361, 0.9363, 0.91, 0.9504, 0.9294, 0.8863, 0.9125, 0.9131, 0.9372, 0.9467], "start": "2026-08-20", "end": "2026-12-16", "periods": 15};
+const ST_COLORS = ['#2dd4bf','#f59e0b','#60a5fa','#f472b6','#a78bfa','#34d399','#f87171','#cbd5e1'];
+const STS = {show: {}, frac: 1, playing: false, raf: null, lastTs: 0, hover: null, layout: null, color: {}};
+function stColor(i) { return ST_COLORS[i % ST_COLORS.length]; }
+function stInit() {
+  const rows = STSIM.rows || [];
+  const box = document.getElementById('st-chips');
+  if (!box) return;
+  rows.forEach(function (r, i) { STS.show[i] = true; STS.color[i] = stColor(i); });
+  box.innerHTML = rows.map(function (r, i) {
+    return '<button type="button" class="st-chip" data-si="' + i + '"><span class="dot" style="background:' + STS.color[i] + ';"></span>' + esc(r.n) + ' <span data-val="' + i + '" style="color:#64748b;font-weight:600;"></span></button>';
+  }).join('');
+  box.addEventListener('click', function (ev) {
+    const b = ev.target.closest('[data-si]'); if (!b) return;
+    const i = parseInt(b.getAttribute('data-si'), 10);
+    STS.show[i] = !STS.show[i];
+    b.classList.toggle('off', !STS.show[i]);
+    stDraw();
+  });
+  const play = document.getElementById('st-play');
+  if (play) play.onclick = function () {
+    if (STS.playing) { STS.playing = false; if (STS.raf) cancelAnimationFrame(STS.raf); STS.raf = null; stDraw(); return; }
+    if (STS.frac >= 0.999) STS.frac = 0;
+    STS.playing = true; STS.lastTs = 0; if (play) play.textContent = '⏸ 暂停';
+    STS.raf = requestAnimationFrame(stTick);
+  };
+  const range = document.getElementById('st-range');
+  if (range) range.oninput = function () {
+    STS.playing = false; if (STS.raf) cancelAnimationFrame(STS.raf); STS.raf = null;
+    STS.frac = (parseFloat(range.value) || 0) / 100; stDraw();
+    const p = document.getElementById('st-play'); if (p) p.textContent = '▶ 播放';
+  };
+  const cv = document.getElementById('st-canvas');
+  if (cv) {
+    cv.addEventListener('mousemove', function (ev) {
+      const rect = cv.getBoundingClientRect();
+      const lay = STS.layout; if (!lay) return;
+      const x = (ev.clientX - rect.left) * (lay.W / rect.width);
+      const ratio = Math.max(0, Math.min(1, (x - lay.x0) / Math.max(1, lay.x1 - lay.x0)));
+      STS.hover = ratio;
+      stDraw();
+    });
+    cv.addEventListener('mouseleave', function () { STS.hover = null; stDraw(); });
+  }
+  window.addEventListener('resize', function () { stDraw(); });
+  stDraw();
+}
+function stTick(ts) {
+  if (!STS.playing) return;
+  if (!STS.lastTs) STS.lastTs = ts;
+  const dt = Math.min(90, ts - STS.lastTs); STS.lastTs = ts;
+  STS.frac = Math.min(1, STS.frac + dt / 1000 / 4.0);
+  const range = document.getElementById('st-range');
+  if (range) range.value = String(Math.round(STS.frac * 100));
+  stDraw();
+  if (STS.frac >= 1) {
+    STS.playing = false; STS.raf = null;
+    const p = document.getElementById('st-play'); if (p) p.textContent = '▶ 播放';
+    return;
+  }
+  STS.raf = requestAnimationFrame(stTick);
+}
+function stDraw() {
+  const cv = document.getElementById('st-canvas');
+  if (!cv) return;
+  const wrap = cv.parentElement;
+  const W = Math.max(300, Math.floor((wrap.clientWidth || 760) - 16));
+  const H = 260;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const rows = STSIM.rows || [], base = STSIM.base || null;
+  const padL = 46, padR = 14, padT = 14, padB = 24;
+  const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
+  let lo = 1, hi = 1;
+  rows.forEach(function (r, i) {
+    if (!STS.show[i]) return;
+    r.v.forEach(function (x) { if (x < lo) lo = x; if (x > hi) hi = x; });
+  });
+  if (base) base.forEach(function (x) { if (x < lo) lo = x; if (x > hi) hi = x; });
+  const padv = Math.max(0.025, (hi - lo) * 0.10); lo -= padv; hi += padv;
+  const span = (hi - lo) || 1;
+  const n = Math.max.apply(null, rows.map(function (r) { return r.v.length; }).concat([base ? base.length : 0, 2]));
+  const X = function (frac) { return x0 + (x1 - x0) * frac; };
+  const Y = function (v) { return y1 - (y1 - y0) * (v - lo) / span; };
+  STS.layout = {W: W, H: H, x0: x0, x1: x1, y0: y0, y1: y1};
+  ctx.font = '10px ui-monospace,SFMono-Regular,Menlo,monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4, y = Y(v);
+    ctx.strokeStyle = 'rgba(148,163,184,.16)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.fillText(v.toFixed(2), x0 - 5, y);
+  }
+  if (1 >= lo && 1 <= hi) {
+    ctx.strokeStyle = 'rgba(148,163,184,.55)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x0, Y(1)); ctx.lineTo(x1, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const drawSeries = function (arr, color, width, alpha, dash) {
+    if (!arr || arr.length < 2) return;
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.lineJoin = 'round';
+    if (dash) ctx.setLineDash(dash);
+    const m = arr.length;
+    const upto = Math.max(1, Math.floor((m - 1) * STS.frac));
+    for (let k = 0; k <= upto; k++) {
+      const x = X(k / (m - 1)), y = Y(arr[k]);
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
+  };
+  if (base) drawSeries(base, '#94a3b8', 1.6, 0.85, [5, 4]);
+  rows.forEach(function (r, i) {
+    if (STS.show[i]) drawSeries(r.v, STS.color[i], 2.1, 0.95, []);
+  });
+  const hf = STS.hover != null ? STS.hover : STS.frac;
+  if (STS.hover != null) {
+    ctx.strokeStyle = 'rgba(226,232,240,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(X(hf), y0); ctx.lineTo(X(hf), y1); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // cursor dot for each active series at play fraction
+  rows.forEach(function (r, i) {
+    if (!STS.show[i]) return;
+    const pos = Math.max(0, Math.min(r.v.length - 1, (r.v.length - 1) * (STS.hover != null ? hf : STS.frac)));
+    const cx = X(pos / (r.v.length - 1)), cy = Y(r.v[Math.round(pos)]);
+    ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fillStyle = STS.color[i]; ctx.fill();
+  });
+  // labels
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif'; ctx.textBaseline = 'top';
+  const period = STSIM.periods || n;
+  const cur = Math.round(period * (STS.hover != null ? hf : STS.frac));
+  ctx.textAlign = 'left'; ctx.fillText(STSIM.start || '起点', x0, y1 + 6);
+  ctx.textAlign = 'right'; ctx.fillText((STSIM.end || '终点') + ' · 第 ' + cur + '/' + period + ' 期', x1, y1 + 6);
+  // chips values
+  rows.forEach(function (r, i) {
+    const el = document.querySelector('[data-val="' + i + '"]');
+    if (!el) return;
+    const pos = Math.max(0, Math.min(r.v.length - 1, (r.v.length - 1) * (STS.hover != null ? hf : STS.frac)));
+    const v = r.v[Math.round(pos)];
+    el.textContent = (v >= 1 ? '+' : '') + ((v - 1) * 100).toFixed(1) + '%';
+  });
+  const tip = document.getElementById('st-tip');
+  if (tip && STS.hover != null) {
+    const lines = [];
+    rows.forEach(function (r, i) {
+      if (!STS.show[i]) return;
+      const pos = Math.max(0, Math.min(r.v.length - 1, (r.v.length - 1) * hf));
+      const v = r.v[Math.round(pos)];
+      lines.push('<span style="color:' + STS.color[i] + ';">●</span> ' + esc(r.n) + ' ' + ((v - 1) * 100).toFixed(1) + '%');
+    });
+    tip.style.display = 'block';
+    tip.innerHTML = lines.join('<br>');
+    tip.style.left = Math.max(8, Math.min(W - 190, X(hf) + 12)) + 'px';
+    tip.style.top = '12px';
+  } else if (tip) tip.style.display = 'none';
+}
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stInit); else stInit();
+</script>
 
   <div class="st-h2"><span class="bar"></span>一、价格类策略　<span class="tag">无前视回测 · 每期取分数最高 10 只等权</span></div>
   <p class="st-note">
@@ -422,11 +627,11 @@ table.st-t tr:last-child td{border-bottom:none;}
   
   <ul><li><a href='reports/601997_A_20261216.html'>601997 贵阳银行</a><span class='sec'>银行·银行Ⅱ</span><span class='vals'><span>PE <b>4.43</b></span><span>PB <b>0.32</b></span><span>PE×PB <b>1.42</b></span></span></li><li><a href='reports/600015_A_20261216.html'>600015 华夏银行</a><span class='sec'>银行·银行Ⅱ</span><span class='vals'><span>PE <b>4.48</b></span><span>PB <b>0.33</b></span><span>PE×PB <b>1.48</b></span></span></li><li><a href='reports/600016_A_20261216.html'>600016 民生银行</a><span class='sec'>银行·银行Ⅱ</span><span class='vals'><span>PE <b>5.73</b></span><span>PB <b>0.26</b></span><span>PE×PB <b>1.49</b></span></span></li><li><a href='reports/601818_A_20261216.html'>601818 光大银行</a><span class='sec'>银行·银行Ⅱ</span><span class='vals'><span>PE <b>4.98</b></span><span>PB <b>0.36</b></span><span>PE×PB <b>1.79</b></span></span></li><li><a href='reports/601186_A_20261216.html'>601186 中国铁建</a><span class='sec'>建筑装饰·基础建设</span><span class='vals'><span>PE <b>6.36</b></span><span>PB <b>0.30</b></span><span>PE×PB <b>1.91</b></span></span></li><li><a href='reports/601668_A_20261216.html'>601668 中国建筑</a><span class='sec'>建筑装饰·房屋建设Ⅱ</span><span class='vals'><span>PE <b>5.17</b></span><span>PB <b>0.40</b></span><span>PE×PB <b>2.07</b></span></span></li><li><a href='reports/000001_A_20261216.html'>000001 平安银行</a><span class='sec'>银行·银行Ⅱ</span><span class='vals'><span>PE <b>4.40</b></span><span>PB <b>0.48</b></span><span>PE×PB <b>2.11</b></span></span></li><li><a href='reports/601390_A_20261216.html'>601390 中国中铁</a><span class='sec'>建筑装饰·基础建设</span><span class='vals'><span>PE <b>6.50</b></span><span>PB <b>0.33</b></span><span>PE×PB <b>2.15</b></span></span></li></ul>
 </div><div class="st-sig">
-  <h3>高股息防御<span class="cnt">命中 128 · 展示前 8</span></h3>
+  <h3>高股息防御<span class="cnt">命中 129 · 展示前 8</span></h3>
   <p class="rule">股息率 ≥ 4%，按股息率从高到低排。</p>
   <div class="src">借鉴：狗股策略（Dogs of the Dow）</div>
   
-  <ul><li><a href='reports/600398_A_20261216.html'>600398 海澜之家</a><span class='sec'>纺织服饰·服装家纺</span><span class='vals'><span>股息率% <b>9.70</b></span></span></li><li><a href='reports/300770_A_20261216.html'>300770 新媒股份</a><span class='sec'>传媒·电视广播Ⅱ</span><span class='vals'><span>股息率% <b>9.65</b></span></span></li><li><a href='reports/600219_A_20261216.html'>600219 南山铝业</a><span class='sec'>有色金属·工业金属</span><span class='vals'><span>股息率% <b>9.46</b></span></span></li><li><a href='reports/002532_A_20261216.html'>002532 天山铝业</a><span class='sec'>有色金属·工业金属</span><span class='vals'><span>股息率% <b>9.37</b></span></span></li><li><a href='reports/000807_A_20261216.html'>000807 云铝股份</a><span class='sec'>有色金属·工业金属</span><span class='vals'><span>股息率% <b>8.80</b></span></span></li><li><a href='reports/000703_A_20261216.html'>000703 恒逸石化</a><span class='sec'>基础化工·化学纤维</span><span class='vals'><span>股息率% <b>8.47</b></span></span></li><li><a href='reports/002558_A_20261216.html'>002558 巨人网络</a><span class='sec'>传媒·游戏Ⅱ</span><span class='vals'><span>股息率% <b>8.44</b></span></span></li><li><a href='reports/603833_A_20261216.html'>603833 欧派家居</a><span class='sec'>轻工制造·家居用品</span><span class='vals'><span>股息率% <b>8.41</b></span></span></li></ul>
+  <ul><li><a href='reports/600329_A_20261216.html'>600329 达仁堂</a><span class='sec'>医药生物·中药Ⅱ</span><span class='vals'><span>股息率% <b>12.16</b></span></span></li><li><a href='reports/600398_A_20261216.html'>600398 海澜之家</a><span class='sec'>纺织服饰·服装家纺</span><span class='vals'><span>股息率% <b>9.70</b></span></span></li><li><a href='reports/300770_A_20261216.html'>300770 新媒股份</a><span class='sec'>传媒·电视广播Ⅱ</span><span class='vals'><span>股息率% <b>9.65</b></span></span></li><li><a href='reports/600219_A_20261216.html'>600219 南山铝业</a><span class='sec'>有色金属·工业金属</span><span class='vals'><span>股息率% <b>9.46</b></span></span></li><li><a href='reports/002532_A_20261216.html'>002532 天山铝业</a><span class='sec'>有色金属·工业金属</span><span class='vals'><span>股息率% <b>9.37</b></span></span></li><li><a href='reports/000807_A_20261216.html'>000807 云铝股份</a><span class='sec'>有色金属·工业金属</span><span class='vals'><span>股息率% <b>8.80</b></span></span></li><li><a href='reports/000703_A_20261216.html'>000703 恒逸石化</a><span class='sec'>基础化工·化学纤维</span><span class='vals'><span>股息率% <b>8.47</b></span></span></li><li><a href='reports/002558_A_20261216.html'>002558 巨人网络</a><span class='sec'>传媒·游戏Ⅱ</span><span class='vals'><span>股息率% <b>8.44</b></span></span></li></ul>
 </div><div class="st-sig">
   <h3>F 分数强势<span class="cnt">命中 184 · 展示前 8</span></h3>
   <p class="rule">F 分数 ≥ 7（满分 9）视为财务改善，按 F 分数与 ROE 排序。</p>
@@ -476,7 +681,7 @@ table.st-t tr:last-child td{border-bottom:none;}
       <li>用途：看某条思路在这段时间里是否出现<b>明显反向</b>，用来淘汰坏规则；不是用来挑选「下一个能赚钱的策略」。</li>
     </ol>
   </div>
-  <div class="st-foot">页面由本地量化引擎静态生成 · 数据来自已生成的研报快照与 akshare 桥接 · 2026-12-16 21:34</div>
+  <div class="st-foot">页面由本地量化引擎静态生成 · 数据来自已生成的研报快照与 akshare 桥接 · 2026-12-16 21:42</div>
 </div>
 
 <footer class="wrap" style="padding-top:0;">
@@ -485,6 +690,37 @@ table.st-t tr:last-child td{border-bottom:none;}
     板块研究框架为规则化知识沉淀，不构成投资建议；如指标显示「人工跟踪」，说明该变量暂无自动数据源，需人工核对。
   </div>
 </footer>
+<script>
+(function(){
+  function enhance(){
+    var sels=['.cp-lead','.cp-warn','.cp-lim','.cp-note','.cp-calc .hint','.st-lead','.st-note','.st-lim','.op-lead','.op-warn','.op-sub','.op-note','.op-lim','.hz-lead','.hz-warn','.hz-note','.hz-lim','.st-gap','.lhb-warnbox','.hs-lead','.hs-warn','.cp-box>.cp-sub'];
+    sels.forEach(function(sel){
+      document.querySelectorAll(sel).forEach(function(el){
+        if(el.dataset.clFold || el.closest('details')) return;
+        var txt=(el.textContent||'').replace(/\s+/g,' ').trim();
+        if(txt.length < 190) return;
+        // 只折叠纯说明文字块，不含表格/按钮/输入控件
+        if(el.querySelector('table,button,input,select,canvas,svg')) return;
+        el.dataset.clFold='1';
+        el.classList.add('clarity-fold');
+        var btn=document.createElement('button');
+        btn.type='button'; btn.className='clarity-more'; btn.textContent='展开全文 ↓';
+        btn.addEventListener('click', function(){
+          var open=el.classList.toggle('cl-open');
+          btn.textContent=open?'收起 ↑':'展开全文 ↓';
+        });
+        el.parentNode.insertBefore(btn, el.nextSibling);
+      });
+    });
+    var top=document.createElement('button');
+    top.type='button'; top.className='clarity-top'; top.title='回到顶部'; top.innerHTML='↑';
+    top.addEventListener('click', function(){ window.scrollTo({top:0,behavior:'smooth'}); });
+    document.body.appendChild(top);
+    window.addEventListener('scroll', function(){ top.classList.toggle('show', window.scrollY>600); }, {passive:true});
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', enhance); else enhance();
+})();
+</script>
 
 <style>
 .gs-open-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:9px;border:1px solid var(--line,#e5e9f0);background:var(--surface,#fff);color:var(--ink-2,#334155);font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:all .14s;}

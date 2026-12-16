@@ -70,11 +70,16 @@ table.hz-t tr:last-child td{border-bottom:none;}
 .hz-ctl input,.hz-ctl select{border:1px solid #e6eaf2;background:#fff;color:#0f172a;border-radius:9px;padding:7px 10px;font-size:12.5px;font-family:inherit;}
 .hz-cnt{font-size:12px;color:#64748b;margin-left:auto;}
 @media (max-width:720px){.hz-h1{font-size:21px;}.hz-kpi .v{font-size:17px;}}
+.hz-scatter-wrap{position:relative;background:#0f172a;border-radius:12px;margin:10px 0 12px;padding:8px 8px 2px;}
+.hz-scatter-wrap canvas{display:block;width:100%;height:320px;cursor:crosshair;}
+.hz-scatter-tip{position:absolute;display:none;pointer-events:none;background:rgba(15,23,42,.95);border:1px solid #334155;border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.6;color:#e2e8f0;white-space:nowrap;z-index:3;}
 """
 
 _ALL_JS = r"""
 const ROWS = __ROWS__;
 let sortKey = 'a';
+let SCATTER_PTS = [];
+let SCATTER_HOVER = -1;
 function gcls(g){ return 'hz-g g' + (g || 'NA'); }
 function fmtv(v){ return (v === null || v === undefined) ? '—' : Number(v).toFixed(1); }
 function aBoardOf(sym){ const x = String(sym || ''); if (x.startsWith('688') || x.startsWith('689')) return 'star'; if (x.startsWith('300') || x.startsWith('301') || x.startsWith('302')) return 'chinext'; if (x.startsWith('8') || x.startsWith('4') || x.startsWith('92')) return 'bse'; if (x.startsWith('60')) return 'sh_main'; if (x.startsWith('00')) return 'sz_main'; return 'sz_main'; }
@@ -109,7 +114,86 @@ function renderAll(){
       '<td style="font-size:12px;color:#334155;line-height:1.55;">' + (r.t || '') + '</td></tr>';
   }).join('') || '<tr><td colspan="5" style="color:#94a3b8;">当前条件下没有匹配的标的</td></tr>';
   document.getElementById('hcnt').textContent = rows.length;
+  drawScatter(rows);
 }
+function drawScatter(rows) {
+  const cv = document.getElementById('hz-scatter');
+  if (!cv) return;
+  const wrap = cv.parentElement;
+  const W = Math.max(300, Math.floor((wrap.clientWidth || 760) - 16));
+  const H = 320;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const padL = 40, padR = 16, padT = 14, padB = 28;
+  const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
+  const X = function (v) { return x0 + (x1 - x0) * Math.max(0, Math.min(100, v)) / 100; };
+  const Y = function (v) { return y1 - (y1 - y0) * Math.max(0, Math.min(100, v)) / 100; };
+  // grid 0,20,...100
+  ctx.font = '10px ui-monospace,SFMono-Regular,Menlo,monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 100; g += 20) {
+    const y = Y(g), x = X(g);
+    ctx.strokeStyle = 'rgba(148,163,184,.14)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.fillText(String(g), x0 - 5, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let g = 0; g <= 100; g += 20) { ctx.fillStyle = '#94a3b8'; ctx.fillText(String(g), X(g), y1 + 6); }
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+  ctx.textAlign = 'right'; ctx.fillText('短期分 →', x1, y1 + 16);
+  ctx.textAlign = 'left'; ctx.fillText('↑ 长期分', x0 + 2, y0);
+  // quadrant threshold 60
+  ctx.strokeStyle = 'rgba(226,232,240,.28)'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(X(60), y0); ctx.lineTo(X(60), y1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0, Y(60)); ctx.lineTo(x1, Y(60)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(148,163,184,.7)'; ctx.font = '10px sans-serif';
+  ctx.textAlign = 'left'; ctx.fillText('长期高 · 短期低', x0 + 6, y0 + 4);
+  ctx.textAlign = 'right'; ctx.fillText('双高', x1 - 4, y0 + 4);
+  // points
+  SCATTER_PTS = [];
+  rows.forEach(function (r) {
+    if (r.a == null || r.c == null) return;
+    const px = X(r.a), py = Y(r.c);
+    const mid = r.b == null ? 0 : r.b;
+    const color = mid >= 65 ? '#60a5fa' : (mid >= 50 ? '#2dd4bf' : (mid >= 35 ? '#fbbf24' : '#94a3b8'));
+    SCATTER_PTS.push({x: px, y: py, r: r, color: color});
+  });
+  SCATTER_PTS.forEach(function (p, idx) {
+    const isH = idx === SCATTER_HOVER;
+    ctx.beginPath(); ctx.arc(p.x, p.y, isH ? 5 : 3, 0, Math.PI * 2);
+    ctx.fillStyle = p.color; ctx.globalAlpha = isH ? 1 : .72; ctx.fill(); ctx.globalAlpha = 1;
+    if (isH) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+  });
+  const tip = document.getElementById('hz-scatter-tip');
+  if (tip && SCATTER_HOVER >= 0 && SCATTER_PTS[SCATTER_HOVER]) {
+    const r = SCATTER_PTS[SCATTER_HOVER].r;
+    tip.style.display = 'block';
+    tip.innerHTML = '<b>' + (r.n || '') + '</b> ' + (r.sy || '') + ' · ' + (r.m || '') + '股<br>短期 ' + fmtv(r.a) + '（' + (r.ga || '—') + '） · 中期 ' + fmtv(r.b) + '（' + (r.gb || '—') + '） · 长期 ' + fmtv(r.c) + '（' + (r.gc || '—') + '）' + (r.t ? '<br>' + r.t : '');
+    tip.style.left = Math.max(8, Math.min(W - 230, SCATTER_PTS[SCATTER_HOVER].x + 12)) + 'px';
+    tip.style.top = Math.max(8, SCATTER_PTS[SCATTER_HOVER].y - 10) + 'px';
+  } else if (tip) tip.style.display = 'none';
+  cv._pts = SCATTER_PTS;
+}
+function bindScatterHover() {
+  const cv = document.getElementById('hz-scatter');
+  if (!cv) return;
+  cv.addEventListener('mousemove', function (ev) {
+    const rect = cv.getBoundingClientRect();
+    const mx = (ev.clientX - rect.left) * (cv.width / (window.devicePixelRatio || 1)) / rect.width;
+    const my = (ev.clientY - rect.top) * (cv.height / (window.devicePixelRatio || 1)) / rect.height;
+    let best = -1, bestD = 100;
+    (cv._pts || []).forEach(function (p, i) {
+      const dx = p.x - mx, dy = p.y - my, d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    if (best !== SCATTER_HOVER) { SCATTER_HOVER = best; drawScatter(SCATTER_PTS.map(function (p) { return p.r; })); }
+  });
+  cv.addEventListener('mouseleave', function () { SCATTER_HOVER = -1; drawScatter(SCATTER_PTS.map(function (p) { return p.r; })); });
+}
+window.addEventListener('resize', function () { if (document.getElementById('hz-scatter')) drawScatter(SCATTER_PTS.map(function (p) { return p.r; })); });
 document.addEventListener('DOMContentLoaded', function(){
   document.getElementById('hq').oninput = renderAll;
   document.getElementById('hm').onchange = renderAll;
@@ -139,6 +223,7 @@ document.addEventListener('DOMContentLoaded', function(){
   if (c.HK) opts += '<option value="HK">港股 (' + c.HK + ')</option>';
   if (c.US) opts += '<option value="US">美股 (' + c.US + ')</option>';
   document.getElementById('hm').innerHTML = opts;
+  bindScatterHover();
   renderAll();
 });
 """
@@ -175,6 +260,11 @@ def _all_table_section(stocks: List[Dict[str, Any]]) -> str:
   <h2 class="hz-h2" style="--c:#0891b2;"><span class="bar"></span>五、全池三视角总表 <span class="tag">搜索 · 筛选 · 排序</span></h2>
   <p class="hz-note">把 {len(rows)} 只标的的三套分放在一张表里：要按短期找强势股就按「短期」排序，要按长期找便宜的好公司就按「长期」排序；「档位」下拉可以只留下某一档。</p>
   <div class="hz-card">
+    <div style="padding:12px 14px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <b style="font-size:13.5px;">三视角分布图</b>
+      <span style="font-size:11.5px;color:#64748b;">横轴短期分 · 纵轴长期分 · 点颜色越蓝代表中期分越高；鼠标悬停看个股。下方筛选/搜索会同步更新。</span>
+    </div>
+    <div class="hz-scatter-wrap"><canvas id="hz-scatter" role="img" aria-label="短期分与长期分散点图"></canvas><div class="hz-scatter-tip" id="hz-scatter-tip"></div></div>
     <div class="hz-ctl">
       <input id="hq" placeholder="按名称或代码搜索" style="min-width:180px;" />
       <select id="hm"></select>
@@ -357,10 +447,13 @@ def render_horizon_page(
   <h2 class="hz-h2" style="--c:{meta['color']};"><span class="bar"></span>{idx}、{_esc(meta['name'])}
     <span class="tag">{_esc(meta['window'])}</span>{miss_note}</h2>
   <p class="hz-note">{_esc(meta['lead'])}</p>
-  <div class="hz-2col">
-    <div class="hz-card"><h4>评分维度与权重</h4>{_dims_table(meta)}</div>
-    <div class="hz-card"><h4>分档与当前分布</h4>{_bands_table(s.get('bands') or [], names)}</div>
-  </div>
+  <details class="hz-details">
+    <summary>评分维度与分档口径（点开查看）</summary>
+    <div class="hz-2col">
+      <div class="hz-card"><h4>评分维度与权重</h4>{_dims_table(meta)}</div>
+      <div class="hz-card"><h4>分档与当前分布</h4>{_bands_table(s.get('bands') or [], names)}</div>
+    </div>
+  </details>
   <div class="hz-card"><h4>本期榜单 Top {len(s.get('top') or [])}（按{_esc(meta['name'])}分排序）</h4>
     <div class="hz-scroll"><table class="hz-t">
       <thead><tr><th>#</th><th>股票</th><th>评分 / 档位</th><th>观点（按该股实际数据生成）</th><th>纪律位 / 策略</th><th>标签</th></tr></thead>

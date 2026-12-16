@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json as _json
 from html import escape as _esc
 from typing import Any, Dict, List, Optional
 
@@ -63,7 +64,187 @@ table.st-t tr:last-child td{border-bottom:none;}
 .st-lim h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#92400e;}
 .st-lim ol{margin:0;padding-left:20px;font-size:12.5px;line-height:1.8;color:#475569;}
 .st-foot{font-size:11.5px;color:#94a3b8;margin-top:20px;}
-@media (max-width:720px){.st-h1{font-size:21px;}.st-kpi .v{font-size:17px;}}
+/* 策略净值动态对比 */
+.st-simcard{background:#fff;border:1px solid #dbeafe;border-radius:16px;padding:14px 16px 12px;margin:18px 0 4px;box-shadow:0 4px 18px rgba(15,23,42,.05);}
+.st-simhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.st-simhead b{font-size:15px;color:#0f172a;}
+.st-simhead span{font-size:11.5px;color:#64748b;margin-left:7px;}
+.st-simctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.st-simctl button{border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;color:#334155;}
+.st-simctl button.primary{background:#7c3aed;border-color:#7c3aed;color:#fff;}
+.st-simctl input[type=range]{width:170px;accent-color:#7c3aed;}
+.st-simctl .date{font-size:11.5px;font-weight:700;color:#475569;min-width:72px;font-variant-numeric:tabular-nums;}
+.st-simwrap{background:#0f172a;border-radius:12px;padding:8px 8px 2px;margin-top:10px;position:relative;}
+.st-simwrap canvas{display:block;width:100%;height:260px;cursor:crosshair;}
+.st-tip{position:absolute;display:none;pointer-events:none;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.55;color:#e2e8f0;white-space:nowrap;z-index:3;}
+.st-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;}
+.st-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;color:#334155;cursor:pointer;font-family:inherit;}
+.st-chip.off{opacity:.4;}
+.st-chip .dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+@media (max-width:720px){.st-h1{font-size:21px;}.st-kpi .v{font-size:17px;}.st-simctl input[type=range]{width:110px;}}
+"""
+
+
+_SIM_JS = r"""
+const STSIM = __STSIM__;
+const ST_COLORS = ['#2dd4bf','#f59e0b','#60a5fa','#f472b6','#a78bfa','#34d399','#f87171','#cbd5e1'];
+const STS = {show: {}, frac: 1, playing: false, raf: null, lastTs: 0, hover: null, layout: null, color: {}};
+function stColor(i) { return ST_COLORS[i % ST_COLORS.length]; }
+function stInit() {
+  const rows = STSIM.rows || [];
+  const box = document.getElementById('st-chips');
+  if (!box) return;
+  rows.forEach(function (r, i) { STS.show[i] = true; STS.color[i] = stColor(i); });
+  box.innerHTML = rows.map(function (r, i) {
+    return '<button type="button" class="st-chip" data-si="' + i + '"><span class="dot" style="background:' + STS.color[i] + ';"></span>' + esc(r.n) + ' <span data-val="' + i + '" style="color:#64748b;font-weight:600;"></span></button>';
+  }).join('');
+  box.addEventListener('click', function (ev) {
+    const b = ev.target.closest('[data-si]'); if (!b) return;
+    const i = parseInt(b.getAttribute('data-si'), 10);
+    STS.show[i] = !STS.show[i];
+    b.classList.toggle('off', !STS.show[i]);
+    stDraw();
+  });
+  const play = document.getElementById('st-play');
+  if (play) play.onclick = function () {
+    if (STS.playing) { STS.playing = false; if (STS.raf) cancelAnimationFrame(STS.raf); STS.raf = null; stDraw(); return; }
+    if (STS.frac >= 0.999) STS.frac = 0;
+    STS.playing = true; STS.lastTs = 0; if (play) play.textContent = '⏸ 暂停';
+    STS.raf = requestAnimationFrame(stTick);
+  };
+  const range = document.getElementById('st-range');
+  if (range) range.oninput = function () {
+    STS.playing = false; if (STS.raf) cancelAnimationFrame(STS.raf); STS.raf = null;
+    STS.frac = (parseFloat(range.value) || 0) / 100; stDraw();
+    const p = document.getElementById('st-play'); if (p) p.textContent = '▶ 播放';
+  };
+  const cv = document.getElementById('st-canvas');
+  if (cv) {
+    cv.addEventListener('mousemove', function (ev) {
+      const rect = cv.getBoundingClientRect();
+      const lay = STS.layout; if (!lay) return;
+      const x = (ev.clientX - rect.left) * (lay.W / rect.width);
+      const ratio = Math.max(0, Math.min(1, (x - lay.x0) / Math.max(1, lay.x1 - lay.x0)));
+      STS.hover = ratio;
+      stDraw();
+    });
+    cv.addEventListener('mouseleave', function () { STS.hover = null; stDraw(); });
+  }
+  window.addEventListener('resize', function () { stDraw(); });
+  stDraw();
+}
+function stTick(ts) {
+  if (!STS.playing) return;
+  if (!STS.lastTs) STS.lastTs = ts;
+  const dt = Math.min(90, ts - STS.lastTs); STS.lastTs = ts;
+  STS.frac = Math.min(1, STS.frac + dt / 1000 / 4.0);
+  const range = document.getElementById('st-range');
+  if (range) range.value = String(Math.round(STS.frac * 100));
+  stDraw();
+  if (STS.frac >= 1) {
+    STS.playing = false; STS.raf = null;
+    const p = document.getElementById('st-play'); if (p) p.textContent = '▶ 播放';
+    return;
+  }
+  STS.raf = requestAnimationFrame(stTick);
+}
+function stDraw() {
+  const cv = document.getElementById('st-canvas');
+  if (!cv) return;
+  const wrap = cv.parentElement;
+  const W = Math.max(300, Math.floor((wrap.clientWidth || 760) - 16));
+  const H = 260;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const rows = STSIM.rows || [], base = STSIM.base || null;
+  const padL = 46, padR = 14, padT = 14, padB = 24;
+  const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
+  let lo = 1, hi = 1;
+  rows.forEach(function (r, i) {
+    if (!STS.show[i]) return;
+    r.v.forEach(function (x) { if (x < lo) lo = x; if (x > hi) hi = x; });
+  });
+  if (base) base.forEach(function (x) { if (x < lo) lo = x; if (x > hi) hi = x; });
+  const padv = Math.max(0.025, (hi - lo) * 0.10); lo -= padv; hi += padv;
+  const span = (hi - lo) || 1;
+  const n = Math.max.apply(null, rows.map(function (r) { return r.v.length; }).concat([base ? base.length : 0, 2]));
+  const X = function (frac) { return x0 + (x1 - x0) * frac; };
+  const Y = function (v) { return y1 - (y1 - y0) * (v - lo) / span; };
+  STS.layout = {W: W, H: H, x0: x0, x1: x1, y0: y0, y1: y1};
+  ctx.font = '10px ui-monospace,SFMono-Regular,Menlo,monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4, y = Y(v);
+    ctx.strokeStyle = 'rgba(148,163,184,.16)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.fillText(v.toFixed(2), x0 - 5, y);
+  }
+  if (1 >= lo && 1 <= hi) {
+    ctx.strokeStyle = 'rgba(148,163,184,.55)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x0, Y(1)); ctx.lineTo(x1, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const drawSeries = function (arr, color, width, alpha, dash) {
+    if (!arr || arr.length < 2) return;
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.lineJoin = 'round';
+    if (dash) ctx.setLineDash(dash);
+    const m = arr.length;
+    const upto = Math.max(1, Math.floor((m - 1) * STS.frac));
+    for (let k = 0; k <= upto; k++) {
+      const x = X(k / (m - 1)), y = Y(arr[k]);
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
+  };
+  if (base) drawSeries(base, '#94a3b8', 1.6, 0.85, [5, 4]);
+  rows.forEach(function (r, i) {
+    if (STS.show[i]) drawSeries(r.v, STS.color[i], 2.1, 0.95, []);
+  });
+  const hf = STS.hover != null ? STS.hover : STS.frac;
+  if (STS.hover != null) {
+    ctx.strokeStyle = 'rgba(226,232,240,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(X(hf), y0); ctx.lineTo(X(hf), y1); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // cursor dot for each active series at play fraction
+  rows.forEach(function (r, i) {
+    if (!STS.show[i]) return;
+    const pos = Math.max(0, Math.min(r.v.length - 1, (r.v.length - 1) * (STS.hover != null ? hf : STS.frac)));
+    const cx = X(pos / (r.v.length - 1)), cy = Y(r.v[Math.round(pos)]);
+    ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fillStyle = STS.color[i]; ctx.fill();
+  });
+  // labels
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif'; ctx.textBaseline = 'top';
+  const period = STSIM.periods || n;
+  const cur = Math.round(period * (STS.hover != null ? hf : STS.frac));
+  ctx.textAlign = 'left'; ctx.fillText(STSIM.start || '起点', x0, y1 + 6);
+  ctx.textAlign = 'right'; ctx.fillText((STSIM.end || '终点') + ' · 第 ' + cur + '/' + period + ' 期', x1, y1 + 6);
+  // chips values
+  rows.forEach(function (r, i) {
+    const el = document.querySelector('[data-val="' + i + '"]');
+    if (!el) return;
+    const pos = Math.max(0, Math.min(r.v.length - 1, (r.v.length - 1) * (STS.hover != null ? hf : STS.frac)));
+    const v = r.v[Math.round(pos)];
+    el.textContent = (v >= 1 ? '+' : '') + ((v - 1) * 100).toFixed(1) + '%';
+  });
+  const tip = document.getElementById('st-tip');
+  if (tip && STS.hover != null) {
+    const lines = [];
+    rows.forEach(function (r, i) {
+      if (!STS.show[i]) return;
+      const pos = Math.max(0, Math.min(r.v.length - 1, (r.v.length - 1) * hf));
+      const v = r.v[Math.round(pos)];
+      lines.push('<span style="color:' + STS.color[i] + ';">●</span> ' + esc(r.n) + ' ' + ((v - 1) * 100).toFixed(1) + '%');
+    });
+    tip.style.display = 'block';
+    tip.innerHTML = lines.join('<br>');
+    tip.style.left = Math.max(8, Math.min(W - 190, X(hf) + 12)) + 'px';
+    tip.style.top = '12px';
+  } else if (tip) tip.style.display = 'none';
+}
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', stInit); else stInit();
 """
 
 
@@ -208,6 +389,33 @@ def render_strategy_page(
         for k, v, n in kpis
     )
 
+    # 策略净值动态对比：把价格类策略的 nav 序列放到同一张可播放/可拖动的图里
+    sim_rows = []
+    for r in ordered:
+        if not r.get("ok"):
+            continue
+        nav = (r.get("strategy") or {}).get("nav")
+        if not nav or len(nav) < 2:
+            continue
+        base = float(nav[0]) or 1.0
+        sim_rows.append({
+            "n": r.get("name") or "策略",
+            "v": [round(float(x) / base, 4) for x in nav],
+            "tr": round((float(nav[-1]) / base - 1) * 100, 2),
+            "mdd": (r.get("strategy") or {}).get("max_drawdown_pct"),
+            "win": (r.get("strategy") or {}).get("win_rate_pct"),
+        })
+    base_nav = None
+    for r in ordered:
+        if r.get("ok"):
+            bn = (r.get("baseline") or {}).get("nav")
+            if bn and len(bn) > 1:
+                b0 = float(bn[0]) or 1.0
+                base_nav = [round(float(x) / b0, 4) for x in bn]
+                break
+    sim_payload = _json.dumps({"rows": sim_rows, "base": base_nav, "start": (ok_rows[0].get("eval_start") if ok_rows else ""), "end": (ok_rows[0].get("eval_end") if ok_rows else ""), "periods": periods}, ensure_ascii=False)
+    sim_js = _SIM_JS.replace("__STSIM__", sim_payload.replace("</", "<\\/"))
+
     body = f"""
 {_header("index.html", "返回首页", "选股策略库")}
 <style>{_EXTRA_CSS}</style>
@@ -223,6 +431,20 @@ def render_strategy_page(
     <a href="optimizer.html" style="font-weight:800;color:#0f766e;">进入因子有效性验证 ›</a>
   </div>
   <div class="st-kpis">{kpi_html}</div>
+
+  <div class="st-simcard">
+    <div class="st-simhead">
+      <div><b>▶ 策略净值动态对比</b><span>点下方策略名称可显示/隐藏；拖动时间条或播放，看各策略净值如何随时间拉开差距。</span></div>
+      <div class="st-simctl">
+        <button type="button" class="primary" id="st-play">▶ 播放</button>
+        <input id="st-range" type="range" min="0" max="100" value="100" step="1" />
+        <span class="date" id="st-date">{_esc(span)}</span>
+      </div>
+    </div>
+    <div class="st-simwrap"><canvas id="st-canvas" role="img" aria-label="策略净值动态对比图"></canvas><div class="st-tip" id="st-tip"></div></div>
+    <div class="st-chips" id="st-chips"></div>
+  </div>
+  <script>{sim_js}</script>
 
   <div class="st-h2"><span class="bar"></span>一、价格类策略　<span class="tag">无前视回测 · 每期取分数最高 10 只等权</span></div>
   <p class="st-note">

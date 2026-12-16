@@ -20,6 +20,13 @@ _EXTRA_CSS = """
 .cp-lead{font-size:13.5px;line-height:1.75;color:#475569;max-width:1000px;}
 .cp-warn{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 16px;font-size:12.5px;line-height:1.75;color:#78350f;margin:14px 0 4px;}
 .cp-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:18px 0 8px;}
+.cp-alloc{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:12px 15px 11px;margin:4px 0 8px;}
+.cp-alloc-title{font-size:12.5px;font-weight:800;color:#0f172a;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.cp-alloc-title span{font-weight:600;color:#94a3b8;font-size:11px;}
+.cp-alloc-bar{display:flex;height:22px;border-radius:8px;overflow:hidden;margin-top:9px;background:#eef2f7;}
+.cp-alloc-seg{height:100%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;white-space:nowrap;min-width:2px;}
+.cp-alloc-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:#475569;}
+.cp-alloc-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px;}
 .cp-kpi{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.04);border-top:3px solid var(--c,#2563eb);}
 .cp-kpi .k{font-size:11.5px;color:#64748b;font-weight:700;letter-spacing:.3px;}
 .cp-kpi .v{font-size:19px;font-weight:800;margin-top:6px;color:#0f172a;font-variant-numeric:tabular-nums;}
@@ -182,6 +189,31 @@ def _rc(rc: str) -> str:
     if rc in ("谨慎减持", "回避"):
         return "hold"
     return "hold"
+
+
+def _allocation_visual(rep: Dict[str, Any]) -> str:
+    """资金分配一眼看懂：四只标的预算占比 + 现金垫占比（静态 SVG 式堆叠条）。"""
+    s = rep["summary"]
+    total = float(s.get("total_capital") or 0) or 1.0
+    colors = ["#2563eb", "#7c3aed", "#0891b2", "#059669"]
+    segs = []
+    legend = []
+    for i, p in enumerate(rep.get("stocks") or []):
+        pct = float(p.get("budget") or 0) / total * 100
+        color = colors[i % len(colors)]
+        segs.append(
+            f'<div class="cp-alloc-seg" style="width:{max(2, pct):.2f}%;background:{color};" title="{_esc(p.get("name"))} {_esc(p.get("symbol"))}：{pct:.1f}%（{float(p.get("budget") or 0)/10000:.0f} 万）">{pct:.0f}%</div>'
+        )
+        legend.append(f'<span><i style="background:{color};"></i>{_esc(p.get("name"))} {_esc(p.get("symbol"))} · {float(p.get("budget") or 0)/10000:.0f} 万</span>')
+    cash_pct = float(s.get("cash_pct") or max(0.0, 100.0 - sum(float(p.get("budget") or 0) / total * 100 for p in rep.get("stocks") or [])))
+    if cash_pct > 0:
+        segs.append(f'<div class="cp-alloc-seg" style="width:{cash_pct:.2f}%;background:#cbd5e1;color:#334155;" title="现金垫：{cash_pct:.1f}%（做T弹药 + 防回撤）">现金 {cash_pct:.0f}%</div>')
+        legend.append(f'<span><i style="background:#cbd5e1;"></i>现金垫 · {float(s.get("cash") or 0)/10000:.0f} 万</span>')
+    return f"""<div class="cp-alloc">
+  <div class="cp-alloc-title">💰 资金分配一览<span>总资金 {total/10000:,.0f} 万 · 单只 ≤20%（600 万） · 剩下的留作现金垫</span></div>
+  <div class="cp-alloc-bar">{''.join(segs)}</div>
+  <div class="cp-alloc-legend">{''.join(legend)}</div>
+</div>"""
 
 
 def _kpis(rep: Dict[str, Any]) -> str:
@@ -495,6 +527,7 @@ def render_capital_page(rep: Dict[str, Any], updated_at: str = "") -> str:
   <a class="cp-nm" href="stock_calc.html" style="display:inline-block;margin:2px 0 4px;font-size:12.5px;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:5px 12px;text-decoration:none;">🔍 想看全部自选股的单股计划？进入单股建仓与做T ›</a>
   <div class="cp-warn">⚠ 关于「确保持有期间不发生亏损」：没有任何策略能绝对保证不亏。本页把它落成四道纪律：<b>分批低吸不追高</b>（等回踩，不一次买满）＋<b>永远留 ≥20% 现金垫</b>（最多只投 80%）＋<b>单票 −4.5% 止损 + 组合回撤熔断</b>＋<b>用股息/现金利息/做T 攒安全垫</b>（中性情景年防守收益约 {_wan(rep['t_scenarios'][1]['defensive'])} 万，足以覆盖一次全部止损的 {_wan(s['max_stop_loss'])} 万）。做不到绝对不亏，但能做到「亏得有限、赚得可拆解」。</div>
   {_kpis(rep)}
+  {_allocation_visual(rep)}
 
   <div class="cp-h2" style="--c:#7c3aed;"><span class="bar"></span>📋 建仓总表<span class="tag">四只各 20% · 整手取整 · 现价口径</span></div>
   <p class="cp-note">四只各 20% 是本方案的基准分配：四只顶格刚好投出 80% = 2400 万，剩下 20% = 600 万现金垫拿来做T弹药和防回撤。若只想研究其中一只，请到「单股建仓与做T」页选择对应股票。</p>

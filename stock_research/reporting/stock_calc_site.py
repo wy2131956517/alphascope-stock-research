@@ -673,26 +673,30 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
 
   <div id="sc-detail">{detail}</div>
 
-  <div class="cp-h2" style="--c:#0f766e;"><span class="bar"></span>📚 全部自选股单股计划速览<span class="tag">{n} 只 · 默认 3000 万 CNY × 每只 20%</span></div>
-  <p class="cp-note">所有股票用同一口径单独计算：总资金 3000 万人民币、单只顶格 20%（600 万），买入区/止损/目标价取自各自最新研报 action_plan 与 technical，做T格子与回踩概率由各自近 120/250 个交易日日线滚动统计。A 股按 100 股/手（T+1）；港股按每手股数（T+0）；美股 1 股起（T+0）。港股/美股金额按页面生成时汇率折算为人民币{('（' + _esc(fx_txt) + '）') if fx_txt else ''}。点「算一算 ›」会把该股载入上方计算器并按该股历史触格频率自动重算做T次数；无需手填仓位/次数。表格「做T机会」是近 120 日双向触格频率（机会上限，不是可实现收益预测）。</p>
-  <div class="sc-filter">
-    <div class="sc-mkt">
-      <button type="button" class="sc-mkt-btn on" data-mkt="all">全部 {n}</button>
-      <button type="button" class="sc-mkt-btn" data-mkt="A">A股 {mk_counts.get('A', 0)}</button>
-      <button type="button" class="sc-mkt-btn" data-mkt="HK">港股 {mk_counts.get('HK', 0)}</button>
-      <button type="button" class="sc-mkt-btn" data-mkt="US">美股 {mk_counts.get('US', 0)}</button>
+  <details class="cp-foldbox">
+    <summary>📚 全部自选股计划速览：{n} 只（A股 / 港股 / 美股），点展开表格与筛选</summary>
+    <div class="foldbody">
+      <p class="cp-note" style="margin-top:2px;">所有股票用同一口径单独计算：总资金 3000 万人民币、单只顶格 20%（600 万）；A 股 100 股/手（T+1），港股按每手股数（T+0），美股 1 股起（T+0）。港股/美股金额按生成时汇率折人民币{('（' + _esc(fx_txt) + '）') if fx_txt else ''}。点「算一算 ›」会把该股载入上方自动计算器。</p>
+      <div class="sc-filter">
+        <div class="sc-mkt">
+          <button type="button" class="sc-mkt-btn on" data-mkt="all">全部 {n}</button>
+          <button type="button" class="sc-mkt-btn" data-mkt="A">A股 {mk_counts.get('A', 0)}</button>
+          <button type="button" class="sc-mkt-btn" data-mkt="HK">港股 {mk_counts.get('HK', 0)}</button>
+          <button type="button" class="sc-mkt-btn" data-mkt="US">美股 {mk_counts.get('US', 0)}</button>
+        </div>
+        <div class="sc-aboard" id="sc-aboard">
+          <span class="sc-aboard-title">A股细分：</span>
+          {ab_buttons}
+        </div>
+        <input id="sc-search" type="search" placeholder="搜索代码 / 名称 / 行业 / 评级，例如 600028、00700、腾讯" />
+        <span class="cnt" id="sc-count">显示 {n} / {n} 只</span>
+      </div>
+      <div class="cp-scroll"><table class="cp-t" id="sc-table" style="min-width:1040px;">
+        <thead><tr><th>标的</th><th class="r">现价 / 涨跌</th><th class="r">买入区</th><th class="r">分批触发价</th><th class="r">止损</th><th class="r">目标（空间）</th><th class="r">600 万 CNY 可买</th><th class="r">单次做T净收益</th><th class="r">做T机会</th><th></th></tr></thead>
+        <tbody>{table_rows}</tbody>
+      </table></div>
     </div>
-    <div class="sc-aboard" id="sc-aboard">
-      <span class="sc-aboard-title">A股细分：</span>
-      {ab_buttons}
-    </div>
-    <input id="sc-search" type="search" placeholder="搜索代码 / 名称 / 行业 / 评级 / 市场，例如 600028、00700、腾讯、沪市、创业板" />
-    <span class="cnt" id="sc-count">显示 {n} / {n} 只</span>
-  </div>
-  <div class="cp-scroll"><table class="cp-t" id="sc-table" style="min-width:1040px;">
-    <thead><tr><th>标的</th><th class="r">现价 / 涨跌</th><th class="r">买入区</th><th class="r">分批触发价</th><th class="r">止损</th><th class="r">目标（空间）</th><th class="r">600 万 CNY 可买</th><th class="r">单次做T净收益</th><th class="r">做T机会</th><th></th></tr></thead>
-    <tbody>{table_rows}</tbody>
-  </table></div>
+  </details>
 
   <div class="cp-2col" style="margin-top:18px;">
     <div class="cp-box"><h4>🔁 这套计算怎么复用（后端入口）</h4>
