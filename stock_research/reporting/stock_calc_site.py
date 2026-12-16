@@ -101,19 +101,20 @@ function defaultTpm(p) {
 }
 function readInputs() {
   const sel = document.getElementById('sc-symbol');
-  const totalWan = parseFloat(document.getElementById('sc-total').value);
-  let weight = parseFloat(document.getElementById('sc-weight').value);
-  let tpm = parseFloat(document.getElementById('sc-tpm').value);
-  let tfrac = parseFloat(document.getElementById('sc-tfrac').value);
-  if (!isFinite(totalWan)) totalWan = 0;
-  if (!isFinite(weight)) weight = 0;
-  if (!isFinite(tpm)) tpm = 0;
-  if (!isFinite(tfrac)) tfrac = 10;
+  const p = SC.plans.find(function (x) { return x.symbol === sel.value; }) || SC.plans[0];
+  // 全部自动计算，无需用户手填任何参数：
+  // 总资金按 3000 万组合基准；单票仓位取自动规则上限（<=20%）；
+  // 做T次数按该股近 120 日历史双向触格频率 × 0.5（至少 1 次/月）；
+  // 单次做T动用底仓固定为策略默认 10%。
+  const totalWan = 3000;
+  let weight = SC.max_weight_pct;
+  let tpm = defaultTpm(p);
+  let tfrac = 10;
   const rawWeight = weight;
   weight = clamp(weight, 0, SC.max_weight_pct);
   tfrac = clamp(tfrac, 1, 50);
   tpm = clamp(tpm, 0, 60);
-  return { p: SC.plans.find(function (x) { return x.symbol === sel.value; }) || SC.plans[0], totalWan: totalWan, weight: weight, rawWeight: rawWeight, tpm: tpm, tfrac: tfrac };
+  return { p: p, totalWan: totalWan, weight: weight, rawWeight: rawWeight, tpm: tpm, tfrac: tfrac };
 }
 function calc(p, totalWan, weight, tfrac) {
   const total = totalWan * 10000;
@@ -268,10 +269,6 @@ function applyStock(sym, resetTpm) {
   const sel = document.getElementById('sc-symbol');
   if (!SC.plans.some(function (x) { return x.symbol === sym; })) return;
   sel.value = sym;
-  if (resetTpm) {
-    const p = SC.plans.find(function (x) { return x.symbol === sym; });
-    document.getElementById('sc-tpm').value = defaultTpm(p);
-  }
   render();
 }
 let scMkt = 'all';
@@ -300,15 +297,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const qsym = params.get('symbol');
   const initP = (qsym && SC.plans.some(function (x) { return x.symbol === qsym; })) ? qsym : (SC.plans.some(function (x) { return x.symbol === '600519'; }) ? '600519' : (SC.plans[0] && SC.plans[0].symbol));
   if (initP) sel.value = initP;
-  const initObj = SC.plans.find(function (x) { return x.symbol === sel.value; });
-  if (initObj) document.getElementById('sc-tpm').value = defaultTpm(initObj);
-  ['sc-total', 'sc-weight', 'sc-tpm', 'sc-tfrac'].forEach(function (id) {
-    const e = document.getElementById(id);
-    if (e) { e.addEventListener('input', render); e.addEventListener('change', render); }
-  });
   sel.addEventListener('change', function () {
-    const obj = SC.plans.find(function (x) { return x.symbol === sel.value; });
-    if (obj) document.getElementById('sc-tpm').value = defaultTpm(obj);
     render();
     try { history.replaceState(null, '', '?symbol=' + encodeURIComponent(sel.value)); } catch (e) {}
   });
@@ -616,7 +605,8 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
     failed = res.get("failed") or []
     fail_note = f"（{len(failed)} 只缺数据已跳过）" if failed else ""
     table_rows = _all_table_rows(plans)
-    detail = _server_detail(default_plan, 30_000_000.0, 5, 10.0)
+    _default_tpm = max(1, round(float(((default_plan.get("t_stats") or {}).get("t_both_per_month") or 2)) * 0.5))
+    detail = _server_detail(default_plan, 30_000_000.0, _default_tpm, 10.0)
     fx_map = (res.get("assumptions") or {}).get("fx_to_cny") or {}
     fx_txt = "，".join(
         f"1 {k} = {float(fx_map.get(k, 0)):.4f} 元 CNY" for k in ("HKD", "USD") if k in fx_map
@@ -628,18 +618,14 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
 <div class="cp-wrap">
   <div class="cp-h1">🧮 单股建仓与做T计算器</div>
   <div class="cp-sub">自选股全市场 · 共 {n} 只（{mk_summary}）{fail_note} · 每只单独按最新研报与日线统计计算 · 同一套规则可复用</div>
-  <p class="cp-lead">不再只算固定四只或只看 A 股：自选股里每一只（A 股、港股、美股）都在下方单独列出一条计划。在上方选任意一只，输入总资金（人民币）、该股仓位（≤20%）、每月做T次数和做T动用底仓比例，页面会用<b>与四只组合完全相同的一套规则</b>，单独算出这只股的：可买多少手/股、分批建仓价位与数量、做T正T/反T价位与单次净收益、股息/做T/现金利息的防守收益、距 10% 年化目标还差多少、止损位与最大亏损。港股按港交所每手股数（如腾讯 100 股、中海油 1000 股）、T+0、成本约 0.25%；美股 1 股起、T+0、成本约 0.06%；价格保持本地币种（港元/美元），预算与金额按实时汇率折成人民币统一比较。下方表格支持按市场筛选与搜索，点「算一算」可载入，也可用链接直接打开例如 <b>?symbol=600519</b> 或 <b>?symbol=00700</b>。</p>
+  <p class="cp-lead">不再只算固定四只或只看 A 股：自选股里每一只（A 股、港股、美股）都在下方单独列出一条计划。在上方选任意一只股票，<b>仓位、做T次数等参数全部自动计算、无需手填</b>（总资金 3000 万组合基准、单票 ≤20% 封顶、做T次数 = 该股历史双向触格频率 × 0.5、单次动用底仓 10%），页面会用<b>与四只组合完全相同的一套规则</b>，单独算出这只股的：可买多少手/股、分批建仓价位与数量、做T正T/反T价位与单次净收益、股息/做T/现金利息的防守收益、距 10% 年化目标还差多少、止损位与最大亏损。港股按港交所每手股数（如腾讯 100 股、中海油 1000 股）、T+0、成本约 0.25%；美股 1 股起、T+0、成本约 0.06%；价格保持本地币种（港元/美元），预算与金额按实时汇率折成人民币统一比较。下方表格支持按市场筛选与搜索，点「算一算」可载入，也可用链接直接打开例如 <b>?symbol=600519</b> 或 <b>?symbol=00700</b>。</p>
   <div class="cp-warn">⚠ 诚实边界：没有任何策略能「确保不亏损」。单股计划的纪律是：<b>只在买入区/回踩分批挂条件单</b>、<b>单票不超过总资金 20%</b>、<b>收盘跌破止损先减半、3 日不收回清仓</b>、<b>做T只用底仓一小部分且必须覆盖来回成本</b>、<b>目标价与股息率不是承诺</b>。本页是量化规则与执行纪律，不构成投资建议。</div>
 
   <div class="cp-calc" id="sc-calc">
-    <h3>① 选一只股票 + 输入这笔钱</h3>
-    <div class="hint">默认：总资金 3000 万人民币、该股 20%（600 万封顶）、每月做T 5 次、每次动用底仓 10%。改任何数字，下面所有金额、数量、净收益即时重算；选股后做T次数会自动按该股历史双向触格频率 × 0.5 填入，可手动改。</div>
+    <h3>① 选一只股票 · 系统自动模拟计算</h3>
+    <div class="hint">仓位、做T次数等参数全部由系统按规则自动取值，无需手填：总资金按 3000 万人民币组合基准；单票仓位自动取策略上限（≤{res['assumptions']['max_weight_pct']}%，即 {res['assumptions']['max_weight_pct']}% 封顶）；做T次数按所选股票近 120 日历史双向触格频率 × 0.5 自动估算（至少 1 次/月）；单次做T动用底仓固定为 10%。切换股票后所有价位、数量、净收益自动重算。</div>
     <div class="cp-calc-grid sc-grid">
       <div class="cp-field sc-field-wide"><label for="sc-symbol">股票（自选股 · A股 / 港股 / 美股 · 按综合分排序）</label><select id="sc-symbol">{options}</select></div>
-      <div class="cp-field"><label for="sc-total">总资金</label><input id="sc-total" type="number" min="0" step="100" value="3000" /><div class="unit">万元人民币</div></div>
-      <div class="cp-field"><label for="sc-weight">该股仓位</label><input id="sc-weight" type="number" min="0" max="20" step="1" value="20" /><div class="unit">% 总资金 · 单票上限 20%</div></div>
-      <div class="cp-field"><label for="sc-tpm">做T次数</label><input id="sc-tpm" type="number" min="0" max="60" step="1" value="5" /><div class="unit">次 / 月（默认 = 历史触格 × 0.5）</div></div>
-      <div class="cp-field"><label for="sc-tfrac">单次做T动用底仓</label><input id="sc-tfrac" type="number" min="1" max="50" step="1" value="10" /><div class="unit">%，默认 10%</div></div>
     </div>
     <div class="cp-calc-warn" id="sc-warn" style="display:none;"></div>
     <div class="cp-calc-out sc-kpi-grid" id="sc-kpi-grid"><div class="cp-out"><div class="k">计算结果</div><div class="v">加载中…</div></div></div>
@@ -648,7 +634,7 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
   <div id="sc-detail">{detail}</div>
 
   <div class="cp-h2" style="--c:#0f766e;"><span class="bar"></span>📚 全部自选股单股计划速览<span class="tag">{n} 只 · 默认 3000 万 CNY × 每只 20%</span></div>
-  <p class="cp-note">所有股票用同一口径单独计算：总资金 3000 万人民币、单只顶格 20%（600 万），买入区/止损/目标价取自各自最新研报 action_plan 与 technical，做T格子与回踩概率由各自近 120/250 个交易日日线滚动统计。A 股按 100 股/手（T+1）；港股按每手股数（T+0）；美股 1 股起（T+0）。港股/美股金额按页面生成时汇率折算为人民币{('（' + _esc(fx_txt) + '）') if fx_txt else ''}。点「算一算 ›」会把该股载入上方计算器；改上方总资金/仓位/做T次数即可得到那只股票的专属结果。表格「做T机会」是近 120 日双向触格频率（机会上限，不是可实现收益预测）。</p>
+  <p class="cp-note">所有股票用同一口径单独计算：总资金 3000 万人民币、单只顶格 20%（600 万），买入区/止损/目标价取自各自最新研报 action_plan 与 technical，做T格子与回踩概率由各自近 120/250 个交易日日线滚动统计。A 股按 100 股/手（T+1）；港股按每手股数（T+0）；美股 1 股起（T+0）。港股/美股金额按页面生成时汇率折算为人民币{('（' + _esc(fx_txt) + '）') if fx_txt else ''}。点「算一算 ›」会把该股载入上方计算器并按该股历史触格频率自动重算做T次数；无需手填仓位/次数。表格「做T机会」是近 120 日双向触格频率（机会上限，不是可实现收益预测）。</p>
   <div class="sc-filter">
     <div class="sc-mkt">
       <button type="button" class="sc-mkt-btn on" data-mkt="all">全部 {n}</button>

@@ -10,8 +10,10 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
@@ -40,24 +42,51 @@ def _em_symbol(sym: str) -> Optional[str]:
     return None
 
 
-def _fetch_one(sym: str) -> Optional[float]:
-    import warnings
+def _recent_quarter_dates(n: int = 8) -> str:
+    """最近 n 个已结束季度末日期（最新在前，逗号拼接）。"""
+    cur = date.today()
+    out = []
+    y = cur.year
+    while len(out) < n:
+        for m, d in ((12, 31), (9, 30), (6, 30), (3, 31)):
+            dt = date(y, m, d)
+            if dt <= cur:
+                out.append(dt.isoformat())
+                if len(out) >= n:
+                    break
+        y -= 1
+    return ",".join(out)
 
-    warnings.filterwarnings("ignore")
-    import akshare as ak
+
+def _fetch_one(sym: str) -> Optional[float]:
+    """轻量抓取最新资产负债表（只取最近 8 期，2 次请求），避免 akshare 分页拉全部历史。"""
+    import requests
 
     code = _em_symbol(sym)
     if not code:
         return None
     try:
-        df = ak.stock_balance_sheet_by_report_em(symbol=code)
-    except Exception:
-        return None
-    if df is None or len(df) == 0 or "GOODWILL" not in df.columns:
-        return None
-    try:
-        df = df.sort_values("REPORT_DATE", ascending=False)
-        row = df.iloc[0]
+        s = requests.Session()
+        s.headers.update({"User-Agent": "Mozilla/5.0", "Connection": "close"})
+        base = "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis"
+        r = s.get(f"{base}/Index", params={"type": "web", "code": code.lower()}, timeout=8)
+        m = re.search(r'id=["\']hidctype["\'][^>]*?value=["\']([^"\']+)', r.text) or re.search(
+            r'value=["\']([^"\']+)["\'][^>]*?id=["\']hidctype', r.text
+        )
+        ctype = m.group(1) if m else "4"
+        r2 = s.get(
+            f"{base}/zcfzbAjaxNew",
+            params={
+                "companyType": ctype,
+                "reportDateType": "0",
+                "reportType": "1",
+                "dates": _recent_quarter_dates(8),
+                "code": code,
+            },
+            timeout=8,
+        )
+        rows = (r2.json() or {}).get("data") or []
+        rows = sorted(rows, key=lambda x: str(x.get("REPORT_DATE") or ""), reverse=True)
 
         def _ok(x: Any) -> Optional[float]:
             try:
@@ -68,21 +97,23 @@ def _fetch_one(sym: str) -> Optional[float]:
                 return None
             return v
 
-        gw = _ok(row.get("GOODWILL"))
-        eq = _ok(row.get("TOTAL_PARENT_EQUITY"))
-        if eq is None or eq <= 0:
-            eq = _ok(row.get("TOTAL_EQUITY"))
-        if eq is None or eq <= 0:
-            return None
-        # 资产负债表的 GOODWILL 为空表示该期没有商誉（东财对无商誉的公司留空）
-        if gw is None or gw <= 0:
-            return 0.0
-        return round(gw / eq * 100.0, 2)
+        for row in rows:
+            gw = _ok(row.get("GOODWILL"))
+            eq = _ok(row.get("TOTAL_PARENT_EQUITY"))
+            if eq is None or eq <= 0:
+                eq = _ok(row.get("TOTAL_EQUITY"))
+            if eq is None or eq <= 0:
+                continue
+            # 资产负债表的 GOODWILL 为空表示该期没有商誉（东财对无商誉的公司留空）
+            if gw is None or gw <= 0:
+                return 0.0
+            return round(gw / eq * 100.0, 2)
+        return None
     except Exception:
         return None
 
 
-def fetch_goodwill_map(cfg: Any, symbols: Iterable[str], workers: int = 6) -> Dict[str, float]:
+def fetch_goodwill_map(cfg: Any, symbols: Iterable[str], workers: int = 10) -> Dict[str, float]:
     """返回 {6位代码: 商誉占归母净资产 %}，只含 A 股；有缓存。"""
     path = _cache_path(cfg)
     cached: Dict[str, Any] = {}

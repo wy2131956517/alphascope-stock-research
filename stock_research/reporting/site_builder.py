@@ -1075,7 +1075,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         from ..strategies.per_stock_opt import optimize_all
         from .stock_opt_site import render_stock_opt_page
 
-        stock_opt_report = optimize_all(stocks, cfg.root_dir, use_cache=True)
+        stock_opt_report = optimize_all(stocks, cfg.root_dir, use_cache=True, jobs=1)
         (out_root / "stock_opt.html").write_text(
             render_stock_opt_page(stock_opt_report, datetime.now().strftime("%Y-%m-%d %H:%M")),
             encoding="utf-8",
@@ -1094,10 +1094,15 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                     "symbol": r.get("symbol"),
                     "name": r.get("name"),
                     "tier": (r.get("trust") or {}).get("tier"),
-                    "oos_ann_pct": (r.get("oos") or {}).get("ann_pct"),
-                    "oos_excess_ann_pct": (r.get("oos") or {}).get("excess_ann_pct"),
-                    "full_best": (r.get("full_best") or {}).get("rule_name"),
-                    "current_signal": (r.get("best") or {}).get("current_signal"),
+                    "best_strategy": (r.get("best") or {}).get("label"),
+                    "best_ann_pct": ((r.get("best") or {}).get("oos") or {}).get("ann_pct"),
+                    "best_mdd_pct": ((r.get("best") or {}).get("oos") or {}).get("max_drawdown_pct"),
+                    "best_exposure_pct": ((r.get("best") or {}).get("oos") or {}).get("exposure_pct"),
+                    "best_return_strategy": (r.get("best_return") or {}).get("label"),
+                    "best_return_ann_pct": ((r.get("best_return") or {}).get("oos") or {}).get("ann_pct"),
+                    "buyhold_ann_pct": ((r.get("buy_hold") or {}).get("oos") or {}).get("ann_pct"),
+                    "current_action": ((r.get("best") or {}).get("current") or {}).get("action"),
+                    "current_weight_pct": ((r.get("best") or {}).get("current") or {}).get("position_weight_pct"),
                 }
                 for r in results
                 if (r.get("trust") or {}).get("tier") == "A"
@@ -1107,6 +1112,39 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             stock_opt_result["reason"] = stock_opt_report.get("reason") or "长历史日线或回测缓存不足"
     except Exception as exc:  # 单股回测页失败不得阻断门户
         stock_opt_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
+    # 龙虎榜跟单模拟：历史复盘 + 100万模拟账户 + 每日精英席位动作
+    lhb_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies.lhb_follow import build_lhb_report, write_snapshot
+        from .lhb_site import render_lhb_page
+
+        lhb_report = build_lhb_report(cfg.root_dir, refresh=False)
+        if lhb_report.get("ok") and not lhb_report.get("degraded") and lhb_report.get("has_backtest"):
+            try:
+                write_snapshot(lhb_report, cfg.root_dir)
+            except Exception:
+                pass
+        (out_root / "lhb.html").write_text(render_lhb_page(lhb_report), encoding="utf-8")
+        lhb_summary = lhb_report.get("summary") or {}
+        lhb_result = {
+            "ok": bool(lhb_report.get("ok")),
+            "reason": lhb_report.get("reason"),
+            "latest_date": lhb_report.get("latest_date"),
+            "window": lhb_report.get("window") or {},
+            "elite_seats": lhb_summary.get("elite_seats"),
+            "top_seats": lhb_summary.get("top_seats"),
+            "elite_main": lhb_summary.get("elite_main"),
+            "baseline_open": lhb_summary.get("baseline_open"),
+            "elite_portfolio": lhb_summary.get("elite_portfolio"),
+            "today_elite_signals": lhb_summary.get("today_elite_signals"),
+            "today_count": lhb_summary.get("today_count"),
+            "has_backtest": bool(lhb_report.get("has_backtest")),
+            "degraded": bool(lhb_report.get("degraded")),
+            "generated_at": lhb_report.get("generated_at"),
+        }
+    except Exception as exc:  # 龙虎榜页失败不得阻断门户
+        lhb_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
     # 历史快照：每次构建把当天综合分 + 三视角分写进 docs/history/YYYY-MM-DD.json，
     # 再拿历史档位对最新价格做「事后对账」——这是判断评分有没有用的唯一办法
@@ -1257,6 +1295,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             "assumptions": stock_opt_result.get("assumptions"),
             "top_a": stock_opt_result.get("top_a") or [],
         },
+        "lhb_follow": lhb_result,
         "sectors": [
             {
                 "id": s["id"],
@@ -1366,7 +1405,8 @@ def _render_portal_index(
         <a class="go-btn" href="optimizer.html">策略优化实验室 ›</a>
         <a class="go-btn" href="capital.html">3000万建仓做T ›</a>
         <a class="go-btn" href="stock_calc.html">单股计算（全市场） ›</a>
-  <a class="go-btn" href="stock_opt.html">单股收益最大回测 ›</a>
+  <a class="go-btn" href="stock_opt.html">单股策略最优回测 ›</a>
+        <a class="go-btn" href="lhb.html">龙虎榜跟单模拟 ›</a>
         <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
