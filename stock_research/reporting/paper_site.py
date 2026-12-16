@@ -98,6 +98,25 @@ table.pp-mini tr.hl td{background:#eff6ff;font-weight:700;}
 .pp-ref a{font-weight:800;color:#0f766e;text-decoration:none;}
 .pp-ref a:hover{text-decoration:underline;}
 .pp-ref p{margin:4px 0 0;}
+.pp-sel-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 12px;}
+@media(max-width:900px){.pp-sel-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:560px){.pp-sel-kpis{grid-template-columns:1fr;}}
+.pp-sel-kpi{background:#fbfdff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;border-top:3px solid var(--c,#2563eb);}
+.pp-sel-kpi .k{font-size:11px;color:#64748b;font-weight:700;}
+.pp-sel-kpi .v{font-size:19px;font-weight:800;margin-top:3px;color:#0f172a;font-variant-numeric:tabular-nums;}
+.pp-sel-kpi .n{font-size:11px;color:#94a3b8;line-height:1.55;margin-top:3px;}
+.pp-sel-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:12px;align-items:start;margin:8px 0 4px;}
+@media(max-width:960px){.pp-sel-grid{grid-template-columns:1fr;}}
+.pp-sel-latest{background:linear-gradient(135deg,#f0fdfa,#eff6ff);border:1px solid #99f6e4;border-radius:14px;padding:12px 14px;}
+.pp-sel-latest h4{margin:0 0 4px;font-size:13.5px;font-weight:800;color:#0f172a;}
+.pp-sel-latest .d{font-size:11.5px;color:#475569;line-height:1.7;margin-bottom:8px;}
+.pp-sel-picks{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px;}
+.pp-sel-picks span{font-size:12px;font-weight:800;color:#115e59;background:#fff;border:1px solid #99f6e4;border-radius:999px;padding:4px 10px;}
+.pp-sel-table{overflow-x:auto;}
+.pp-sel-tag{display:inline-block;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:5px;background:#e2e8f0;color:#475569;white-space:nowrap;}
+.pp-sel-tag.main{background:#dcfce7;color:#166534;}
+.pp-sel-tag.warn{background:#fef3c7;color:#92400e;}
+.pp-sel-note{font-size:11.5px;color:#64748b;line-height:1.75;margin:8px 0 0;}
 """
 
 
@@ -568,6 +587,197 @@ def _render_strategies(rep: Dict[str, Any], universe_href: Dict[str, str]) -> st
     return "".join(out)
 
 
+def _render_selector_chart(sel: Dict[str, Any]) -> str:
+    ports = {p.get("id"): p for p in (sel.get("portfolios") or []) if isinstance(p, dict)}
+    specs = [
+        ("trusted_top3", "#2563eb", False),
+        ("all_top3", "#d97706", True),
+        ("equal_trusted", "#0f766e", False),
+        ("benchmark", "#94a3b8", True),
+    ]
+    series = []
+    for pid, color, dash in specs:
+        p = ports.get(pid) or {}
+        curve = p.get("curve") or []
+        if not curve:
+            continue
+        mp = {str(e.get("date")): float(e.get("nav") or 0.0) for e in curve}
+        series.append({"name": p.get("name") or pid, "color": color, "dash": dash, "map": mp})
+    if not series:
+        return ""
+    dates = [str(e.get("date")) for e in (ports.get("trusted_top3") or {}).get("curve") or []]
+    if len(dates) < 2:
+        return ""
+    all_vals = [v for s in series for v in s["map"].values() if v and v > 0]
+    lo, hi = min(all_vals), max(all_vals)
+    span = max(hi - lo, 0.05)
+    lo -= span * 0.10
+    hi += span * 0.10
+    W, H = 1120, 330
+    pl, pr, pt, pb = 52, 18, 20, 30
+    iw, ih = W - pl - pr, H - pt - pb
+    n = len(dates)
+
+    def X(i: int) -> float:
+        return pl + (i / max(n - 1, 1)) * iw
+
+    def Y(v: float) -> float:
+        return pt + (hi - v) / (hi - lo) * ih
+
+    out = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="滚动样本外策略优选净值曲线">']
+    for k in range(5):
+        val = lo + (hi - lo) * k / 4.0
+        yy = Y(val)
+        out.append(f'<line x1="{pl}" y1="{yy:.1f}" x2="{W-pr}" y2="{yy:.1f}" stroke="#e2e8f0" stroke-width="1"/>')
+        out.append(f'<text x="{pl-6}" y="{yy+4:.1f}" text-anchor="end" font-size="10.5" fill="#94a3b8">{val:.2f}</text>')
+    for i in sorted({0, n // 2, n - 1}):
+        anchor = "start" if i == 0 else ("end" if i == n - 1 else "middle")
+        tx = pl if i == 0 else (W - pr if i == n - 1 else X(i))
+        out.append(f'<text x="{tx:.1f}" y="{H-8}" text-anchor="{anchor}" font-size="10.5" fill="#94a3b8">{_esc(dates[i])}</text>')
+    if lo < 1.0 < hi:
+        out.append(f'<line x1="{pl}" y1="{Y(1.0):.1f}" x2="{W-pr}" y2="{Y(1.0):.1f}" stroke="#cbd5e1" stroke-dasharray="3 4" stroke-width="1"/>')
+    for s in series:
+        pts = []
+        last = None
+        for i, d in enumerate(dates):
+            v = s["map"].get(d, last)
+            if v is not None and v > 0:
+                last = v
+                pts.append((X(i), Y(v)))
+        if not pts:
+            continue
+        path = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+        dash = ' stroke-dasharray="6 4"' if s.get("dash") else ""
+        out.append(f'<polyline points="{path}" fill="none" stroke="{s["color"]}" stroke-width="2.4"{dash} stroke-linejoin="round" stroke-linecap="round"/>')
+        lx, ly = pts[-1]
+        out.append(f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3.2" fill="{s["color"]}"/>')
+    out.append(f'<text x="{pl}" y="13" font-size="10.5" fill="#94a3b8">样本外净值（{_esc(sel.get("oos_start") or "起点")} = 1.00）</text>')
+    out.append("</svg>")
+    legend = "".join(
+        f'<span><i class="pp-dot" style="background:{s["color"]};"></i>{_esc(s["name"])}'
+        + (f' <b>{s["map"].get(dates[-1], 0):.2f}</b>' if s["map"].get(dates[-1]) else "")
+        + "</span>"
+        for s in series
+    )
+    return f'<div class="pp-svg">{"".join(out)}</div><div class="pp-legend">{legend}</div>'
+
+
+def _render_selector(rep: Dict[str, Any]) -> str:
+    sel = rep.get("strategy_selector") or {}
+    if not sel.get("ok"):
+        return ""
+    ports = [p for p in (sel.get("portfolios") or []) if isinstance(p, dict)]
+    by_id = {p.get("id"): p for p in ports}
+    main = by_id.get("trusted_top3") or {}
+    eq_t = by_id.get("equal_trusted") or {}
+    bench = by_id.get("benchmark") or {}
+    all_top3 = by_id.get("all_top3") or {}
+    champ = by_id.get("hindsight_best") or {}
+    latest = sel.get("latest") or {}
+    picks = latest.get("trusted_picks") or []
+    sens = sel.get("sensitivity") or {}
+    method = sel.get("method") or {}
+    out = ['<div class="pp-sec" id="selector">']
+    out.append('<h3>历史数据自动筛选最优策略（滚动样本外优选） <span class="pp-sel-tag main">新增</span></h3>')
+    out.append(
+        f'<p class="desc">为什么不能直接看“过去一年谁收益最高就买谁”？因为那等于提前看了答案（后视镜）。'
+        f'这里按量化平台常用的 walk-forward 做法：每个调仓日只用当时已经发生的 {int(method.get("lookback") or 60)} 个交易日净值给策略打分，'
+        f'选前 {int(method.get("top_k") or 3)} 名等权持有，持有 {int(method.get("rebalance_days") or 20)} 个交易日后再按新数据重新打分；'
+        f'下一段行情对当时的决策来说是“没见过的样本外数据”。样本外区间 {_esc(sel.get("oos_start"))} ~ {_esc(sel.get("oos_end"))}（{int(sel.get("oos_days") or 0)} 个交易日）。</p>'
+    )
+    out.append('<div class="pp-sel-kpis">')
+    cards = [
+        ("#2563eb", "主方案 · 滚动优选可信池 Top3", _pct(main.get("total_ret")),
+         f'年化 {_pct(main.get("ann_ret"))} · 最大回撤 {_pct(main.get("max_dd"))} · 夏普 {_num(main.get("sharpe"), 2)}'),
+        ("#0f766e", "对照 · 等权持有可信池 7 套", _pct(eq_t.get("total_ret")),
+         f'年化 {_pct(eq_t.get("ann_ret"))} · 最大回撤 {_pct(eq_t.get("max_dd"))} · 不淘汰不择时'),
+        ("#64748b", "同期基准 · 沪深300ETF", _pct(bench.get("total_ret")),
+         f'年化 {_pct(bench.get("ann_ret"))} · 最大回撤 {_pct(bench.get("max_dd"))}'),
+        ("#b45309", "事后冠军（不可复制）", _pct(champ.get("total_ret")),
+         f'{_esc(champ.get("name") or "—")}；用全期收益倒推，事先无法知道，仅作警示'),
+    ]
+    for c, k, v, n in cards:
+        out.append(f'<div class="pp-sel-kpi" style="--c:{c};"><div class="k">{_esc(k)}</div><div class="v">{v}</div><div class="n">{n}</div></div>')
+    out.append("</div>")
+
+    out.append('<div class="pp-sel-grid">')
+    out.append(
+        f'<div class="pp-box"><h4>样本外净值对比 <span>{_esc(sel.get("oos_start"))} 起归一为 1.00</span></h4>'
+        + _render_selector_chart(sel)
+        + f'<div class="pp-sel-note">蓝线是主方案（可信池 Top3 滚动优选）；橙虚线是把 3 套含偏差策略也放进候选的对照，收益偏乐观；'
+          f'绿线是 7 套可信策略每日等权；灰虚线是沪深300ETF。</div></div>'
+    )
+    # 最新信号
+    out.append('<div class="pp-box pp-sel-latest">')
+    out.append(f'<h4>最新信号：下一个持有周期的可信池 Top3 <span>截至 {_esc(latest.get("signal_date"))} 收盘</span></h4>')
+    out.append(
+        '<div class="d">用截至最新收盘的过去 60 个交易日净值打分，按同一套固定规则给出的下一周期候选；'
+        '不是保证赚钱的推荐。历史回测中当前持有周期的选择日期为 '
+        f'{_esc(latest.get("active_date"))}：{_esc("、".join(x.get("name", "") for x in latest.get("active_picks") or []))}。</div>'
+    )
+    if picks:
+        out.append('<div class="pp-sel-picks">' + "".join(f'<span>{_esc(p.get("name"))}</span>' for p in picks) + "</div>")
+        out.append('<div class="pp-sel-table"><table class="pp-mini"><thead><tr><th>排名</th><th>策略</th><th class="r">近60日收益</th><th class="r">夏普</th><th class="r">最大回撤</th><th class="r">综合分</th></tr></thead><tbody>')
+        for i, p in enumerate(picks, 1):
+            out.append(
+                f'<tr><td>{i}</td><td><b>{_esc(p.get("name"))}</b></td>'
+                f'<td class="r">{_pct(p.get("ret"))}</td><td class="r">{_num(p.get("sharpe"), 2)}</td>'
+                f'<td class="r">{_pct(p.get("mdd"))}</td><td class="r">{_num(p.get("score"), 2)}</td></tr>'
+            )
+        out.append("</tbody></table></div>")
+    else:
+        out.append('<div class="pp-empty">暂无最新信号</div>')
+    excluded_names = "、".join(x.get("name", "") for x in (sel.get("pool_excluded") or []))
+    out.append(
+        f'<p class="pp-sel-note">打分规则：近60日收益排名 40% + 近60日夏普排名 35% + 近60日最大回撤排名 25%；'
+        f'主方案只在 {len(sel.get("pool_trusted") or [])} 套无偏差策略里选，'
+        f'已剔除：{_esc(excluded_names)}。'
+        f'每 {int(method.get("rebalance_days") or 20)} 个交易日调仓一次，换仓按单边 {_num(method.get("switch_cost_bps"), 1)}bp 扣成本。</p>'
+    )
+    out.append("</div></div>")
+
+    # 全方案对比表
+    out.append('<div class="pp-sel-table" style="margin-top:10px;"><table class="pp-mini"><thead><tr>'
+               '<th>方案</th><th>角色</th><th class="r">样本外收益</th><th class="r">年化</th>'
+               '<th class="r">最大回撤</th><th class="r">夏普</th><th>说明</th></tr></thead><tbody>')
+    for p in ports:
+        pid = str(p.get("id"))
+        role = str(p.get("role") or "")
+        tag_cls = "main" if pid == "trusted_top3" else ("warn" if ("偏乐观" in role or "不可复制" in role) else "")
+        out.append(
+            f'<tr class="{"hl" if pid == "trusted_top3" else ""}">'
+            f'<td><b>{_esc(p.get("name"))}</b></td>'
+            f'<td><span class="pp-sel-tag {tag_cls}">{_esc(role)}</span></td>'
+            f'<td class="r">{_pct(p.get("total_ret"))}</td><td class="r">{_pct(p.get("ann_ret"))}</td>'
+            f'<td class="r">{_pct(p.get("max_dd"))}</td><td class="r">{_num(p.get("sharpe"), 2)}</td>'
+            f'<td>{_esc(p.get("note") or "")}</td></tr>'
+        )
+    out.append("</tbody></table></div>")
+
+    # 调仓历史与敏感性
+    rebs = sel.get("rebalances") or []
+    out.append(f'<div class="pp-details"><details><summary>查看滚动调仓记录（{len(rebs)} 次，从 {_esc(rebs[0].get("date") if rebs else "—")} 开始）</summary>')
+    out.append('<div class="pp-sel-table"><table class="pp-mini"><thead><tr><th>决策日</th><th>当时选出的前 3</th><th>持有区间</th><th class="r">换手</th><th class="r">扣成本</th></tr></thead><tbody>')
+    for tr in rebs:
+        out.append(
+            f'<tr><td>{_esc(tr.get("date"))}</td><td>{_esc("、".join(tr.get("names") or []))}</td>'
+            f'<td>{_esc(tr.get("hold_from"))} ~ {_esc(tr.get("hold_to"))}</td>'
+            f'<td class="r">{_num(tr.get("turnover"), 3)}</td><td class="r">{_num(tr.get("cost_pct"), 4)}%</td></tr>'
+        )
+    out.append("</tbody></table></div></details></div>")
+    out.append(
+        f'<div class="pp-rule"><b>参数敏感性：</b>把“回看 40/60/90 日 × 选 2/3/4 套 × 10/20 日调仓”共 {int(sens.get("count") or 0)} 组常见组合都跑一遍，'
+        f'有 {int(sens.get("positive") or 0)} 组样本外为正、{int(sens.get("beat_equal") or 0)} 组跑赢同期可信池等权，'
+        f'中位收益 {_num(sens.get("median_ret"), 2)}%、中位最大回撤 {_num(sens.get("median_mdd"), 2)}%。'
+        f'主方案固定采用 60/3/20，不按回测最优去挑参数；敏感性只用来检查结论是不是只靠一组幸运参数。</div>'
+    )
+    out.append('<ul style="margin:8px 0 0;padding-left:20px;font-size:12px;line-height:1.8;color:#475569;">')
+    for n in sel.get("notes") or []:
+        out.append(f"<li>{_esc(n)}</li>")
+    out.append("</ul></div>")
+    return "".join(out)
+
+
 def _render_sop(rep: Dict[str, Any]) -> str:
     asof = rep.get("asof") or "—"
     n_strat = len(rep.get("strategies") or [])
@@ -679,16 +889,18 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         '<div class="pp-hero">',
         f"<h1>量化模拟盘：{n_strat} 套策略，各 100 万，覆盖短期 / 中期 / 长期</h1>",
         f'<div class="sub">数据截至 {_esc(asof)} · 行情源：腾讯证券前复权日线 · 股票池 {_esc(quote_note)} · '
-        f'历史回测 + 前向模拟盘 · 不接实盘、不构成投资建议</div>',
+        f'历史回测 + 前向模拟盘 + 滚动样本外策略优选 · 不接实盘、不构成投资建议</div>',
         f'<div class="verdict">{lead}</div>',
         "</div>",
     ]
     if rep.get("degraded"):
         body.append(f'<div class="pp-warnbox">当前展示的是仓库快照降级版本（原因：{_esc(rep.get("degraded_reason") or "本地行情缓存不可用")}），数据可能不是最新。</div>')
     body.append(_render_kpis(rep))
+    body.append('<div class="pp-tools"><a href="#selector" style="font-size:12.5px;font-weight:800;color:#0f766e;text-decoration:none;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:6px 12px;">🔎 历史数据自动筛选最优策略（滚动样本外优选） ↓</a></div>')
     body.append(_render_live_cards(rep))
     body.append(_render_orders(rep))
     body.append(_render_comparison(rep))
+    body.append(_render_selector(rep))
     body.append(_render_strategies(rep, universe_href))
     body.append(_render_references(rep))
     body.append(_render_sop(rep))

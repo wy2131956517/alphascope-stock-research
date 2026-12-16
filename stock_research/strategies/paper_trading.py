@@ -1735,6 +1735,12 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
             "strategies": strategies_out,
             "assumptions": list(ASSUMPTIONS),
         }
+        # 基于已算好的历史净值做滚动样本外策略优选（失败不影响主报告）
+        try:
+            from .strategy_selector import build_selector_report
+            rep["strategy_selector"] = build_selector_report(rep)
+        except Exception as exc:
+            rep["strategy_selector"] = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
         return rep
     except Exception as exc:
         return _load_snapshot_degraded(root, f"{type(exc).__name__}: {exc}")
