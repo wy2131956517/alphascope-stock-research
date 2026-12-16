@@ -964,19 +964,6 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:
         valuation_map_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
-    # 多股 PK 对比（独立投研工具页，不再占首页一级 tab）
-    pk_compare_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
-    try:
-        from .pk_site import render_pk_page
-
-        (out_root / "pk.html").write_text(
-            render_pk_page(stocks, data_asof or datetime.now().strftime("%Y-%m-%d %H:%M")),
-            encoding="utf-8",
-        )
-        pk_compare_result = {"ok": True, "count": len(stocks)}
-    except Exception as exc:
-        pk_compare_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
-
     # 策略优化实验室：用点时间回测明细回答「收益最大 / 胜率最大 / 长期投资」怎么配
     optimizer_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
@@ -1300,7 +1287,6 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         },
         "history": history_result,
         "valuation_map": valuation_map_result,
-        "pk_compare": pk_compare_result,
         "optimizer": {
             "ok": optimizer_result.get("ok"),
             "reason": optimizer_result.get("reason"),
@@ -1458,7 +1444,6 @@ def _render_portal_index(
             ("valuation_map.html", "质量×估值矩阵", "把全池股票的质量分和估值分画在同一张矩阵里，直观看谁是好公司 + 好价格。"),
             ("strategies.html", "选股策略库", "把常见选股思路整理成规则，看当前命中名单和历史表现。"),
             ("horizons.html", "三视角评分", "短线、中线、长线分开打分，避免用一个总分回答所有问题。"),
-            ("pk.html", "多股PK对比", "最多选 6 只股票放在同一张评分图和指标表里逐项比较，自动标出每项最优。"),
         ]),
         ("单股", "一只股票具体怎么买、怎么卖", "🎯", [
             ("stock_opt.html", "单股策略回测", "对每只股票逐一测试 10 类策略，直接回答：这只股票用什么办法更合适。"),
