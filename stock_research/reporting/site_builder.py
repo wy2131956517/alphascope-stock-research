@@ -1454,6 +1454,7 @@ def _render_portal_index(
         ]),
     ]
     more_tools = [
+        ("策略验证与闸门", "validation.html", "六步验证：长历史、成本压力、逐策略评分卡与资金放大规则"),
         ("三视角评分", "horizons.html", "短线 / 中线 / 长线分开打分的完整榜单"),
         ("选股策略库", "strategies.html", "常见选股思路规则与历史表现"),
         ("组合风险", "portfolio.html", "集中度、行业暴露、回撤检查"),
@@ -1497,7 +1498,7 @@ def _render_portal_index(
       </div>
       {tools_html}
       <details class="tools-more">
-        <summary>更多进阶工具（点开，6 项）</summary>
+        <summary>更多进阶工具（点开，7 项）</summary>
         <div class="tools-more-grid">{more_links}</div>
       </details>
     </section>
