@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
 
 CACHE_TTL = 6 * 3600
-PERIODS = ("20241231", "20250630")
+# 最近两个已披露报告期：2025 年报 + 2026 中报（随年份滚动更新）
+PERIODS = ("20251231", "20260630")
 
 
 def _cache_path(cfg: Any) -> Path:

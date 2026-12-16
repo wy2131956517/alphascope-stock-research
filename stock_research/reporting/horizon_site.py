@@ -65,8 +65,110 @@ table.hz-t tr:last-child td{border-bottom:none;}
 .hz-lim h3{margin:0 0 8px;font-size:14px;font-weight:800;color:#92400e;}
 .hz-lim ol{margin:0;padding-left:20px;font-size:12.5px;line-height:1.85;color:#475569;}
 .hz-foot{font-size:11.5px;color:#94a3b8;margin-top:20px;}
+.hz-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;}
+.hz-ctl input,.hz-ctl select{border:1px solid #e6eaf2;background:#fff;color:#0f172a;border-radius:9px;padding:7px 10px;font-size:12.5px;font-family:inherit;}
+.hz-cnt{font-size:12px;color:#64748b;margin-left:auto;}
 @media (max-width:720px){.hz-h1{font-size:21px;}.hz-kpi .v{font-size:17px;}}
 """
+
+_ALL_JS = r"""
+const ROWS = __ROWS__;
+let sortKey = 'a';
+function gcls(g){ return 'hz-g g' + (g || 'NA'); }
+function fmtv(v){ return (v === null || v === undefined) ? '—' : Number(v).toFixed(1); }
+function renderAll(){
+  const q = (document.getElementById('hq').value || '').trim().toLowerCase();
+  const mk = document.getElementById('hm').value || '';
+  const gf = document.getElementById('hg').value || '';
+  let rows = ROWS.filter(function(r){
+    if (q && !(((r.n || '') + (r.sy || '')).toLowerCase().includes(q))) return false;
+    if (mk && r.m !== mk) return false;
+    if (gf && !((r.ga || '') === gf || (r.gb || '') === gf || (r.gc || '') === gf)) return false;
+    return true;
+  });
+  rows.sort(function(x, y){
+    const a = x[sortKey], b = y[sortKey];
+    if (a === null || a === undefined) return 1;
+    if (b === null || b === undefined) return -1;
+    return b - a;
+  });
+  document.getElementById('hbody').innerHTML = rows.map(function(r){
+    return '<tr>' +
+      '<td><a class="hz-nm" href="' + (r.h || '#') + '">' + (r.n || '') + '</a><div class="hz-sub">' + (r.sy || '') + ' · ' + (r.m || '') + '股</div></td>' +
+      '<td class="r">' + fmtv(r.a) + '<div class="hz-lbl"><span class="' + gcls(r.ga) + '">' + (r.ga || '—') + '</span></div></td>' +
+      '<td class="r">' + fmtv(r.b) + '<div class="hz-lbl"><span class="' + gcls(r.gb) + '">' + (r.gb || '—') + '</span></div></td>' +
+      '<td class="r">' + fmtv(r.c) + '<div class="hz-lbl"><span class="' + gcls(r.gc) + '">' + (r.gc || '—') + '</span></div></td>' +
+      '<td style="font-size:12px;color:#334155;line-height:1.55;">' + (r.t || '') + '</td></tr>';
+  }).join('') || '<tr><td colspan="5" style="color:#94a3b8;">当前条件下没有匹配的标的</td></tr>';
+  document.getElementById('hcnt').textContent = rows.length;
+}
+document.addEventListener('DOMContentLoaded', function(){
+  document.getElementById('hq').oninput = renderAll;
+  document.getElementById('hm').onchange = renderAll;
+  document.getElementById('hg').onchange = renderAll;
+  document.getElementById('hsort').onchange = function(e){ sortKey = e.target.value; renderAll(); };
+  const ms = Array.from(new Set(ROWS.map(function(r){ return r.m; }).filter(Boolean))).sort();
+  document.getElementById('hm').innerHTML = '<option value="">全部市场</option>' + ms.map(function(m){ return '<option value="' + m + '">' + m + '股</option>'; }).join('');
+  renderAll();
+});
+"""
+
+
+def _all_table_section(stocks: List[Dict[str, Any]]) -> str:
+    """全池三视角总表（带搜索 / 市场筛选 / 档位筛选 / 排序的纯前端 JS 表）。"""
+    import json as _json
+
+    from ..analysis.horizons import conflict_note
+
+    rows = []
+    for s in stocks:
+        hs, hm, hl = s.get("h_short") or {}, s.get("h_mid") or {}, s.get("h_long") or {}
+        rows.append(
+            {
+                "n": s.get("name") or "",
+                "sy": str(s.get("symbol") or ""),
+                "m": s.get("market") or "",
+                "a": hs.get("score"),
+                "ga": hs.get("grade"),
+                "b": hm.get("score"),
+                "gb": hm.get("grade"),
+                "c": hl.get("score"),
+                "gc": hl.get("grade"),
+                "t": conflict_note(hs.get("score"), hm.get("score"), hl.get("score")),
+                "h": s.get("report_href") or "#",
+            }
+        )
+    payload = _json.dumps(rows, ensure_ascii=False)
+    js = _ALL_JS.replace("__ROWS__", payload)
+    html = f"""
+  <h2 class="hz-h2" style="--c:#0891b2;"><span class="bar"></span>五、全池三视角总表 <span class="tag">搜索 · 筛选 · 排序</span></h2>
+  <p class="hz-note">把 {len(rows)} 只标的的三套分放在一张表里：要按短期找强势股就按「短期」排序，要按长期找便宜的好公司就按「长期」排序；「档位」下拉可以只留下某一档。</p>
+  <div class="hz-card">
+    <div class="hz-ctl">
+      <input id="hq" placeholder="按名称或代码搜索" style="min-width:180px;" />
+      <select id="hm"></select>
+      <select id="hg">
+        <option value="">全部档位</option>
+        <option value="A">A 档</option>
+        <option value="B">B 档</option>
+        <option value="C">C 档</option>
+        <option value="D">D 档</option>
+      </select>
+      <select id="hsort">
+        <option value="a">按短期分排序</option>
+        <option value="b">按中期分排序</option>
+        <option value="c">按长期分排序</option>
+      </select>
+      <span class="hz-cnt">显示 <b id="hcnt">0</b> / {len(rows)} 只</span>
+    </div>
+    <div class="hz-scroll"><table class="hz-t" style="min-width:760px;">
+      <thead><tr><th>股票</th><th style="text-align:right">短期</th><th style="text-align:right">中期</th><th style="text-align:right">长期</th><th>多评分结论</th></tr></thead>
+      <tbody id="hbody"></tbody>
+    </table></div>
+  </div>
+  <script>{js}</script>
+"""
+    return html
 
 
 def _grade_badge(grade: str) -> str:
@@ -125,7 +227,65 @@ def _bands_table(bands: List[Dict[str, Any]], names: Dict[str, str]) -> str:
     )
 
 
-def render_horizon_page(stocks: List[Dict[str, Any]], summary: Dict[str, Any], updated_at: str = "") -> str:
+def _validation_section(validation: Optional[Dict[str, Any]]) -> str:
+    """三视角分的历史验证结果（来自 backtest_scores.py 的点时间回测，仅本地生成）。"""
+    if not validation:
+        return ""
+    windows = []
+
+    def _pick(d: Dict[str, Any]) -> str:
+        return str(d) if d else ""
+
+    for hk in ("short", "mid", "long"):
+        for key in ("h_" + hk,):
+            for w in (validation.get("all") or {}).get(key, {}):
+                if w not in windows:
+                    windows.append(w)
+    try:
+        windows.sort(key=lambda x: int(x))
+    except Exception:
+        pass
+
+    blocks = []
+    for label, tab in (("全市场（A+H+US）", validation.get("all") or {}), ("仅 A 股", validation.get("a") or {})):
+        if not tab:
+            continue
+        head = "".join(f"<th style='text-align:right'>{w} 日</th>" for w in windows)
+        rows = []
+        for hk, nm in (("h_short", "短期博弈"), ("h_mid", "中期波段"), ("h_long", "长期价值")):
+            cells = []
+            src = tab.get(hk) or {}
+            for w in windows:
+                st = src.get(w) or {}
+                ic = st.get("ic_mean")
+                t = st.get("t")
+                if ic is None:
+                    cells.append("<td style='text-align:right'>—</td>")
+                    continue
+                sig = " style='font-weight:800;color:#0f172a;'" if (t is not None and abs(t) >= 2) else ""
+                cells.append(f"<td{sig}>{ic:+.3f}<span style='color:#94a3b8;font-size:10.5px;'> (t={t:+.2f})</span></td>")
+            rows.append(f"<tr><td><b>{nm}</b></td>{''.join(cells)}</tr>")
+        blocks.append(
+            f"<div class='hz-card' style='margin-top:8px;'><h4>{label}</h4>"
+            f"<div class='hz-scroll'><table class='hz-mini' style='min-width:620px;'><thead><tr><th>视角</th>{head}</tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table></div></div>"
+        )
+    if not blocks:
+        return ""
+    return (
+        "  <h2 class=\"hz-h2\" style=\"--c:#475569;\"><span class=\"bar\"></span>附：三视角分的历史验证 <span class=\"tag\">点时间回测 · 仅本地生成</span></h2>\n"
+        "  <p class=\"hz-note\">用 2025-09 至 2026-12 的 62 个周频锚点，在每个锚点用当时可得的数据重建研报、重算三视角分，"
+        "再算它与之后 N 日收益的横截面秩相关（IC）并对锚点取均值。|t| ≥ 2 视为统计上显著（加粗）。</p>\n"
+        + "".join(blocks)
+    )
+
+
+def render_horizon_page(
+    stocks: List[Dict[str, Any]],
+    summary: Dict[str, Any],
+    updated_at: str = "",
+    validation: Optional[Dict[str, Any]] = None,
+) -> str:
     short, mid, long = summary.get("short") or {}, summary.get("mid") or {}, summary.get("long") or {}
     pairs = summary.get("pairs") or {}
     n_all = len(stocks)
@@ -229,6 +389,9 @@ def render_horizon_page(stocks: List[Dict[str, Any]], summary: Dict[str, Any], u
             f"<tbody>{''.join(body)}</tbody></table>"
         )
 
+    all_section = _all_table_section(stocks)
+    validation_section = _validation_section(validation)
+
     body = f"""
 {_header("index.html", "返回首页", "三视角评分")}
 <style>{_EXTRA_CSS}</style>
@@ -258,13 +421,17 @@ def render_horizon_page(stocks: List[Dict[str, Any]], summary: Dict[str, Any], u
     <div class="hz-card"><h4>短期高 − 长期低（{len(pairs.get('short_over_long') or [])} 只）</h4>{_pair_table(pairs.get('short_over_long') or [])}</div>
   </div>
 
+  {all_section}
+
+  {validation_section}
+
   <div class="hz-lim">
     <h3>口径与局限（这些分能说明什么、不能说明什么）</h3>
     <ol>
-      <li><b>没有预测力验证。</b>三套分都是规则化的打分清单，没有做过历史上「高分组合 vs 低分组合」的收益检验；项目里已经做过的回测结论是评分对 10/20/60 日收益没有统计显著性（|t| &lt; 1.2）。所以它们只能当纪律化的价位与失效条件用。</li>
+      <li><b>验证结果（详见下方「附：历史验证」）。</b>用 2025-09 至 2026-12 的周频点时间回测：<b>中期波段分</b>对 20/60/120 日收益的信息系数为 0.042 / 0.077 / 0.041（t=2.05 / 4.06 / 2.05，全市场），60 日窗口显著；<b>短期博弈分</b>信息系数为负（t≈−1.6），没有正向预测力；<b>长期价值分</b>不显著。仅 A 股口径下中期 60 日 IC 0.041（t=1.92）属边缘显著。因此：中期分可作参考信号，短期分只当纪律刻度，长期分不做收益预测。</li>
       <li><b>三套分独立，不能相加。</b>短期分高 ≠ 长期可持有；长期分高 ≠ 现在能买。请按自己的持仓周期选对应那一栏看。</li>
       <li><b>权重是先验设定、没有调参。</b>短期把「过热」做成减分项，是因为把 RSI、乖离、九转、获利盘当看多信号会系统性重复计权；这条是先验规则，不是回测出来的最优解。</li>
-      <li><b>缺数据的维度已剔除并重新归一。</b>港股 23 只标的历史技术序列不全，所以不给短期分（标「数据不足」），不能拿中期或长期分代替。</li>
+      <li><b>缺数据的维度已剔除并重新归一。</b>缺技术面序列的标的（例如港股某次日线数据源失败）不给短期分（标「数据不足」），不能拿中期或长期分代替。</li>
       <li><b>数据来源：</b>每只股票最新一期研报快照（{n_all} 只）。研报快照本身更新时，三套分也随之下一次构建一起更新。</li>
     </ol>
   </div>

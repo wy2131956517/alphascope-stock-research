@@ -19,6 +19,7 @@ from .sector_site import _header, _page
 
 _FIELDS = [
     "symbol", "name", "market", "sector_name", "price", "change_pct", "overall_score", "rating",
+    "h_short", "h_mid", "h_long", "g_short", "g_mid", "g_long",
     "pe_ttm", "pb", "dividend_yield_pct", "roe_pct", "profit_yoy_pct", "market_cap_yi",
     "rsi14", "boll_pos_pct", "bias20_pct", "volume_ratio_5d", "tech_signal", "trend_status",
     "risk_level", "red_flags_cnt", "pledge_ratio_pct", "action_label", "upside_pct", "report_href",
@@ -57,6 +58,9 @@ const PRESETS = {
   volume:   {name:'放量异动', fn:r=>num(r.volume_ratio_5d)>=2},
   warn:     {name:'风险警示', fn:r=>num(r.red_flags_cnt)>0 || /高|极高/.test(r.risk_level||'') || num(r.pledge_ratio_pct)>=30},
   lhb:      {name:'龙虎榜异动', fn:r=>num(r.lhb_times_15d)>=1},
+  hs_a:     {name:'短线A档',   fn:r=>(r.g_short||'')==='A'},
+  h_div:    {name:'长线高−短线低', fn:r=>num(r.h_long)>=64 && num(r.h_short)>0 && num(r.h_short)<45},
+  h_all:    {name:'三视角共振', fn:r=>num(r.h_short)>=58 && num(r.h_mid)>=58 && num(r.h_long)>=64},
 };
 
 function num(v){ const x=parseFloat(v); return isNaN(x)?0:x; }
@@ -79,6 +83,9 @@ function rowHtml(r){
     <td class="num ${chgCls}">${pct(r.change_pct,2)}</td>
     <td class="num" style="font-weight:800;">${fmt(r.overall_score,1)}</td>
     <td>${bar(scoreP)}</td>
+    <td class="num" style="font-weight:700;">${fmt(r.h_short,1)}<div class="sub">${r.g_short||''}</div></td>
+    <td class="num" style="font-weight:700;">${fmt(r.h_mid,1)}<div class="sub">${r.g_mid||''}</div></td>
+    <td class="num" style="font-weight:700;">${fmt(r.h_long,1)}<div class="sub">${r.g_long||''}</div></td>
     <td class="num">${fmt(r.pe_ttm,1)}</td>
     <td>${bar(peP)}</td>
     <td class="num">${fmt(r.pb,2)}</td>
@@ -109,7 +116,7 @@ function render(){
     if(bok) return 1;
     return String(av||'').localeCompare(String(bv||''))*dir;
   });
-  document.getElementById('tbody').innerHTML = rows.map(rowHtml).join('') || '<tr><td colspan="17" class="empty">当前条件下没有匹配的标的。</td></tr>';
+  document.getElementById('tbody').innerHTML = rows.map(rowHtml).join('') || '<tr><td colspan="20" class="empty">当前条件下没有匹配的标的。</td></tr>';
   document.getElementById('count').textContent = rows.length;
   document.getElementById('total').textContent = DATA.length;
   document.getElementById('presetName').textContent = preset.name;
@@ -160,7 +167,12 @@ th[data-sort]:hover{color:var(--brand);}
 def render_screener_page(stocks: List[Dict[str, Any]], updated_at: str) -> str:
     rows = []
     for s in stocks or []:
-        rows.append({k: s.get(k) for k in _FIELDS})
+        row = {k: s.get(k) for k in _FIELDS}
+        for hk, sk in (("short", "h_short"), ("mid", "h_mid"), ("long", "h_long")):
+            h = s.get(sk) or {}
+            row[sk] = h.get("score")
+            row[f"g_{hk}"] = h.get("grade")
+        rows.append(row)
     payload = json.dumps(rows, ensure_ascii=False)
     js = _JS.replace("__DATA__", payload).replace("__FIELDS__", json.dumps(_FIELDS))
 
@@ -196,6 +208,7 @@ def render_screener_page(stocks: List[Dict[str, Any]], updated_at: str) -> str:
       <th>标的</th><th>板块</th>
       <th data-sort="price">现价</th><th data-sort="change_pct">涨跌</th>
       <th data-sort="overall_score">综合分</th><th>分位</th>
+      <th data-sort="h_short">短线</th><th data-sort="h_mid">中线</th><th data-sort="h_long">长线</th>
       <th data-sort="pe_ttm">PE</th><th>PE 分位</th>
       <th data-sort="pb">PB</th>
       <th data-sort="dividend_yield_pct">股息率</th><th>股息分位</th>

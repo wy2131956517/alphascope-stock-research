@@ -291,7 +291,9 @@ def _short_heat(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
 def _short_flow(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
     vr = _num(item.get("volume_ratio_5d"))
     sf = rep.get("sentiment_flow") or {}
-    mf = _num(sf.get("main_flow_5d"))
+    mf = _num(item.get("main_flow_5d"))
+    if mf is None:
+        mf = _num(sf.get("main_flow_5d"))
     lhb = _num(item.get("lhb_times_15d"))
     if vr is None and mf is None:
         return None
@@ -1083,8 +1085,100 @@ def score_long_term(item: Dict[str, Any], rep: Dict[str, Any]) -> Dict[str, Any]
 # ---------------------------------------------------------------- 对外接口
 
 
+def item_from_report(d: Dict[str, Any]) -> Dict[str, Any]:
+    """把一份研报 JSON（ResearchReport.to_dict()）压成评分器需要的扁平条目。
+
+    用于：回测里的点时间重建（只有 report 对象，没有门户 manifest 条目）、
+    历史快照回填（只有 reports/*.json，没有当时的 manifest）。
+    字段口径与 site_builder._dedupe_latest_stock_jsons 中的 items 保持一致。
+    """
+    q = d.get("quote") or {}
+    f = d.get("fundamental") or {}
+    v = d.get("valuation") or {}
+    t = d.get("technical") or {}
+    r = d.get("risk") or {}
+    p = d.get("action_plan") or {}
+    sf = d.get("sentiment_flow") or {}
+    ex = sf.get("extras") or sf or {}
+    stp = p.get("short_term_plan") or {}
+    tk = d.get("ticker") or {}
+    sup = t.get("support_levels") or []
+    res = t.get("resistance_levels") or []
+    td = (t.get("td_sequential") or {}).get("label", "")
+    chip = t.get("chip_profile") or {}
+    red = f.get("red_flags") or []
+    return {
+        "key": f"{tk.get('market', '')}:{tk.get('symbol', '')}",
+        "symbol": tk.get("symbol"),
+        "name": tk.get("name"),
+        "market": tk.get("market"),
+        "price": q.get("price"),
+        "change_pct": q.get("change_pct"),
+        "overall_score": d.get("overall_score"),
+        "rating": d.get("rating"),
+        "action_label": p.get("action_label", ""),
+        "ideal_buy_zone": str(p.get("ideal_buy_zone") or "—").replace(" CNY", "").replace(" HKD", "").replace(" USD", ""),
+        "stop_loss_price": p.get("stop_loss_price"),
+        "target_price_cons": p.get("target_price_conservative"),
+        "risk_reward_ratio": p.get("risk_reward_ratio"),
+        "st_signal": stp.get("signal", ""),
+        "st_pos": stp.get("position_pct", ""),
+        "st_stop": stp.get("stop_loss_price"),
+        "st_tp": stp.get("take_profit_price"),
+        "st_entry": stp.get("entry_trigger", ""),
+        "matched_board": stp.get("matched_board", ""),
+        "fund_score": f.get("score"),
+        "val_score": v.get("score"),
+        "tech_score": t.get("score"),
+        "tech_signal": t.get("signal", ""),
+        "roe_pct": f.get("roe_pct"),
+        "profit_yoy_pct": f.get("profit_yoy_pct"),
+        "pe_ttm": v.get("pe_ttm"),
+        "pb": v.get("pb"),
+        "dividend_yield_pct": v.get("dividend_yield_pct"),
+        "upside_pct": v.get("upside_pct"),
+        "fair_value_mid": v.get("fair_value_mid"),
+        "risk_level": r.get("risk_level", ""),
+        "red_flags_cnt": len(red),
+        "trend_status": t.get("trend_status", ""),
+        "macd_signal": t.get("macd_signal", ""),
+        "macd_hist_trend": t.get("macd_hist_trend", ""),
+        "macd_cross_days": t.get("macd_cross_days"),
+        "rsi14": t.get("rsi14"),
+        "bias20_pct": t.get("bias20_pct"),
+        "boll_pos_pct": t.get("boll_pos_pct"),
+        "adx14": t.get("adx14"),
+        "adx_status": t.get("adx_status", ""),
+        "obv_status": t.get("obv_status", ""),
+        "vwap20": t.get("vwap20"),
+        "volume_ratio_5d": t.get("volume_ratio_5d"),
+        "td_label": td,
+        "cyq_winner_pct": chip.get("winner_ratio_pct"),
+        "support_1": sup[0] if sup else None,
+        "resistance_1": res[0] if res else None,
+        "ma20": t.get("ma20"),
+        "ma60": t.get("ma60"),
+        "pledge_ratio_pct": ex.get("pledge_ratio_pct"),
+        "hot_rank": ex.get("hot_rank"),
+        "lhb_times_15d": None,
+        "lhb_net_buy_yi": None,
+        "main_flow_5d": sf.get("main_flow_5d"),
+    }
+
+
+def compute_from_report(d: Dict[str, Any]) -> Dict[str, Any]:
+    """直接从一份研报 JSON 算三视角分（回测 / 历史回填用）。"""
+    return compute_horizons(item_from_report(d), d)
+
+
 def compute_horizons(item: Dict[str, Any], rep: Dict[str, Any]) -> Dict[str, Any]:
     """输入 manifest 的扁平条目 + 原始研报 JSON，返回三套视角分。"""
+    # 扁平条目里可能没带主力资金（manifest 之前没导出），回落到研报里的 sentiment_flow
+    if "main_flow_5d" not in item:
+        sf = (rep or {}).get("sentiment_flow") or {}
+        item = {**item, "main_flow_5d": sf.get("main_flow_5d")}
+        if item.get("main_flow_5d") is not None:
+            rep = {**rep, "sentiment_flow": {**sf, "main_flow_5d": item["main_flow_5d"]}}
     return {
         "h_short": score_short_term(item, rep),
         "h_mid": score_mid_term(item, rep),
@@ -1143,6 +1237,11 @@ def summarize_horizons(stocks: List[Dict[str, Any]], top_n: int = 15) -> Dict[st
                 }
             )
         rows.sort(key=lambda r: r["score"], reverse=True)
+        # 池内百分位：0=全池最低，100=全池最高（qlib 的分位思路，单看绝对分容易误判）
+        asc_idx = sorted(range(len(rows)), key=lambda i: rows[i]["score"])
+        pct_of: Dict[int, int] = {}
+        for k, i in enumerate(asc_idx):
+            pct_of[i] = round(100 * k / max(len(rows) - 1, 1)) if len(rows) > 1 else 50
         bands = []
         for cut, code, label in {"short": _SHORT_BANDS, "mid": _MID_BANDS, "long": _LONG_BANDS}[hid]:
             n = sum(1 for r in rows if r["grade"] == code)
@@ -1155,7 +1254,10 @@ def summarize_horizons(stocks: List[Dict[str, Any]], top_n: int = 15) -> Dict[st
             "avg": avg,
             "bands": bands,
             "top": rows[:top_n],
-            "all": [{"symbol": r["symbol"], "name": r["name"], "score": r["score"], "grade": r["grade"]} for r in rows],
+            "all": [
+                {"symbol": r["symbol"], "name": r["name"], "score": r["score"], "grade": r["grade"], "pct": pct_of.get(i, 50)}
+                for i, r in enumerate(rows)
+            ],
         }
 
     # 分歧榜：长期分与短期分差值最大的两批 —— 这一类才是「多评分」真正给出不同结论的地方

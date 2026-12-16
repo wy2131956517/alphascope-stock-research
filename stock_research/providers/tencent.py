@@ -117,26 +117,35 @@ class TencentProvider:
                 if rows:
                     break
         else:
-            # 主站 fqkline 会间歇返回 501，先试镜像站，再退主站
-            for k_host in (
-                "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get",
-                "https://ifzq.gtimg.cn/appstock/app/fqkline/get",
-            ):
-                try:
-                    resp = requests.get(
-                        k_host,
-                        params={"param": f"{code},day,,,{limit},qfq"},
-                        headers=self.headers,
-                        timeout=self.timeout,
-                    )
-                    if resp.status_code == 200:
-                        payload = resp.json()
-                        stock_node = (payload.get("data") or {}).get(code) or {}
-                        rows = stock_node.get("qfqday") or stock_node.get("day") or []
+            # 主站 fqkline 会间歇返回 501，多镜像 + 每个镜像重试一次（港股/美股 K 线一旦全空，技术面整块缺失）
+            import time as _time
+
+            for attempt in range(2):
+                for k_host in (
+                    "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get",
+                    "https://ifzq.gtimg.cn/appstock/app/fqkline/get",
+                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+                ):
+                    try:
+                        resp = requests.get(
+                            k_host,
+                            params={"param": f"{code},day,,,{limit},qfq"},
+                            headers=self.headers,
+                            timeout=self.timeout,
+                        )
+                        if resp.status_code == 200:
+                            payload = resp.json()
+                            stock_node = (payload.get("data") or {}).get(code) or {}
+                            got = stock_node.get("qfqday") or stock_node.get("day") or []
+                            if got:
+                                rows = got
+                    except Exception:
+                        continue
                     if rows:
                         break
-                except Exception:
-                    rows = []
+                if rows:
+                    break
+                _time.sleep(0.6 + attempt * 0.6)
 
         if not rows:
             return []

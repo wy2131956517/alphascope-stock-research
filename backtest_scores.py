@@ -21,13 +21,15 @@ import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from stock_research.analysis import ResearchSynthesizer
+from stock_research.analysis.horizons import compute_from_report
 from stock_research.asof import (
     checkpoint_dates,
     forward_return,
     slice_bundle,
+    spearman,
     summarize_checkpoint,
     verify_audit,
 )
@@ -119,6 +121,7 @@ def _worker(payload: Tuple[Dict[str, Any], List[str], List[int], bool]) -> List[
                 "score": rep.overall_score,
                 "rating": rep.rating,
                 "pillars": {k: round(float(v), 1) for k, v in (rep.pillar_scores or {}).items()},
+                "hz": _horizon_scores(rep),
                 "audit": audit,
                 "violations": violations,
                 "warnings": warnings,
@@ -133,6 +136,57 @@ def _worker(payload: Tuple[Dict[str, Any], List[str], List[int], bool]) -> List[
         except Exception as exc:  # noqa: BLE001
             records.append({**base, "ok": False, "error": f"{type(exc).__name__}: {exc}"})
     return records
+
+
+def _horizon_scores(rep) -> Dict[str, Optional[float]]:
+    """点时间重建出的研报 → 三视角分（短期/中期/长期），用于检验三套分的预测力。"""
+    try:
+        hz = compute_from_report(rep.to_dict())
+        return {
+            "h_short": (hz.get("h_short") or {}).get("score"),
+            "h_mid": (hz.get("h_mid") or {}).get("score"),
+            "h_long": (hz.get("h_long") or {}).get("score"),
+        }
+    except Exception:
+        return {"h_short": None, "h_mid": None, "h_long": None}
+
+
+def _horizon_validation(records: List[Dict[str, Any]], horizons: List[int]) -> Dict[str, Any]:
+    """三视角分 × 前瞻窗口 的 IC 均值 / t 值（按锚点做横截面秩相关，再对锚点取平均）。"""
+    out: Dict[str, Any] = {}
+    for hk in ("h_short", "h_mid", "h_long"):
+        out[hk] = {}
+        for h in horizons:
+            fk = f"fwd{h}"
+            per_cp: Dict[str, List[Tuple[float, float]]] = {}
+            for r in records:
+                sc = (r.get("hz") or {}).get(hk)
+                fv = r.get(fk)
+                if sc is None or fv is None:
+                    continue
+                per_cp.setdefault(r["as_of"], []).append((float(sc), float(fv)))
+            ics: List[float] = []
+            for _cp, pairs in per_cp.items():
+                if len(pairs) < 5:
+                    continue
+                ic = spearman([p[0] for p in pairs], [p[1] for p in pairs])
+                if ic is not None:
+                    ics.append(ic)
+            n = len(ics)
+            if n:
+                mean = sum(ics) / n
+                sd = (sum((x - mean) ** 2 for x in ics) / n) ** 0.5 if n > 1 else 0.0
+                se = sd / (n ** 0.5) if n > 1 else 0.0
+                t = (mean / se) if se > 0 else None
+                out[hk][str(h)] = {
+                    "n_checkpoints": n,
+                    "ic_mean": round(mean, 4),
+                    "ic_std": round(sd, 4),
+                    "t": round(t, 2) if t is not None else None,
+                }
+            else:
+                out[hk][str(h)] = {"n_checkpoints": 0, "ic_mean": None, "ic_std": None, "t": None}
+    return out
 
 
 def _table(cps: Dict[str, Any]) -> str:
@@ -281,6 +335,8 @@ def main() -> int:
     by_cp_a = _by_cp([r for r in ok_records if r.get("market") == "A"])
     summary = {cp: summarize_checkpoint(rs, horizons) for cp, rs in by_cp.items()}
     summary_a = {cp: summarize_checkpoint(rs, horizons) for cp, rs in by_cp_a.items()}
+    hz_val = _horizon_validation(ok_records, horizons)
+    hz_val_a = _horizon_validation([r for r in ok_records if r.get("market") == "A"], horizons)
 
     out_dir = root / "backtest"
     out_dir.mkdir(exist_ok=True)
@@ -297,6 +353,8 @@ def main() -> int:
         "n_warnings": len(warn),
         "checkpoints_summary": summary,
         "checkpoints_summary_a": summary_a,
+        "horizon_validation": hz_val,
+        "horizon_validation_a": hz_val_a,
         "records": all_records,
     }
     raw_path = out_dir / f"scores_raw_{stamp}.json"
@@ -331,6 +389,13 @@ def main() -> int:
 
     _print_summary("A股口径（主）", summary_a)
     _print_summary("全市场口径", summary)
+    for label, hv in (("A股", hz_val_a), ("全市场", hz_val)):
+        print(f"\n=== 三视角分验证（{label}）===")
+        for hk in ("h_short", "h_mid", "h_long"):
+            parts = []
+            for h, st in (hv.get(hk) or {}).items():
+                parts.append(f"fwd{h}: IC={st['ic_mean']} t={st['t']} (n={st['n_checkpoints']})")
+            print(f"{hk:8s} " + " | ".join(parts))
     print(f"\n明细：{raw_path}")
     print(f"报告：{out_dir / 'report.html'}")
     return 0

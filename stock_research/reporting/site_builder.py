@@ -299,12 +299,55 @@ def _inject_cross_market_tab(
     return raw_html
 
 
+def _horizon_card_html(s: Dict[str, Any]) -> str:
+    """个股研报页顶部注入的三视角评分卡片（短线 / 中线 / 长线各给结论与纪律位）。"""
+    hs, hm, hl = s.get("h_short") or {}, s.get("h_mid") or {}, s.get("h_long") or {}
+    if not (hs or hm or hl):
+        return ""
+    cols = [
+        ("短期博弈", "3–15 交易日", "#dc2626", hs),
+        ("中期波段", "1–6 个月", "#2563eb", hm),
+        ("长期价值", "1–3 年", "#059669", hl),
+    ]
+
+    def _col(name: str, win: str, color: str, h: Dict[str, Any]) -> str:
+        sc = h.get("score")
+        grade = h.get("grade") or "NA"
+        sc_txt = f"{float(sc):.1f}" if sc is not None else "—"
+        gcls = {"A": "background:#fee2e2;color:#b91c1c;", "B": "background:#dbeafe;color:#1d4ed8;",
+                "C": "background:#fef3c7;color:#b45309;", "D": "background:#e2e8f0;color:#475569;"}.get(grade, "background:#f1f5f9;color:#94a3b8;")
+        return (
+            f'<div style="border:1px solid #e6eaf2;border-radius:10px;padding:9px 11px;background:#fff;min-width:0;">'
+            f'<div style="font-size:11.5px;font-weight:800;color:{color};letter-spacing:.2px;">{name} <span style="color:#94a3b8;font-weight:600;">· {win}</span></div>'
+            f'<div style="display:flex;align-items:baseline;gap:6px;margin:4px 0 2px;">'
+            f'<span style="font-size:19px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">{sc_txt}</span>'
+            f'<span style="font-size:11px;font-weight:800;{gcls}padding:1px 6px;border-radius:5px;">{grade}</span>'
+            f'<span style="font-size:11.5px;color:#475569;font-weight:700;">{_esc(str(h.get("label") or ""))}</span></div>'
+            f'<div style="font-size:11.5px;color:#475569;line-height:1.55;">{_esc(str(h.get("view") or ""))}</div>'
+            f'<div style="font-size:11.5px;color:#0f172a;line-height:1.55;margin-top:2px;">纪律位：{_esc(str(h.get("plan") or "—"))}</div>'
+            f'</div>'
+        )
+
+    parts = "".join(_col(n, w, c, h) for n, w, c, h in cols)
+    return (
+        '<div id="alphascope-horizon-card" style="max-width:1240px;margin:12px auto 0;padding:0 16px;">'
+        '<div style="background:#f8fafc;border:1px solid #e6eaf2;border-radius:14px;padding:10px 12px;'
+        'font-family:-apple-system,BlinkMacSystemFont,\'PingFang SC\',\'Microsoft YaHei\',sans-serif;">'
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">'
+        '<b style="font-size:12.5px;color:#0f172a;">三视角多周期评分</b>'
+        '<a href="../horizons.html" style="font-size:11.5px;color:#2563eb;text-decoration:none;font-weight:700;">三视角说明与排行 ›</a></div>'
+        f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;">{parts}</div>'
+        '</div></div>'
+    )
+
+
 def _inject_back_bar(
     raw_html: str,
     home_href: str = "../index.html",
     title_hint: str = "",
     sibling: Optional[Dict[str, Any]] = None,
     has_cross_tab: bool = False,
+    extra_html: str = "",
 ) -> str:
     """在静态站点研报顶部注入统一返回导航条，并在 A+H 标的页提供一键跨市场切换按钮。"""
     if 'id="alphascope-portal-nav"' in raw_html:
@@ -334,7 +377,7 @@ def _inject_back_bar(
   {right_html if right_actions else ""}
 </div>
 """
-    return re.sub(r"(<body[^>]*>)", r"\1" + bar, raw_html, count=1, flags=re.IGNORECASE)
+    return re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + bar + extra_html, raw_html, count=1, flags=re.IGNORECASE)
 
 
 def _extract_html_title(html_text: str, fallback: str) -> str:
@@ -540,6 +583,11 @@ def _dedupe_latest_stock_jsons(
                 "pb": v.get("pb"),
                 "dividend_yield_pct": v.get("dividend_yield_pct"),
                 "upside_pct": v.get("upside_pct"),
+                "pe_percentile": v.get("pe_percentile"),
+                "main_flow_5d": sf_data.get("main_flow_5d"),
+                "turnover_rate": q.get("turnover_rate"),
+                "amount": q.get("amount"),
+                "volume": q.get("volume"),
                 "cyclical_status": v.get("cyclical_status") or "",
                 "pledge_ratio_pct": sf_ex.get("pledge_ratio_pct"),
                 "hot_rank": sf_ex.get("hot_rank"),
@@ -587,12 +635,8 @@ def _dedupe_latest_stock_jsons(
             }
         )
         # 三视角多周期评分：短期博弈 / 中期波段 / 长期价值投资（各自独立权重与分档）
-        try:
-            from ..analysis.horizons import compute_horizons
-
-            items[-1].update(compute_horizons(items[-1], data))
-        except Exception:
-            pass
+        # 注：在 build_static_site 里、拿到龙虎榜情绪数据之后再统一计算（见 horizon 块），
+        # 这里不再提前算，避免 lhb_times_15d 还没写进来导致「量能资金」维度少一个因子。
     items.sort(key=lambda x: x["overall_score"], reverse=True)
     return items, sibling_key_map, cross_file_by_key, market_snapshot
 
@@ -643,7 +687,28 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 cross_file_by_sym[parts[1]] = c["file"]
 
     stocks, sibling_key_map, cross_file_by_key, market_snapshot = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
+    data_asof = max((str(s.get("generated_at") or "") for s in stocks), default="")
     stock_by_key = {s["key"]: s for s in stocks}
+
+    # 股息率补丁：研报快照里 A 股股息率长期为空（只有港股有），用东财分红送配表重建后写回，
+    # 否则「高股息」筛选、长期价值的股息项对 A 股永远无效
+    try:
+        from ..providers.dividend_bridge import fetch_dividend_yield
+
+        need = {
+            str(s["symbol"]): float(s.get("price") or 0)
+            for s in stocks
+            if s.get("market") == "A" and s.get("dividend_yield_pct") in (None, "") and s.get("price")
+        }
+        if need:
+            dy_map = fetch_dividend_yield(cfg, need)
+            for s in stocks:
+                v = dy_map.get(str(s.get("symbol")))
+                if v is not None and s.get("dividend_yield_pct") in (None, ""):
+                    s["dividend_yield_pct"] = v
+                    s["dividend_yield_src"] = "东财分红送配表估算"
+    except Exception:
+        pass
 
     # A+H 双口径：还原公司整体市值与 PE/PB，并计算 A/H 溢价
     try:
@@ -657,6 +722,37 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         cpath = reports_dir / cfile
         if cpath.exists():
             cross_embed_cache[cfile] = _extract_cross_embed(cpath.read_text(encoding="utf-8"))
+
+    # 市场情绪（akshare 桥接）：两融、涨停池、龙虎榜、南向资金
+    # 放在研报页注入之前：龙虎榜的 lhb_times_15d 要先写进 stocks，三视角的「量能资金」维度才算得全
+    sentiment: Dict[str, Any] = {}
+    try:
+        from ..providers.akshare_bridge import fetch_market_sentiment
+
+        sentiment = fetch_market_sentiment(cfg)
+        lhb_symbols = ((sentiment.get("lhb") or {}).get("symbols") or {})
+        for stk in stocks:
+            item = lhb_symbols.get(str(stk.get("symbol") or ""))
+            stk["lhb_times_15d"] = item["times"] if item else 0
+            stk["lhb_net_buy_yi"] = item["net_buy_yi"] if item else None
+            stk["lhb_last_date"] = item["last_date"] if item else None
+    except Exception as exc:  # 情绪层失败不得阻断门户主流程
+        sentiment = {"error": f"{type(exc).__name__}: {exc}"}
+
+    # 三视角多周期评分（在研报页注入、板块页、筛选器之前算好，后面所有页面共用同一套数）
+    try:
+        from ..analysis.horizons import compute_horizons
+
+        for s in stocks:
+            try:
+                stem = Path(str(s.get("report_file") or "")).stem
+                jp = reports_dir / f"{stem}.json"
+                rep_data = json.loads(jp.read_text(encoding="utf-8")) if stem and jp.exists() else {}
+                s.update(compute_horizons(s, rep_data))
+            except Exception:
+                continue
+    except Exception:
+        pass
 
     # 仅在 docs/reports/ 输出纯净的个股深度研报（A+H 跨市场对比已全部内嵌进对应个股页内，不再额外堆叠对比专题页）
     needed_files = {s["report_file"] for s in stocks}
@@ -685,6 +781,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             title_hint=f"{s['name']} ({s['symbol']} · {s['market']}股 · {s['industry']})",
             sibling=sib,
             has_cross_tab=has_cross,
+            extra_html=_horizon_card_html(s),
         )
         (out_reports / s["report_file"]).write_text(injected, encoding="utf-8")
 
@@ -695,19 +792,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         sector_build = {"sector_count": 0, "pages": 0, "error": f"{type(exc).__name__}: {exc}"}
 
     # 市场情绪（akshare 桥接）：两融、涨停池、龙虎榜、南向资金
-    sentiment: Dict[str, Any] = {}
-    try:
-        from ..providers.akshare_bridge import fetch_market_sentiment
-
-        sentiment = fetch_market_sentiment(cfg)
-        lhb_symbols = ((sentiment.get("lhb") or {}).get("symbols") or {})
-        for stk in stocks:
-            item = lhb_symbols.get(str(stk.get("symbol") or ""))
-            stk["lhb_times_15d"] = item["times"] if item else 0
-            stk["lhb_net_buy_yi"] = item["net_buy_yi"] if item else None
-            stk["lhb_last_date"] = item["last_date"] if item else None
-    except Exception as exc:  # 情绪层失败不得阻断门户主流程
-        sentiment = {"error": f"{type(exc).__name__}: {exc}"}
+    # （该块已挪到研报注入之前，见上方）
 
     # 组合层与筛选器：借鉴 qlib/zvt 的组合评估与 OpenBB 的 screener 思路
     portfolio_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
@@ -831,13 +916,56 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         from .horizon_site import render_horizon_page
 
         horizon_summary = summarize_horizons(stocks)
+        validation = None
+        try:
+            _val_path = Path(__file__).resolve().parents[2] / "backtest" / "summary.json"
+            if _val_path.exists():
+                _vs = json.loads(_val_path.read_text(encoding="utf-8"))
+                validation = {
+                    "all": _vs.get("horizon_validation") or {},
+                    "a": _vs.get("horizon_validation_a") or {},
+                }
+        except Exception:
+            validation = None
         (out_root / "horizons.html").write_text(
-            render_horizon_page(stocks, horizon_summary, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            render_horizon_page(
+                stocks,
+                horizon_summary,
+                (data_asof or datetime.now().strftime("%Y-%m-%d %H:%M"))[:16],
+                validation=validation,
+            ),
             encoding="utf-8",
         )
         horizon_result = horizon_summary
     except Exception as exc:  # 三视角页失败不得阻断门户
         horizon_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
+    # 历史快照：每次构建把当天综合分 + 三视角分写进 docs/history/YYYY-MM-DD.json，
+    # 再拿历史档位对最新价格做「事后对账」——这是判断评分有没有用的唯一办法
+    history_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..history.store import build_history_summary, load_history, row_from_item, save_snapshot
+        from .history_site import render_history_page
+
+        hist_dir = out_root / "history"
+        hist_rows = [row_from_item(s) for s in stocks]
+        save_snapshot(hist_dir, hist_rows)
+        history_data = load_history(hist_dir)
+        history_summary = build_history_summary(history_data)
+        (out_root / "history.html").write_text(
+            render_history_page(history_data, history_summary, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        history_result = {
+            "ok": True,
+            "days": len(history_summary.get("dates") or []),
+            "dates": [t.get("date") for t in (history_summary.get("dates") or [])][-12:],
+            "reconcile": [
+                {"date": r.get("date"), "to": r.get("to")} for r in (history_summary.get("reconcile") or [])[:8]
+            ],
+        }
+    except Exception as exc:  # 历史页失败不得阻断门户
+        history_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -926,6 +1054,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 "top": (horizon_result.get("long") or {}).get("top", [])[:5],
             },
         },
+        "history": history_result,
         "sectors": [
             {
                 "id": s["id"],
@@ -947,8 +1076,10 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     )
 
     index_path = out_root / "index.html"
+    # 「基准日线」用研报快照的真实生成时间（最晚一份研报的 generated_at），不再用构建时间冒充数据时间
+    data_asof = max((str(s.get("generated_at") or "") for s in stocks), default="") or manifest["generated_at"]
     index_path.write_text(
-        _render_portal_index(stocks, comparisons, manifest["generated_at"], market_snapshot),
+        _render_portal_index(stocks, comparisons, data_asof, market_snapshot),
         encoding="utf-8",
     )
     return index_path
@@ -1026,6 +1157,7 @@ def _render_portal_index(
         <a class="go-btn" href="screener.html">筛选器 ›</a>
         <a class="go-btn" href="strategies.html">策略实验室 ›</a>
         <a class="go-btn" href="horizons.html">三视角评分 ›</a>
+        <a class="go-btn" href="history.html">历史复盘 ›</a>
       </div>
       <div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(285px,1fr));margin-top:16px;">{sector_cards}</div>
     </section>

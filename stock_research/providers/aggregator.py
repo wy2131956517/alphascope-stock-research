@@ -370,16 +370,22 @@ class DataAggregator:
         kline = yf_res.get("kline") or []
         if len(kline) >= 30:
             sources["kline"] = f"Yahoo Finance({len(kline)}日)"
-        elif len(em_k) >= 30:
+        elif len(em_k) >= 5:
             kline = em_k
             sources["kline"] = f"东方财富({len(kline)}日)"
         else:
+            # 港美股 K 线整段缺失会让技术面/短期评分整块失效：先保留东财的零星数据，再补腾讯
+            if len(em_k) > len(kline):
+                kline = em_k
             tc_k = self.tencent.fetch_kline(ticker, history_days)
             if len(tc_k) >= len(kline):
                 kline = tc_k
                 sources["kline"] = f"腾讯财经({len(kline)}日)" if kline else "无"
+            elif kline:
+                sources["kline"] = f"部分K线({len(kline)}日)"
             else:
-                sources["kline"] = f"部分K线({len(kline)}日)" if kline else "无"
+                sources["kline"] = "无"
+                warnings.append("港/美股 K 线全源为空（Yahoo/东财/腾讯均未取到），技术面与短期评分将不可用。")
 
         financials = yf_res.get("financials") or []
         if financials:
