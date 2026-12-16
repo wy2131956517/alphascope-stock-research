@@ -1439,26 +1439,26 @@ def _render_portal_index(
   </div>"""
 
     tool_groups = [
-        ("选股", "先找出值得继续研究的股票", "🔎", [
-            ("screener.html", "条件筛选器", "按估值、质量、股息、技术等条件逐项筛选；先给预设，再按需要微调。"),
-            ("valuation_map.html", "质量×估值矩阵", "把全池股票的质量分和估值分画在同一张矩阵里，直观看谁是好公司 + 好价格。"),
-            ("strategies.html", "选股策略库", "把常见选股思路整理成规则，看当前命中名单和历史表现。"),
-            ("horizons.html", "三视角评分", "短线、中线、长线分开打分，避免用一个总分回答所有问题。"),
+        ("找股票", "🔎", [
+            ("screener.html", "条件筛选器", "按估值、质量、股息、技术等条件筛出候选；不知道选什么先用预设。"),
+            ("valuation_map.html", "质量×估值矩阵", "在同一张图上看谁是好公司、又有好价格，避开又贵又差。"),
         ]),
-        ("单股", "一只股票具体怎么买、怎么卖", "🎯", [
-            ("stock_opt.html", "单股策略回测", "对每只股票逐一测试 10 类策略，直接回答：这只股票用什么办法更合适。"),
-            ("stock_calc.html", "建仓与做T", "全市场单股计划：分批买入区、止损位、做T价位全部自动计算。"),
+        ("看个股", "🎯", [
+            ("stock_calc.html", "建仓与做T", "输入一只股票，自动算分批买入区、止损位、做T价位和股数。"),
+            ("stock_opt.html", "策略回测", "这只股票用什么策略更合适？逐只测试 10 类策略。"),
         ]),
-        ("组合", "多只股票怎么分配、怎么模拟", "💼", [
-            ("paper.html", "量化模拟盘", "十套量化策略（短线/中线/长线，含行研精选、龙虎榜精英跟单、红利价值等）各用 100 万虚拟资金自动交易，每日盘后给出下一交易日指令与净值。"),
-            ("capital.html", "3000万组合方案", "贵州茅台 / 中国海油 / 光大银行 / 邮储银行的四股组合建仓与纪律说明。"),
-            ("portfolio.html", "组合风险", "查看集中度、行业暴露、波动与回撤，判断当前组合是否过于单一。"),
-            ("lhb.html", "龙虎榜跟单模拟", "按普通投资者能成交的时间，模拟龙虎榜席位跟单是否真的有效。"),
+        ("管组合", "💼", [
+            ("capital.html", "3000万组合方案", "四股组合建仓、做T、分红再投资与逐年路径模拟。"),
+            ("paper.html", "量化模拟盘", "用虚拟资金自动跟踪量化策略，看每日买卖指令和净值。"),
         ]),
-        ("研究", "验证规则有没有用，回看历史判断", "🧪", [
-            ("optimizer.html", "因子有效性验证", "用点时间回测检验哪些因子和规则真正有预测力，附三套目标方案。"),
-            ("history.html", "历史复盘", "按日期回看当时的评分、建议和后续表现，检查模型有没有进步。"),
-        ]),
+    ]
+    more_tools = [
+        ("三视角评分", "horizons.html", "短线 / 中线 / 长线分开打分的完整榜单"),
+        ("选股策略库", "strategies.html", "常见选股思路规则与历史表现"),
+        ("组合风险", "portfolio.html", "集中度、行业暴露、回撤检查"),
+        ("龙虎榜跟单", "lhb.html", "按普通投资者能成交的时间模拟席位跟单"),
+        ("因子有效性验证", "optimizer.html", "回测检验哪些因子真正有预测力"),
+        ("历史复盘", "history.html", "回看当时的评分、建议与后续表现"),
     ]
 
     def _tool_card(href, title, desc, tag):
@@ -1472,22 +1472,33 @@ def _render_portal_index(
         )
 
     tools_html = ""
-    for gname, gdesc, gicon, items in tool_groups:
+    for gname, gicon, items in tool_groups:
         cards = "".join(_tool_card(href, title, desc, gname) for href, title, desc in items)
         tools_html += (
             f'<div class="tools-group">'
             f'<div class="tools-group-head"><span class="tools-icon">{gicon}</span>'
-            f'<span class="tools-group-title">{gname}</span>'
-            f'<span class="muted" style="font-size:12px;">{gdesc}</span></div>'
+            f'<span class="tools-group-title">{gname}</span></div>'
             f'<div class="cmp-grid" style="grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:11px;">{cards}</div>'
             f'</div>'
         )
+    more_links = "".join(
+        f'<a href="{href}"><b>{title}</b><span>{desc}</span></a>'
+        for title, href, desc in more_tools
+    )
 
     tools_panel = f"""<div id="pp-tools" class="ppanel">
     <section class="panel" style="margin-top:14px;">
       <div style="font-size:18px;font-weight:800;">🧰 投研工具</div>
-      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">按使用顺序分为四组：<b>选股 → 单股 → 组合 → 研究</b>。每项功能只保留一个入口，避免重复按钮和相似名称。</div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">只保留 6 个最常用入口，按「找股票 → 看个股 → 管组合」三步选；其他进阶工具收在页面底部。</div>
+      <div class="tools-hero">
+        <div><b>不知道用哪个？</b> 想<b>找股票</b>用筛选器 / 质量估值；想<b>研究一只</b>用建仓做T / 策略回测；想<b>管多只</b>用 3000万方案 / 模拟盘。</div>
+        <button type="button" class="xl-btn primary" onclick="window.openStockSearch && window.openStockSearch()">🔎 任意股票即时诊股</button>
+      </div>
       {tools_html}
+      <details class="tools-more">
+        <summary>更多进阶工具（点开，6 项）</summary>
+        <div class="tools-more-grid">{more_links}</div>
+      </details>
     </section>
   </div>"""
 
@@ -1705,6 +1716,14 @@ body.dark .hz-opt-tx b {{ color: #f1f5f9; }}
 .tools-group-head {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }}
 .tools-icon {{ width: 24px; height: 24px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft); font-size: 13px; }}
 .tools-group-title {{ font-size: 14px; font-weight: 800; color: var(--ink); }}
+.tools-hero {{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:12px; padding:11px 14px; border-radius:11px; background:var(--brand-soft); border:1px solid var(--brand-border); font-size:12.5px; line-height:1.7; color:var(--ink-2); }}
+.tools-more {{ margin-top:18px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); padding:0 14px; }}
+.tools-more summary {{ cursor:pointer; padding:11px 0; font-size:13px; font-weight:700; color:var(--muted); }}
+.tools-more-grid {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px; padding:0 0 12px; }}
+.tools-more-grid a {{ display:flex; flex-direction:column; gap:2px; text-decoration:none; color:inherit; padding:8px 10px; border-radius:9px; background:var(--surface); border:1px solid var(--line); }}
+.tools-more-grid a:hover {{ border-color:var(--brand); }}
+.tools-more-grid b {{ font-size:12.5px; color:var(--ink); }}
+.tools-more-grid span {{ font-size:11.5px; color:var(--muted); line-height:1.5; }}
 
 /* 3. 克制清晰的筛选控制带（无重复、层级分明） */
 .filter-bar {{
@@ -2007,7 +2026,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <nav class="nav-tabs" role="tablist">
         <button class="ntab active" data-ptab="stocks">自选看盘</button>
         <button class="ntab" data-ptab="monitor">📡 买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
-        <button class="ntab" data-ptab="analyze">🔍 即时诊股</button>
         <button class="ntab" data-ptab="tools">🧰 投研工具</button>
         <button class="ntab" data-ptab="sector">🧭 板块研究</button>
       </nav>
@@ -2206,15 +2224,15 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <div class="panel" style="margin-top:16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
         <div>
-          <strong style="font-size:16.5px;">🔍 全市场任意股票即时诊股（A股 / 港股 / 美股 · 0 Token）</strong>
-          <div class="muted" style="font-size:12.5px;margin-top:2px;">输入任意代码或中文股名（如 <code>招商银行</code>、<code>300750</code>、<code>01810</code>、<code>NVDA</code>），浏览器直接拉取 150 日前复权 K 线计算技术指标与短线买卖信号</div>
+          <strong style="font-size:16.5px;">🔍 任意股票即时诊股（A股 / 港股 / 美股）</strong>
+          <div class="muted" style="font-size:12.5px;margin-top:2px;">输入代码或中文股名（如 <code>招商银行</code>、<code>300750</code>、<code>01810</code>、<code>NVDA</code>），即时生成 150 日 K 线、技术指标与短线参考。</div>
         </div>
+        <button type="button" class="icon-btn" onclick="document.querySelector('.ntab[data-ptab=&quot;stocks&quot;]').click()">← 返回自选看盘</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <input id="qa-input" type="search" placeholder="输入股票代码或名称，例如：招商银行 / 宁德时代 / 01810 / NVDA" style="flex:1;min-width:240px;height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:13.5px;outline:none;" />
         <button id="qa-run-btn" type="button" class="xl-btn primary" style="padding:0 18px;height:38px;font-size:13.5px;">立即诊股</button>
         <button type="button" class="xl-btn" onclick="runQuickAnalyze('600036')" style="height:38px;">示例：招商银行</button>
-        <button type="button" class="xl-btn" onclick="runQuickAnalyze('300750')" style="height:38px;">示例：宁德时代</button>
         <button type="button" class="xl-btn" onclick="runQuickAnalyze('01810')" style="height:38px;">示例：小米集团</button>
       </div>
       <div id="qa-result">
@@ -4070,8 +4088,10 @@ if (qaInp) qaInp.addEventListener('keydown', ev => {{ if (ev.key === 'Enter') ru
 /* ================= 全市场搜索深链：index.html?qa=<腾讯代码或关键词> ================= */
 window.__asQuickAnalyze = function(q) {{
   try {{
-    const tab = document.querySelector('.ntab[data-ptab="analyze"]');
-    if (tab) tab.click();
+    document.querySelectorAll('.ntab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.ppanel').forEach(p => p.classList.remove('active'));
+    const panel = document.getElementById('pp-analyze');
+    if (panel) panel.classList.add('active');
     const inp = document.getElementById('qa-input');
     if (inp) inp.value = q || '';
     const m = document.getElementById('gs-mask');
