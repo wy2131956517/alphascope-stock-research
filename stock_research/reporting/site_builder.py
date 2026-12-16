@@ -15,6 +15,7 @@ from ..config import AppConfig
 from ..sectors.dual_listing import enrich_items
 from ..sectors.engine import summarize_sectors
 from ..sectors.taxonomy import classify_sector, sector_meta
+from .cloud_report_site import render_cloud_report_page
 from .sector_site import build_sector_pages
 from .search_overlay import apply_search_overlay
 
@@ -1363,6 +1364,11 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         _render_portal_index(stocks, comparisons, data_asof, market_snapshot),
         encoding="utf-8",
     )
+    # 云端完整研报：纯前端入口页，点击后由 GitHub Actions 在云端生成任意股票完整研报
+    try:
+        (out_root / "cloud_report.html").write_text(render_cloud_report_page(), encoding="utf-8")
+    except Exception as exc:
+        print(f"[cloud-report] 页面生成失败: {exc}")
     # 全站搜索浮层：把各页 <!--AS_SEARCH--> 占位符替换成 池内直达研报 + 池外现场诊股 的浮层
     overlay_pages = apply_search_overlay(out_root, stocks)
     if overlay_pages:
@@ -2029,6 +2035,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
     </div>
 
     <div class="tb-actions">
+      <a class="icon-btn" href="cloud_report.html" style="text-decoration:none;" title="输入任意 A/港/美股，云端自动生成完整研报并更新门户">☁️ 云端研报</a>
       <button id="gs-open" class="icon-btn" type="button" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 全市场诊股</button>
     </div>
   </div>

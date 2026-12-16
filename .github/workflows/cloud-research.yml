@@ -1,0 +1,151 @@
+name: Cloud Full Research (Issue Triggered)
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+# 同一时间只跑一个云端研报任务，避免多个任务同时推送生成文件冲突
+concurrency:
+  group: cloud-research-publish
+  cancel-in-progress: false
+
+jobs:
+  cloud-research:
+    if: github.event.issue.user.login == 'wy2131956517' && contains(github.event.issue.body, 'alphascope-cloud-research')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_BODY: ${{ github.event.issue.body }}
+      GH_TOKEN: ${{ github.token }}
+      SITE_URL: https://wy2131956517.github.io/alphascope-stock-research
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Parse research target
+        id: parse
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, re, sys
+          body = os.environ.get("ISSUE_BODY", "")
+          m = re.search(r"(?m)^\s*股票\s*[:：]\s*(.+?)\s*$", body)
+          target = (m.group(1) if m else "").strip()
+          if not re.fullmatch(r"[0-9A-Za-z.\u4e00-\u9fa5]{1,20}", target):
+              print(f"::error::无法解析股票代码或名称，或包含非法字符: {target!r}")
+              sys.exit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"target={target}\n")
+          print(f"Target: {target}")
+          PY
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run AlphaScope research and rebuild portal
+        env:
+          TARGET: ${{ steps.parse.outputs.target }}
+        run: |
+          python research.py "$TARGET" --no-cache --quiet
+          python build_site.py
+
+      - name: Collect generated report links
+        id: links
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, time
+          root = pathlib.Path(".")
+          site = os.environ.get("SITE_URL", "").rstrip("/")
+          manifest = json.loads((root / "docs" / "manifest.json").read_text(encoding="utf-8"))
+          now = time.time()
+          fresh = {p.name for p in (root / "reports").glob("*.html") if now - p.stat().st_mtime < 900}
+          lines = []
+          for s in manifest.get("stocks", []):
+              rf = str(s.get("report_file") or "")
+              if rf in fresh:
+                  href = f"{site}/reports/{rf}"
+                  name = s.get("name") or s.get("symbol") or rf
+                  symbol = s.get("symbol") or ""
+                  market = s.get("market") or ""
+                  score = s.get("overall_score")
+                  rating = s.get("rating") or ""
+                  extra = []
+                  if score is not None:
+                      extra.append(f"综合 {score} 分")
+                  if rating:
+                      extra.append(str(rating))
+                  tail = (" · " + " · ".join(extra)) if extra else ""
+                  lines.append(f"- **{name}**（{symbol} · {market}）{tail}：[打开完整研报]({href})")
+                  lines.append(f"  - 门户研报页：{href}")
+          if not lines:
+              for rf in sorted(fresh):
+                  lines.append(f"- [打开完整研报]({site}/reports/{rf})")
+          if not lines:
+              lines.append(f"- 任务已完成，请打开 [AlphaScope 投研门户]({site}/) 查看已更新的研报。")
+          body = "\n".join(lines)
+          pathlib.Path("cloud_links.md").write_text(body, encoding="utf-8")
+          print(body)
+          PY
+
+      - name: Commit and push updated reports
+        env:
+          TARGET: ${{ steps.parse.outputs.target }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/ docs/
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(cloud): update full research for ${TARGET}"
+          fi
+          for i in 1 2 3 4; do
+            if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+              echo "Push succeeded."
+              exit 0
+            fi
+            echo "Push attempt $i failed, retrying..."
+            sleep 8
+          done
+          echo "::error::Push failed after retries."
+          exit 1
+
+      - name: Comment success and close issue
+        if: success()
+        run: |
+          {
+            echo "✅ **云端完整研报已生成并上线**"
+            echo ""
+            cat cloud_links.md
+            echo ""
+            echo "> 门户页面通常 30–60 秒内生效；若链接暂时 404 请稍等刷新。"
+            echo "> [查看本次 Actions 运行日志](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+          } > cloud_comment.md
+          gh issue comment "$ISSUE_NUMBER" --body-file cloud_comment.md
+          gh issue close "$ISSUE_NUMBER" --comment "已完成，可返回 AlphaScope「云端完整研报」页面查看。"
+
+      - name: Comment failure and close issue
+        if: failure()
+        run: |
+          cat > cloud_fail.md <<EOF
+          ❌ **云端完整研报生成失败**
+          
+          请查看 [Actions 运行日志](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}) 排查原因（可能是数据源暂时不可达或目标代码无法识别）。
+          可稍后在 AlphaScope「云端完整研报」页面重新提交。
+          EOF
+          gh issue comment "$ISSUE_NUMBER" --body-file cloud_fail.md || true
+          gh issue close "$ISSUE_NUMBER" || true

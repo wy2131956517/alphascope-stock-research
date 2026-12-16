@@ -66,7 +66,7 @@ _HTML = """
       <button id="gs-close" type="button" title="关闭 (Esc)">✕</button>
     </div>
     <div id="gs-body"></div>
-    <div id="gs-foot">池内标的 → 直达研报页；池外任意 A / 港 / 美股 → 进首页「即时诊股」按实时行情现场计算 · 快捷键 Ctrl / ⌘ + K</div>
+    <div id="gs-foot">池内标的 → 直达研报页；池外任意 A / 港 / 美股 → 进首页「即时诊股」按实时行情现场计算 · <a id="gs-cloud-link" href="cloud_report.html" style="font-weight:800;">☁️ 云端生成完整研报</a> · 快捷键 Ctrl / ⌘ + K</div>
   </div>
 </div>
 """
@@ -189,8 +189,15 @@ _JS = r"""
   }
 
   var reqId = 0, timer = null;
+  var cloudLink = document.getElementById('gs-cloud-link');
+  function updateCloudLink(){
+    if (!cloudLink) return;
+    var v = String(input.value || '').trim();
+    cloudLink.href = BASE + 'cloud_report.html' + (v ? '?q=' + encodeURIComponent(v) : '');
+  }
 
   function doQuery(raw){
+    updateCloudLink();
     var q = String(raw || '').trim();
     if (!q) { renderDefault(); return; }
     var myId = ++reqId;
