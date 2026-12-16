@@ -950,6 +950,19 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 三视角页失败不得阻断门户
         horizon_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # 质量×估值全景矩阵（独立投研工具页，不再占首页一级 tab）
+    valuation_map_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from .valuation_map_site import render_valuation_map_page
+
+        (out_root / "valuation_map.html").write_text(
+            render_valuation_map_page(stocks, data_asof or datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        valuation_map_result = {"ok": True, "count": len(stocks)}
+    except Exception as exc:
+        valuation_map_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+
     # 策略优化实验室：用点时间回测明细回答「收益最大 / 胜率最大 / 长期投资」怎么配
     optimizer_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
@@ -1272,6 +1285,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             },
         },
         "history": history_result,
+        "valuation_map": valuation_map_result,
         "optimizer": {
             "ok": optimizer_result.get("ok"),
             "reason": optimizer_result.get("reason"),
@@ -1421,6 +1435,7 @@ def _render_portal_index(
     tool_groups = [
         ("选股", "先找出值得继续研究的股票", "🔎", [
             ("screener.html", "条件筛选器", "按估值、质量、股息、技术等条件逐项筛选；先给预设，再按需要微调。"),
+            ("valuation_map.html", "质量×估值矩阵", "把全池股票的质量分和估值分画在同一张矩阵里，直观看谁是好公司 + 好价格。"),
             ("strategies.html", "选股策略库", "把常见选股思路整理成规则，看当前命中名单和历史表现。"),
             ("horizons.html", "三视角评分", "短线、中线、长线分开打分，避免用一个总分回答所有问题。"),
         ]),
@@ -1650,6 +1665,33 @@ body.dark .hz-opt-tx b {{ color: #f1f5f9; }}
 .pulse-dot {{ width: 8px; height: 8px; border-radius: 50%; }}
 .pulse-val {{ font-size: 24px; font-weight: 800; line-height: 1.2; margin: 4px 0 2px; letter-spacing: -0.02em; }}
 .pulse-sub {{ font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+
+/* 买卖监控：清晰工具栏、搜索与分类快捷入口 */
+.mon-head {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }}
+.mon-sub {{ font-size: 12.5px; margin-top: 3px; line-height: 1.6; }}
+.mon-tools {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
+.mon-param {{ font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }}
+.mon-search-row {{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }}
+.mon-search {{ position: relative; flex: 1 1 320px; max-width: 580px; display: flex; align-items: center; }}
+.mon-search input {{
+  width: 100%; height: 38px; padding: 0 36px 0 34px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  font-size: 13px; outline: none; transition: all .15s;
+}}
+.mon-search input:focus {{ border-color: var(--brand); background: var(--surface); box-shadow: 0 0 0 3px var(--brand-soft); }}
+.mon-search-ic {{ position: absolute; left: 11px; color: var(--muted-2); font-size: 13px; pointer-events: none; }}
+#mon-search-clear {{
+  position: absolute; right: 7px; width: 24px; height: 24px; border: none; border-radius: 7px;
+  background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer;
+}}
+#mon-search-clear:hover {{ background: var(--line-soft); color: var(--ink); }}
+.mon-quick {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }}
+.mon-quick:empty {{ display: none; }}
+.mon-kpi {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }}
+@media (max-width: 760px) {{
+  .mon-kpi {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+  .mon-search {{ max-width: none; }}
+}}
 
 .ppanel {{ display: none; }}
 .ppanel.active {{ display: block; }}
@@ -1961,7 +2003,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
         <button class="ntab" data-ptab="monitor">📡 买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
         <button class="ntab" data-ptab="analyze">🔍 即时诊股</button>
         <button class="ntab" data-ptab="pk">⚖️ 多股PK <span id="pk-badge" class="ah-tag" style="margin-left:3px;display:none;">0</span></button>
-        <button class="ntab" data-ptab="quad">质量×估值</button>
         <button class="ntab" data-ptab="tools">🧰 投研工具</button>
         <button class="ntab" data-ptab="sector">🧭 板块研究</button>
       </nav>
@@ -2121,24 +2162,31 @@ table.fin-table tbody td.center {{ text-align: center; }}
   <!-- 面板 2：今日盘中买卖监控器（随 15s 实时行情动态重算） -->
   <div id="pp-monitor" class="ppanel">
     <div class="panel" style="margin-top:16px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-        <div>
-          <strong style="font-size:16.5px;">📡 今日盘中买卖决策监控器（持仓卖出体检 + 回测精选排序）</strong>
-          <div class="muted" style="font-size:12px;margin-top:2px;">
-            <span class="t-pill t-bull">🟢 15s 实盘触发</span> 现价 / 涨跌 / 买区距离 / 止盈止损 / 持仓盈亏　｜　
-            <span class="t-pill t-neu">📅 日线基准</span> MACD / KDJ / K线形态 / 近1年回测胜率（基准：{_esc(updated_at)}）
-          </div>
+      <div class="mon-head">
+        <div style="min-width:0;">
+          <strong style="font-size:17px;">📡 今日买卖监控</strong>
+          <div class="muted mon-sub">每 15 秒随实盘价刷新：先处理持仓与止损，再看买点和观察池　｜　日线基准：{_esc(updated_at)}</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <label class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">买入最低分<input id="mon-min-sc" type="number" value="58" min="30" max="90" class="score-inp num" style="width:46px;"></label>
-          <label class="muted" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">过热BIAS≥<input id="mon-max-b20" type="number" value="14" min="5" max="35" class="score-inp num" style="width:46px;">%</label>
+        <div class="mon-tools">
+          <label class="muted mon-param" title="综合评分达到该分数才进入买入候选（默认 58）">买入评分≥<input id="mon-min-sc" type="number" value="58" min="30" max="90" class="score-inp num" style="width:46px;"></label>
+          <label class="muted mon-param" title="20 日乖离率超过该值视为短线过热，不追高（默认 14%）">追高警戒≥<input id="mon-max-b20" type="number" value="14" min="5" max="35" class="score-inp num" style="width:46px;">%</label>
           <button id="mon-sound-btn" class="icon-btn" type="button" title="触发买入或止损预警时播放提示音">🔇 提示音: 关</button>
           <button id="mon-notify-btn" class="icon-btn" type="button" title="开启后，当有新标的触及买入区间或跌破止损位时弹出浏览器桌面通知">🔔 桌面提醒: 关</button>
           <span id="mon-time" class="muted num" style="font-size:12px;">—</span>
         </div>
       </div>
 
-      <div id="mon-kpi" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;"></div>
+      <div class="mon-search-row">
+        <div class="mon-search">
+          <span class="mon-search-ic">🔍</span>
+          <input id="mon-search" type="search" placeholder="搜索监控里的股票：名称 / 代码 / 行业 / 信号，例如 招商银行、600036、银行、止损" title="输入即筛选下方全部分类；清空后恢复完整监控" />
+          <button id="mon-search-clear" type="button" title="清空搜索" aria-label="清空搜索" style="display:none;">×</button>
+        </div>
+        <span id="mon-search-summary" class="muted num" style="font-size:12px;"></span>
+      </div>
+      <div id="mon-quick" class="mon-quick" role="tablist" aria-label="监控分类"></div>
+
+      <div id="mon-kpi" class="mon-kpi"></div>
 
       <div id="mon-boards" style="display:flex;flex-direction:column;gap:16px;"></div>
 
@@ -2184,17 +2232,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
       </div>
       <div id="pk-body"></div>
       <div id="pk-chart" style="width:100%;height:340px;margin-top:14px;display:none;"></div>
-    </div>
-  </div>
-
-  <!-- 面板 5：全景四象限 -->
-  <div id="pp-quad" class="ppanel">
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-        <strong style="font-size:15.5px;">基本面质量 × 估值性价比全景矩阵</strong>
-        <span class="muted" style="font-size:12px;">右上角 = 好公司 + 好价格「黄金击球区」 ｜ 点击气泡直达个股研报</span>
-      </div>
-      <div id="portal-quad" style="width:100%;height:480px;"></div>
     </div>
   </div>
 
@@ -2273,7 +2310,6 @@ let activeView = 'table';
 let activeDensity = 'clean';   // 'clean' = 9列精简决策（默认）, 'dense' = 16列同花顺全列
 let sortCol = 'overall_score';
 let sortDir = 'desc';
-let quadRendered = false;
 const colFilters = {{}};
 let openPopCol = null;
 const favSet = new Set((() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_favs') || '[]'); }} catch (e) {{ return []; }} }})());
@@ -3203,6 +3239,9 @@ document.addEventListener('keydown', ev => {{
     const _gsm = document.getElementById('gs-mask');
     if (_gsm && _gsm.classList.contains('gs-on')) return;
     ev.preventDefault();
+    const _ap = document.querySelector('.ppanel.active');
+    const _ms = document.getElementById('mon-search');
+    if (_ap && _ap.id === 'pp-monitor' && _ms) {{ _ms.focus(); return; }}
     document.getElementById('search-box').focus();
   }}
 }});
@@ -3291,13 +3330,7 @@ document.querySelectorAll('.ntab').forEach(btn => {{
     const target = btn.dataset.ptab;
     document.querySelectorAll('.ntab').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.ppanel').forEach(p => p.classList.toggle('active', p.id === 'pp-' + target));
-    if (target === 'quad') {{
-      requestAnimationFrame(() => {{
-        renderQuad();
-        const el = document.getElementById('portal-quad');
-        if (el && el.classList.contains('js-plotly-plot')) Plotly.Plots.resize(el);
-      }});
-    }} else if (target === 'pk') {{
+    if (target === 'pk') {{
       requestAnimationFrame(renderPk);
     }}
   }});
@@ -3329,48 +3362,11 @@ document.querySelectorAll('#density-switch .seg-item').forEach(btn => {{
   btn.addEventListener('click', () => applyDensity(btn.dataset.density, true));
 }});
 
-function renderQuad() {{
-  if (quadRendered || !STOCKS.length || typeof Plotly === 'undefined') return;
-  quadRendered = true;
-  const isDark = document.body.classList.contains('dark');
-  const el = document.getElementById('portal-quad');
-  Plotly.newPlot(el, [{{
-    type:'scatter', mode:'markers+text',
-    x: STOCKS.map(s => s.val_score), y: STOCKS.map(s => s.fund_score),
-    text: STOCKS.map(s => s.market === 'A' ? s.name : `${{s.name}}(${{s.market}})`),
-    textposition: 'top center',
-    customdata: STOCKS.map(s => [s.symbol, s.industry, s.overall_score, s.rating, fmt(s.pe_ttm,'x',1), fmt(s.dividend_yield_pct,'%',2), fmt(s.upside_pct,'%',1,true), s.report_href]),
-    hovertemplate: '<b>%{{text}}</b> (%{{customdata[0]}} · %{{customdata[1]}})<br>综合分: %{{customdata[2]}} (%{{customdata[3]}})<br>PE: %{{customdata[4]}} ｜ 股息: %{{customdata[5]}} ｜ 空间: %{{customdata[6]}}<extra></extra>',
-    marker: {{size: STOCKS.map(s => Math.max(12, s.overall_score * 0.30)), color: STOCKS.map(s => s.overall_score), colorscale:'Viridis', showscale:true, colorbar:{{title:'综合分'}}}}
-  }}], {{
-    xaxis: {{title:'估值性价比得分 →（越右越低估）', range:[0,104], gridcolor: isDark ? '#1f293d' : '#e2e8f0'}},
-    yaxis: {{title:'基本面质量得分 →（越上越优质）', range:[0,104], gridcolor: isDark ? '#1f293d' : '#e2e8f0'}},
-    shapes: [
-      {{type:'line', x0:55, x1:55, y0:0, y1:104, line:{{color:'#94a3b8', dash:'dot'}}}},
-      {{type:'line', x0:0, x1:104, y0:55, y1:55, line:{{color:'#94a3b8', dash:'dot'}}}}
-    ],
-    annotations: [
-      {{x:82, y:99, text:'黄金击球区（好公司 + 好价格）', showarrow:false, font:{{color:'#16a34a', size:12}}}},
-      {{x:24, y:99, text:'好公司但估值偏贵', showarrow:false, font:{{color:'#d97706', size:12}}}}
-    ],
-    margin: {{t:20, b:46, l:54, r:20}},
-    paper_bgcolor: 'transparent',
-    plot_bgcolor: isDark ? '#141c2c' : '#fafbfd',
-    font: {{family:'PingFang SC, Microsoft YaHei, sans-serif', size:11.5, color: isDark ? '#cbd5e1' : '#334155'}}
-  }}, {{responsive:true, displaylogo:false}});
-  el.on('plotly_click', ev => {{
-    const href = ev?.points?.[0]?.customdata?.[7];
-    if (href) window.location.href = href;
-  }});
-}}
-
 const themeBtn = document.getElementById('theme-toggle');
 function applyTheme(dark) {{
   document.body.classList.toggle('dark', dark);
   themeBtn.textContent = dark ? '☀️ 浅色盘面' : '🌙 深黑盘面';
   try {{ localStorage.setItem('alphascope_theme', dark ? 'dark' : 'light'); }} catch (e) {{}}
-  quadRendered = false;
-  if (document.getElementById('pp-quad').classList.contains('active')) renderQuad();
   renderAll();
 }}
 themeBtn.addEventListener('click', () => applyTheme(!document.body.classList.contains('dark')));
@@ -3388,6 +3384,8 @@ try {{
 }} catch (e) {{}}
 let monNotifyOn = false;
 let monSoundOn = false;
+let monQuery = '';
+let monSection = 'ALL';
 const notifiedKeys = new Set();
 
 function playBeep() {{
@@ -3534,6 +3532,55 @@ function renderMonitor() {{
   const badge = document.getElementById('mon-badge');
   if (badge) badge.textContent = String(totalAction);
 
+  // 搜索过滤：同时匹配名称、代码、行业、板块与触发信号/依据
+  const q = (monQuery || '').trim().toLowerCase();
+  const isSearching = !!q;
+  const matchMon = (item) => {{
+    if (!q) return true;
+    const s = item.s || {{}};
+    const hzLabels = [s.h_short, s.h_mid, s.h_long].map(h => (h && h.label) || '').join(' ');
+    const txt = [
+      s.name, s.symbol, s.industry, s.board, s.matched_board, s.rating, s.action_label,
+      s.ideal_buy_zone, item.tag, item.reason, hzLabels
+    ].join(' ').toLowerCase();
+    return txt.includes(q);
+  }};
+  const fHeld = heldAdvice.filter(matchMon);
+  const fBuy = buyNow.filter(matchMon);
+  const fWatch = watchNear.filter(matchMon);
+  const fSell = sellTp.filter(matchMon);
+  const fStop = stopAlert.filter(matchMon);
+  const fTop5 = fBuy.slice(0, 5);
+  const fRest = fBuy.slice(5);
+  const monClearBtn = document.getElementById('mon-search-clear');
+  if (monClearBtn) monClearBtn.style.display = q ? 'block' : 'none';
+  const monSumEl = document.getElementById('mon-search-summary');
+  if (monSumEl) {{
+    if (isSearching) {{
+      const hitSet = new Set([...fHeld, ...fBuy, ...fSell, ...fStop, ...fWatch].map(x => x.s.key));
+      monSumEl.textContent = `搜索「${{monQuery.trim()}}」命中 ${{hitSet.size}} 只标的` + (hitSet.size ? `（持仓 ${{fHeld.length}} · 买入 ${{fBuy.length}} · 止盈/止损 ${{fSell.length + fStop.length}} · 观察 ${{fWatch.length}}）` : '');
+    }} else {{
+      monSumEl.textContent = '';
+    }}
+  }}
+  const quickEl = document.getElementById('mon-quick');
+  if (quickEl) {{
+    const tabs = [
+      ['ALL', '全部', null],
+      ['held', '持仓体检', heldAdvice.length],
+      ['stop', '止损预警', stopAlert.length],
+      ['buy', '精选买入', buyNow.length],
+      ['sell', '止盈 / 减持', sellTp.length],
+      ['watch', '观察池', watchNear.length]
+    ];
+    quickEl.innerHTML = tabs.map(([k, label, cnt]) =>
+      `<button type="button" class="mpill ${{monSection === k ? 'active' : ''}}" data-monsec="${{k}}" role="tab" aria-selected="${{monSection === k ? 'true' : 'false'}}">${{label}}${{cnt === null ? '' : ` <span class="num">${{cnt}}</span>`}}</button>`
+    ).join('');
+    quickEl.querySelectorAll('[data-monsec]').forEach(btn => {{
+      btn.addEventListener('click', () => {{ monSection = btn.dataset.monsec || 'ALL'; renderMonitor(); }});
+    }});
+  }}
+
   // 1. 首页速报条（突出 Top 精选与止损）
   const strip = document.getElementById('mon-strip-text');
   if (strip) {{
@@ -3593,19 +3640,47 @@ function renderMonitor() {{
   }}
 
   const heldHtml = heldAdvice.length
-    ? buildBoard('💼 我的持仓卖出 / 持有专属体检（基于你的实际成本）', heldAdvice, 't-warn', '')
+    ? buildBoard('💼 我的持仓体检（按你的成本价计算）', fHeld, 't-warn', '没有匹配当前搜索的持仓标的。')
     : `<div style="border:1px dashed var(--line);border-radius:12px;padding:12px 16px;font-size:12.5px;" class="muted">💼 暂未录入持仓成本：可在「自选看盘」任意股票名旁点 <code>+仓</code> 录入股数与成本价，即可在此实时给出专属止盈/止损/做T建议。</div>`;
-  const restBuyHtml = restBuy.length
-    ? `<details style="border:1px solid var(--line);border-radius:12px;background:var(--surface-2);"><summary style="cursor:pointer;padding:11px 16px;font-weight:700;font-size:13px;">查看其余达标买区候选（${{restBuy.length}} 只，优先级低于 Top 5）</summary><div style="padding:0 12px 12px;">${{buildBoard('其余买区候选', restBuy, 't-neu', '')}}</div></details>`
+  const restBuyHtml = fRest.length
+    ? `<details ${{(isSearching || monSection === 'buy') ? 'open' : ''}} style="border:1px solid var(--line);border-radius:12px;background:var(--surface-2);"><summary style="cursor:pointer;padding:11px 16px;font-weight:700;font-size:13px;">查看其余达标买区候选（${{fRest.length}} 只，优先级低于 Top 5）</summary><div style="padding:0 12px 12px;">${{buildBoard('其余买区候选', fRest, 't-neu', '')}}</div></details>`
     : '';
 
-  boardsEl.innerHTML =
-    heldHtml +
-    buildBoard('🚨 触发风控止损预警（优先处置）', stopAlert, 't-bear', '当前无标的跌破预设风控止损位。') +
-    buildBoard('🏆 今日最强精选买入（Top 5 最高胜率与赔率）', top5Buy, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。') +
-    restBuyHtml +
-    buildBoard('🔴 今日建议高抛止盈 / 过热防追高 / 减持池', sellTp, 't-warn', '当前暂无触发止盈或严重过热标的。') +
-    buildBoard('🟡 临近击球区 / 变盘埋伏观察池', watchNear, 't-neu', '暂无临近买区或收口变盘标的。');
+  const blocks = [];
+  const pushIf = (cond, html) => {{ if (cond && html) blocks.push(html); }};
+  const stopHtml = buildBoard('🚨 止损预警（优先处理）', fStop, 't-bear', '当前无标的跌破预设风控止损位。' + (isSearching ? '（无匹配搜索）' : ''));
+  const topBuyHtml = buildBoard('🏆 今日精选买点 Top 5（综合分 × 空间 × 回测胜率）', fTop5, 't-bull', '当前暂无满足买区+高评分条件的标的，建议耐心等待回踩。' + (isSearching ? '（无匹配搜索）' : ''));
+  const sellHtml = buildBoard('🔴 止盈 / 过热 / 减持', fSell, 't-warn', '当前暂无触发止盈或严重过热标的。' + (isSearching ? '（无匹配搜索）' : ''));
+  const watchHtml = buildBoard('🟡 临近买区 / 变盘观察', fWatch, 't-neu', '暂无临近买区或收口变盘标的。' + (isSearching ? '（无匹配搜索）' : ''));
+
+  if (monSection === 'ALL') {{
+    pushIf(!isSearching || fHeld.length > 0 || heldAdvice.length === 0, heldHtml);
+    pushIf(!isSearching || fStop.length > 0, stopHtml);
+    pushIf(!isSearching || fBuy.length > 0, topBuyHtml);
+    pushIf(fRest.length > 0, restBuyHtml);
+    pushIf(!isSearching || fSell.length > 0, sellHtml);
+    pushIf(!isSearching || fWatch.length > 0, watchHtml);
+  }} else if (monSection === 'held') {{
+    pushIf(true, heldHtml);
+  }} else if (monSection === 'stop') {{
+    pushIf(true, stopHtml);
+  }} else if (monSection === 'buy') {{
+    pushIf(true, topBuyHtml);
+    pushIf(fRest.length > 0, restBuyHtml);
+  }} else if (monSection === 'sell') {{
+    pushIf(true, sellHtml);
+  }} else if (monSection === 'watch') {{
+    pushIf(true, watchHtml);
+  }}
+
+  const secCountMap = {{ held: fHeld.length, stop: fStop.length, buy: fBuy.length, sell: fSell.length, watch: fWatch.length }};
+  const noMatchInSection = isSearching && monSection !== 'ALL' && (secCountMap[monSection] || 0) === 0;
+  if ((isSearching && !blocks.length) || noMatchInSection) {{
+    const qTxt = esc(monQuery.trim());
+    blocks.length = 0;
+    blocks.push(`<div class="empty-box" style="padding:28px 16px;text-align:center;line-height:1.8;">监控池里没有找到匹配「${{qTxt}}」的标的。<div style="margin-top:10px;"><button type="button" class="xl-btn primary" data-q="${{qTxt}}" onclick="window.openStockSearch(this.dataset.q)">去全市场搜索「${{qTxt}}」›</button></div></div>`);
+  }}
+  boardsEl.innerHTML = blocks.join('');
 
   const srotEl = document.getElementById('sector-rot-box');
   if (srotEl && MARKET_SNAP && (MARKET_SNAP.top_sectors || []).length) {{
@@ -3634,6 +3709,35 @@ if (monSoundBtn) {{
   if (el) el.addEventListener('input', renderMonitor);
 }});
 
+const monSearchEl = document.getElementById('mon-search');
+if (monSearchEl) {{
+  let _monSearchTimer = null;
+  const applyMonSearch = () => {{
+    monQuery = monSearchEl.value || '';
+    monSection = 'ALL';
+    renderMonitor();
+  }};
+  monSearchEl.addEventListener('input', () => {{
+    clearTimeout(_monSearchTimer);
+    _monSearchTimer = setTimeout(applyMonSearch, 100);
+  }});
+  monSearchEl.addEventListener('search', applyMonSearch);
+  monSearchEl.addEventListener('keydown', ev => {{
+    if (ev.key === 'Enter') {{ clearTimeout(_monSearchTimer); applyMonSearch(); }}
+    if (ev.key === 'Escape') {{ monSearchEl.value = ''; applyMonSearch(); }}
+  }});
+}}
+const monSearchClear = document.getElementById('mon-search-clear');
+if (monSearchClear) {{
+  monSearchClear.addEventListener('click', () => {{
+    const el = document.getElementById('mon-search');
+    if (el) {{ el.value = ''; el.focus(); }}
+    monQuery = '';
+    monSection = 'ALL';
+    renderMonitor();
+  }});
+}}
+
 const monNotifyBtn = document.getElementById('mon-notify-btn');
 if (monNotifyBtn) {{
   monNotifyBtn.addEventListener('click', async () => {{
@@ -3644,6 +3748,8 @@ if (monNotifyBtn) {{
         monNotifyOn = true;
         monNotifyBtn.textContent = '🔔 桌面提醒: 开';
         renderMonitor();
+      }} else {{
+        alert('浏览器未授予通知权限。请在地址栏左侧的网站设置里允许通知后再打开。');
       }}
     }} else {{
       monNotifyOn = false;
