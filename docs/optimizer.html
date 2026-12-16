@@ -435,7 +435,7 @@ table.op-mini tr:last-child td{border-bottom:none;}
     <h3>⚠ 口径与局限（先看再信）</h3>
     <ol><li>样本只有 2025-09-01 → 2026-12-14（约 15 个月、63 个检查点、7184 条有效记录），且检查点每 5 个交易日一个，20/60/120 日窗口互相重叠，独立窗口仅约 15 / 5 / 2 段；所有胜率与均值都是样本内统计。</li><li>没有计入交易成本、冲击成本、涨跌停/停牌约束；60 日方案每次调仓换手，实际净收益会低于纸面数字（长期 120 日方案换手最低，成本侵蚀最小）。</li><li>池子是自选池（约 82 只 A 股），不是全市场，存在主观选股与存续偏差；「全池等权」本身不是可复制指数。</li><li>样本前半段（至 2026 年中）是明显上涨行情，后半段转弱：很多规则的胜率主要来自前半段，所以本页用「前后半段均值都为正」做稳健性门槛，而不是只看总均值。</li><li>「最优规则」是对 11 条信号 × 3 个期限 × 5 种持股数做样本内比较后选出来的，天然存在多重比较/过拟合风险；它的正确用途是排除明显无效的规则、理解收益来源，而不是当作下一期的保证。</li><li>「财务安全度」是研报五维分项之一（负债率、流动比率、经营现金流/净利润、自由现金流、Altman Z、应计质量等加权），分子项仍会随财季变化；持仓名单是当下快照，不是历史回测里的持仓。</li></ol>
   </div>
-  <div class="op-foot">数据源：本地 backtest/latest.json（点时间回测明细，2025-09-01 → 2026-12-14）· 当前持仓来自最新一期研报快照 · 页面生成时间 2026-12-16 21:22。<br>本页为量化统计与规则说明，不构成投资建议。历史规律随时可能失效，任何方案都要配合仓位控制与定期复盘。</div>
+  <div class="op-foot">数据源：本地 backtest/latest.json（点时间回测明细，2025-09-01 → 2026-12-14）· 当前持仓来自最新一期研报快照 · 页面生成时间 2026-12-16 21:34。<br>本页为量化统计与规则说明，不构成投资建议。历史规律随时可能失效，任何方案都要配合仓位控制与定期复盘。</div>
 </div>
 
 <footer class="wrap" style="padding-top:0;">
@@ -581,7 +581,7 @@ table.op-mini tr:last-child td{border-bottom:none;}
       var code = rawCode, tc = '', key = '';
       if (m === 'A') { code = rawCode; tc = mkt + rawCode; key = poolKey('A', rawCode); }
       else if (m === 'HK') { code = ('00000' + rawCode).slice(-5); tc = 'hk' + code; key = poolKey('HK', code); }
-      else { code = rawCode.toUpperCase(); tc = 'us' + code; key = poolKey('US', rawCode.split('.')[0]); }
+      else { code = rawCode.split('.')[0].toUpperCase(); tc = 'us' + code; key = poolKey('US', code); }
       out.push({ m: m, code: code, n: nm, tc: tc, type: typ, key: key });
     });
     // 主上市地优先：A 股 → 港股 → 美股（ADR / OTC），同组内保持联想原顺序
@@ -594,12 +594,18 @@ table.op-mini tr:last-child td{border-bottom:none;}
     return new Promise(function(resolve){
       var sc = document.createElement('script');
       var done = false;
+      // 每次请求先清空全局变量，onload 时立刻快照，避免慢请求回包覆盖新查询
+      try { window.v_hint = ''; } catch (e) {}
       sc.charset = 'gbk';
       sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
-      var finish = function(ok){ if (done) return; done = true; try { sc.remove(); } catch (e) {} resolve(ok); };
-      sc.onload = function(){ finish(true); };
-      sc.onerror = function(){ finish(false); };
-      setTimeout(function(){ finish(false); }, 6000);
+      var finish = function(ok, hint){
+        if (done) return; done = true;
+        try { sc.remove(); } catch (e) {}
+        resolve({ ok: ok, hint: hint == null ? '' : String(hint) });
+      };
+      sc.onload = function(){ finish(true, window.v_hint); };
+      sc.onerror = function(){ finish(false, ''); };
+      setTimeout(function(){ finish(false, ''); }, 6000);
       document.head.appendChild(sc);
     });
   }
@@ -616,15 +622,15 @@ table.op-mini tr:last-child td{border-bottom:none;}
     body.innerHTML = (local.length ? '<div class="gs-sec">池内研报（' + local.length + '）</div>' + local.map(rowPool).join('') : '')
       + '<div id="gs-remote"><div class="gs-sec">全市场联想</div><div class="gs-empty" style="padding:10px;">⏳ 正在全市场联想…</div></div>';
 
-    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(ok){
+    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(res){
       if (myId !== reqId) return;
       var holder = document.getElementById('gs-remote');
       if (!holder) return;
-      if (!ok) {
+      if (!res.ok) {
         holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">联想服务暂不可用。可按回车直接尝试，或到首页「即时诊股」输入代码。</div>';
         return;
       }
-      var remote = parseRemote(window.v_hint);
+      var remote = parseRemote(res.hint);
       var rows = [], seen = {};
       remote.forEach(function(c){
         if (shown[c.key] || seen[c.key]) return;

@@ -36,7 +36,7 @@ MIN_VALID_DAYS = WARMUP + TRAIN_LEN + MIN_TEST_TAIL
 TARGET_VOL = 0.20
 RISK_BUDGET = 0.02
 STOP_ATR_MULT = 2.0
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 
 
 def _default_root() -> Path:
@@ -921,6 +921,16 @@ def _current_info(s: Series, name: str, params: Dict[str, Any], meta: Dict[str, 
     }
 
 
+def _downsample_seq(seq: Sequence[Any], max_points: int = 90) -> List[Any]:
+    """等距下采样，保留首尾，用于前端动态模拟器（不改变回测本身）。"""
+    if not seq:
+        return []
+    if len(seq) <= max_points:
+        return list(seq)
+    step = (len(seq) - 1) / (max_points - 1)
+    return [seq[min(len(seq) - 1, int(round(i * step)))] for i in range(max_points)]
+
+
 def optimize_stock(
     symbol: str,
     root: Optional[Path] = None,
@@ -1002,6 +1012,9 @@ def optimize_stock(
     oos_start_idx = folds_idx[0][2]
     oos_end_idx = folds_idx[-1][3]
     oos_days_total = sum(f[3] - f[2] + 1 for f in folds_idx)
+    # 前端动态模拟器统一时间轴：样本外起止日期等距下采样 90 个日期点
+    _oos_dates_raw = s.dates[oos_start_idx: oos_end_idx + 1]
+    oos_dates: List[str] = [str(d) for d in _downsample_seq(_oos_dates_raw, 90)] if _oos_dates_raw else []
     fold_dates = [
         {
             "train_start": s.dates[f[0]], "train_end": s.dates[f[1]],
@@ -1143,6 +1156,7 @@ def optimize_stock(
             "oos": r["oos"], "score": r["score"], "current": r["current"],
             "is_best": name == best["name"], "is_best_return": name == best_return["name"],
             "folds_count": len(folds_idx),
+            "curve": [round(float(x), 4) for x in _downsample_seq(r.get("curve") or [], 90)],
         }
         strat_list.append(item)
     strat_list.sort(key=lambda x: (-x["score"], -x["oos"]["ann_pct"]))
@@ -1181,8 +1195,9 @@ def optimize_stock(
             "params": best["params"], "params_text": best["params_text"],
             "oos": best["oos"], "score": best["score"],
             "current": best["current"], "folds": best["folds"],
-            "curve": [round(x, 4) for x in best["curve"]],
+            "curve": [round(float(x), 4) for x in _downsample_seq(best["curve"], 90)],
         },
+        "curve_dates": list(oos_dates),
         "best_return": {
             "name": best_return["name"], "label": best_return["label"],
             "params_text": best_return["params_text"],
@@ -1194,7 +1209,7 @@ def optimize_stock(
             "params_text": params_text("buy_hold", {}),
             "oos": bh["oos"], "score": bh["score"],
             "current": bh["current"],
-            "curve": [round(x, 4) for x in bh["curve"]],
+            "curve": [round(float(x), 4) for x in _downsample_seq(bh["curve"], 90)],
         },
         "strategies": strat_list,
         "strategy_meta": {k: {kk: v[kk] for kk in ("label", "category", "rules", "sizing", "source", "source_url")} for k, v in STRATEGY_META.items()},

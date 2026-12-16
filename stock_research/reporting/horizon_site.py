@@ -9,6 +9,7 @@ from __future__ import annotations
 from html import escape as _esc
 from typing import Any, Dict, List, Optional
 
+from .market_buckets import a_board_key
 from .sector_site import _header, _page
 
 _EXTRA_CSS = """
@@ -76,13 +77,20 @@ const ROWS = __ROWS__;
 let sortKey = 'a';
 function gcls(g){ return 'hz-g g' + (g || 'NA'); }
 function fmtv(v){ return (v === null || v === undefined) ? '—' : Number(v).toFixed(1); }
+function aBoardOf(sym){ const x = String(sym || ''); if (x.startsWith('688') || x.startsWith('689')) return 'star'; if (x.startsWith('300') || x.startsWith('301') || x.startsWith('302')) return 'chinext'; if (x.startsWith('8') || x.startsWith('4') || x.startsWith('92')) return 'bse'; if (x.startsWith('60')) return 'sh_main'; if (x.startsWith('00')) return 'sz_main'; return 'sz_main'; }
+function matchABoard(board, sel){ const b = board || ''; if (!sel || sel === 'ALL') return true; if (sel === 'sh') return b === 'sh_main' || b === 'star'; if (sel === 'sz') return b === 'sz_main' || b === 'chinext'; return b === sel; }
 function renderAll(){
   const q = (document.getElementById('hq').value || '').trim().toLowerCase();
   const mk = document.getElementById('hm').value || '';
   const gf = document.getElementById('hg').value || '';
   let rows = ROWS.filter(function(r){
     if (q && !(((r.n || '') + (r.sy || '')).toLowerCase().includes(q))) return false;
-    if (mk && r.m !== mk) return false;
+    if (mk) {
+      if (mk.indexOf('A:') === 0) {
+        if (r.m !== 'A') return false;
+        if (!matchABoard(r.ab || aBoardOf(r.sy), mk.slice(2))) return false;
+      } else if (r.m !== mk) return false;
+    }
     if (gf && !((r.ga || '') === gf || (r.gb || '') === gf || (r.gc || '') === gf)) return false;
     return true;
   });
@@ -107,8 +115,30 @@ document.addEventListener('DOMContentLoaded', function(){
   document.getElementById('hm').onchange = renderAll;
   document.getElementById('hg').onchange = renderAll;
   document.getElementById('hsort').onchange = function(e){ sortKey = e.target.value; renderAll(); };
-  const ms = Array.from(new Set(ROWS.map(function(r){ return r.m; }).filter(Boolean))).sort();
-  document.getElementById('hm').innerHTML = '<option value="">全部市场</option>' + ms.map(function(m){ return '<option value="' + m + '">' + m + '股</option>'; }).join('');
+  const c = {A:0, sh:0, sz:0, sh_main:0, sz_main:0, star:0, chinext:0, bse:0, HK:0, US:0};
+  ROWS.forEach(function(r){
+    if (r.m === 'A') {
+      c.A += 1;
+      const b = r.ab || aBoardOf(r.sy);
+      c[b] = (c[b] || 0) + 1;
+      if (b === 'sh_main' || b === 'star') c.sh += 1;
+      if (b === 'sz_main' || b === 'chinext') c.sz += 1;
+    } else if (r.m === 'HK' || r.m === 'US') c[r.m] += 1;
+  });
+  let opts = '<option value="">全部市场</option>';
+  opts += '<option value="A">A股 · 全部 (' + c.A + ')</option>';
+  if (c.A) {
+    opts += '<option value="A:sh">A股 · 沪市 (' + c.sh + ')</option>';
+    opts += '<option value="A:sz">A股 · 深市 (' + c.sz + ')</option>';
+    opts += '<option value="A:sh_main">A股 · 沪市主板 (' + c.sh_main + ')</option>';
+    opts += '<option value="A:sz_main">A股 · 深市主板 (' + c.sz_main + ')</option>';
+    opts += '<option value="A:star">A股 · 科创板 (' + c.star + ')</option>';
+    opts += '<option value="A:chinext">A股 · 创业板 (' + c.chinext + ')</option>';
+    if (c.bse) opts += '<option value="A:bse">A股 · 北交所 (' + c.bse + ')</option>';
+  }
+  if (c.HK) opts += '<option value="HK">港股 (' + c.HK + ')</option>';
+  if (c.US) opts += '<option value="US">美股 (' + c.US + ')</option>';
+  document.getElementById('hm').innerHTML = opts;
   renderAll();
 });
 """
@@ -128,6 +158,7 @@ def _all_table_section(stocks: List[Dict[str, Any]]) -> str:
                 "n": s.get("name") or "",
                 "sy": str(s.get("symbol") or ""),
                 "m": s.get("market") or "",
+                "ab": s.get("a_board") or a_board_key(s.get("market") or "", s.get("symbol") or ""),
                 "a": hs.get("score"),
                 "ga": hs.get("grade"),
                 "b": hm.get("score"),

@@ -159,7 +159,7 @@ _JS = r"""
       var code = rawCode, tc = '', key = '';
       if (m === 'A') { code = rawCode; tc = mkt + rawCode; key = poolKey('A', rawCode); }
       else if (m === 'HK') { code = ('00000' + rawCode).slice(-5); tc = 'hk' + code; key = poolKey('HK', code); }
-      else { code = rawCode.toUpperCase(); tc = 'us' + code; key = poolKey('US', rawCode.split('.')[0]); }
+      else { code = rawCode.split('.')[0].toUpperCase(); tc = 'us' + code; key = poolKey('US', code); }
       out.push({ m: m, code: code, n: nm, tc: tc, type: typ, key: key });
     });
     // 主上市地优先：A 股 → 港股 → 美股（ADR / OTC），同组内保持联想原顺序
@@ -172,12 +172,18 @@ _JS = r"""
     return new Promise(function(resolve){
       var sc = document.createElement('script');
       var done = false;
+      // 每次请求先清空全局变量，onload 时立刻快照，避免慢请求回包覆盖新查询
+      try { window.v_hint = ''; } catch (e) {}
       sc.charset = 'gbk';
       sc.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
-      var finish = function(ok){ if (done) return; done = true; try { sc.remove(); } catch (e) {} resolve(ok); };
-      sc.onload = function(){ finish(true); };
-      sc.onerror = function(){ finish(false); };
-      setTimeout(function(){ finish(false); }, 6000);
+      var finish = function(ok, hint){
+        if (done) return; done = true;
+        try { sc.remove(); } catch (e) {}
+        resolve({ ok: ok, hint: hint == null ? '' : String(hint) });
+      };
+      sc.onload = function(){ finish(true, window.v_hint); };
+      sc.onerror = function(){ finish(false, ''); };
+      setTimeout(function(){ finish(false, ''); }, 6000);
       document.head.appendChild(sc);
     });
   }
@@ -194,15 +200,15 @@ _JS = r"""
     body.innerHTML = (local.length ? '<div class="gs-sec">池内研报（' + local.length + '）</div>' + local.map(rowPool).join('') : '')
       + '<div id="gs-remote"><div class="gs-sec">全市场联想</div><div class="gs-empty" style="padding:10px;">⏳ 正在全市场联想…</div></div>';
 
-    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(ok){
+    loadScript('https://smartbox.gtimg.cn/s3/?v=2&t=all&q=' + encodeURIComponent(q)).then(function(res){
       if (myId !== reqId) return;
       var holder = document.getElementById('gs-remote');
       if (!holder) return;
-      if (!ok) {
+      if (!res.ok) {
         holder.innerHTML = '<div class="gs-sec">全市场联想</div><div class="gs-empty">联想服务暂不可用。可按回车直接尝试，或到首页「即时诊股」输入代码。</div>';
         return;
       }
-      var remote = parseRemote(window.v_hint);
+      var remote = parseRemote(res.hint);
       var rows = [], seen = {};
       remote.forEach(function(c){
         if (shown[c.key] || seen[c.key]) return;

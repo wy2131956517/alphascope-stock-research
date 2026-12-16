@@ -13,6 +13,7 @@ from html import escape as _esc
 from typing import Any, Dict, List
 
 from .capital_site import _EXTRA_CSS, _pct, _wan, _rc
+from .market_buckets import A_BOARD_LABELS, a_board_counts, a_board_key
 from .sector_site import _header, _page
 
 _MK_LABEL = {"A": "A股", "HK": "港股", "US": "美股"}
@@ -33,10 +34,16 @@ _SC_CSS = """
 .sc-filter input{flex:0 1 360px;min-width:200px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:8px 11px;font-size:13px;font-family:inherit;color:#0f172a;background:#fff;}
 .sc-filter input:focus{outline:2px solid #93c5fd;border-color:#3b82f6;}
 .sc-filter .cnt{font-size:12px;color:#64748b;}
-.sc-mkt{display:flex;gap:6px;flex-wrap:wrap;}
+.sc-mkt{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
 .sc-mkt-btn{font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;font-family:inherit;}
 .sc-mkt-btn:hover{background:#f1f5f9;}
 .sc-mkt-btn.on{background:#0f766e;border-color:#0f766e;color:#fff;}
+.sc-aboard{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;transition:opacity .15s;}
+.sc-aboard.dim{opacity:.45;}
+.sc-aboard-title{font-size:11.5px;color:#64748b;font-weight:700;}
+.sc-aboard-btn{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px dashed #cbd5e1;background:#f8fafc;color:#475569;cursor:pointer;font-family:inherit;}
+.sc-aboard-btn:hover{background:#e2e8f0;}
+.sc-aboard-btn.on{background:#0e7490;border-color:#0e7490;border-style:solid;color:#fff;}
 .sc-pick{display:inline-block;font-size:11.5px;font-weight:800;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;text-decoration:none;white-space:nowrap;}
 .sc-pick:hover{background:#dbeafe;}
 #sc-table tbody tr:hover{background:#f8fafc;}
@@ -272,6 +279,13 @@ function applyStock(sym, resetTpm) {
   render();
 }
 let scMkt = 'all';
+let scAboard = 'ALL';
+function scMatchAb(board, sel) {
+  if (!sel || sel === 'ALL') return true;
+  if (sel === 'sh') return board === 'sh_main' || board === 'star';
+  if (sel === 'sz') return board === 'sz_main' || board === 'chinext';
+  return board === sel;
+}
 function applyScFilter() {
   const search = document.getElementById('sc-search');
   const q = search ? search.value.trim().toLowerCase() : '';
@@ -279,7 +293,8 @@ function applyScFilter() {
   let n = 0;
   rows.forEach(function (tr) {
     const m = tr.getAttribute('data-market') || 'A';
-    const hitM = scMkt === 'all' || m === scMkt;
+    const ab = tr.getAttribute('data-aboard') || '';
+    const hitM = scMkt === 'all' || (scMkt === 'A' ? (m === 'A' && scMatchAb(ab, scAboard)) : m === scMkt);
     const hitQ = !q || (tr.getAttribute('data-search') || '').toLowerCase().indexOf(q) >= 0;
     const hit = hitM && hitQ;
     tr.style.display = hit ? '' : 'none';
@@ -290,6 +305,11 @@ function applyScFilter() {
   document.querySelectorAll('.sc-mkt-btn').forEach(function (b) {
     if (b.getAttribute('data-mkt') === scMkt) b.classList.add('on'); else b.classList.remove('on');
   });
+  document.querySelectorAll('.sc-aboard-btn').forEach(function (b) {
+    if (scMkt === 'A' && b.getAttribute('data-aboard') === scAboard) b.classList.add('on'); else b.classList.remove('on');
+  });
+  const abBox = document.getElementById('sc-aboard');
+  if (abBox) abBox.classList.toggle('dim', scMkt === 'HK' || scMkt === 'US');
 }
 document.addEventListener('DOMContentLoaded', function () {
   const sel = document.getElementById('sc-symbol');
@@ -315,6 +335,14 @@ document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('.sc-mkt-btn').forEach(function (b) {
     b.addEventListener('click', function () {
       scMkt = b.getAttribute('data-mkt') || 'all';
+      if (scMkt !== 'A') scAboard = 'ALL';
+      applyScFilter();
+    });
+  });
+  document.querySelectorAll('.sc-aboard-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      scMkt = 'A';
+      scAboard = b.getAttribute('data-aboard') || 'ALL';
       applyScFilter();
     });
   });
@@ -563,7 +591,7 @@ def _all_table_rows(plans: List[Dict[str, Any]]) -> str:
         pk = f"{p['symbol']}|{p['name']}|{p.get('sector_name', '')}|{p.get('rating', '')}|{mk_lbl}|{cur}|{p['name']}"
         t = p.get("t") or {}
         rows += (
-            f"<tr data-symbol=\"{_esc(p['symbol'])}\" data-market=\"{_esc(market)}\" data-search=\"{_esc(pk)}\">"
+            f"<tr data-symbol=\"{_esc(p['symbol'])}\" data-market=\"{_esc(market)}\" data-aboard=\"{_esc(a_board_key(market, p['symbol']))}\" data-search=\"{_esc(pk)}\">"
             f"<td><span class='sc-strong'>{_esc(p['name'])}</span> {_rc_pill(p.get('rating', ''))} <span class='sc-tag {market.lower()}'>{_esc(mk_lbl)}</span><div class='cp-muted'>{_esc(p['symbol'])} · {_esc(cur)} · {_esc(p.get('sector_name', ''))} · 综合 {p.get('overall_score')} · 股息 {p.get('dividend_yield_pct', 0):.2f}%</div></td>"
             f"<td class='r'><b>{fm(p['price'])}</b><div class='cp-muted {('up' if (chg or 0) > 0 else 'down' if (chg or 0) < 0 else '')}'>{_pct(chg, nd=2)}</div></td>"
             f"<td class='r'>{fm(p.get('zone_low', 0))} ~ {fm(p.get('zone_high', 0))}</td>"
@@ -602,6 +630,18 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
         m = p.get("market") or "A"
         mk_counts[m] = mk_counts.get(m, 0) + 1
     mk_summary = " · ".join(f"{_mk_label(k)} {mk_counts.get(k, 0)} 只" for k in ("A", "HK", "US") if mk_counts.get(k, 0))
+    ab_cnt = a_board_counts(plans)
+    ab_buttons = (
+        f'<button type="button" class="sc-aboard-btn" data-aboard="ALL">全部A股 {ab_cnt["ALL"]}</button>'
+        f'<button type="button" class="sc-aboard-btn" data-aboard="sh">沪市 {ab_cnt["sh"]}</button>'
+        f'<button type="button" class="sc-aboard-btn" data-aboard="sz">深市 {ab_cnt["sz"]}</button>'
+        f'<button type="button" class="sc-aboard-btn" data-aboard="sh_main">沪市主板 {ab_cnt["sh_main"]}</button>'
+        f'<button type="button" class="sc-aboard-btn" data-aboard="sz_main">深市主板 {ab_cnt["sz_main"]}</button>'
+        f'<button type="button" class="sc-aboard-btn" data-aboard="star">科创板 {ab_cnt["star"]}</button>'
+        f'<button type="button" class="sc-aboard-btn" data-aboard="chinext">创业板 {ab_cnt["chinext"]}</button>'
+    )
+    if ab_cnt.get("bse", 0):
+        ab_buttons += f'<button type="button" class="sc-aboard-btn" data-aboard="bse">北交所 {ab_cnt["bse"]}</button>'
     failed = res.get("failed") or []
     fail_note = f"（{len(failed)} 只缺数据已跳过）" if failed else ""
     table_rows = _all_table_rows(plans)
@@ -642,7 +682,11 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
       <button type="button" class="sc-mkt-btn" data-mkt="HK">港股 {mk_counts.get('HK', 0)}</button>
       <button type="button" class="sc-mkt-btn" data-mkt="US">美股 {mk_counts.get('US', 0)}</button>
     </div>
-    <input id="sc-search" type="search" placeholder="搜索代码 / 名称 / 行业 / 评级 / 市场，例如 00700、腾讯、港股、英伟达" />
+    <div class="sc-aboard" id="sc-aboard">
+      <span class="sc-aboard-title">A股细分：</span>
+      {ab_buttons}
+    </div>
+    <input id="sc-search" type="search" placeholder="搜索代码 / 名称 / 行业 / 评级 / 市场，例如 600028、00700、腾讯、沪市、创业板" />
     <span class="cnt" id="sc-count">显示 {n} / {n} 只</span>
   </div>
   <div class="cp-scroll"><table class="cp-t" id="sc-table" style="min-width:1040px;">

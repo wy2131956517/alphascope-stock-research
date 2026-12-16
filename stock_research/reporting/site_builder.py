@@ -144,9 +144,9 @@ def _board_tag(market: str, symbol: str) -> str:
         return "港"
     if market == "US":
         return "美"
-    if symbol.startswith("688"):
+    if symbol.startswith(("688", "689")):
         return "科"
-    if symbol.startswith(("300", "301")):
+    if symbol.startswith(("300", "301", "302")):
         return "创"
     if symbol.startswith(("8", "4", "92")):
         return "北"
@@ -156,16 +156,10 @@ def _board_tag(market: str, symbol: str) -> str:
 
 
 def _a_board_key(market: str, symbol: str) -> str:
-    """A股细分板块键：main=沪深主板, star=科创板, chinext=创业板, bse=北交所。"""
-    if market != "A":
-        return ""
-    if symbol.startswith("688"):
-        return "star"
-    if symbol.startswith(("300", "301")):
-        return "chinext"
-    if symbol.startswith(("8", "4", "92")):
-        return "bse"
-    return "main"
+    """A股细分板块键：sh_main=沪市主板, sz_main=深市主板, star=科创板, chinext=创业板, bse=北交所。"""
+    from .market_buckets import a_board_key
+
+    return a_board_key(market, symbol)
 
 
 def _extract_cross_embed(cross_html: str) -> Tuple[str, Optional[Dict[str, Any]]]:
@@ -1345,10 +1339,13 @@ def _render_portal_index(
     a_cnt = sum(1 for s in stocks if s["market"] == "A")
     hk_cnt = sum(1 for s in stocks if s["market"] == "HK")
     us_cnt = sum(1 for s in stocks if s["market"] == "US")
-    a_main_cnt = sum(1 for s in stocks if s["a_board"] == "main")
-    a_star_cnt = sum(1 for s in stocks if s["a_board"] == "star")
-    a_chi_cnt = sum(1 for s in stocks if s["a_board"] == "chinext")
-    a_bse_cnt = sum(1 for s in stocks if s["a_board"] == "bse")
+    a_main_cnt = sum(1 for s in stocks if s.get("a_board") == "sh_main")
+    a_sz_main_cnt = sum(1 for s in stocks if s.get("a_board") == "sz_main")
+    a_star_cnt = sum(1 for s in stocks if s.get("a_board") == "star")
+    a_chi_cnt = sum(1 for s in stocks if s.get("a_board") == "chinext")
+    a_bse_cnt = sum(1 for s in stocks if s.get("a_board") == "bse")
+    a_sh_cnt = a_main_cnt + a_star_cnt
+    a_sz_cnt = a_sz_main_cnt + a_chi_cnt
     ah_cnt = sum(1 for s in stocks if s.get("has_cross"))
     ah_pairs = ah_cnt // 2
 
@@ -1535,15 +1532,15 @@ body.dark .topbar {{ background: rgba(17,24,39,0.9); }}
 .topbar-in {{
   display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px;
 }}
-.tb-brand {{ display: flex; align-items: center; gap: 20px; min-width: 0; }}
-.logo {{ display: inline-flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }}
+.tb-brand {{ display: flex; align-items: center; gap: 18px; flex: 1 1 0; min-width: 0; overflow: hidden; }}
+.logo {{ display: inline-flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; flex: none; }}
 .logo-mark {{
   width: 28px; height: 28px; border-radius: 8px;
   background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
   display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900;
   box-shadow: 0 2px 6px rgba(37,99,235,0.28);
 }}
-.nav-tabs {{ display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }}
+.nav-tabs {{ display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1 1 auto; }}
 .nav-tabs::-webkit-scrollbar {{ display: none; }}
 .ntab {{
   border: none; background: transparent; color: var(--muted); font-family: inherit;
@@ -1554,7 +1551,7 @@ body.dark .topbar {{ background: rgba(17,24,39,0.9); }}
 .ntab.active {{ color: var(--brand); background: var(--brand-soft); font-weight: 700; }}
 
 .tb-search {{
-  flex: 1; max-width: 380px; position: relative; display: flex; align-items: center;
+  flex: 1 1 260px; max-width: 330px; min-width: 200px; position: relative; display: flex; align-items: center;
 }}
 .tb-search input {{
   width: 100%; height: 36px; padding: 0 38px 0 34px; border-radius: 10px;
@@ -1589,6 +1586,10 @@ body.dark .seg-item.active {{ background: var(--brand); color: #fff; }}
   font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all .14s;
 }}
 .icon-btn:hover {{ border-color: var(--brand); color: var(--brand); }}
+.idx-tools {{ margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
+.idx-tools .icon-btn {{ height: 30px; padding: 0 9px; font-size: 12px; }}
+.idx-tools .seg {{ padding: 2px; }}
+.idx-tools .seg-item {{ font-size: 12px; padding: 3px 8px; }}
 
 /* 2. 组合决策信号卡（5 格一目了然，点击即筛） */
 .pulse-grid {{
@@ -1890,11 +1891,15 @@ table.fin-table tbody td.center {{ text-align: center; }}
 @media (max-width: 1120px) {{
   .pulse-grid {{ grid-template-columns: repeat(3, 1fr); }}
   .card-grid, .cmp-grid {{ grid-template-columns: repeat(2, 1fr); }}
-  .tb-search {{ max-width: 240px; }}
+  .topbar-in {{ gap: 10px; }}
+  .tb-search {{ max-width: 230px; min-width: 170px; }}
 }}
 @media (max-width: 760px) {{
   .topbar-in {{ height: auto; padding: 10px 0; flex-wrap: wrap; }}
-  .tb-search {{ order: 3; max-width: 100%; flex-basis: 100%; }}
+  .tb-brand {{ flex: 1 1 100%; overflow: visible; }}
+  .nav-tabs {{ width: 100%; }}
+  .tb-actions {{ order: 2; margin-left: auto; }}
+  .tb-search {{ order: 3; flex-basis: 100%; max-width: 100%; min-width: 0; }}
   .pulse-grid {{ grid-template-columns: repeat(2, 1fr); }}
   .card-grid, .cmp-grid {{ grid-template-columns: 1fr; }}
 }}
@@ -1920,19 +1925,12 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
     <div class="tb-search">
       <span class="tb-search-ic">🔍</span>
-      <input id="search-box" type="search" placeholder="筛选当前自选池：股名 / 代码 / 领域" title="只筛选下方自选看盘列表；要查池外任意股票请用右侧「全市场诊股」" />
+      <input id="search-box" type="search" placeholder="筛选自选池；回车可搜全市场" title="输入即筛选当前自选池；按回车或点击右侧「全市场诊股」可查询任意 A/港/美股（Ctrl/⌘+K）" />
       <span class="tb-kbd">/</span>
     </div>
 
     <div class="tb-actions">
       <button id="gs-open" class="icon-btn" type="button" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 全市场诊股</button>
-      <button id="live-toggle" class="icon-btn" type="button" title="每15秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
-      <button id="live-refresh" class="icon-btn" type="button" title="立即刷新最新实盘股价">🔄</button>
-      <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
-        <button class="seg-item active" data-view="table">📋 列表</button>
-        <button class="seg-item" data-view="cards">🃏 卡片</button>
-      </div>
-      <button id="theme-toggle" class="icon-btn" type="button" title="切换浅色与同花顺深黑盘面">🌙 深黑盘面</button>
     </div>
   </div>
 </header>
@@ -1946,6 +1944,15 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <div id="idx-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0;padding:8px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:12px;box-shadow:var(--shadow);">
       <span class="muted" style="font-weight:700;">🌍 实时大盘：</span>
       <span id="idx-items" class="num" style="display:flex;gap:14px;flex-wrap:wrap;">加载中...</span>
+      <div class="idx-tools">
+        <button id="live-toggle" class="icon-btn" type="button" title="每15秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
+        <button id="live-refresh" class="icon-btn" type="button" title="立即刷新最新实盘股价">🔄</button>
+        <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
+          <button class="seg-item active" data-view="table">📋 列表</button>
+          <button class="seg-item" data-view="cards">🃏 卡片</button>
+        </div>
+        <button id="theme-toggle" class="icon-btn" type="button" title="切换浅色与同花顺深黑盘面">🌙 深黑盘面</button>
+      </div>
     </div>
     <!-- 2. 一目了然的 5 格决策信号卡（点哪格筛哪梯队） -->
     <section class="pulse-grid" id="rating-cards">
@@ -1997,7 +2004,10 @@ table.fin-table tbody td.center {{ text-align: center; }}
           <div id="aboard-strip" class="aboard-strip">
             <span class="aboard-title">└ A股细分：</span>
             <button class="sub-pill active" data-aboard="ALL">全部A股 <span class="num">{a_cnt}</span></button>
-            <button class="sub-pill" data-aboard="main">沪深主板 <span class="num">{a_main_cnt}</span></button>
+            <button class="sub-pill" data-aboard="sh">沪市 <span class="num">{a_sh_cnt}</span></button>
+            <button class="sub-pill" data-aboard="sz">深市 <span class="num">{a_sz_cnt}</span></button>
+            <button class="sub-pill" data-aboard="sh_main">沪市主板 <span class="num">{a_main_cnt}</span></button>
+            <button class="sub-pill" data-aboard="sz_main">深市主板 <span class="num">{a_sz_main_cnt}</span></button>
             <button class="sub-pill" data-aboard="star">科创板 <span class="num">{a_star_cnt}</span></button>
             <button class="sub-pill" data-aboard="chinext">创业板 <span class="num">{a_chi_cnt}</span></button>
             {bse_btn}
@@ -2347,6 +2357,22 @@ function boardCls(s) {{
   if (s.market === 'US') return 'btag btag-us';
   return 'btag';
 }}
+function aBoardOf(sym) {{
+  const x = String(sym || '');
+  if (x.startsWith('688') || x.startsWith('689')) return 'star';
+  if (x.startsWith('300') || x.startsWith('301') || x.startsWith('302')) return 'chinext';
+  if (x.startsWith('8') || x.startsWith('4') || x.startsWith('92')) return 'bse';
+  if (x.startsWith('60')) return 'sh_main';
+  if (x.startsWith('00')) return 'sz_main';
+  return 'sz_main';
+}}
+function matchABoard(board, sel) {{
+  const b = board || '';
+  if (!sel || sel === 'ALL') return true;
+  if (sel === 'sh') return b === 'sh_main' || b === 'star';
+  if (sel === 'sz') return b === 'sz_main' || b === 'chinext';
+  return b === sel;
+}}
 
 function passesColFilters(s, skipCol = null) {{
   for (const [col, flt] of Object.entries(colFilters)) {{
@@ -2372,7 +2398,7 @@ function getFilteredSorted(skipCol = null) {{
 
   let list = STOCKS.filter(s => {{
     if (activeMarket !== 'ALL' && s.market !== activeMarket) return false;
-    if (activeMarket === 'A' && activeABoard !== 'ALL' && s.a_board !== activeABoard) return false;
+    if (activeMarket === 'A' && activeABoard !== 'ALL' && !matchABoard(s.a_board || aBoardOf(s.symbol), activeABoard)) return false;
     if (activeAHOnly && !s.has_cross) return false;
     if (activeFavOnly && !favSet.has(s.key)) return false;
     if (activeHoldOnly && !holdingsMap[s.key]) return false;
@@ -2506,7 +2532,7 @@ function buildTableHead() {{
 function renderActiveChips() {{
   const box = document.getElementById('active-chips');
   const chips = [];
-  const boardNames = {{ main: '沪深主板', star: '科创板', chinext: '创业板', bse: '北交所' }};
+  const boardNames = {{ sh: '沪市', sz: '深市', sh_main: '沪市主板', sz_main: '深市主板', star: '科创板', chinext: '创业板', bse: '北交所', main: '沪市主板' }};
   if (activeMarket !== 'ALL') {{
     const mLabel = activeMarket === 'A' ? (activeABoard === 'ALL' ? 'A股' : 'A股·' + boardNames[activeABoard]) : (activeMarket + '股');
     chips.push({{ text: '市场: ' + mLabel, clear: () => {{ activeMarket = 'ALL'; activeABoard = 'ALL'; syncMarketUI(); }} }});
@@ -3060,7 +3086,24 @@ document.querySelectorAll('#rating-cards .pulse-card').forEach(btn => {{
   }});
 }});
 
-document.getElementById('search-box').addEventListener('input', renderAll);
+const _searchBoxEl = document.getElementById('search-box');
+function _onSearchInput() {{
+  const q = _searchBoxEl.value.trim();
+  if (q) {{
+    const stockPanel = document.getElementById('pp-stocks');
+    const stockTab = document.querySelector('.ntab[data-ptab="stocks"]');
+    if (stockTab && stockPanel && !stockPanel.classList.contains('active')) stockTab.click();
+  }}
+  renderAll();
+}}
+['input', 'search'].forEach(evt => _searchBoxEl.addEventListener(evt, _onSearchInput));
+_searchBoxEl.addEventListener('keydown', ev => {{
+  if (ev.key !== 'Enter') return;
+  const q = _searchBoxEl.value.trim();
+  if (!q) return;
+  ev.preventDefault();
+  if (typeof window.openStockSearch === 'function') window.openStockSearch(q);
+}});
 document.getElementById('preset-sort').addEventListener('change', e => {{
   const [c, d] = e.target.value.split(':');
   sortCol = c; sortDir = d; renderAll();
@@ -3731,7 +3774,7 @@ window.runQuickAnalyze = async function(overrideQ = null) {{
     if (!STOCKS.some(s => s.key === key)) {{
       STOCKS.unshift({{
         key, symbol: sym, tencent_code: tc, name, market: mkt, board: mkt === 'HK' ? '港' : (mkt === 'US' ? '美' : 'A'),
-        a_board: 'main', currency: mkt === 'HK' ? 'HKD' : (mkt === 'US' ? 'USD' : 'CNY'), industry: '自选即时加入',
+        a_board: mkt === 'A' ? aBoardOf(sym) : '', currency: mkt === 'HK' ? 'HKD' : (mkt === 'US' ? 'USD' : 'CNY'), industry: '自选即时加入',
         watchlist_order: 0, price: livePx, base_price: livePx, ma20: m20, change_pct: Number(chgPct.toFixed(2)),
         overall_score: 60.0, rating: '逢低关注', action_label: advice, ideal_buy_zone: `${{sup20.toFixed(2)}} ~ ${{(m20 || livePx).toFixed(2)}}`,
         buy_low: sup20, buy_high: m20 || livePx, stop_loss_price: Number((sup20 * 0.96).toFixed(2)),

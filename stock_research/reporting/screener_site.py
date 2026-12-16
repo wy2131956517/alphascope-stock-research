@@ -15,10 +15,11 @@ import html
 import json
 from typing import Any, Dict, List
 
+from .market_buckets import a_board_key
 from .sector_site import _header, _page
 
 _FIELDS = [
-    "symbol", "name", "market", "sector_name", "price", "change_pct", "overall_score", "rating",
+    "symbol", "name", "market", "a_board", "sector_name", "price", "change_pct", "overall_score", "rating",
     "h_short", "h_mid", "h_long", "g_short", "g_mid", "g_long",
     "pe_ttm", "pb", "dividend_yield_pct", "roe_pct", "profit_yoy_pct", "market_cap_yi",
     "rsi14", "boll_pos_pct", "bias20_pct", "volume_ratio_5d", "tech_signal", "trend_status",
@@ -69,6 +70,24 @@ function pct(v,d){ if(v===null||v===undefined||v==='') return '—'; const x=par
 
 let state = {preset:'all', market:'', sector:'', sort:'overall_score', dir:-1, q:''};
 
+function aBoardOf(sym){
+  const x = String(sym || '');
+  if (x.startsWith('688') || x.startsWith('689')) return 'star';
+  if (x.startsWith('300') || x.startsWith('301') || x.startsWith('302')) return 'chinext';
+  if (x.startsWith('8') || x.startsWith('4') || x.startsWith('92')) return 'bse';
+  if (x.startsWith('60')) return 'sh_main';
+  if (x.startsWith('00')) return 'sz_main';
+  return 'sz_main';
+}
+function matchABoard(board, sel){
+  const b = board || '';
+  if (!sel || sel === 'ALL') return true;
+  if (sel === 'sh') return b === 'sh_main' || b === 'star';
+  if (sel === 'sz') return b === 'sz_main' || b === 'chinext';
+  return b === sel;
+}
+const AB_LABELS = {sh_main:'沪市主板', sz_main:'深市主板', star:'科创板', chinext:'创业板', bse:'北交所'};
+
 function rowHtml(r){
   const peP = rankPE(r.pe_ttm), scoreP = rankScore(r.overall_score), divP = rankDiv(r.dividend_yield_pct), roeP = rankRoe(r.roe_pct);
   const bar = (p)=> p===null ? '<span class="muted">—</span>' :
@@ -77,7 +96,7 @@ function rowHtml(r){
   const chgCls = chg>0?'up':(chg<0?'down':'muted');
   const href = r.report_href ? `${r.report_href}` : '#';
   return `<tr>
-    <td><a href="${href}">${r.name||''}</a><div class="sub num">${r.symbol||''} · ${r.market||''}</div></td>
+    <td><a href="${href}">${r.name||''}</a><div class="sub num">${r.symbol||''} · ${r.market==='A' ? 'A股·' + (AB_LABELS[r.a_board || aBoardOf(r.symbol)] || '') : (r.market||'') + '股'}</div></td>
     <td class="sub">${r.sector_name||'—'}</td>
     <td class="num">${fmt(r.price,2)}</td>
     <td class="num ${chgCls}">${pct(r.change_pct,2)}</td>
@@ -103,7 +122,14 @@ function rowHtml(r){
 function render(){
   const preset = PRESETS[state.preset] || PRESETS.all;
   let rows = DATA.filter(preset.fn);
-  if(state.market) rows = rows.filter(r=>r.market===state.market);
+  if(state.market) {
+    if (state.market.startsWith('A:')) {
+      const ab = state.market.slice(2);
+      rows = rows.filter(r=>r.market==='A' && matchABoard(r.a_board || aBoardOf(r.symbol), ab));
+    } else {
+      rows = rows.filter(r=>r.market===state.market);
+    }
+  }
   if(state.sector) rows = rows.filter(r=>r.sector_name===state.sector);
   if(state.q){ const q=state.q.toLowerCase(); rows = rows.filter(r=>((r.name||'')+(r.symbol||'')).toLowerCase().includes(q)); }
   const key=state.sort, dir=state.dir;
@@ -123,9 +149,33 @@ function render(){
 }
 
 function init(){
-  const markets = [...new Set(DATA.map(r=>r.market).filter(Boolean))].sort();
+  const c = {ALL: DATA.length, A:0, HK:0, US:0, sh:0, sz:0, sh_main:0, sz_main:0, star:0, chinext:0, bse:0};
+  DATA.forEach(r=>{
+    if(r.market === 'A') c.A += 1;
+    else if(r.market === 'HK') c.HK += 1;
+    else if(r.market === 'US') c.US += 1;
+  });
+  DATA.filter(r=>r.market==='A').forEach(r=>{
+    const b = r.a_board || aBoardOf(r.symbol);
+    c[b] = (c[b]||0) + 1;
+    if(b==='sh_main'||b==='star') c.sh += 1;
+    if(b==='sz_main'||b==='chinext') c.sz += 1;
+  });
+  const mkOpts = ['<option value="">全部市场 (' + c.ALL + ')</option>'];
+  if (c.A) {
+    mkOpts.push('<option value="A">A股 · 全部 (' + c.A + ')</option>');
+    mkOpts.push('<option value="A:sh">A股 · 沪市 (' + c.sh + ')</option>');
+    mkOpts.push('<option value="A:sz">A股 · 深市 (' + c.sz + ')</option>');
+    mkOpts.push('<option value="A:sh_main">A股 · 沪市主板 (' + c.sh_main + ')</option>');
+    mkOpts.push('<option value="A:sz_main">A股 · 深市主板 (' + c.sz_main + ')</option>');
+    mkOpts.push('<option value="A:star">A股 · 科创板 (' + c.star + ')</option>');
+    mkOpts.push('<option value="A:chinext">A股 · 创业板 (' + c.chinext + ')</option>');
+    if (c.bse) mkOpts.push('<option value="A:bse">A股 · 北交所 (' + c.bse + ')</option>');
+  }
+  if (c.HK) mkOpts.push('<option value="HK">港股 (' + c.HK + ')</option>');
+  if (c.US) mkOpts.push('<option value="US">美股 (' + c.US + ')</option>');
   const sectors = [...new Set(DATA.map(r=>r.sector_name).filter(Boolean))].sort();
-  document.getElementById('market').innerHTML = '<option value="">全部市场</option>' + markets.map(m=>`<option value="${m}">${m}股</option>`).join('');
+  document.getElementById('market').innerHTML = mkOpts.join('');
   document.getElementById('sector').innerHTML = '<option value="">全部板块</option>' + sectors.map(s=>`<option value="${s}">${s}</option>`).join('');
   document.getElementById('presets').innerHTML = Object.entries(PRESETS).map(([k,v])=>
     `<button class="pbtn${k===state.preset?' on':''}" data-k="${k}">${v.name}</button>`).join('');
@@ -168,6 +218,8 @@ def render_screener_page(stocks: List[Dict[str, Any]], updated_at: str) -> str:
     rows = []
     for s in stocks or []:
         row = {k: s.get(k) for k in _FIELDS}
+        if row.get("market") == "A" and not row.get("a_board"):
+            row["a_board"] = a_board_key("A", str(row.get("symbol") or ""))
         for hk, sk in (("short", "h_short"), ("mid", "h_mid"), ("long", "h_long")):
             h = s.get(sk) or {}
             row[sk] = h.get("score")

@@ -112,6 +112,49 @@ _SO_CSS = """
 @media(max-width:900px){.so-concl{grid-template-columns:1fr;}}
 .so-concl .c{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;font-size:12px;line-height:1.65;color:#334155;}
 .so-concl .c b{color:#0f172a;}
+/* 策略动态模拟器 */
+.so-sim{background:linear-gradient(135deg,#f8fbff 0%,#f0fdfa 100%);border:1px solid #bfdbfe;border-radius:16px;padding:14px 16px 12px;margin:14px 0 14px;box-shadow:0 4px 18px rgba(15,23,42,.05);}
+.so-sim-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.so-sim-title{font-size:16px;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:7px;}
+.so-sim-desc{font-size:12px;color:#64748b;line-height:1.6;margin-top:3px;max-width:650px;}
+.so-sim-pick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.so-sim-pick label{font-size:11.5px;font-weight:700;color:#475569;display:inline-flex;align-items:center;gap:5px;}
+.so-sim-pick select{border:1px solid #cbd5e1;border-radius:9px;padding:6px 8px;font-size:12.5px;font-family:inherit;background:#fff;color:#0f172a;max-width:220px;}
+.so-sim-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:11px 0 8px;}
+@media(max-width:900px){.so-sim-stats{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.so-sim-stat{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:7px 9px;min-width:0;}
+.so-sim-stat .k{font-size:10.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.so-sim-stat .v{font-size:16px;font-weight:800;color:#0f172a;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.so-sim-stat .v.up{color:#dc2626;}.so-sim-stat .v.down{color:#16a34a;}.so-sim-stat .v.mut{color:#475569;}
+.so-sim-stat .s{font-size:10.5px;color:#94a3b8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.so-sim-canvas-wrap{position:relative;background:#0f172a;border-radius:12px;padding:8px 8px 2px;overflow:hidden;}
+.so-sim-canvas-wrap canvas{display:block;width:100%;height:250px;cursor:crosshair;touch-action:none;}
+.so-sim-tip{position:absolute;pointer-events:none;display:none;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:8px;padding:6px 8px;font-size:11px;line-height:1.55;color:#e2e8f0;box-shadow:0 4px 12px rgba(0,0,0,.35);white-space:nowrap;z-index:3;}
+.so-sim-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;}
+.so-btn{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:9px;padding:6px 11px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.3;}
+.so-btn:hover{background:#f1f5f9;}
+.so-btn.primary{background:#0f766e;border-color:#0f766e;color:#fff;}
+.so-btn.primary:hover{background:#115e59;}
+.so-sim-controls input[type=range]{flex:1 1 220px;min-width:150px;accent-color:#0f766e;}
+.so-sim-date{font-size:12px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;min-width:86px;}
+.so-sim-controls select{border:1px solid #cbd5e1;border-radius:8px;padding:5px 7px;font-size:11.5px;font-family:inherit;background:#fff;color:#334155;}
+.so-sim-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;}
+.so-sim-pill{border:1px solid #dbeafe;background:#fff;color:#334155;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.4;}
+.so-sim-pill:hover{border-color:#93c5fd;background:#eff6ff;}
+.so-sim-pill.on{background:#0f766e;border-color:#0f766e;color:#fff;}
+.so-sim-now{font-size:12px;color:#334155;line-height:1.65;background:#fff;border:1px dashed #cbd5e1;border-radius:9px;padding:7px 10px;margin-top:8px;}
+.so-sim-now b{color:#0f172a;}
+.so-sim-note{font-size:10.5px;color:#94a3b8;line-height:1.55;margin-top:6px;}
+.so-detail-fold summary{cursor:pointer;font-size:12.5px;font-weight:800;color:#0f766e;padding:7px 10px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:9px;margin-top:10px;list-style:none;}
+.so-detail-fold summary::-webkit-details-marker{display:none;}
+.so-detail-fold summary:before{content:'▸ ';font-weight:900;}
+.so-detail-fold[open] summary:before{content:'▾ ';}
+details.so-foldbox{margin-top:10px;border:1px solid #e2e8f0;border-radius:12px;background:#fbfdff;}
+details.so-foldbox>summary{cursor:pointer;padding:9px 12px;font-size:12.5px;font-weight:800;color:#334155;list-style:none;display:flex;align-items:center;gap:7px;}
+details.so-foldbox>summary::-webkit-details-marker{display:none;}
+details.so-foldbox>summary:before{content:'▸';color:#0f766e;font-weight:900;display:inline-block;width:10px;}
+details.so-foldbox[open]>summary:before{content:'▾';}
+details.so-foldbox>.foldbody{padding:0 12px 12px;}
 """
 
 _SO_JS = r"""
@@ -331,11 +374,329 @@ function renderDetail(idx) {
     '</div>';
 }
 
+/* ============ 策略动态模拟器 ============ */
+const SIM = {stockIdx: 0, strat: '', i: 0, playing: false, raf: null, lastTs: 0, speed: 1, curve: [], bh: [], dates: [], stratObj: null, hover: null, layout: null};
+
+function simDateAt(i, n) {
+  const d = SIM.dates || [];
+  if (!d.length) return '第 ' + (Math.round(i) + 1) + ' 个观察点';
+  const k = Math.round((n <= 1 ? 0 : i / (n - 1)) * (d.length - 1));
+  return d[Math.max(0, Math.min(d.length - 1, k))];
+}
+function simCurveOf(r, name) {
+  const list = r.strategies || [];
+  const st = list.filter(function (x) { return x.name === name; })[0];
+  if (st && st.curve && st.curve.length > 1) return st.curve;
+  if (r.best && r.best.name === name && r.best.curve && r.best.curve.length > 1) return r.best.curve;
+  if (name === 'buy_hold' && r.buy_hold && r.buy_hold.curve) return r.buy_hold.curve;
+  return [];
+}
+function simStat(k, v, cls, sub) {
+  return '<div class="so-sim-stat"><div class="k">' + esc(k) + '</div><div class="v ' + (cls || '') + '">' + v + '</div>' + (sub ? '<div class="s">' + esc(sub) + '</div>' : '') + '</div>';
+}
+function simUpdatePills() {
+  const r = SO.items[SIM.stockIdx] || {};
+  const box = document.getElementById('sim-pills');
+  if (!box) return;
+  const list = (r.strategies || []).slice();
+  box.innerHTML = list.map(function (st) {
+    const tags = (st.is_best ? '★ ' : '') + st.label;
+    return '<button type="button" class="so-sim-pill' + (st.name === SIM.strat ? ' on' : '') + '" data-sname="' + esc(st.name) + '">' + esc(tags) + '</button>';
+  }).join('');
+}
+function simUpdateNow() {
+  const r = SO.items[SIM.stockIdx] || {};
+  const st = SIM.stratObj || {};
+  const c = st.current || {};
+  const el = document.getElementById('sim-now');
+  if (!el) return;
+  const meta = (r.strategies || []).filter(function (x) { return x.name === SIM.strat; })[0] || {};
+  el.innerHTML = '<b>今日自动操作（' + esc(st.label || SIM.strat) + '）：</b>' + actBadge(c.action) + ' <b>' + num(c.position_weight_pct, 0) + '% 仓位</b> · ' + esc(c.text || '—') +
+    (c.trigger_price != null ? ' <span class="so-sub">触发/关键价 ' + num(c.trigger_price, 2) + '</span>' : '') +
+    (c.stop_price != null ? ' <span class="so-sub">止损/离场价 ' + num(c.stop_price, 2) + '</span>' : '') +
+    '<span class="so-sub"> · 参数：' + esc(meta.params_text || st.params_text || '') + '</span>';
+}
+function simUpdateStats() {
+  const box = document.getElementById('sim-stats');
+  if (!box) return;
+  const curve = SIM.curve || [];
+  if (curve.length < 2) {
+    box.innerHTML = '<div class="so-sim-stat" style="grid-column:1/-1;"><div class="k">提示</div><div class="v" style="font-size:13px;">该股暂无足够样本外净值曲线</div></div>';
+    return;
+  }
+  const n = curve.length;
+  const i = Math.max(0, Math.min(n - 1, Math.round(SIM.i)));
+  const v = curve[Math.round(SIM.i)] != null ? interpolate(curve, SIM.i) : curve[i];
+  const b = SIM.bh && SIM.bh.length > 1 ? interpolate(SIM.bh, (SIM.i / (n - 1)) * (SIM.bh.length - 1)) : null;
+  let peak = curve[0], mdd = 0;
+  const upto = Math.max(1, Math.ceil(SIM.i));
+  for (let k = 0; k <= Math.min(upto, n - 1); k++) {
+    const x = curve[k];
+    if (x > peak) peak = x;
+    const dd = (x / peak - 1) * 100;
+    if (dd < mdd) mdd = dd;
+  }
+  const ret = (v - 1) * 100;
+  const bret = b != null ? (b - 1) * 100 : null;
+  const excess = bret != null ? ret - bret : null;
+  box.innerHTML =
+    simStat('当前日期', esc(simDateAt(SIM.i, n)), '', '样本外第 ' + (Math.round(SIM.i) + 1) + ' / ' + n + ' 个观察点') +
+    simStat('策略净值', v.toFixed(2), clsBy(ret), '累计 ' + pct(ret, 1)) +
+    simStat('同期买入持有', b != null ? b.toFixed(2) : '—', b != null ? clsBy(bret) : 'mut', b != null ? '累计 ' + pct(bret, 1) : '无基准数据') +
+    simStat('至今最大回撤', num(mdd, 1) + '%', 'down', '从区间内高点到低点') +
+    simStat('相对买入持有', excess != null ? (excess > 0 ? '+' : '') + num(excess, 1) + ' 个百分点' : '—', excess != null ? clsBy(excess) : 'mut', excess != null ? (excess > 0 ? '跑赢基准' : '落后基准') : '');
+  const dateEl = document.getElementById('sim-date');
+  if (dateEl) dateEl.textContent = simDateAt(SIM.i, n);
+  const range = document.getElementById('sim-range');
+  if (range) range.value = String(Math.round(SIM.i));
+}
+function interpolate(arr, pos) {
+  const lo = Math.floor(pos), hi = Math.min(arr.length - 1, lo + 1);
+  if (lo === hi) return arr[lo];
+  const t = pos - lo;
+  return arr[lo] * (1 - t) + arr[hi] * t;
+}
+function simDraw() {
+  const cv = document.getElementById('sim-canvas');
+  if (!cv) return;
+  const wrap = cv.parentElement;
+  const W = Math.max(280, Math.floor((wrap.clientWidth || 640) - 16));
+  const H = 250;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const curve = SIM.curve || [], bh = SIM.bh || [];
+  if (curve.length < 2) {
+    ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.fillText('暂无净值曲线', 16, 30);
+    return;
+  }
+  const n = curve.length;
+  const padL = 42, padR = 12, padT = 12, padB = 24;
+  const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
+  const all = curve.concat(bh).filter(function (x) { return isFinite(x); });
+  let lo = Math.min.apply(null, all.concat([1])), hi = Math.max.apply(null, all.concat([1]));
+  const padV = Math.max(0.04, (hi - lo) * 0.10);
+  lo -= padV; hi += padV;
+  const span = (hi - lo) || 1;
+  const X = function (i) { return x0 + (x1 - x0) * i / (n - 1); };
+  const Y = function (v) { return y1 - (y1 - y0) * (v - lo) / span; };
+  SIM.layout = {W: W, H: H, padL: padL, padR: padR, padT: padT, padB: padB, x0: x0, x1: x1, y0: y0, y1: y1, lo: lo, hi: hi};
+  // grid & y labels
+  ctx.font = '10px ui-monospace,SFMono-Regular,Menlo,monospace';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4;
+    const y = Y(v);
+    ctx.strokeStyle = 'rgba(148,163,184,.16)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.fillText(v.toFixed(2), x0 - 5, y);
+  }
+  // 1.00 baseline
+  if (1 >= lo && 1 <= hi) {
+    ctx.strokeStyle = 'rgba(148,163,184,.55)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, Y(1)); ctx.lineTo(x1, Y(1)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // future faint + benchmark
+  const drawLine = function (arr, upTo, color, width, alpha, dash) {
+    if (!arr || arr.length < 2) return;
+    ctx.beginPath(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (dash) ctx.setLineDash(dash);
+    const m = arr.length;
+    for (let k = 0; k <= upTo; k++) {
+      const x = x0 + (x1 - x0) * k / (m - 1), y = Y(arr[k]);
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
+  };
+  const cur = Math.max(0, Math.min(n - 1, SIM.i));
+  // background area under strategy to cursor
+  if (bh.length > 1) drawLine(bh, bh.length - 1, '#94a3b8', 1.5, 0.78, []);
+  drawLine(curve, n - 1, '#2dd4bf', 1.4, 0.22, [3, 3]);
+  // area under curve to current
+  const cIdx = Math.floor(cur);
+  if (cIdx >= 1) {
+    const grad = ctx.createLinearGradient(0, y0, 0, y1);
+    grad.addColorStop(0, 'rgba(45,212,191,.28)'); grad.addColorStop(1, 'rgba(45,212,191,.02)');
+    ctx.beginPath(); ctx.moveTo(X(0), y1);
+    for (let k = 0; k <= cIdx; k++) ctx.lineTo(X(k), Y(curve[k]));
+    const xx = X(cur), yy = Y(interpolate(curve, cur));
+    ctx.lineTo(xx, yy); ctx.lineTo(xx, y1); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+  }
+  drawLine(curve, cIdx, '#2dd4bf', 2.4, 1, []);
+  if (cur > cIdx && cIdx < n - 1) {
+    ctx.beginPath(); ctx.strokeStyle = '#2dd4bf'; ctx.lineWidth = 2.4;
+    ctx.moveTo(X(cIdx), Y(curve[cIdx])); ctx.lineTo(X(cur), Y(interpolate(curve, cur))); ctx.stroke();
+  }
+  // hover guide
+  if (SIM.hover != null && SIM.hover >= 0 && SIM.hover < n) {
+    const hx = X(SIM.hover);
+    ctx.strokeStyle = 'rgba(226,232,240,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(hx, y0); ctx.lineTo(hx, y1); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // current dot
+  const cx = X(cur), cy = Y(interpolate(curve, cur));
+  ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fillStyle = 'rgba(45,212,191,.25)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#5eead4'; ctx.fill();
+  ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.stroke();
+  // x labels
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif'; ctx.textBaseline = 'top';
+  ctx.textAlign = 'left'; ctx.fillText(simDateAt(0, n), x0, y1 + 6);
+  ctx.textAlign = 'center'; ctx.fillText(simDateAt((n - 1) / 2, n), (x0 + x1) / 2, y1 + 6);
+  ctx.textAlign = 'right'; ctx.fillText(simDateAt(n - 1, n), x1, y1 + 6);
+}
+function simRender() {
+  simUpdateStats();
+  simDraw();
+  const btn = document.getElementById('sim-play');
+  if (btn) btn.textContent = SIM.playing ? '⏸ 暂停' : '▶ 播放历史';
+}
+function simApplyStrategy() {
+  const r = SO.items[SIM.stockIdx] || {};
+  const list = r.strategies || [];
+  let st = list.filter(function (x) { return x.name === SIM.strat; })[0];
+  if (!st) st = (r.best && list.filter(function (x) { return x.name === r.best.name; })[0]) || list[0] || r.best || r.buy_hold || {};
+  SIM.strat = st.name || 'buy_hold';
+  SIM.stratObj = st;
+  SIM.curve = st.curve && st.curve.length > 1 ? st.curve : simCurveOf(r, SIM.strat);
+  if ((!SIM.curve || SIM.curve.length < 2) && r.best) SIM.curve = r.best.curve || [];
+  SIM.bh = (r.buy_hold && r.buy_hold.curve) || [];
+  SIM.dates = r.curve_dates || [];
+  SIM.i = SIM.curve.length ? SIM.curve.length - 1 : 0;
+  SIM.hover = null;
+  SIM.playing = false;
+  if (SIM.raf) { cancelAnimationFrame(SIM.raf); SIM.raf = null; }
+  const range = document.getElementById('sim-range');
+  if (range) { range.min = '0'; range.max = String(Math.max(0, SIM.curve.length - 1)); range.value = String(SIM.i); }
+  const ss = document.getElementById('sim-strat');
+  if (ss) { ss.value = SIM.strat; }
+  if (SIM._fillStrat) { SIM._fillStrat(); if (ss) ss.value = SIM.strat; }
+  simUpdatePills();
+  simUpdateNow();
+  simRender();
+}
+function simLoad(idx, keepStrat) {
+  if (!SO.items || !SO.items.length) return;
+  SIM.stockIdx = Math.max(0, Math.min(SO.items.length - 1, idx || 0));
+  const r = SO.items[SIM.stockIdx];
+  const sel = document.getElementById('sim-stock');
+  if (sel) sel.value = String(SIM.stockIdx);
+  const names = (r.strategies || []).map(function (x) { return x.name; });
+  if (!keepStrat || names.indexOf(SIM.strat) < 0) {
+    SIM.strat = (r.best && r.best.name) || (names.indexOf('buy_hold') >= 0 ? 'buy_hold' : names[0]) || '';
+  }
+  simApplyStrategy();
+}
+function simSetStrategy(name) {
+  if (!name || name === SIM.strat) return;
+  SIM.strat = name;
+  simApplyStrategy();
+}
+function simTogglePlay() {
+  if (!SIM.curve || SIM.curve.length < 2) return;
+  if (SIM.playing) { SIM.playing = false; if (SIM.raf) cancelAnimationFrame(SIM.raf); SIM.raf = null; simRender(); return; }
+  if (SIM.i >= SIM.curve.length - 1) SIM.i = 0;
+  SIM.playing = true; SIM.lastTs = 0;
+  simRender();
+  SIM.raf = requestAnimationFrame(simTick);
+}
+function simTick(ts) {
+  if (!SIM.playing) return;
+  if (!SIM.lastTs) SIM.lastTs = ts;
+  const dt = Math.min(90, ts - SIM.lastTs);
+  SIM.lastTs = ts;
+  const n = SIM.curve.length;
+  SIM.i = Math.min(n - 1, SIM.i + dt / 1000 * (n / 4.2) * SIM.speed);
+  const range = document.getElementById('sim-range');
+  if (range) range.value = String(Math.round(SIM.i));
+  simRender();
+  if (SIM.i >= n - 1) { SIM.i = n - 1; SIM.playing = false; SIM.raf = null; simRender(); return; }
+  SIM.raf = requestAnimationFrame(simTick);
+}
+function simInit() {
+  if (!SO.items || !SO.items.length) return;
+  const sel = document.getElementById('sim-stock');
+  if (sel) {
+    sel.innerHTML = SO.items.map(function (r, k) {
+      return '<option value="' + k + '">' + esc(r.name) + '（' + esc(r.symbol) + '）· ' + esc((r.best && r.best.label) || '') + '</option>';
+    }).join('');
+    sel.onchange = function () { simLoad(parseInt(sel.value, 10), false); };
+  }
+  const ss = document.getElementById('sim-strat');
+  if (ss) {
+    const fillStrat = function () {
+      const r = SO.items[SIM.stockIdx] || {};
+      ss.innerHTML = (r.strategies || []).map(function (st) {
+        return '<option value="' + esc(st.name) + '">' + esc(st.label) + (st.is_best ? ' ★综合最优' : '') + (st.is_best_return ? ' · 收益最高' : '') + '</option>';
+      }).join('');
+    };
+    fillStrat();
+    SIM._fillStrat = fillStrat;
+    ss.onchange = function () { simSetStrategy(ss.value); };
+  }
+  const pills = document.getElementById('sim-pills');
+  if (pills) pills.addEventListener('click', function (ev) {
+    const b = ev.target.closest('[data-sname]'); if (b) simSetStrategy(b.getAttribute('data-sname'));
+  });
+  const play = document.getElementById('sim-play');
+  if (play) play.onclick = simTogglePlay;
+  const reset = document.getElementById('sim-reset');
+  if (reset) reset.onclick = function () { SIM.playing = false; if (SIM.raf) cancelAnimationFrame(SIM.raf); SIM.raf = null; SIM.i = Math.max(0, SIM.curve.length - 1); simRender(); };
+  const range = document.getElementById('sim-range');
+  if (range) range.oninput = function () { SIM.playing = false; if (SIM.raf) cancelAnimationFrame(SIM.raf); SIM.raf = null; SIM.i = parseFloat(range.value) || 0; simRender(); };
+  const sp = document.getElementById('sim-speed');
+  if (sp) sp.onchange = function () { SIM.speed = parseFloat(sp.value) || 1; };
+  const cv = document.getElementById('sim-canvas');
+  if (cv) {
+    const idxFromEvent = function (ev) {
+      const rect = cv.getBoundingClientRect();
+      const lay = SIM.layout || {x0: 42, x1: rect.width - 12};
+      const x = (ev.clientX - rect.left) * ((SIM.layout ? SIM.layout.W / rect.width : 1));
+      const ratio = (x - lay.x0) / Math.max(1, lay.x1 - lay.x0);
+      return {idx: Math.max(0, Math.min(1, ratio)) * (SIM.curve.length - 1), cx: ev.clientX - rect.left};
+    };
+    cv.addEventListener('mousemove', function (ev) {
+      if (!SIM.curve || SIM.curve.length < 2) return;
+      const p = idxFromEvent(ev);
+      SIM.hover = p.idx;
+      const n = SIM.curve.length, i = Math.round(p.idx);
+      const v = SIM.curve[i], b = SIM.bh && SIM.bh.length > 1 ? SIM.bh[Math.round((i / (n - 1)) * (SIM.bh.length - 1))] : null;
+      const tip = document.getElementById('sim-tip');
+      if (tip) {
+        tip.style.display = 'block';
+        tip.innerHTML = esc(simDateAt(i, n)) + '<br><b style="color:#5eead4;">策略 ' + v.toFixed(2) + '（' + pct((v - 1) * 100, 1) + '）</b>' + (b != null ? '<br>买入持有 ' + b.toFixed(2) + '（' + pct((b - 1) * 100, 1) + '）' : '');
+        const wrapW = cv.parentElement.clientWidth;
+        const left = Math.max(8, Math.min(wrapW - 170, p.cx + 12));
+        tip.style.left = left + 'px';
+        tip.style.top = '12px';
+      }
+      simDraw();
+    });
+    cv.addEventListener('mouseleave', function () {
+      SIM.hover = null;
+      const tip = document.getElementById('sim-tip'); if (tip) tip.style.display = 'none';
+      simDraw();
+    });
+    cv.addEventListener('click', function (ev) {
+      if (!SIM.curve || SIM.curve.length < 2) return;
+      const p = idxFromEvent(ev);
+      SIM.playing = false; if (SIM.raf) cancelAnimationFrame(SIM.raf); SIM.raf = null;
+      SIM.i = Math.round(p.idx); simRender();
+    });
+  }
+  window.addEventListener('resize', function () { if (document.getElementById('sim-canvas')) simDraw(); });
+  simLoad(0, false);
+}
+
 document.getElementById('so-tbody').addEventListener('click', function (ev) {
   const tr = ev.target.closest('tr[data-idx]');
   if (!tr) return;
   const idx = parseInt(tr.getAttribute('data-idx'), 10);
-  if (state.open === idx) { state.open = null; renderDetail(null); } else { state.open = idx; renderDetail(idx); }
+  if (state.open === idx) { state.open = null; renderDetail(null); } else { state.open = idx; renderDetail(idx); if (typeof simLoad === 'function' && document.getElementById('so-sim')) simLoad(idx, true); }
   renderTable();
 });
 document.querySelectorAll('.so-tier-btn').forEach(function (b) {
@@ -354,6 +715,7 @@ if (beatEl) beatEl.addEventListener('change', function () { state.beat = beatEl.
 document.querySelectorAll('.so-tier-btn').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-tier') === state.tier); });
 renderTable();
 if (SO.items.length) renderDetail(null);
+if (SO.items.length && document.getElementById('so-sim')) simInit();
 """
 
 
@@ -381,6 +743,7 @@ def _compact_st(st: Dict[str, Any]) -> Dict[str, Any]:
         "current": st.get("current"),
         "is_best": bool(st.get("is_best")),
         "is_best_return": bool(st.get("is_best_return")),
+        "curve": _downsample(st.get("curve") or [], 90),
     }
 
 
@@ -407,7 +770,7 @@ def _payload(res: Dict[str, Any]) -> Dict[str, Any]:
                     "name": best.get("name"), "label": best.get("label"), "category": best.get("category"),
                     "params_text": best.get("params_text"), "oos": best.get("oos"), "score": best.get("score"),
                     "current": best.get("current"), "folds": best.get("folds") or [],
-                    "curve": _downsample(best.get("curve") or [], 80),
+                    "curve": _downsample(best.get("curve") or [], 90),
                 },
                 "best_return": {
                     "name": br.get("name"), "label": br.get("label"),
@@ -417,8 +780,9 @@ def _payload(res: Dict[str, Any]) -> Dict[str, Any]:
                 "buy_hold": {
                     "label": bh.get("label"), "params_text": bh.get("params_text"),
                     "oos": bh.get("oos"), "score": bh.get("score"), "current": bh.get("current"),
-                    "curve": _downsample(bh.get("curve") or [], 80),
+                    "curve": _downsample(bh.get("curve") or [], 90),
                 },
+                "curve_dates": r.get("curve_dates") or [],
                 "strategies": [_compact_st(st) for st in (r.get("strategies") or [])],
             }
         )
@@ -594,13 +958,18 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
 <div class="cp-wrap">
   <div class="cp-h1">🎯 单股策略回测：每只股票用什么策略最好</div>
   <div class="cp-sub">10 类市场常用策略 · 逐股走步样本外回测 · 自动仓位 · 覆盖 {n} 只 A 股</div>
-  <p class="cp-lead">同一只股票，不同策略的结果可能相差很大。本页对每只 A 股分别回测 10 类常用策略，并自动选出更适合它的做法。<b>你不需要输入仓位、做T次数或资金量。</b></p>
-  <div class="so-concl">
-    <div class="c"><b>① 怎么测</b><br>每类策略先在历史训练窗选参数，再到之后没见过的区间验证，滚动拼接；信号只用当天收盘前数据，次日开盘成交。</div>
-    <div class="c"><b>② 仓位怎么来</b><br>趋势/动量类按波动率目标自动定仓；突破、回踩、均值回归按单笔风险预算；ATR 网格自动 50% 底仓 + 50% 机动仓。</div>
-    <div class="c"><b>③ 结论怎么看</b><br><b>综合最优</b> = 风险调整后更稳；<b>收益最高</b> = 只看年化。先看综合分是否跑赢买入持有，再看是否适合自己。</div>
-  </div>
-  <div class="cp-warn">⚠ <b>先看边界：</b>历史回测不等于未来收益；日线无法还原盘中滑点、涨跌停封板与停牌复牌；做T按“收盘触发、次日开盘成交”保守近似，不假设同日高抛低吸。<b>综合最优</b>按「样本外年化 − 0.5×|最大回撤|」评分，并要求平均仓位 ≥25%、至少调仓 1 次，避免长期空仓取巧；<b>收益最高</b>只看样本外年化。价值/质量/红利因子因缺少历史 point-in-time 财务数据暂未纳入回测。可信度分级：A 类优先（历史 ≥5 年、日均成交额 ≥3 亿、近 3 年无 ST、走步 ≥2 折），B/C 仅作参考。</div>
+  <p class="cp-lead">对每只 A 股分别回测 10 类常用策略，自动选出更适合它的做法；<b>无需输入仓位、做T次数或资金量</b>。先看下方动态模拟器，再按需展开规则说明。</p>
+  <details class="so-foldbox">
+    <summary>规则与边界（点开查看：怎么测、仓位怎么来、结论怎么看）</summary>
+    <div class="foldbody">
+      <div class="so-concl" style="margin-top:4px;">
+        <div class="c"><b>① 怎么测</b><br>每类策略先在历史训练窗选参数，再到之后没见过的区间验证，滚动拼接；信号只用当天收盘前数据，次日开盘成交。</div>
+        <div class="c"><b>② 仓位怎么来</b><br>趋势/动量类按波动率目标自动定仓；突破、回踩、均值回归按单笔风险预算；ATR 网格自动 50% 底仓 + 50% 机动仓。</div>
+        <div class="c"><b>③ 结论怎么看</b><br><b>综合最优</b> = 风险调整后更稳；<b>收益最高</b> = 只看年化。先看综合分是否跑赢买入持有，再看是否适合自己。</div>
+      </div>
+      <div class="cp-warn" style="margin-top:10px;">⚠ <b>边界：</b>历史回测不等于未来收益；日线无法还原盘中滑点、涨跌停封板与停牌复牌；做T按“收盘触发、次日开盘成交”保守近似，不假设同日高抛低吸。<b>综合最优</b>按「样本外年化 − 0.5×|最大回撤|」评分，并要求平均仓位 ≥25%、至少调仓 1 次，避免长期空仓取巧；<b>收益最高</b>只看样本外年化。价值/质量/红利因子因缺少历史 point-in-time 财务数据暂未纳入回测。可信度分级：A 类优先（历史 ≥5 年、日均成交额 ≥3 亿、近 3 年无 ST、走步 ≥2 折），B/C 仅作参考。</div>
+    </div>
+  </details>
 
   <div class="so-kpis">
     <div class="so-kpi"><div class="k">回测覆盖</div><div class="v">{n} 只 A 股</div><div class="s">跳过 {sm.get('skipped') or 0} 只（{len(no_cache)} 只待补长历史）</div></div>
@@ -611,22 +980,55 @@ def render_stock_opt_page(res: Dict[str, Any], updated_at: str = "") -> str:
   </div>
   {skipped_html}
 
+  <div class="so-sim" id="so-sim">
+    <div class="so-sim-head">
+      <div>
+        <div class="so-sim-title">▶ 策略动态模拟器 <span class="so-tag">自动参数 · 无需手填</span></div>
+        <div class="so-sim-desc">选择股票和策略，点「播放历史」看样本外净值如何随时间变化；拖动时间条可回看任意一天的表现，并与同期买入持有对比。默认加载综合最优策略。</div>
+      </div>
+      <div class="so-sim-pick">
+        <label>股票 <select id="sim-stock" aria-label="选择股票"></select></label>
+        <label>策略 <select id="sim-strat" aria-label="选择策略"></select></label>
+      </div>
+    </div>
+    <div class="so-sim-stats" id="sim-stats"></div>
+    <div class="so-sim-canvas-wrap">
+      <canvas id="sim-canvas" role="img" aria-label="策略样本外净值动态曲线"></canvas>
+      <div class="so-sim-tip" id="sim-tip"></div>
+    </div>
+    <div class="so-sim-controls">
+      <button class="so-btn primary" id="sim-play" type="button">▶ 播放历史</button>
+      <button class="so-btn" id="sim-reset" type="button">↺ 重置</button>
+      <input id="sim-range" type="range" min="0" max="1" value="1" step="1" aria-label="时间轴" />
+      <span class="so-sim-date" id="sim-date">—</span>
+      <select id="sim-speed" aria-label="播放速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    </div>
+    <div class="so-sim-pills" id="sim-pills"></div>
+    <div class="so-sim-now" id="sim-now"></div>
+    <div class="so-sim-note">读法：曲线越高代表该策略历史模拟净值越高；回撤是截至当前日期的最大高点回落。播放只是展开展示历史回测，不预测未来收益；仓位与调仓规则均由策略按波动/ATR 自动计算。</div>
+  </div>
+
   <div class="cp-box" style="margin-top:14px;">
-    <h4>📚 一、市场策略调研 + 全市场逐股计算汇总</h4>
-    <div class="cp-sub" style="line-height:1.75;">表格按「被选为综合最优次数」排序；每个数字都是对全部 {n} 只 A 股逐股走步样本外回测后的平均值（不是选一只股票或一段行情）。来源链接可点开查看规则依据。</div>
+    <h4>📚 一、全市场：哪种策略最常成为最优？</h4>
     <div class="so-concl">
       <div class="c"><b>综合最优最多：</b>{_esc(best_top_label)}（{best_top_cnt} 只）。{_esc(volatility_note)}</div>
       <div class="c"><b>收益最高最多：</b>{_esc(ret_top_label)}（{ret_top_cnt} 只）。{_esc(return_note)}</div>
       <div class="c"><b>A 类可信结论：</b>{a_note}</div>
     </div>
-    <div class="cp-scroll"><table class="cp-t so-research" style="min-width:1320px;">
-      <thead><tr>
-        <th>策略</th><th>类别与核心规则</th><th>仓位怎么自动定</th><th>调研来源 / 依据</th>
-        <th>被选为综合最优</th><th>被选为收益最高</th><th>平均样本外年化</th><th>平均最大回撤</th><th>平均仓位</th><th>平均 Sharpe</th><th>平均综合分</th><th>年化跑赢买入持有</th>
-      </tr></thead>
-      <tbody>{_agg_table(agg)}</tbody>
-    </table></div>
-    <div class="cp-note">结论解读：不同股票的最优办法确实不同——没有单一策略在所有股票上胜出。综合分偏好“收益与回撤平衡”，所以低波动/趋势过滤/分批建仓常占优；收益最高则常由买入持有、分批定投或高弹性策略获得，但回撤也更大。单只股票的逐项对比在下方点击展开。</div>
+    <details class="so-foldbox">
+      <summary>查看 10 类策略规则、自动仓位与全市场统计（{n} 只样本）</summary>
+      <div class="foldbody">
+        <div class="cp-sub" style="line-height:1.75;margin-bottom:6px;">表格按「被选为综合最优次数」排序；每个数字都是对全部 {n} 只 A 股逐股走步样本外回测后的平均值。来源链接可点开查看规则依据。</div>
+        <div class="cp-scroll"><table class="cp-t so-research" style="min-width:1320px;">
+          <thead><tr>
+            <th>策略</th><th>类别与核心规则</th><th>仓位怎么自动定</th><th>调研来源 / 依据</th>
+            <th>被选为综合最优</th><th>被选为收益最高</th><th>平均样本外年化</th><th>平均最大回撤</th><th>平均仓位</th><th>平均 Sharpe</th><th>平均综合分</th><th>年化跑赢买入持有</th>
+          </tr></thead>
+          <tbody>{_agg_table(agg)}</tbody>
+        </table></div>
+        <div class="cp-note">结论解读：不同股票的最优办法确实不同——没有单一策略在所有股票上胜出。综合分偏好“收益与回撤平衡”，所以低波动/趋势过滤/分批建仓常占优；收益最高则常由买入持有、分批定投或高弹性策略获得，但回撤也更大。单只股票的逐项对比在下方点击展开。</div>
+      </div>
+    </details>
   </div>
 
   <div class="cp-box" style="margin-top:14px;">
