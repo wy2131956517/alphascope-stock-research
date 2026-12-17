@@ -1271,7 +1271,7 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         reason = _esc((rep or {}).get("reason") or "行情数据暂时不可用")
         body = (
             f"<style>{_EXTRA_CSS}{_PAPER_CSS}</style>"
-            + _header("quant_center.html", "返回量化中心", "量化模拟盘")
+            + _header("quant_center.html", "返回量化中心", "量化模拟盘", show_back=False)
             + f'<div class="cp-wrap"><div class="pp-sec"><h3>量化模拟盘数据暂时不可用</h3>'
             f'<p class="cp-note">原因：{reason}。本地行情缓存缺失或上游接口临时失败时会出现此提示；'
             f'重新运行一次数据更新即可恢复，门户其他页面不受影响。</p></div></div>'
@@ -1295,7 +1295,7 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
 
     body = [
         f"<style>{_EXTRA_CSS}{_PAPER_CSS}</style>",
-        _header("quant_center.html", "返回量化中心", "量化模拟盘"),
+        _header("quant_center.html", "返回量化中心", "量化模拟盘", show_back=False),
         '<div class="cp-wrap pp-new">',
         '<div class="pp-top">',
         '<div class="eyebrow">量化模拟盘 · 全部虚拟资金，不接实盘</div>',
@@ -1306,7 +1306,6 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         '<a class="pp-btn primary" href="realtime_paper.html">⚡ 看盘中实时模拟</a>'
         '<a class="pp-btn ghost" href="#today-plan">📋 下一交易日操作</a>'
         '<a class="pp-btn ghost" href="#ranking">🏆 策略排行</a>'
-        '<a class="pp-btn ghost" href="quant_center.html">🧭 量化中心</a>'
         '</div>',
         '<div class="pp-overview">',
         f'<div class="pp-stat"><div class="k">模拟总资产</div><div class="v">{_money(live.get("equity"))}</div>'

@@ -1340,13 +1340,12 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         f"{n_accounts} 套账户各 100 万虚拟资金 · 纯纸面模拟，不接实盘"
     )
     verdict = (
-        f"当前阶段：<b>{_esc(phase)}</b> · 今日已成交 <b>{n_filled}</b> 笔 · 持仓 <b>{n_positions}</b> 只 · "
+        f"今日已成交 <b>{n_filled}</b> 笔 · 持仓 <b>{n_positions}</b> 只 · "
         f"交易时段每 <b>3 秒</b>自动刷新，休市自动降频"
     )
 
     body: List[str] = [
-        f"<style>{_CSS}{_RT_CSS}{_RT_SIMPLE_CSS}</style>",
-        _header("quant_center.html", "返回量化中心", "盘中模拟实盘"),
+        _header("quant_center.html", "返回量化中心", "盘中模拟实盘", show_back=False),
         '<div class="cp-wrap">',
         '<div class="rt-hero">',
         f"<h1>{hero_title}<span class=\"rt-pill{' closed' if is_closed else ''}\"><span class=\"dot\"></span>{_esc(phase)}</span></h1>",
@@ -1365,14 +1364,9 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<div class="rt-quickline">'
         f'<span>可用现金 <b id="rt-cash">{_money(totals.get("cash"))}</b> <span class="rt-sub" id="rt-cash-sub">模拟账户可用资金</span></span>'
         f'<span>今日成交 <b id="rt-trades">{n_filled} / {n_orders}</b> 笔 <span class="rt-sub" id="rt-trades-sub">已成交 / 委托</span></span>'
-        f'<span>数据源：腾讯证券公开实时快照 · 最后刷新 {_esc(updated_at)}</span>'
         '</div>',
         '<div class="rt-tools">'
-        '<a href="#intraday">📈 今日实时净值 ↓</a>'
-        '<a href="#positions">📌 现在持有哪些股票 ↓</a>'
-        f'<a href="#accounts">🧭 按策略看账户（{n_accounts} 套）</a>'
-        '<a href="paper.html">📊 日频策略排行 →</a>'
-        '<a href="validation.html">🛡 策略验证 →</a>'
+        '<a href="paper.html">📊 回日频模拟盘看全部策略 →</a>'
         '</div>',
         '<div class="rt-sec" id="intraday">',
         "<h3>今日实时净值曲线 <span class=\"rt-live-dot\"></span><span style=\"font-size:11.5px;font-weight:600;color:#64748b;\" id=\"rt-live-status\">实时行情准备中…</span></h3>",

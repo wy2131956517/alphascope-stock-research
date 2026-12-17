@@ -561,7 +561,7 @@ def _nav_key(subtitle: str) -> str:
     return ""
 
 
-def _header(back_href: str, back_text: str, subtitle: str) -> str:
+def _header(back_href: str, back_text: str, subtitle: str, show_back: bool = True) -> str:
     prefix = "../" if back_href.startswith("../") else ""
     key = _nav_key(subtitle)
     link_parts = []
@@ -569,11 +569,12 @@ def _header(back_href: str, back_text: str, subtitle: str) -> str:
         cls = ' class="on"' if k == key else ""
         link_parts.append(f'<a href="{prefix}{href}"{cls}>{text}</a>')
     subnav = '<nav class="subnav" aria-label="功能导航"><div class="subnav-in">' + "".join(link_parts) + "</div></nav>"
+    back_html = f'<a class="back-btn" href="{_esc(back_href)}">← {_esc(back_text)}</a>' if show_back else ""
     return f"""<header class="topbar">
   <div class="topbar-in">
     <div class="brand"><a href="{_esc(back_href)}" style="display:flex;align-items:center;gap:9px;"><span class="brand-mark">A</span>AlphaScope</a></div>
     <span class="muted" style="font-size:12.5px;font-weight:700;">{_esc(subtitle)}</span>
-    <a class="back-btn" href="{_esc(back_href)}">← {_esc(back_text)}</a>
+    {back_html}
     <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="搜索股票：本地全A目录，输入名称/代码/拼音，池内直达研报，池外现场诊股（Ctrl/⌘+K）">🔎 搜索股票</button>
   </div>
   {subnav}
