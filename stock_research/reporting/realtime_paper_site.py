@@ -12,6 +12,7 @@ from .sector_site import _CSS, _header
 from .search_overlay import build_pool_search, render_search_overlay
 
 _RT_CSS = """
+.cp-wrap{width:100%;max-width:100%;min-width:0;overflow-x:hidden;box-sizing:border-box;}
 .rt-hero{background:linear-gradient(135deg,#0b1f3a 0%,#144a7a 50%,#0f766e 100%);color:#fff;border-radius:18px;padding:22px 24px;margin:6px 0 14px;}
 .rt-hero h1{margin:0 0 8px;font-size:25px;font-weight:800;letter-spacing:-.3px;line-height:1.35;}
 .rt-hero .sub{font-size:12.5px;color:#cbd5e1;line-height:1.75;}
@@ -27,7 +28,7 @@ _RT_CSS = """
 .rt-kpi .k{font-size:11px;color:#64748b;font-weight:700;}
 .rt-kpi .v{font-size:19px;font-weight:800;margin-top:4px;color:#0f172a;font-variant-numeric:tabular-nums;line-height:1.35;}
 .rt-kpi .n{font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.5;}
-.rt-sec{background:#fff;border:1px solid #e6eaf2;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 1px 2px rgba(15,23,42,.03);}
+.rt-sec{background:#fff;border:1px solid #e6eaf2;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 1px 2px rgba(15,23,42,.03);min-width:0;max-width:100%;box-sizing:border-box;}
 .rt-sec > h3{margin:0 0 4px;font-size:17px;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .rt-sec > .desc{font-size:12.5px;color:#64748b;line-height:1.7;margin:0 0 10px;}
 .rt-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 4px;}
@@ -81,6 +82,54 @@ table.rt-table td.wrap,table.rt-table th.wrap{white-space:normal;min-width:160px
 .rt-card code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;background:#eef2f8;border-radius:4px;padding:1px 5px;color:#334155;white-space:normal;word-break:break-all;}
 .rt-footer-note{font-size:11.5px;color:#94a3b8;line-height:1.7;margin-top:8px;}
 @media(max-width:720px){.rt-hero{padding:18px 16px;}.rt-hero h1{font-size:21px;}.rt-sec{padding:13px 12px;}}
+[hidden]{display:none !important;}
+.rt-acc-layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:12px;margin-top:10px;min-width:0;width:100%;}
+.rt-acc-main{min-width:0;max-width:100%;}
+@media(max-width:920px){
+  .rt-acc-layout{grid-template-columns:minmax(0,1fr);}
+  .rt-acc-side{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;max-height:none;padding:7px;white-space:nowrap;}
+  .rt-acc-item{min-width:205px;flex:0 0 205px;margin-bottom:0;white-space:normal;}
+}
+.rt-acc-side{border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:8px;max-height:660px;overflow:auto;}
+.rt-acc-item{display:block;width:100%;text-align:left;border:1px solid transparent;border-left:4px solid var(--ac,#2563eb);border-radius:9px;background:#fff;padding:8px 9px;margin-bottom:6px;cursor:pointer;font-family:inherit;color:#334155;}
+.rt-acc-item:hover{border-color:#cbd5e1;}
+.rt-acc-item.on{background:#ecfdf5;border-color:#0f766e;box-shadow:0 0 0 1px #0f766e inset;}
+.rt-acc-item .nm{font-weight:800;font-size:12.5px;color:#0f172a;display:flex;justify-content:space-between;gap:6px;}
+.rt-acc-item .meta{font-size:11px;color:#64748b;margin-top:3px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.rt-acc-panel{border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#fff;min-width:0;max-width:100%;overflow:hidden;}
+.rt-acc-panel h4{margin:13px 0 5px;font-size:13.5px;font-weight:800;color:#0f172a;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+.rt-acc-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:8px 0 4px;}
+@media(max-width:1100px){.rt-acc-kpis{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:560px){.rt-acc-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.rt-acc-kpi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:7px 9px;}
+.rt-acc-kpi .k{font-size:10.5px;color:#64748b;font-weight:700;}
+.rt-acc-kpi .v{font-size:14px;font-weight:800;color:#0f172a;margin-top:2px;font-variant-numeric:tabular-nums;}
+.rt-acc-kpi .s{font-size:10.5px;color:#94a3b8;margin-top:1px;}
+.rt-stock-link{background:none;border:none;padding:0;margin:0;text-align:left;cursor:pointer;font-family:inherit;color:#0f172a;font-weight:800;text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:2px;font-size:12px;}
+.rt-stock-link:hover{color:#0f766e;text-decoration-color:#0f766e;}
+tr.rt-pos-row,tr.rt-ap-row{cursor:pointer;}
+.rt-modal{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;}
+.rt-modal-mask{position:absolute;inset:0;background:rgba(15,23,42,.55);}
+.rt-modal-card{position:relative;width:min(700px,96vw);max-height:88vh;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 24px 70px rgba(15,23,42,.35);padding:16px 18px;}
+.rt-modal-close{position:absolute;top:10px;right:12px;border:none;background:#f1f5f9;color:#475569;width:28px;height:28px;border-radius:50%;font-size:17px;cursor:pointer;line-height:28px;}
+.rt-modal-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 28px 8px 0;}
+.rt-modal-head h3{margin:0;font-size:18px;}
+.rt-modal-price{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:4px 0 10px;}
+.rt-modal-price .big{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;}
+.rt-modal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:8px 0 10px;}
+@media(max-width:600px){.rt-modal-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.rt-modal-grid .cell{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;}
+.rt-modal-grid .k{font-size:10.5px;color:#64748b;font-weight:700;}
+.rt-modal-grid .v{font-size:12.5px;font-weight:800;color:#0f172a;margin-top:1px;font-variant-numeric:tabular-nums;}
+.rt-modal h4{margin:10px 0 4px;font-size:12.5px;color:#334155;}
+.rt-modal-list{width:100%;border-collapse:collapse;font-size:11.5px;}
+.rt-modal-list td,.rt-modal-list th{padding:5px 6px;border-bottom:1px solid #eef2f8;text-align:left;white-space:nowrap;}
+.rt-modal-list td.r,.rt-modal-list th.r{text-align:right;}
+.rt-modal-list-wrap{max-height:190px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;}
+.rt-flash-up{animation:rtFlashUp .9s ease-out;}
+.rt-flash-down{animation:rtFlashDown .9s ease-out;}
+@keyframes rtFlashUp{0%{background:#fee2e2;}100%{background:transparent;}}
+@keyframes rtFlashDown{0%{background:#dcfce7;}100%{background:transparent;}}
 """
 
 
@@ -117,6 +166,14 @@ def _num(v: Any, digits: int = 2) -> str:
         return "—"
 
 
+def _signed_money(v: Any, digits: int = 2) -> str:
+    try:
+        x = float(v)
+        return ("+" if x >= 0 else "-") + f"{abs(x):,.{digits}f}"
+    except Exception:
+        return "—"
+
+
 def _cls(v: Any) -> str:
     try:
         x = float(v)
@@ -140,7 +197,32 @@ def _horizon_class(label: str) -> str:
     return ""
 
 
+def _tencent_code(code: Any) -> str:
+    c = str(code or "").strip()
+    if not c:
+        return ""
+    if c.startswith(("sh", "sz", "bj")):
+        return c
+    if c.startswith(("6", "5", "9")):
+        return "sh" + c
+    if c.startswith(("0", "2", "3", "1")):
+        return "sz" + c
+    if c.startswith(("4", "8")):
+        return "bj" + c
+    return ""
+
+
+def _order_badge(status: Any) -> str:
+    st = str(status or "")
+    if st == "FILLED":
+        return '<span class="rt-st-fill">已成交</span>'
+    if st == "PENDING":
+        return '<span class="rt-st-wait">待执行</span>'
+    return '<span class="rt-st-skip">已跳过</span>'
+
+
 def _aggregate_positions(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    quotes = state.get("quotes") or {}
     agg: Dict[str, Dict[str, Any]] = {}
     for sid, acc in (state.get("accounts") or {}).items():
         for code, pos in (acc.get("positions") or {}).items():
@@ -152,7 +234,7 @@ def _aggregate_positions(state: Dict[str, Any]) -> List[Dict[str, Any]]:
                 code,
                 {
                     "code": code,
-                    "tencent_code": pos.get("tencent_code") or "",
+                    "tencent_code": pos.get("tencent_code") or _tencent_code(code),
                     "name": pos.get("name") or code,
                     "shares": 0,
                     "cost_amount": 0.0,
@@ -173,6 +255,8 @@ def _aggregate_positions(state: Dict[str, Any]) -> List[Dict[str, Any]]:
         cost = item["cost_amount"] / shares if shares else 0.0
         price = item["price"]
         prev = item["prev_close"] or price
+        chg = (price / prev - 1.0) * 100.0 if prev else 0.0
+        q = quotes.get(item["tencent_code"]) or {}
         mv = shares * price
         out.append(
             {
@@ -183,6 +267,10 @@ def _aggregate_positions(state: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "cost_price": cost,
                 "price": price,
                 "prev_close": prev,
+                "open": float(q.get("open") or 0),
+                "high": float(q.get("high") or 0),
+                "low": float(q.get("low") or 0),
+                "chg_pct": chg,
                 "market_value": mv,
                 "pnl": (price - cost) * shares,
                 "pnl_pct": (price / cost - 1.0) * 100.0 if cost > 0 else 0.0,
@@ -219,7 +307,6 @@ def _chart_inner(points: List[Dict[str, Any]], baseline: float) -> str:
         return padT + (H - padT - padB) * (1 - (v - vmin) / (vmax - vmin))
 
     parts: List[str] = []
-    # 横向网格
     for k in range(5):
         v = vmin + (vmax - vmin) * k / 4
         y = y_at(v)
@@ -262,22 +349,48 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
         pos_payload: Dict[str, Any] = {}
         for code, pos in (acc.get("positions") or {}).items():
             pos_payload[code] = {
-                "tc": pos.get("tencent_code") or "",
+                "tc": pos.get("tencent_code") or _tencent_code(code),
                 "name": pos.get("name") or code,
                 "shares": int(pos.get("shares") or 0),
                 "available_shares": int(pos.get("available_shares") or 0),
                 "cost_price": float(pos.get("cost_price") or 0),
                 "price": float(pos.get("last_price") or pos.get("cost_price") or 0),
+                "prev_close": float(pos.get("prev_close") or pos.get("last_price") or pos.get("cost_price") or 0),
             }
         accounts_payload[sid] = {
             "name": acc.get("name") or sid,
             "horizon_label": acc.get("horizon_label") or "",
             "color": acc.get("color") or "#2563eb",
+            "tag": acc.get("tag") or "",
+            "rule": acc.get("rule") or "",
             "cash": float(acc.get("cash") or 0),
             "initial": float(acc.get("initial") or 1_000_000),
             "day_start_equity": float(acc.get("day_start_equity") or acc.get("equity") or 1_000_000),
             "positions": pos_payload,
         }
+    orders_payload: List[Dict[str, Any]] = []
+    for o in state.get("orders") or []:
+        orders_payload.append(
+            {
+                "date": o.get("date") or "",
+                "time": o.get("time") or "",
+                "sid": o.get("strategy_id") or "",
+                "sname": o.get("strategy_name") or o.get("strategy_id") or "",
+                "side": o.get("side") or "",
+                "code": o.get("code") or "",
+                "name": o.get("name") or o.get("code") or "",
+                "status": o.get("status") or "",
+                "fill_price": o.get("fill_price"),
+                "fill_shares": o.get("fill_shares"),
+                "amount": o.get("amount"),
+                "fee": o.get("fee"),
+                "order_amount": o.get("order_amount"),
+                "reason": o.get("reason") or "",
+                "skip_reason": o.get("skip_reason") or "",
+                "pnl": o.get("pnl"),
+                "pnl_pct": o.get("pnl_pct"),
+            }
+        )
     day = state.get("day") or {}
     totals = state.get("totals") or {}
     return {
@@ -295,6 +408,7 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
         "totals": totals,
         "accounts": accounts_payload,
         "aggregate": aggregate,
+        "orders": orders_payload,
         "bench": state.get("benchmark") or {},
         "last_quote_time": state.get("last_quote_time") or "",
         "updated_at": state.get("updated_at") or "",
@@ -319,14 +433,21 @@ def _render_positions(aggregate: List[Dict[str, Any]]) -> str:
     rows = []
     for item in aggregate:
         strategies = "、".join(item.get("strategies") or [])
+        price = float(item.get("price") or 0)
+        prev = float(item.get("prev_close") or price)
+        chg = (price / prev - 1.0) * 100.0 if prev else 0.0
         rows.append(
-            f'<tr data-code="{_esc(item["code"])}" data-tc="{_esc(item["tencent_code"])}">'
-            f'<td><div class="rt-name">{_esc(item["name"])}</div><div class="rt-sub">{_esc(item["code"])} · 模拟持仓</div></td>'
+            f'<tr class="rt-pos-row rt-open-stock" data-code="{_esc(item["code"])}" data-tc="{_esc(item["tencent_code"])}" '
+            f'data-shares="{int(item["shares"])}" data-cost="{item["cost_price"]:.4f}" data-prev="{prev:.4f}">'
+            f'<td><div class="rt-name">{_esc(item["name"])}</div><div class="rt-sub">{_esc(item["code"])} · 点击看实时详情</div></td>'
+            f'<td class="r" data-f="price">{_num(price, 3)}</td>'
+            f'<td class="r {_cls(chg)}" data-f="chg">{_pct(chg)}</td>'
+            f'<td class="r" data-f="open">{_num(item.get("open"), 3) if item.get("open") else "—"}</td>'
+            f'<td class="r" data-f="high">{_num(item.get("high"), 3) if item.get("high") else "—"}</td>'
+            f'<td class="r" data-f="low">{_num(item.get("low"), 3) if item.get("low") else "—"}</td>'
             f'<td title="{_esc(strategies)}">{item["strategy_count"]} 套</td>'
             f'<td class="r">{int(item["shares"]):,}</td>'
             f'<td class="r">{_num(item["cost_price"], 3)}</td>'
-            f'<td class="r" data-f="price">{_num(item["price"], 3)}</td>'
-            f'<td class="r {_cls(item["today_pnl"])}" data-f="chg">—</td>'
             f'<td class="r" data-f="mv">{_num(item["market_value"], 2)}</td>'
             f'<td class="r {_cls(item["pnl"])}" data-f="pnl">{_num(item["pnl"], 2)}</td>'
             f'<td class="r {_cls(item["today_pnl"])}" data-f="today">{_num(item["today_pnl"], 2)}</td>'
@@ -334,87 +455,29 @@ def _render_positions(aggregate: List[Dict[str, Any]]) -> str:
         )
     return (
         '<div class="rt-table-wrap tall"><table class="rt-table" id="rt-pos-table">'
-        "<thead><tr><th>代码 / 名称</th><th>持有策略</th><th class=\"r\">合计股数</th><th class=\"r\">加权成本</th>"
-        "<th class=\"r\">现价（实时）</th><th class=\"r\">今日涨跌</th><th class=\"r\">市值</th>"
-        "<th class=\"r\">浮动盈亏</th><th class=\"r\">今日盈亏</th></tr></thead><tbody>"
+        '<thead><tr><th>代码 / 名称</th><th class="r">现价（实时）</th><th class="r">今日涨跌</th>'
+        '<th class="r">今开</th><th class="r">最高</th><th class="r">最低</th><th>持有策略</th>'
+        '<th class="r">合计股数</th><th class="r">加权成本</th><th class="r">市值</th>'
+        '<th class="r">浮动盈亏</th><th class="r">今日盈亏</th></tr></thead><tbody>'
         + "".join(rows)
         + "</tbody></table></div>"
     )
 
 
-def _render_accounts(state: Dict[str, Any]) -> str:
-    accounts = state.get("accounts") or {}
-    today = state.get("session_date") or ""
-    orders_today = [o for o in (state.get("orders") or []) if o.get("date") == today] if today else []
-    order_by_sid: Dict[str, int] = {}
-    fill_by_sid: Dict[str, int] = {}
-    for o in orders_today:
-        sid = o.get("strategy_id") or ""
-        order_by_sid[sid] = order_by_sid.get(sid, 0) + 1
-        if o.get("status") == "FILLED":
-            fill_by_sid[sid] = fill_by_sid.get(sid, 0) + 1
-    rows = []
-    for sid, acc in accounts.items():
-        horizon = acc.get("horizon_label") or ""
-        n_pos = len(acc.get("positions") or {})
-        n_ord = order_by_sid.get(sid, 0)
-        n_fill = fill_by_sid.get(sid, 0)
-        if n_ord:
-            note = f'<span class="rt-tag">今日成交 {n_fill}/{n_ord} 单</span>'
-        elif n_pos:
-            note = '<span class="rt-tag">持仓中</span>'
-        else:
-            note = '<span class="rt-tag">空仓待信号</span>'
-        rows.append(
-            f'<tr data-sid="{_esc(sid)}" data-horizon="{_esc(horizon)}" data-name="{_esc(acc.get("name") or sid)}">'
-            f'<td><div class="rt-name">{_esc(acc.get("name") or sid)}</div>'
-            f'<div class="rt-sub">{_esc(acc.get("tag") or sid)}</div></td>'
-            f'<td><span class="rt-tag {_horizon_class(horizon)}">{_esc(horizon or "—")}</span></td>'
-            f'<td class="r" data-f="equity">{_money(acc.get("equity"), 2)}</td>'
-            f'<td class="r {_cls(acc.get("day_pnl"))}" data-f="day">{_pct(acc.get("day_ret_pct"))}</td>'
-            f'<td class="r {_cls(acc.get("total_ret_pct"))}" data-f="total">{_pct(acc.get("total_ret_pct"))}</td>'
-            f'<td class="r" data-f="cash">{_wan(acc.get("cash"))} / {n_pos} 只</td>'
-            f"<td>{note}</td></tr>"
-        )
+def _acc_kpi(label: str, field: str, value: str, sub: str = "", sub_field: str = "", value_class: str = "") -> str:
+    sub_html = f'<div class="s" data-af="{sub_field}">{sub}</div>' if sub_field else f'<div class="s">{sub}</div>'
     return (
-        '<div class="rt-filter-row">'
-        '<button type="button" class="rt-filter-btn on" data-acc-filter="全部">全部 32 套</button>'
-        '<button type="button" class="rt-filter-btn" data-acc-filter="短期博弈">短期博弈</button>'
-        '<button type="button" class="rt-filter-btn" data-acc-filter="中期波段">中期波段</button>'
-        '<button type="button" class="rt-filter-btn" data-acc-filter="长期价值">长期价值</button>'
-        '<input class="rt-input" id="rt-acc-q" type="search" placeholder="搜索策略名称或编号…" autocomplete="off">'
-        "</div>"
-        '<div class="rt-table-wrap tall"><table class="rt-table" id="rt-acc-table">'
-        "<thead><tr><th>策略</th><th>方向</th><th class=\"r\">当前权益</th><th class=\"r\">今日收益</th>"
-        "<th class=\"r\">累计收益</th><th class=\"r\">现金 / 持仓</th><th>状态</th></tr></thead><tbody>"
-        + "".join(rows)
-        + "</tbody></table></div>"
+        f'<div class="rt-acc-kpi"><div class="k">{_esc(label)}</div>'
+        f'<div class="v {value_class}" data-af="{field}">{value}</div>{sub_html}</div>'
     )
 
 
-def _render_orders(state: Dict[str, Any]) -> str:
-    today = state.get("session_date") or ""
-    orders = [o for o in (state.get("orders") or []) if o.get("date") == today] if today else []
-    if not orders:
-        return (
-            '<div class="rt-empty">今日还没有执行委托记录。开盘后系统会读取昨日收盘信号，'
-            "按今日开盘价模拟成交；每笔委托的成交或跳过原因都会记录在这里。</div>"
-        )
-    filled = sum(1 for o in orders if o.get("status") == "FILLED")
-    skipped = sum(1 for o in orders if o.get("status") == "SKIPPED")
-    rows = []
-    # 展示顺序：成交在前，其次按策略；保持同一策略的原始顺序
-    display = orders
-    for o in display:
+def _render_order_rows(orders: List[Dict[str, Any]]) -> str:
+    rows: List[str] = []
+    for o in orders:
         side = "卖出" if o.get("side") == "SELL" else "买入"
         side_cls = "rt-side-sell" if o.get("side") == "SELL" else "rt-side-buy"
         status = o.get("status") or "SKIPPED"
-        if status == "FILLED":
-            st_html = '<span class="rt-st-fill">已成交</span>'
-        elif status == "PENDING":
-            st_html = '<span class="rt-st-wait">待执行</span>'
-        else:
-            st_html = '<span class="rt-st-skip">已跳过</span>'
         order_amt = o.get("order_amount")
         order_sh = o.get("order_shares")
         req_txt = f"金额 {_money(order_amt, 0)}" if order_amt is not None else (f"{int(order_sh):,} 股" if order_sh else "—")
@@ -436,32 +499,146 @@ def _render_orders(state: Dict[str, Any]) -> str:
             )
         else:
             reason_html = _esc(reason or "—")
+        code = o.get("code") or ""
+        tc = _tencent_code(code)
         rows.append(
-            f'<tr data-status="{_esc(status)}">'
-            f'<td>{_esc(o.get("time") or "—")}</td>'
-            f'<td><div class="rt-name">{_esc(o.get("strategy_name") or o.get("strategy_id") or "—")}</div>'
-            f'<div class="rt-sub">信号日 {_esc(o.get("signal_date") or "—")}</div></td>'
+            f'<tr class="rt-op-row" data-status="{_esc(status)}" data-code="{_esc(code)}" data-tc="{_esc(tc)}">'
+            f'<td><div class="rt-name" style="font-size:11.5px;">{_esc(o.get("time") or "—")}</div>'
+            f'<div class="rt-sub">{_esc(o.get("date") or "—")} · 信号日 {_esc(o.get("signal_date") or "—")}</div></td>'
             f'<td><span class="{side_cls}">{side}</span></td>'
-            f'<td><div class="rt-name">{_esc(o.get("name") or o.get("code") or "—")}</div>'
-            f'<div class="rt-sub">{_esc(o.get("code") or "")}</div></td>'
+            f'<td><button type="button" class="rt-stock-link rt-open-stock" data-code="{_esc(code)}" data-tc="{_esc(tc)}">'
+            f'{_esc(o.get("name") or code or "—")}</button><div class="rt-sub">{_esc(code)}</div></td>'
             f'<td class="r">{req_txt}</td>'
-            f"<td>{st_html}</td>"
+            f"<td>{_order_badge(status)}</td>"
             f'<td class="r">{fill_txt}</td>'
             f'<td class="r">{amt_fee}</td>'
+            f'<td class="r" data-of="price">—</td>'
+            f'<td class="r rt-flat" data-of="chg">—</td>'
             f'<td class="wrap">{reason_html}</td></tr>'
         )
+    return "".join(rows)
+
+
+def _render_account_workspace(state: Dict[str, Any]) -> str:
+    accounts = state.get("accounts") or {}
+    all_orders = state.get("orders") or []
+    today = state.get("session_date") or ""
+    orders_by_sid: Dict[str, List[Dict[str, Any]]] = {}
+    for o in all_orders:
+        orders_by_sid.setdefault(str(o.get("strategy_id") or ""), []).append(o)
+    sids = list(accounts.keys())
+    if not sids:
+        return '<div class="rt-empty">尚未建立策略模拟账户。</div>'
+    default_idx = next((i for i, sid in enumerate(sids) if accounts[sid].get("positions")), 0)
+
+    side_buttons: List[str] = []
+    panels: List[str] = []
+    for idx, sid in enumerate(sids):
+        acc = accounts[sid] or {}
+        name = acc.get("name") or sid
+        horizon = acc.get("horizon_label") or ""
+        color = acc.get("color") or "#2563eb"
+        pos = acc.get("positions") or {}
+        orders = orders_by_sid.get(sid, [])
+        today_orders = [o for o in orders if o.get("date") == today]
+        n_fill = sum(1 for o in today_orders if o.get("status") == "FILLED")
+        eq = float(acc.get("equity") or acc.get("cash") or 0)
+        day_ret = float(acc.get("day_ret_pct") or 0)
+        total_ret = float(acc.get("total_ret_pct") or 0)
+        side_buttons.append(
+            f'<button type="button" class="rt-acc-item{" on" if idx == default_idx else ""}" data-acc-btn="{idx}" '
+            f'data-sid="{_esc(sid)}" data-horizon="{_esc(horizon)}" data-name="{_esc(name)}" style="--ac:{_esc(color)};">'
+            f'<div class="nm"><span>{_esc(name)}</span><span class="{_cls(day_ret)}" data-f="day">{_pct(day_ret)}</span></div>'
+            f'<div class="meta"><span>{_esc(horizon or "—")}</span><span><b data-f="equity">{_money(eq, 2)}</b></span></div>'
+            f'<div class="meta"><span data-f="cash">现金 {_wan(acc.get("cash"))}</span><span>持仓 {len(pos)} 只 · 成交 {n_fill}/{len(today_orders)}</span></div>'
+            f'<div class="meta"><span>累计 <span class="{_cls(total_ret)}" data-f="total">{_pct(total_ret)}</span></span>'
+            f'<span>{_esc(acc.get("tag") or "")}</span></div>'
+            f"</button>"
+        )
+
+        # 独立账户持仓表
+        pos_rows: List[str] = []
+        for code, p in pos.items():
+            shares = int(p.get("shares") or 0)
+            if shares <= 0:
+                continue
+            price = float(p.get("last_price") or p.get("cost_price") or 0)
+            prev = float(p.get("prev_close") or price)
+            cost = float(p.get("cost_price") or 0)
+            avail = int(p.get("available_shares") or 0)
+            chg = (price / prev - 1.0) * 100.0 if prev else 0.0
+            pnl = (price - cost) * shares
+            today_pnl = (price - prev) * shares
+            tc = p.get("tencent_code") or _tencent_code(code)
+            pos_rows.append(
+                f'<tr class="rt-ap-row rt-open-stock" data-sid="{_esc(sid)}" data-code="{_esc(code)}" data-tc="{_esc(tc)}" '
+                f'data-shares="{shares}" data-cost="{cost:.4f}" data-prev="{prev:.4f}">'
+                f'<td><div class="rt-name">{_esc(p.get("name") or code)}</div><div class="rt-sub">{_esc(code)}</div></td>'
+                f'<td class="r">{shares:,}</td><td class="r">{avail:,}</td>'
+                f'<td class="r">{_num(cost, 3)}</td>'
+                f'<td class="r" data-pf="price">{_num(price, 3)}</td>'
+                f'<td class="r {_cls(chg)}" data-pf="chg">{_pct(chg)}</td>'
+                f'<td class="r" data-pf="mv">{_num(shares * price, 2)}</td>'
+                f'<td class="r {_cls(pnl)}" data-pf="pnl">{_num(pnl, 2)}</td>'
+                f'<td class="r {_cls(today_pnl)}" data-pf="today">{_num(today_pnl, 2)}</td>'
+                "</tr>"
+            )
+        if pos_rows:
+            pos_html = (
+                '<div class="rt-table-wrap"><table class="rt-table" style="min-width:880px;">'
+                "<thead><tr><th>代码 / 名称</th><th class=\"r\">持股</th><th class=\"r\">可卖</th><th class=\"r\">成本价</th>"
+                "<th class=\"r\">现价（实时）</th><th class=\"r\">今日涨跌</th><th class=\"r\">市值</th>"
+                "<th class=\"r\">浮动盈亏</th><th class=\"r\">今日盈亏</th></tr></thead><tbody>"
+                + "".join(pos_rows)
+                + "</tbody></table></div>"
+            )
+        else:
+            pos_html = '<div class="rt-empty">该账户当前空仓，等待下一个交易日收盘信号。</div>'
+
+        order_html = (
+            '<div class="rt-table-wrap tall" style="max-height:360px;"><table class="rt-table" style="min-width:1120px;">'
+            '<thead><tr><th>日期 / 时间</th><th>方向</th><th>股票</th><th class="r">委托</th><th>状态</th>'
+            '<th class="r">成交价 × 股数</th><th class="r">成交额 / 费用</th><th class="r">现价（实时）</th>'
+            '<th class="r">今日涨跌</th><th class="wrap">说明</th></tr></thead><tbody>'
+            + _render_order_rows(orders)
+            + "</tbody></table></div>"
+            if orders
+            else '<div class="rt-empty">该账户还没有操作记录。开盘模拟成交后，每笔委托与成交都会记录在这里。</div>'
+        )
+
+        panels.append(
+            f'<div class="rt-acc-panel" data-panel-idx="{idx}" data-sid="{_esc(sid)}"{" hidden" if idx != default_idx else ""}>'
+            '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">'
+            f'<div><div class="rt-name" style="font-size:15px;">{_esc(name)}</div>'
+            f'<div class="rt-sub">{_esc(horizon or "—")} · {_esc(acc.get("tag") or sid)}</div></div>'
+            f'<div class="rt-sub" style="max-width:430px;text-align:right;">{_esc(acc.get("rule") or "")}</div></div>'
+            '<div class="rt-acc-kpis">'
+            + _acc_kpi("总权益", "equity", _money(eq, 2), f"初始 {_money(acc.get('initial'), 0)}")
+            + _acc_kpi("今日盈亏", "daypnl", _signed_money(acc.get("day_pnl")), _pct(day_ret), "dayret", _cls(acc.get("day_pnl")))
+            + _acc_kpi("累计盈亏", "totalpnl", _signed_money(eq - float(acc.get("initial") or 0)), _pct(total_ret), "totalret", _cls(eq - float(acc.get("initial") or 0)))
+            + _acc_kpi("持仓市值", "mv", _money(acc.get("market_value")), f"持仓 {len(pos)} 只")
+            + _acc_kpi("可用现金", "cash", _money(acc.get("cash")), "模拟可用资金")
+            + _acc_kpi("今日成交 / 委托", "trades", f"{n_fill} / {len(today_orders)}", f"该账户累计操作 {len(orders)} 笔")
+            + "</div>"
+            f'<h4>当前持仓（{len(pos)} 只，独立记账）<span class="rt-sub">点击任意行查看该股票实时行情</span></h4>'
+            + pos_html
+            + f'<h4>操作记录（该账户全部委托与成交，共 {len(orders)} 笔）<span class="rt-sub">卖出先于买入执行；成交价 = 今日开盘价 ± 滑点</span></h4>'
+            + order_html
+            + "</div>"
+        )
+
     return (
         '<div class="rt-filter-row">'
-        '<button type="button" class="rt-filter-btn on" data-order-filter="ALL">全部</button>'
-        '<button type="button" class="rt-filter-btn" data-order-filter="FILLED">已成交 ' + str(filled) + "</button>"
-        '<button type="button" class="rt-filter-btn" data-order-filter="SKIPPED">已跳过 ' + str(skipped) + "</button>"
+        '<button type="button" class="rt-filter-btn on" data-acc-filter="全部">全部 32 套</button>'
+        '<button type="button" class="rt-filter-btn" data-acc-filter="短期博弈">短期博弈</button>'
+        '<button type="button" class="rt-filter-btn" data-acc-filter="中期波段">中期波段</button>'
+        '<button type="button" class="rt-filter-btn" data-acc-filter="长期价值">长期价值</button>'
+        '<input class="rt-input" id="rt-acc-q" type="search" placeholder="搜索策略名称或编号…" autocomplete="off">'
         "</div>"
-        '<div class="rt-table-wrap tall"><table class="rt-table" id="rt-orders-table">'
-        "<thead><tr><th>时间</th><th>策略 / 信号日</th><th>方向</th><th>标的</th><th class=\"r\">委托</th>"
-        "<th>状态</th><th class=\"r\">成交价 × 股数</th><th class=\"r\">成交额 / 费用</th><th class=\"wrap\">说明</th></tr></thead>"
-        "<tbody>"
-        + "".join(rows)
-        + "</tbody></table></div>"
+        '<div class="rt-acc-layout">'
+        '<div class="rt-acc-side" id="rt-acc-side">' + "".join(side_buttons) + "</div>"
+        '<div class="rt-acc-main">' + "".join(panels) + "</div>"
+        "</div>"
     )
 
 
@@ -492,6 +669,26 @@ def _render_daily_history(state: Dict[str, Any]) -> str:
     )
 
 
+def _render_modal() -> str:
+    return (
+        '<div class="rt-modal" id="rt-modal" hidden>'
+        '<div class="rt-modal-mask" data-close-modal="1"></div>'
+        '<div class="rt-modal-card" role="dialog" aria-modal="true" aria-label="股票实时详情">'
+        '<button type="button" class="rt-modal-close" data-close-modal="1" aria-label="关闭">×</button>'
+        '<div class="rt-modal-head"><h3 id="rt-modal-name">—</h3><span class="rt-tag" id="rt-modal-code">—</span>'
+        '<span class="rt-sub" id="rt-modal-time"></span></div>'
+        '<div class="rt-modal-price"><span class="big" id="rt-modal-price">—</span>'
+        '<span id="rt-modal-chg" class="rt-flat" style="font-weight:800;font-size:15px;">—</span></div>'
+        '<div class="rt-modal-grid" id="rt-modal-grid"></div>'
+        '<h4>持仓该股票的模拟账户（实时估值）</h4>'
+        '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-holders"></table></div>'
+        '<h4>该股票操作记录</h4>'
+        '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-orders"></table></div>'
+        '<div class="rt-footer-note">行情来自腾讯证券实时快照，仅用于模拟盘观察，不构成投资建议。</div>'
+        "</div></div>"
+    )
+
+
 _RT_JS = r"""
 <script>
 window.RT_BOOT = __BOOT_JSON__;
@@ -501,7 +698,19 @@ window.RT_BOOT = __BOOT_JSON__;
   var chartPoints = (B.day && B.day.intraday ? B.day.intraday.slice() : []);
   var aggregate = B.aggregate || [];
   var accounts = B.accounts || {};
+  var orders = B.orders || [];
+  var REFRESH_TRADING_MS = 3000;
+  var REFRESH_IDLE_MS = 15000;
+  var refreshTimer = null;
+  var nextRefreshAt = 0;
+  var lastChartPush = 0;
+  var fetchSeq = 0;
+  var lastFetchAt = "";
+  var lastFailInfo = "";
+  var modalCode = null;
+  var modalTc = null;
 
+  function pad2(n){ return String(n).padStart ? String(n).padStart(2,"0") : (n < 10 ? "0" + n : String(n)); }
   function fa(n){
     try { return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
     catch(e){ return "--"; }
@@ -518,6 +727,10 @@ window.RT_BOOT = __BOOT_JSON__;
     return (x > 0 ? "+" : "") + x.toFixed(d === undefined ? 2 : d) + "%";
   }
   function fwan(v){ return f2(Number(v)/10000, 2) + " 万"; }
+  function signedMoney(v, d){
+    var x = Number(v); if(!isFinite(x)) return "--";
+    return (x >= 0 ? "+" : "-") + f2(Math.abs(x), d === undefined ? 2 : d);
+  }
   function clsOf(v){ var x = Number(v); return x > 0.000001 ? "rt-up" : (x < -0.000001 ? "rt-down" : "rt-flat"); }
   function setText(id, txt, klass){
     var el = document.getElementById(id); if(!el) return;
@@ -527,13 +740,42 @@ window.RT_BOOT = __BOOT_JSON__;
       el.classList.add(klass);
     }
   }
+  function setClass(el, klass){
+    if(!el || !klass) return;
+    el.classList.remove("rt-up","rt-down","rt-flat");
+    el.classList.add(klass);
+  }
+  function flashCell(el, newText, newCls){
+    if(!el) return;
+    var oldText = el.textContent;
+    if(oldText !== newText){
+      var oldNum = parseFloat(String(oldText).replace(/,/g, ""));
+      var newNum = parseFloat(String(newText).replace(/,/g, ""));
+      el.textContent = newText;
+      if(isFinite(oldNum) && isFinite(newNum) && oldNum !== newNum){
+        var dir = newNum > oldNum ? "rt-flash-up" : "rt-flash-down";
+        el.classList.remove("rt-flash-up","rt-flash-down");
+        void el.offsetWidth;
+        el.classList.add(dir);
+        window.setTimeout(function(){ try{el.classList.remove(dir);}catch(e){} }, 950);
+      }
+    }
+    setClass(el, newCls);
+  }
   function parseQt(tc){
     var raw = window["v_" + tc]; if(!raw) return null;
-    var p = String(raw).split("~"); if(p.length < 35) return null;
+    var p = String(raw).split("~"); if(p.length < 50) return null;
     var price = Number(p[3]); if(!(price > 0)) return null;
-    return {tc:tc, name:p[1]||"", price:price, prev:Number(p[4])||0, open:Number(p[5])||0,
-            high:Number(p[33])||0, low:Number(p[34])||0, pct:Number(p[32])||0,
-            time:p[30]||""};
+    return {tc:tc, name:p[1]||"", code:p[2]||"", price:price, prev:Number(p[4])||0, open:Number(p[5])||0,
+            volume:Number(p[6])||0, time:p[30]||"", change:Number(p[31])||0, pct:Number(p[32])||0,
+            high:Number(p[33])||0, low:Number(p[34])||0, amount:Number(p[37])||0, turnover:Number(p[38])||0,
+            amplitude:Number(p[43])||0, limitUp:Number(p[47])||0, limitDown:Number(p[48])||0,
+            volRatio:Number(p[49])||0, avg:Number(p[51])||0};
+  }
+  function fmtQtTime(s){
+    s = String(s || "");
+    if(s.length >= 14) return s.slice(8,10) + ":" + s.slice(10,12) + ":" + s.slice(12,14);
+    return s || "--";
   }
   function quoteFor(tc, fallbackPrice){
     var q = LIVE[tc];
@@ -542,13 +784,27 @@ window.RT_BOOT = __BOOT_JSON__;
   function loadQuotes(codes, cb){
     var batches = [];
     for(var i=0;i<codes.length;i+=50) batches.push(codes.slice(i,i+50));
-    if(!batches.length){ cb(); return; }
-    var left = batches.length;
+    if(!batches.length){ cb(0, 0); return; }
+    var left = batches.length, ok = 0, fail = 0, finished = false;
+    function doneBatch(success){
+      if(success) ok++; else fail++;
+      left--;
+      if(left === 0 && !finished){ finished = true; cb(ok, fail); }
+    }
     batches.forEach(function(batch){
       var sc = document.createElement("script");
       sc.charset = "gbk";
-      sc.src = "https://qt.gtimg.cn/q=" + batch.join(",") + "&_t=" + Date.now();
-      sc.onload = sc.onerror = function(){ try{sc.remove();}catch(e){} left--; if(left === 0) cb(); };
+      sc.async = true;
+      sc.src = "https://qt.gtimg.cn/q=" + batch.join(",") + "&_r=" + Date.now() + "_" + Math.floor(Math.random()*100000);
+      var settled = false;
+      function settle(success){
+        if(settled) return; settled = true;
+        try { sc.remove(); } catch(e){}
+        doneBatch(success);
+      }
+      sc.onload = function(){ settle(true); };
+      sc.onerror = function(){ settle(false); };
+      window.setTimeout(function(){ settle(false); }, 4500);
       document.head.appendChild(sc);
     });
   }
@@ -556,12 +812,24 @@ window.RT_BOOT = __BOOT_JSON__;
     var seen = {}, codes = [];
     function add(tc){ if(tc && !seen[tc]){ seen[tc]=1; codes.push(tc); } }
     add("sh510300");
-    (B.aggregate || []).forEach(function(r){ add(r.tencent_code); });
+    document.querySelectorAll("[data-tc]").forEach(function(el){ add(el.getAttribute("data-tc")); });
+    aggregate.forEach(function(r){ add(r.tencent_code); });
     Object.keys(accounts).forEach(function(sid){
       var a = accounts[sid] || {};
       Object.keys(a.positions || {}).forEach(function(code){ add(a.positions[code].tc); });
     });
+    if(modalTc) add(modalTc);
     return codes;
+  }
+  function isTradingNow(){
+    var d = new Date(); var day = d.getDay();
+    if(day === 0 || day === 6) return false;
+    var m = d.getHours()*60 + d.getMinutes();
+    return m >= 555 && m <= 905;
+  }
+  function todayStr(){
+    var d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth()+1) + "-" + pad2(d.getDate());
   }
   function drawChart(){
     var svg = document.getElementById("rt-chart"); if(!svg) return;
@@ -604,58 +872,193 @@ window.RT_BOOT = __BOOT_JSON__;
     if(n > 1 && pts[n-1].t) out += '<text x="'+(W-padR)+'" y="'+(H-8)+'" text-anchor="end" font-size="10.5" fill="#94a3b8">'+String(pts[n-1].t)+'</text>';
     svg.innerHTML = out;
   }
+  function updateModalContent(){
+    if(!modalCode) return;
+    var q = LIVE[modalTc] || {};
+    var px = Number(q.price) || 0;
+    var code = q.code || modalCode;
+    var name = q.name || modalCode;
+    (orders || []).some(function(o){ if(o.code === modalCode && o.name){ name = o.name; return true; } return false; });
+    if(!name || name === modalCode){
+      aggregate.some(function(r){ if(r.code === modalCode){ name = r.name; return true; } return false; });
+    }
+    var nameEl = document.getElementById("rt-modal-name"); if(nameEl) nameEl.textContent = name;
+    var codeEl = document.getElementById("rt-modal-code"); if(codeEl) codeEl.textContent = code;
+    var timeEl = document.getElementById("rt-modal-time"); if(timeEl) timeEl.textContent = q.time ? "行情时间 " + fmtQtTime(q.time) : "等待实时行情…";
+    var priceEl = document.getElementById("rt-modal-price"); if(priceEl) priceEl.textContent = px ? f2(px, 3) : "--";
+    var chgEl = document.getElementById("rt-modal-chg");
+    if(chgEl){
+      chgEl.textContent = px ? ((q.change >= 0 ? "+" : "") + f2(q.change, 3) + "（" + fpct(q.pct) + "）") : "--";
+      chgEl.className = px ? clsOf(q.change) : "rt-flat";
+    }
+    var grid = document.getElementById("rt-modal-grid");
+    if(grid){
+      function cell(k, v, cls){ return '<div class="cell"><div class="k">' + k + '</div><div class="v ' + (cls||'') + '">' + v + '</div></div>'; }
+      grid.innerHTML =
+        cell("今开", px ? f2(q.open, 3) : "--") +
+        cell("昨收", px ? f2(q.prev, 3) : "--") +
+        cell("最高", px ? f2(q.high, 3) : "--", px ? clsOf(q.high - q.prev) : "") +
+        cell("最低", px ? f2(q.low, 3) : "--", px ? clsOf(q.low - q.prev) : "") +
+        cell("涨停价", px && q.limitUp ? f2(q.limitUp, 3) : "--", "rt-up") +
+        cell("跌停价", px && q.limitDown ? f2(q.limitDown, 3) : "--", "rt-down") +
+        cell("成交量", px ? f2(q.volume / 10000, 2) + " 万手" : "--") +
+        cell("成交额", px ? f2(q.amount / 10000, 2) + " 亿元" : "--") +
+        cell("换手率", px && q.turnover ? f2(q.turnover, 2) + "%" : "--") +
+        cell("振幅", px && q.amplitude ? f2(q.amplitude, 2) + "%" : "--") +
+        cell("量比", px && q.volRatio ? f2(q.volRatio, 2) : "--") +
+        cell("均价", px && q.avg ? f2(q.avg, 3) : "--");
+    }
+    var holders = document.getElementById("rt-modal-holders");
+    if(holders){
+      var hRows = [];
+      Object.keys(accounts).forEach(function(sid){
+        var a = accounts[sid] || {};
+        var p = (a.positions || {})[modalCode];
+        if(!p) return;
+        var tc = p.tc || modalTc;
+        var lq = LIVE[tc] || {};
+        var hp = lq.price > 0 ? lq.price : Number(p.price) || 0;
+        var shares = Number(p.shares) || 0;
+        var cost = Number(p.cost_price) || 0;
+        var mv = hp * shares;
+        var pnl = (hp - cost) * shares;
+        hRows.push('<tr><td>' + a.name + '</td><td class="r">' + fa(shares) + '</td><td class="r">' + f2(cost, 3) +
+          '</td><td class="r">' + f2(hp, 3) + '</td><td class="r">' + f2(mv, 2) +
+          '</td><td class="r ' + clsOf(pnl) + '">' + signedMoney(pnl, 2) + '（' + fpct(cost ? (hp/cost-1)*100 : 0) + '）</td></tr>');
+      });
+      holders.innerHTML = hRows.length
+        ? '<thead><tr><th>账户</th><th class="r">持股</th><th class="r">成本</th><th class="r">现价</th><th class="r">市值</th><th class="r">浮动盈亏</th></tr></thead><tbody>' + hRows.join("") + '</tbody>'
+        : '<tbody><tr><td colspan="6" style="color:#64748b;">当前没有模拟账户持有该股票（可能已被调出或委托被跳过）。</td></tr></tbody>';
+    }
+    var orderTable = document.getElementById("rt-modal-orders");
+    if(orderTable && !orderTable.getAttribute("data-rendered")){
+      var oRows = (orders || []).filter(function(o){ return o.code === modalCode; }).slice(-12).reverse().map(function(o){
+        var side = o.side === "SELL" ? "卖出" : "买入";
+        var st = o.status === "FILLED" ? "已成交" : (o.status === "PENDING" ? "待执行" : "已跳过");
+        var fill = o.status === "FILLED" ? (f2(o.fill_price, 3) + " × " + fa(o.fill_shares || 0)) : "—";
+        var note = o.status === "SKIPPED" ? (o.skip_reason || "已跳过") : (o.reason || "");
+        return '<tr><td>' + (o.date || "") + " " + (o.time || "") + '</td><td>' + (o.sname || o.sid || "") +
+          '</td><td>' + side + '</td><td>' + st + '</td><td class="r">' + fill + '</td><td>' + note + '</td></tr>';
+      });
+      orderTable.innerHTML = oRows.length
+        ? '<thead><tr><th>日期 / 时间</th><th>账户</th><th>方向</th><th>状态</th><th class="r">成交</th><th>说明</th></tr></thead><tbody>' + oRows.join("") + '</tbody>'
+        : '<tbody><tr><td colspan="6" style="color:#64748b;">暂无该股票的操作记录。</td></tr></tbody>';
+      orderTable.setAttribute("data-rendered", "1");
+    }
+  }
+  function openStock(code, tc){
+    if(!code) return;
+    modalCode = String(code);
+    modalTc = tc || "";
+    if(!modalTc){
+      var el = document.querySelector('[data-code="' + modalCode + '"][data-tc]');
+      if(el) modalTc = el.getAttribute("data-tc");
+    }
+    if(!modalTc) modalTc = (/^[569]/.test(modalCode) ? "sh" : "sz") + modalCode;
+    var orderTable = document.getElementById("rt-modal-orders");
+    if(orderTable) orderTable.removeAttribute("data-rendered");
+    updateModalContent();
+    var modal = document.getElementById("rt-modal");
+    if(modal) modal.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function closeStock(){
+    modalCode = null; modalTc = null;
+    var modal = document.getElementById("rt-modal");
+    if(modal) modal.hidden = true;
+    document.body.style.overflow = "";
+  }
   function updateAll(){
     var totalCash = 0, totalMv = 0, totalEquity = 0;
     Object.keys(accounts).forEach(function(sid){
       var a = accounts[sid] || {};
+      var idx = document.querySelector('[data-acc-btn][data-sid="' + sid + '"]');
+      var idxVal = idx ? idx.getAttribute("data-acc-btn") : null;
       var cash = Number(a.cash) || 0;
       var mv = 0;
-      var pkeys = Object.keys(a.positions || {});
-      pkeys.forEach(function(code){
+      Object.keys(a.positions || {}).forEach(function(code){
         var p = a.positions[code] || {};
         var px = quoteFor(p.tc, p.price || p.cost_price);
         mv += (Number(p.shares)||0) * px;
       });
       var eq = cash + mv;
       totalCash += cash; totalMv += mv; totalEquity += eq;
-      var row = document.querySelector('#rt-acc-table tr[data-sid="' + sid + '"]');
-      if(row){
-        var ds = Number(a.day_start_equity) || Number(a.initial) || 1000000;
-        var dayRet = ds ? (eq / ds - 1) * 100 : 0;
-        var tot = Number(a.initial) ? (eq / Number(a.initial) - 1) * 100 : 0;
-        var eqEl = row.querySelector('[data-f="equity"]'); if(eqEl) eqEl.textContent = f2(eq, 2);
-        var dayEl = row.querySelector('[data-f="day"]'); if(dayEl){ dayEl.textContent = fpct(dayRet); dayEl.className = "r " + clsOf(dayRet); }
-        var totEl = row.querySelector('[data-f="total"]'); if(totEl){ totEl.textContent = fpct(tot); totEl.className = "r " + clsOf(tot); }
+      var ds = Number(a.day_start_equity) || Number(a.initial) || 1000000;
+      var dayPnl = eq - ds;
+      var dayRet = ds ? dayPnl / ds * 100 : 0;
+      var init = Number(a.initial) || 0;
+      var totalPnl = eq - init;
+      var totalRet = init ? totalPnl / init * 100 : 0;
+      var side = idxVal !== null ? document.querySelector('[data-acc-btn="' + idxVal + '"]') : null;
+      if(side){
+        flashCell(side.querySelector('[data-f="equity"]'), f2(eq, 2), null);
+        flashCell(side.querySelector('[data-f="day"]'), fpct(dayRet), clsOf(dayRet));
+        flashCell(side.querySelector('[data-f="total"]'), fpct(totalRet), clsOf(totalRet));
+        var scEl = side.querySelector('[data-f="cash"]');
+        if(scEl) scEl.textContent = "现金 " + fwan(cash);
+      }
+      var panel = idxVal !== null ? document.querySelector('[data-panel-idx="' + idxVal + '"]') : null;
+      if(panel){
+        function setAF(key, txt, cls){
+          panel.querySelectorAll('[data-af="' + key + '"]').forEach(function(el){
+            if(el.textContent !== txt) el.textContent = txt;
+            setClass(el, cls);
+          });
+        }
+        setAF("equity", f2(eq, 2), null);
+        setAF("daypnl", signedMoney(dayPnl, 2), clsOf(dayPnl));
+        setAF("dayret", fpct(dayRet), clsOf(dayRet));
+        setAF("totalpnl", signedMoney(totalPnl, 2), clsOf(totalPnl));
+        setAF("totalret", fpct(totalRet), clsOf(totalRet));
+        setAF("mv", f2(mv, 2), null);
+        setAF("cash", f2(cash, 2), null);
+        panel.querySelectorAll(".rt-ap-row").forEach(function(tr){
+          var code = tr.getAttribute("data-code");
+          var p = (a.positions || {})[code] || {};
+          var tc = tr.getAttribute("data-tc") || p.tc || "";
+          var q = LIVE[tc];
+          var px = q && q.price > 0 ? q.price : (Number(p.price || p.cost_price) || 0);
+          var prev = q && q.prev > 0 ? q.prev : (Number(p.prev_close || p.price) || px);
+          var shares = Number(p.shares) || Number(tr.getAttribute("data-shares")) || 0;
+          var cost = Number(p.cost_price) || Number(tr.getAttribute("data-cost")) || 0;
+          var chg = prev ? (px / prev - 1) * 100 : 0;
+          var pnl = (px - cost) * shares;
+          var todayPnl = (px - prev) * shares;
+          flashCell(tr.querySelector('[data-pf="price"]'), f2(px, 3), null);
+          flashCell(tr.querySelector('[data-pf="chg"]'), fpct(chg), clsOf(chg));
+          flashCell(tr.querySelector('[data-pf="mv"]'), f2(shares * px, 2), null);
+          flashCell(tr.querySelector('[data-pf="pnl"]'), f2(pnl, 2), clsOf(pnl));
+          flashCell(tr.querySelector('[data-pf="today"]'), f2(todayPnl, 2), clsOf(todayPnl));
+        });
       }
     });
+
     var start = Number((B.day && B.day.day_start_equity) || (B.totals && B.totals.day_start_equity) || B.initial) || 0;
     var dayPnl = totalEquity - start;
     var dayRet = start ? dayPnl / start * 100 : 0;
-    var totalRet = B.initial ? (totalEquity / B.initial - 1) * 100 : 0;
+    var initial = Number(B.initial) || 0;
+    var totalPnl = totalEquity - initial;
+    var totalRet = initial ? totalPnl / initial * 100 : 0;
     setText("rt-equity", f2(totalEquity, 2));
-    setText("rt-day-pnl", (dayPnl >= 0 ? "+" : "-") + f2(Math.abs(dayPnl), 2), clsOf(dayPnl));
+    setText("rt-day-pnl", signedMoney(dayPnl, 2), clsOf(dayPnl));
     setText("rt-day-pnl-sub", fpct(dayRet, 3) + " · 开盘前 " + f2(start, 0));
-    setText("rt-total-pnl", (totalEquity - Number(B.initial||0) >= 0 ? "+" : "-") + f2(Math.abs(totalEquity - Number(B.initial||0)), 2), clsOf(totalEquity - Number(B.initial||0)));
-    setText("rt-total-pnl-sub", fpct(totalRet, 3) + " · 初始 " + f2(Number(B.initial||0), 0));
+    setText("rt-total-pnl", signedMoney(totalPnl, 2), clsOf(totalPnl));
+    setText("rt-total-pnl-sub", fpct(totalRet, 3) + " · 初始 " + f2(initial, 0));
     setText("rt-mv", f2(totalMv, 2));
     setText("rt-mv-sub", f2(Object.keys(accounts).length, 0) + " 套账户 · " + f2(aggregate.length, 0) + " 个持仓标的");
     setText("rt-cash", f2(totalCash, 2));
     setText("rt-cash-sub", "现金占比 " + (totalEquity ? f2(totalCash / totalEquity * 100, 1) : "0") + "%");
-    var filledCount = 0, totalOrders = 0;
-    try {
-      var trs = document.querySelectorAll("#rt-orders-table tbody tr");
-      totalOrders = trs.length;
-      trs.forEach(function(tr){ if(tr.getAttribute("data-status") === "FILLED") filledCount++; });
-    } catch(e){}
+    var filledCount = 0, totalOrders = orders.length;
+    orders.forEach(function(o){ if(o.status === "FILLED") filledCount++; });
     setText("rt-trades", f2(filledCount, 0) + " / " + f2(totalOrders, 0));
-    setText("rt-trades-sub", "今日已成交 / 今日委托 · 15 秒实时估值");
+    setText("rt-trades-sub", "已成交 / 委托 · 每 3 秒实时估值");
 
-    (B.aggregate || []).forEach(function(row){
+    aggregate.forEach(function(row){
       var tr = document.querySelector('#rt-pos-table tr[data-code="' + row.code + '"]');
       if(!tr) return;
-      var tc = row.tencent_code || ("sh" + row.code);
+      var tc = row.tencent_code || tr.getAttribute("data-tc") || ("sh" + row.code);
       var q = LIVE[tc];
-      var px = q && q.price > 0 ? q.price : Number(row.price) || 0;
+      var px = q && q.price > 0 ? q.price : (Number(row.price) || 0);
       var prev = q && q.prev > 0 ? q.prev : (Number(row.prev_close) || px);
       var shares = Number(row.shares) || 0;
       var cost = Number(row.cost_price) || 0;
@@ -663,72 +1066,156 @@ window.RT_BOOT = __BOOT_JSON__;
       var pnl = (px - cost) * shares;
       var today = (px - prev) * shares;
       var chg = prev ? (px / prev - 1) * 100 : 0;
-      var c1 = tr.querySelector('[data-f="price"]'); if(c1) c1.textContent = f2(px, 3);
-      var c2 = tr.querySelector('[data-f="chg"]'); if(c2){ c2.textContent = fpct(chg); c2.className = "r " + clsOf(chg); }
-      var c3 = tr.querySelector('[data-f="mv"]'); if(c3) c3.textContent = f2(mv, 2);
-      var c4 = tr.querySelector('[data-f="pnl"]'); if(c4){ c4.textContent = f2(pnl, 2); c4.className = "r " + clsOf(pnl); }
-      var c5 = tr.querySelector('[data-f="today"]'); if(c5){ c5.textContent = f2(today, 2); c5.className = "r " + clsOf(today); }
+      flashCell(tr.querySelector('[data-f="price"]'), f2(px, 3), null);
+      flashCell(tr.querySelector('[data-f="chg"]'), fpct(chg), clsOf(chg));
+      flashCell(tr.querySelector('[data-f="open"]'), q && q.open > 0 ? f2(q.open, 3) : "—", null);
+      flashCell(tr.querySelector('[data-f="high"]'), q && q.high > 0 ? f2(q.high, 3) : "—", null);
+      flashCell(tr.querySelector('[data-f="low"]'), q && q.low > 0 ? f2(q.low, 3) : "—", null);
+      flashCell(tr.querySelector('[data-f="mv"]'), f2(mv, 2), null);
+      flashCell(tr.querySelector('[data-f="pnl"]'), f2(pnl, 2), clsOf(pnl));
+      flashCell(tr.querySelector('[data-f="today"]'), f2(today, 2), clsOf(today));
     });
 
-    // 基准与实时状态
+    document.querySelectorAll(".rt-op-row").forEach(function(tr){
+      var tc = tr.getAttribute("data-tc"); if(!tc) return;
+      var q = LIVE[tc];
+      var pEl = tr.querySelector('[data-of="price"]');
+      var cEl = tr.querySelector('[data-of="chg"]');
+      if(!q || !(q.price > 0)){
+        if(pEl && pEl.textContent === "—"){ pEl.textContent = "—"; }
+        if(cEl && cEl.textContent === "—"){ cEl.textContent = "—"; }
+        return;
+      }
+      flashCell(pEl, f2(q.price, 3), null);
+      flashCell(cEl, fpct(q.pct), clsOf(q.pct));
+    });
+
     var bq = LIVE["sh510300"];
     var bench = document.getElementById("rt-bench");
     if(bench && bq && bq.price > 0){
-      bench.innerHTML = "沪深300ETF " + f2(bq.price, 3) + "（" + fpct(bq.pct) + "）";
+      bench.textContent = (bq.name || "沪深300ETF") + " " + f2(bq.price, 3) + "（" + fpct(bq.pct) + "）";
       bench.className = clsOf(bq.pct);
     }
-    var st = document.getElementById("rt-live-status");
-    if(st){
-      var nq = Object.keys(LIVE).length;
-      var t = new Date().toLocaleTimeString("zh-CN", {hour12:false});
-      if(nq > 0){
-        st.innerHTML = '<span class="rt-live-dot"></span>实时行情已连接（' + nq + ' 只）· ' + t + ' · 每 15 秒刷新';
-      } else {
-        st.textContent = "实时行情未连接，显示服务端快照 " + (B.last_quote_time || "");
+
+    var now = new Date();
+    var hh = pad2(now.getHours()), mm = pad2(now.getMinutes()), ss = pad2(now.getSeconds());
+    if(B.session_date && totalEquity > 0 && todayStr() === B.session_date){
+      var hm = now.getHours() * 100 + now.getMinutes();
+      if(hm >= 930 && hm <= 1500 && !(now.getHours() === 11 && now.getMinutes() >= 31 && now.getMinutes() < 59)){
+        var shouldPush = !chartPoints.length || (Date.now() - lastChartPush >= 15000);
+        if(shouldPush){
+          chartPoints.push({t: hh+":"+mm+":"+ss, equity: totalEquity});
+          if(chartPoints.length > 1200) chartPoints.shift();
+          lastChartPush = Date.now();
+        } else if(chartPoints.length){
+          chartPoints[chartPoints.length - 1].equity = totalEquity;
+          chartPoints[chartPoints.length - 1].t = hh+":"+mm+":"+ss;
+        }
+        var hi = totalEquity, lo = totalEquity;
+        chartPoints.forEach(function(pt){ var e = Number(pt.equity)||0; if(e > hi) hi = e; if(e < lo) lo = e; });
+        setText("rt-chart-high", f2(hi, 2));
+        setText("rt-chart-low", f2(lo, 2));
+        drawChart();
       }
     }
-    var now = new Date();
-    var hh = String(now.getHours()).padStart(2,"0");
-    var mm = String(now.getMinutes()).padStart(2,"0");
-    var ss = String(now.getSeconds()).padStart(2,"0");
-    if(B.session_date && totalEquity > 0){
-      chartPoints.push({t: hh+":"+mm+":"+ss, equity: totalEquity});
-      if(chartPoints.length > 600) chartPoints.shift();
-      var hi = totalEquity, lo = totalEquity;
-      chartPoints.forEach(function(pt){ var e = Number(pt.equity)||0; if(e > hi) hi = e; if(e < lo) lo = e; });
-      setText("rt-chart-high", f2(hi, 2));
-      setText("rt-chart-low", f2(lo, 2));
-      drawChart();
+    if(modalCode) updateModalContent();
+  }
+  function updateStatus(okCount, failCount){
+    var st = document.getElementById("rt-live-status");
+    if(!st) return;
+    var nq = Object.keys(LIVE).length;
+    if(nq > 0){
+      var maxTime = "";
+      Object.keys(LIVE).forEach(function(tc){
+        var t = String(LIVE[tc].time || "");
+        if(t > maxTime) maxTime = t;
+      });
+      var cd = nextRefreshAt ? Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000)) : 0;
+      st.innerHTML = '<span class="rt-live-dot"></span>实时行情已连接（' + nq + ' 只）· 行情时间 ' + fmtQtTime(maxTime) +
+        ' · 最近抓取 ' + (lastFetchAt || "--") + ' · 每 ' + (isTradingNow() ? "3" : "15") +
+        ' 秒自动刷新（<span id="rt-countdown">' + cd + '</span> 秒后）';
+    } else {
+      st.textContent = "实时行情未连接（批次成功 " + okCount + " / 失败 " + failCount + "）· 显示服务端快照 " +
+        (B.last_quote_time || "") + " · 将自动重试";
     }
   }
+  function tickCountdown(){
+    var el = document.getElementById("rt-countdown");
+    if(!el || !nextRefreshAt) return;
+    el.textContent = Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000));
+  }
+  function scheduleNext(ms){
+    if(refreshTimer) clearTimeout(refreshTimer);
+    nextRefreshAt = Date.now() + ms;
+    refreshTimer = setTimeout(function(){
+      if(document.hidden){ scheduleNext(ms); return; }
+      refreshQuotes();
+    }, ms);
+  }
   function refreshQuotes(){
+    if(refreshTimer) clearTimeout(refreshTimer);
+    nextRefreshAt = 0;
+    var mySeq = ++fetchSeq;
     var codes = collectCodes();
     var st = document.getElementById("rt-live-status");
-    if(st && !Object.keys(LIVE).length) st.textContent = "正在拉取实时行情…";
-    loadQuotes(codes, function(){
+    if(st && !Object.keys(LIVE).length) st.textContent = "正在拉取实时行情（" + codes.length + " 只）…";
+    loadQuotes(codes, function(okCount, failCount){
+      if(mySeq !== fetchSeq) return;
       var n = 0;
       codes.forEach(function(tc){
         var q = parseQt(tc);
         if(q){ LIVE[tc] = q; n++; }
       });
+      lastFailInfo = failCount ? ("失败批次 " + failCount) : "";
       if(n === 0){
-        if(st) st.textContent = "实时行情拉取失败，显示服务端快照 " + (B.last_quote_time || "");
+        scheduleNext(isTradingNow() ? REFRESH_TRADING_MS : REFRESH_IDLE_MS);
+        updateStatus(okCount, failCount);
         return;
       }
+      var now = new Date();
+      lastFetchAt = pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());
       updateAll();
+      scheduleNext(isTradingNow() ? REFRESH_TRADING_MS : REFRESH_IDLE_MS);
+      updateStatus(okCount, failCount);
     });
   }
-  // 筛选按钮
-  document.querySelectorAll("[data-order-filter]").forEach(function(btn){
-    btn.addEventListener("click", function(){
-      document.querySelectorAll("[data-order-filter]").forEach(function(b){ b.classList.remove("on"); });
-      btn.classList.add("on");
-      var f = btn.getAttribute("data-order-filter");
-      document.querySelectorAll("#rt-orders-table tbody tr").forEach(function(tr){
-        tr.style.display = (f === "ALL" || tr.getAttribute("data-status") === f) ? "" : "none";
-      });
+
+  function selectAccount(idx){
+    document.querySelectorAll("[data-acc-btn]").forEach(function(b){
+      b.classList.toggle("on", b.getAttribute("data-acc-btn") === String(idx));
     });
+    document.querySelectorAll("[data-panel-idx]").forEach(function(p){
+      p.hidden = p.getAttribute("data-panel-idx") !== String(idx);
+    });
+  }
+  function filterAccounts(){
+    var active = document.querySelector("[data-acc-filter].on");
+    var f = active ? active.getAttribute("data-acc-filter") : "全部";
+    var qEl = document.getElementById("rt-acc-q");
+    var kw = qEl ? qEl.value.trim().toLowerCase() : "";
+    document.querySelectorAll("[data-acc-btn]").forEach(function(btn){
+      var okH = (f === "全部" || (btn.getAttribute("data-horizon") || "").indexOf(f) >= 0);
+      var okQ = !kw || (btn.getAttribute("data-name") || "").toLowerCase().indexOf(kw) >= 0 || (btn.getAttribute("data-sid") || "").toLowerCase().indexOf(kw) >= 0;
+      btn.style.display = (okH && okQ) ? "" : "none";
+    });
+  }
+
+  // 事件绑定
+  document.addEventListener("click", function(e){
+    var t = e.target;
+    if(!t || !t.closest) return;
+    var closeBtn = t.closest("[data-close-modal]");
+    if(closeBtn){ closeStock(); return; }
+    var accBtn = t.closest("[data-acc-btn]");
+    if(accBtn){ selectAccount(accBtn.getAttribute("data-acc-btn")); return; }
+    var stockEl = t.closest(".rt-open-stock");
+    if(stockEl){
+      e.preventDefault();
+      openStock(stockEl.getAttribute("data-code"), stockEl.getAttribute("data-tc"));
+      return;
+    }
   });
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape" && modalCode) closeStock(); });
   document.querySelectorAll("[data-acc-filter]").forEach(function(btn){
     btn.addEventListener("click", function(){
       document.querySelectorAll("[data-acc-filter]").forEach(function(b){ b.classList.remove("on"); });
@@ -736,17 +1223,6 @@ window.RT_BOOT = __BOOT_JSON__;
       filterAccounts();
     });
   });
-  function filterAccounts(){
-    var active = document.querySelector("[data-acc-filter].on");
-    var f = active ? active.getAttribute("data-acc-filter") : "全部";
-    var qEl = document.getElementById("rt-acc-q");
-    var kw = qEl ? qEl.value.trim().toLowerCase() : "";
-    document.querySelectorAll("#rt-acc-table tbody tr").forEach(function(tr){
-      var okH = (f === "全部" || (tr.getAttribute("data-horizon") || "").indexOf(f) >= 0);
-      var okQ = !kw || (tr.getAttribute("data-name") || "").toLowerCase().indexOf(kw) >= 0 || (tr.getAttribute("data-sid") || "").toLowerCase().indexOf(kw) >= 0;
-      tr.style.display = (okH && okQ) ? "" : "none";
-    });
-  }
   var accQ = document.getElementById("rt-acc-q");
   if(accQ) accQ.addEventListener("input", filterAccounts);
   var posQ = document.getElementById("rt-pos-q");
@@ -762,7 +1238,7 @@ window.RT_BOOT = __BOOT_JSON__;
 
   drawChart();
   refreshQuotes();
-  setInterval(function(){ if(!document.hidden) refreshQuotes(); }, 15000);
+  window.setInterval(tickCountdown, 500);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) refreshQuotes(); });
 })();
 </script>
@@ -840,8 +1316,8 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
     )
     verdict = (
         f"当前阶段：<b>{_esc(phase)}</b> · 今日已成交 <b>{n_filled}</b> 笔 / 委托 <b>{n_orders}</b> 单 · "
-        f"持仓 <b>{n_positions}</b> 个标的 · 页面每 15 秒直连实时行情更新净值、持仓与分时曲线；"
-        f"开盘成交与每日结算由「盘中模拟实盘」引擎自动完成。"
+        f"持仓 <b>{n_positions}</b> 个标的 · 交易时段每 <b>3 秒</b>直连实时行情刷新净值、持仓和分时曲线，休市自动降为 15 秒；"
+        f"点击任意股票可查看实时详情；左侧选择策略账户查看独立持仓与操作记录。"
     )
 
     body: List[str] = [
@@ -858,23 +1334,22 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<a href="validation.html" style="color:#991b1b;font-weight:800;text-decoration:underline;">查看策略验证与实盘闸门 →</a></div>',
         '<div class="rt-kpis">',
         _kpi("组合总权益", _money(equity), f"初始 {_money(initial)} · 32 套独立账户", "rt-equity", "#0f766e"),
-        _kpi("今日盈亏", ("+" if day_pnl >= 0 else "-") + _money(abs(day_pnl)), f"{_pct(day_ret, 3)} · 开盘前 {_money(day_start)}", "rt-day-pnl", "#2563eb", _cls(day_pnl)),
-        _kpi("累计盈亏", ("+" if total_pnl >= 0 else "-") + _money(abs(total_pnl)), f"{_pct(total_ret, 3)} · 初始 {_money(initial)}", "rt-total-pnl", "#7c3aed", _cls(total_pnl)),
+        _kpi("今日盈亏", _signed_money(day_pnl), f"{_pct(day_ret, 3)} · 开盘前 {_money(day_start)}", "rt-day-pnl", "#2563eb", _cls(day_pnl)),
+        _kpi("累计盈亏", _signed_money(total_pnl), f"{_pct(total_ret, 3)} · 初始 {_money(initial)}", "rt-total-pnl", "#7c3aed", _cls(total_pnl)),
         _kpi("持仓市值", _money(totals.get("market_value")), f"{n_accounts} 套账户 · {n_positions} 个持仓标的", "rt-mv", "#d97706"),
-        _kpi("可用现金", _money(totals.get("cash")), "含今日未成交委托占用前现金", "rt-cash", "#0ea5e9"),
-        _kpi("今日成交 / 委托", f"{n_filled} / {n_orders}", "今日已成交 / 今日委托 · 15 秒实时估值", "rt-trades", "#dc2626"),
+        _kpi("可用现金", _money(totals.get("cash")), "模拟账户可用资金", "rt-cash", "#0ea5e9"),
+        _kpi("已成交 / 委托", f"{n_filled} / {n_orders}", "全部操作记录累计 · 3 秒实时估值", "rt-trades", "#dc2626"),
         "</div>",
         '<div class="rt-tools">'
-        '<a href="#positions">📌 当前持仓 ↓</a>'
-        '<a href="#accounts">🧭 32 套策略账户 ↓</a>'
-        '<a href="#orders">📋 今日委托执行 ↓</a>'
+        '<a href="#positions">📌 实时持仓行情 ↓</a>'
+        '<a href="#accounts">🧭 分账户持仓与操作记录 ↓</a>'
         '<a href="#daily">🗓 每日结算记录 ↓</a>'
         '<a href="paper.html">📊 返回日频模拟盘 →</a>'
         '<a href="validation.html">🛡 策略验证与闸门 →</a>'
         "</div>",
         '<div class="rt-sec" id="intraday">',
         "<h3>今日实时净值曲线 <span class=\"rt-live-dot\"></span><span style=\"font-size:11.5px;font-weight:600;color:#64748b;\" id=\"rt-live-status\">实时行情准备中…</span></h3>",
-        '<div class="desc">服务端按 30 秒采样记录，网页加载后每 15 秒拉取腾讯实时行情重算权益并续画；开盘前权益为虚线基准，曲线不含真实资金。</div>',
+        '<div class="desc">交易时段每 3 秒直连腾讯实时行情重算 32 套账户净值并重绘；盘中每 15 秒追加一个曲线点，服务端 30 秒采样做首屏快照。休市自动降频为 15 秒。</div>',
         '<div class="chart-head rt-chart-head">'
         '<div class="rt-chart-meta">今日开盘前权益 <b id="rt-chart-open">' + _money(day_start) + '</b> · 今日高 <b id="rt-chart-high">' + _money(day_high) + '</b> · 今日低 <b id="rt-chart-low">' + _money(day_low) + '</b></div>'
         '<div><button type="button" class="rt-filter-btn" id="rt-refresh-btn">立即刷新行情</button></div>'
@@ -887,20 +1362,15 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '</div>',
         "</div>",
         '<div class="rt-sec" id="positions">',
-        "<h3>当前持仓（32 套账户合并）</h3>",
-        '<div class="desc">按各策略账户实际模拟成交汇总；买入按 A 股 T+1 当日冻结，不能当日卖出。持仓盈亏随 15 秒行情实时重算。</div>',
+        "<h3>实时持仓行情（32 套账户合并）</h3>",
+        '<div class="desc">按各策略账户实际模拟成交汇总；价格每 3 秒更新，变动时单元格会闪红/闪绿提示。点击任意一行查看该股票实时行情、全部持仓账户与操作记录。</div>',
         '<div class="rt-filter-row"><input class="rt-input" id="rt-pos-q" type="search" placeholder="筛选持仓代码 / 名称…" autocomplete="off"></div>',
         _render_positions(aggregate),
         "</div>",
         '<div class="rt-sec" id="accounts">',
-        "<h3>32 套策略账户实时权益</h3>",
-        '<div class="desc">每个策略独立用 100 万虚拟资金从 0 开始记账；今日买入的股份计入持仓但不计入可卖数量。支持按方向筛选和搜索。</div>',
-        _render_accounts(state),
-        "</div>",
-        '<div class="rt-sec" id="orders">',
-        "<h3>今日委托执行明细</h3>",
-        '<div class="desc">昨日收盘后日频模拟盘生成待执行委托；本引擎在开盘后按今日官方开盘价（加/减滑点）模拟成交，并逐笔记录成交或跳过原因。</div>',
-        _render_orders(state),
+        "<h3>分账户持仓与操作记录</h3>",
+        '<div class="desc">32 套策略各自独立账户、独立持仓、独立操作记录：左侧选择账户（可筛选方向或搜索），右侧是该账户当前持仓、实时市值盈亏和每一笔委托/成交。账户内盈亏随行情每 3 秒重算。</div>',
+        _render_account_workspace(state),
         "</div>",
         '<div class="rt-sec" id="daily">',
         "<h3>每日结算记录</h3>",
@@ -912,9 +1382,15 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<div class="desc">本页把日频模拟盘的信号执行做成可实时观察的纸面账户；所有假设公开，便于和真实成交逐项比对。</div>',
         '<div class="rt-grid2">',
         '<div class="rt-card"><h4>实时行情与更新频率</h4><ul>'
-        '<li>行情来自腾讯证券公开实时快照（<code>qt.gtimg.cn</code>），交易时段通常几秒更新一次；网页每 15 秒直连刷新，不依赖服务器推送。</li>'
+        '<li>行情来自腾讯证券公开实时快照（<code>qt.gtimg.cn</code>），交易时段通常几秒更新一次；网页交易时段每 3 秒、休市每 15 秒直连刷新，价格变动会闪烁提示，不需要刷新页面。</li>'
+        '<li>如果浏览器提示“实时行情未连接”，说明当前网络暂时无法访问腾讯行情接口；页面会保留服务端快照并自动重试，可点击“立即刷新行情”。</li>'
         '<li>本地长循环 <code>realtime_paper.py --loop</code> 默认每 5 秒轮询并每 30 秒记录一次日内采样；GitHub Actions 在每个交易日 09:35 与 15:10 自动执行开盘和收盘结算。</li>'
         '<li>只做纸面成交：不连接券商、不发送真实委托、不需要资金账户。</li>'
+        '</ul></div>',
+        '<div class="rt-card"><h4>分账户与操作记录口径</h4><ul>'
+        '<li>每套策略账户初始 100 万虚拟资金，现金、持仓、已实现盈亏独立核算，互不挪用；账户之间只在本页做汇总统计。</li>'
+        '<li>“操作记录”展示该账户的全部委托（含成交与跳过），包含时间、方向、股票、委托金额、成交价、股数、成交额、费用、跳过原因和卖出已实现盈亏。</li>'
+        '<li>股票弹窗展示实时价格、涨跌幅、今开/昨收/最高/最低、涨停/跌停、成交量/额、换手率、振幅、量比、均价，并列出持有该股票的全部模拟账户。</li>'
         '</ul></div>',
         '<div class="rt-card"><h4>模拟撮合规则</h4><ul>'
         '<li>成交基准：昨日收盘信号，今日开盘价成交（开盘成交价来自实时行情「今开」字段），与日频模拟盘一致。</li>'
@@ -928,16 +1404,12 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<li>开盘价来自实时行情今开字段，网络延迟时可能晚于 09:30 执行记录，但价格基准仍是当日开盘价；若当天停牌或行情异常则跳过并记录原因。</li>'
         '<li>实时模拟结果仅用于验证流程和积累前向数据，不构成投资建议，也不能替代真实交易前的完整风控和资金管理。</li>'
         '</ul></div>',
-        '<div class="rt-card"><h4>本地运行与数据文件</h4><ul>'
-        '<li>跑一次：<code>.\\venv\\Scripts\\python.exe realtime_paper.py --once</code>；盘中持续运行：<code>.\\venv\\Scripts\\python.exe realtime_paper.py --loop --interval 5</code>。</li>'
-        '<li>状态账本：<code>stock_research/data/realtime_paper_state.json</code>；页面：<code>docs/realtime_paper.html</code>；原始快照（本地长循环）：<code>.cache/realtime/quotes_YYYYMMDD.jsonl</code>。</li>'
-        '<li>自动任务：<code>.github/workflows/realtime-open.yml</code> 在每个交易日开盘后与收盘后自动更新状态和页面并提交上线。</li>'
-        '</ul></div>',
         "</div>",
         "</div>",
         f'<div class="rt-footer-note">AlphaScope 盘中模拟实盘 · 页面生成 {_esc(now)} · 状态文件更新 {_esc(updated_at)} · '
         '虚拟资金纸面模拟，不接券商，不构成投资建议。</div>',
         "</div>",
+        _render_modal(),
     ]
 
     html_doc = (
@@ -950,7 +1422,6 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         + _RT_JS.replace("__BOOT_JSON__", boot_json)
         + "\n</body>\n</html>"
     )
-    # 注入全站搜索浮层
     try:
         manifest_path = Path(root) / "docs" / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
