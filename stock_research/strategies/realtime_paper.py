@@ -170,6 +170,17 @@ def _parse_quote_line(line: str) -> Optional[Dict[str, Any]]:
     pct = _f(p[32]) if len(p) > 32 else 0.0
     if pct == 0.0 and prev_close > 0 and price > 0:
         pct = (price / prev_close - 1.0) * 100.0
+    bids: List[Dict[str, float]] = []
+    asks: List[Dict[str, float]] = []
+    for level in range(5):
+        bp = _f(p[9 + level * 2]) if len(p) > 9 + level * 2 else 0.0
+        bv = _f(p[10 + level * 2]) if len(p) > 10 + level * 2 else 0.0
+        ap = _f(p[19 + level * 2]) if len(p) > 19 + level * 2 else 0.0
+        av = _f(p[20 + level * 2]) if len(p) > 20 + level * 2 else 0.0
+        if bp > 0:
+            bids.append({"price": bp, "volume": bv})
+        if ap > 0:
+            asks.append({"price": ap, "volume": av})
     return {
         "tencent_code": tc,
         "code": code,
@@ -180,8 +191,17 @@ def _parse_quote_line(line: str) -> Optional[Dict[str, Any]]:
         "high": _f(p[33]) if len(p) > 33 else 0.0,
         "low": _f(p[34]) if len(p) > 34 else 0.0,
         "volume": volume,
-        "bid1": _f(p[9]) if len(p) > 9 else 0.0,
-        "ask1": _f(p[19]) if len(p) > 19 else 0.0,
+        "amount": _f(p[37]) if len(p) > 37 else 0.0,
+        "turnover": _f(p[38]) if len(p) > 38 else 0.0,
+        "amplitude": _f(p[43]) if len(p) > 43 else 0.0,
+        "vol_ratio": _f(p[49]) if len(p) > 49 else 0.0,
+        "avg": _f(p[51]) if len(p) > 51 else 0.0,
+        "bids": bids,
+        "asks": asks,
+        "bid1": bids[0]["price"] if bids else 0.0,
+        "ask1": asks[0]["price"] if asks else 0.0,
+        "outer_vol": _f(p[7]) if len(p) > 7 else 0.0,
+        "inner_vol": _f(p[8]) if len(p) > 8 else 0.0,
         "pct": pct,
         "limit_up": limit_up,
         "limit_down": limit_down,
@@ -927,6 +947,15 @@ def mark_equity(
             "low": _r(q.get("low"), 3),
             "pct": _r(q.get("pct"), 2),
             "volume": _f(q.get("volume")),
+            "amount": _f(q.get("amount")),
+            "turnover": _f(q.get("turnover")),
+            "amplitude": _f(q.get("amplitude")),
+            "vol_ratio": _f(q.get("vol_ratio")),
+            "avg": _r(q.get("avg"), 3),
+            "bids": q.get("bids") or [],
+            "asks": q.get("asks") or [],
+            "outer_vol": _f(q.get("outer_vol")),
+            "inner_vol": _f(q.get("inner_vol")),
             "limit_up": _r(q.get("limit_up"), 2),
             "limit_down": _r(q.get("limit_down"), 2),
             "quote_date": q.get("quote_date") or "",

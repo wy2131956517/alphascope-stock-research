@@ -680,11 +680,18 @@ def _render_modal() -> str:
         '<div class="rt-modal-price"><span class="big" id="rt-modal-price">—</span>'
         '<span id="rt-modal-chg" class="rt-flat" style="font-weight:800;font-size:15px;">—</span></div>'
         '<div class="rt-modal-grid" id="rt-modal-grid"></div>'
+        '<h4>五档盘口 <span class="rt-sub" id="rt-modal-book-src">腾讯公开实时快照 · 每 3 秒刷新</span></h4>'
+        '<div class="rt-book-grid">'
+        '<div><div class="rt-book-title">卖盘（卖5 → 卖1）</div><table class="rt-book-table" id="rt-modal-asks"></table></div>'
+        '<div><div class="rt-book-title">买盘（买1 → 买5）</div><table class="rt-book-table" id="rt-modal-bids"></table></div>'
+        '</div>'
+        '<h4>逐笔成交 <span class="rt-sub" id="rt-modal-ticks-time">东方财富公开分笔 · 最近 30 条</span></h4>'
+        '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-ticks"></table></div>'
         '<h4>持仓该股票的模拟账户（实时估值）</h4>'
         '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-holders"></table></div>'
         '<h4>该股票操作记录</h4>'
         '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-orders"></table></div>'
-        '<div class="rt-footer-note">行情来自腾讯证券实时快照，仅用于模拟盘观察，不构成投资建议。</div>'
+        '<div class="rt-footer-note">行情与五档盘口来自腾讯证券公开实时快照，逐笔成交来自东方财富公开分笔明细，均仅用于模拟盘观察，不构成投资建议。</div>'
         "</div></div>"
     )
 
@@ -709,6 +716,12 @@ window.RT_BOOT = __BOOT_JSON__;
   var lastFailInfo = "";
   var modalCode = null;
   var modalTc = null;
+  var tickSeq = 0;
+  var tickTc = null;
+  var tickRows = [];
+  var tickTime = "";
+  var tickErr = "";
+  var lastTickFetch = 0;
 
   function pad2(n){ return String(n).padStart ? String(n).padStart(2,"0") : (n < 10 ? "0" + n : String(n)); }
   function fa(n){
@@ -766,11 +779,101 @@ window.RT_BOOT = __BOOT_JSON__;
     var raw = window["v_" + tc]; if(!raw) return null;
     var p = String(raw).split("~"); if(p.length < 50) return null;
     var price = Number(p[3]); if(!(price > 0)) return null;
+    var bids = [], asks = [];
+    for(var i=0;i<5;i++){
+      var bp = Number(p[9 + i*2]) || 0, bv = Number(p[10 + i*2]) || 0;
+      var ap = Number(p[19 + i*2]) || 0, av = Number(p[20 + i*2]) || 0;
+      if(bp > 0) bids.push({price:bp, volume:bv});
+      if(ap > 0) asks.push({price:ap, volume:av});
+    }
     return {tc:tc, name:p[1]||"", code:p[2]||"", price:price, prev:Number(p[4])||0, open:Number(p[5])||0,
-            volume:Number(p[6])||0, time:p[30]||"", change:Number(p[31])||0, pct:Number(p[32])||0,
+            volume:Number(p[6])||0, outer:Number(p[7])||0, inner:Number(p[8])||0,
+            time:p[30]||"", change:Number(p[31])||0, pct:Number(p[32])||0,
             high:Number(p[33])||0, low:Number(p[34])||0, amount:Number(p[37])||0, turnover:Number(p[38])||0,
             amplitude:Number(p[43])||0, limitUp:Number(p[47])||0, limitDown:Number(p[48])||0,
-            volRatio:Number(p[49])||0, avg:Number(p[51])||0};
+            volRatio:Number(p[49])||0, avg:Number(p[51])||0, bids:bids, asks:asks};
+  }
+  function eastSecid(tc){
+    var s = String(tc || "").toLowerCase();
+    if(s.indexOf("sh") === 0) return "1." + s.slice(2);
+    if(s.indexOf("sz") === 0 || s.indexOf("bj") === 0) return "0." + s.slice(2);
+    return "0." + s;
+  }
+  function renderBook(q){
+    var askEl = document.getElementById("rt-modal-asks");
+    var bidEl = document.getElementById("rt-modal-bids");
+    if(!askEl || !bidEl) return;
+    function rowsHtml(rows, isAsk){
+      var arr = (rows || []).slice();
+      if(isAsk) arr.reverse();
+      if(!arr.length) return '<tbody><tr><td colspan="3" style="color:#94a3b8;">暂无盘口数据</td></tr></tbody>';
+      var html = "<tbody>";
+      arr.forEach(function(row, idx){
+        var lvl = isAsk ? (5 - idx) : (idx + 1);
+        var cls = q && q.prev ? (row.price > q.prev ? "rt-up" : (row.price < q.prev ? "rt-down" : "rt-flat")) : "";
+        html += '<tr><td>' + (isAsk ? "卖" : "买") + lvl + '</td><td class="r ' + cls + '">' + f2(row.price, 3) +
+          '</td><td class="r">' + fa(row.volume) + '</td></tr>';
+      });
+      return html + "</tbody>";
+    }
+    var head = '<thead><tr><th>档位</th><th class="r">价格</th><th class="r">数量(手)</th></tr></thead>';
+    askEl.innerHTML = head + rowsHtml(q && q.asks, true);
+    bidEl.innerHTML = head + rowsHtml(q && q.bids, false);
+  }
+  function renderTicks(){
+    var tbl = document.getElementById("rt-modal-ticks");
+    if(!tbl) return;
+    var tEl = document.getElementById("rt-modal-ticks-time");
+    if(tEl) tEl.textContent = tickErr ? tickErr : ("东方财富公开分笔 · 最近 30 条" + (tickTime ? " · 更新 " + tickTime : " · 加载中…"));
+    if(tickErr && !tickRows.length){
+      tbl.innerHTML = '<tbody><tr><td colspan="5" style="color:#94a3b8;">' + tickErr + '</td></tr></tbody>';
+      return;
+    }
+    var rows = tickRows.slice().reverse().slice(0, 30).map(function(x){
+      var sideTxt = x.side === "B" ? "买" : (x.side === "S" ? "卖" : "—");
+      var sideCls = x.side === "B" ? "rt-up" : (x.side === "S" ? "rt-down" : "rt-flat");
+      return '<tr><td>' + String(x.t || "").replace(/[<>&]/g, "") + '</td><td class="' + sideCls + '">' + sideTxt +
+        '</td><td class="r">' + f2(x.price, 3) + '</td><td class="r">' + fa(x.vol) +
+        '</td><td class="r">' + f2(x.amt / 10000, 2) + ' 万</td></tr>';
+    });
+    tbl.innerHTML = rows.length
+      ? '<thead><tr><th>时间</th><th>方向</th><th class="r">成交价</th><th class="r">成交量(手)</th><th class="r">成交额</th></tr></thead><tbody>' + rows.join("") + '</tbody>'
+      : '<tbody><tr><td colspan="5" style="color:#94a3b8;">' + (tickErr || "等待逐笔成交数据…") + '</td></tr></tbody>';
+  }
+  function fetchTicks(tc){
+    if(!tc) return;
+    var seq = ++tickSeq;
+    tickTc = tc;
+    var url = "https://push2.eastmoney.com/api/qt/stock/details/get?secid=" + encodeURIComponent(eastSecid(tc)) +
+      "&fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55&pos=-30&_=" + Date.now();
+    fetch(url, {cache:"no-store"}).then(function(r){ return r.json(); }).then(function(j){
+      if(seq !== tickSeq || modalTc !== tc) return;
+      var d = (j && j.data) || {};
+      var arr = [];
+      (d.details || []).forEach(function(line){
+        var p = String(line).split(",");
+        if(p.length < 3) return;
+        var px = Number(p[1]) || 0, vol = Number(p[2]) || 0;
+        var flag = p.length > 4 ? String(p[4]) : "";
+        arr.push({t:p[0], price:px, vol:vol, amt:px * vol * 100,
+                  side:(flag === "2" ? "B" : (flag === "1" ? "S" : "M"))});
+      });
+      tickRows = arr;
+      tickErr = "";
+      tickTime = pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes()) + ":" + pad2(new Date().getSeconds());
+      renderTicks();
+    }).catch(function(){
+      if(seq !== tickSeq || modalTc !== tc) return;
+      tickErr = "逐笔数据暂不可用（网络或接口限制）";
+      renderTicks();
+    });
+  }
+  function maybeFetchTicks(){
+    if(!modalTc) return;
+    var now = Date.now();
+    if(now - lastTickFetch < 2500) return;
+    lastTickFetch = now;
+    fetchTicks(modalTc);
   }
   function fmtQtTime(s){
     s = String(s || "");
@@ -906,8 +1009,12 @@ window.RT_BOOT = __BOOT_JSON__;
         cell("换手率", px && q.turnover ? f2(q.turnover, 2) + "%" : "--") +
         cell("振幅", px && q.amplitude ? f2(q.amplitude, 2) + "%" : "--") +
         cell("量比", px && q.volRatio ? f2(q.volRatio, 2) : "--") +
-        cell("均价", px && q.avg ? f2(q.avg, 3) : "--");
+        cell("均价", px && q.avg ? f2(q.avg, 3) : "--") +
+        cell("外盘", px && q.outer ? f2(q.outer / 10000, 2) + " 万手" : "--", "rt-up") +
+        cell("内盘", px && q.inner ? f2(q.inner / 10000, 2) + " 万手" : "--", "rt-down");
     }
+    renderBook(q);
+    renderTicks();
     var holders = document.getElementById("rt-modal-holders");
     if(holders){
       var hRows = [];
@@ -957,12 +1064,22 @@ window.RT_BOOT = __BOOT_JSON__;
     if(!modalTc) modalTc = (/^[569]/.test(modalCode) ? "sh" : "sz") + modalCode;
     var orderTable = document.getElementById("rt-modal-orders");
     if(orderTable) orderTable.removeAttribute("data-rendered");
+    tickSeq++;
+    tickRows = [];
+    tickErr = "";
+    tickTime = "";
+    lastTickFetch = 0;
     updateModalContent();
+    maybeFetchTicks();
     var modal = document.getElementById("rt-modal");
     if(modal) modal.hidden = false;
     document.body.style.overflow = "hidden";
   }
   function closeStock(){
+    tickSeq++;
+    tickRows = [];
+    tickErr = "";
+    tickTime = "";
     modalCode = null; modalTc = null;
     var modal = document.getElementById("rt-modal");
     if(modal) modal.hidden = true;
@@ -1119,6 +1236,7 @@ window.RT_BOOT = __BOOT_JSON__;
       }
     }
     if(modalCode) updateModalContent();
+    maybeFetchTicks();
   }
   function updateStatus(okCount, failCount){
     var st = document.getElementById("rt-live-status");
@@ -1268,6 +1386,13 @@ body{overflow-x:hidden}
 .rt-fold[open] > summary{border-bottom:1px dashed #e2e8f0;margin-bottom:8px;}
 .rt-fold .rt-sec{border:none!important;box-shadow:none!important;padding:0 0 10px!important;margin:0!important;background:transparent!important;}
 .rt-fold .rt-sec > h3{font-size:14px!important;}
+.rt-book-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 4px;}
+@media(max-width:560px){.rt-book-grid{grid-template-columns:1fr;}}
+.rt-book-title{font-size:11px;font-weight:700;color:#64748b;margin:0 0 4px;}
+.rt-book-table{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums;}
+.rt-book-table th{font-size:10.5px;color:#94a3b8;font-weight:600;padding:3px 6px;border-bottom:1px solid #e2e8f0;text-align:right;}
+.rt-book-table th:first-child,.rt-book-table td:first-child{text-align:left;}
+.rt-book-table td{padding:4px 6px;border-bottom:1px solid #f1f5f9;}
 """
 
 
@@ -1289,7 +1414,7 @@ def _summary(state: Dict[str, Any]) -> Dict[str, Any]:
         "trades_today": t.get("trades_today"),
         "orders_today": t.get("orders_today"),
         "forward_days": len(state.get("daily_history") or []),
-        "source": "腾讯证券实时行情快照（qt.gtimg.cn）",
+        "source": "腾讯证券实时行情/五档盘口 + 东方财富公开分笔成交",
         "note": "虚拟资金纸面模拟，不接券商，不构成投资建议",
     }
 
@@ -1406,7 +1531,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         "<h3>规则、数据与运行方式</h3>",
         '<div class="rt-grid2">',
         '<div class="rt-card"><h4>行情与刷新</h4><ul>'
-        '<li>行情来自腾讯证券公开实时快照；交易时段网页每 3 秒更新，休市自动降为 15 秒。</li>'
+        '<li>行情来自腾讯证券公开实时快照与五档盘口，逐笔成交来自东方财富公开分笔成交明细；交易时段网页每 3 秒更新，休市自动降为 15 秒。</li>'
         '<li>如果提示“实时行情未连接”，说明网络暂时访问不到行情接口；页面会保留最后快照，可点“立即刷新行情”。</li>'
         '<li>只做纸面成交：不连接券商、不发送真实委托、不需要资金账户。</li>'
         '</ul></div>',
@@ -1416,7 +1541,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<li>涨停不买、跌停不卖、停牌跳过；费用按佣金万 2.5（最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5 计算。</li>'
         '</ul></div>',
         '<div class="rt-card"><h4>为什么和真实成交会有差别</h4><ul>'
-        '<li>免费实时快照没有完整盘口和逐笔成交，这里统一按开盘价加固定滑点近似，无法验证限价单排队。</li>'
+        '<li>已接入公开五档盘口和分笔成交明细（Level-1 增强，约 3 秒刷新）；仍不含交易所 Level-2 全量逐笔委托、撤单和排队位置，因此限价单排队与秒级撮合仍只能用滑点近似。</li>'
         '<li>本页按真实成交价（不复权）展示，日频模拟盘使用前复权日线；分红送转期间两者会略有差异。</li>'
         '<li>结果仅用于验证流程和积累前向数据，不构成投资建议。</li>'
         '</ul></div>',
