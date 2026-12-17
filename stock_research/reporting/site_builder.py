@@ -1132,6 +1132,13 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         # 旧地址保留兼容，自动跳到独立新版页面
         (out_root / "build_plan.html").write_text(render_legacy_redirect("ai_plan.html"), encoding="utf-8")
         build_plan_result = {"ok": bool(plan_payload.get("plans")), "count": (plan_payload.get("meta") or {}).get("count") or 0}
+        # 历史分红再投回测：全市场前复权日线压缩包（失败不阻断建仓页）
+        try:
+            from .hist_backtest_data import write_hist_data_js
+            hist_meta = write_hist_data_js(out_root, plan_payload.get("plans") or [], cfg.root_dir)
+            print(f"[hist-backtest] {hist_meta.get('stocks')} 只 / {hist_meta.get('days')} 交易日 / 截至 {hist_meta.get('asof')}")
+        except Exception as exc:
+            print(f"[hist-backtest] 历史回测数据生成失败: {exc}")
     except Exception as exc:  # 建仓测算页失败不得阻断门户
         build_plan_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
         try:

@@ -83,8 +83,8 @@ a{color:inherit;text-decoration:none}
 .search-row{display:flex;gap:8px;align-items:stretch;}
 .search-row .btn{flex:0 0 auto;}
 .search-box{position:relative;flex:1;min-width:0;}
-#stock-search{width:100%;height:46px;border:1.5px solid #cbd5e1;border-radius:12px;padding:0 13px;font-size:16px;outline:none;background:#fff;}
-#stock-search:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
+#stock-search,#hist-stock-search{width:100%;height:46px;border:1.5px solid #cbd5e1;border-radius:12px;padding:0 13px;font-size:16px;outline:none;background:#fff;}
+#stock-search:focus,#hist-stock-search:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
 .sug{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(15,31,51,.16);z-index:40;max-height:310px;overflow:auto;display:none;}
 .sug.on{display:block;}
 .sug-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line-2);cursor:pointer;}
@@ -225,12 +225,32 @@ table.tbl tr.hit td{background:#f0fdf4;}
 .exec-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
 .badge-mini{display:inline-block;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:#dcfce7;color:#166534;margin-left:4px;}
 .err-banner{margin-top:12px;padding:12px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;}
+.mode-switch{display:inline-flex;gap:4px;margin-top:14px;padding:4px;border-radius:14px;background:#e6edf7;border:1px solid #d7e2f0;max-width:100%;}
+.mode-btn{border:none;background:transparent;border-radius:10px;padding:9px 15px;font-size:13.5px;font-weight:800;color:#54657c;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;min-height:40px;}
+.mode-btn.on{background:#fff;color:var(--navy-2);box-shadow:0 2px 7px rgba(15,31,51,.12);}
+.mode-btn .new-dot{font-size:10px;font-weight:800;background:#dcfce7;color:#166534;border-radius:999px;padding:1px 6px;line-height:1.5;}
+.hist-hero{background:radial-gradient(900px 400px at 88% -10%,rgba(251,191,36,.22),transparent 60%),linear-gradient(135deg,#132238 0%,#1b3a5c 55%,#1e4d6b 100%);}
+.hist-loading{display:flex;align-items:center;gap:12px;padding:18px 20px;}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid #dbeafe;border-top-color:var(--navy-2);animation:spin 1s linear infinite;flex:0 0 auto;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hist-presets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:11px;}
+.hist-presets .quick-label{font-size:12px;color:var(--muted);}
+.hist-form{grid-template-columns:repeat(3,minmax(0,1fr));}
+.hist-stock-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;}
+.hist-pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:#f1f5f9;color:#475569;border:1px solid var(--line);}
+.hist-pill.good{background:#f0fdf4;border-color:#bbf7d0;color:#166534;}
+.hist-pill.warn{background:#fffbeb;border-color:#fde68a;color:#92400e;}
+.hist-mini-note{font-size:12px;color:var(--muted);margin-top:7px;line-height:1.65;}
+.hist-chart-tip{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.6;}
+.hist-kpi-note{font-size:12px;color:var(--muted);margin-top:8px;}
+.hist-empty-state{padding:20px 16px;text-align:center;color:var(--muted);font-size:13.5px;}
 @media (max-width:960px){
   .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
   .kpi-grid,.scn-cards{grid-template-columns:repeat(2,minmax(0,1fr));}
   .adv-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
   .bounds-grid{grid-template-columns:1fr;}
   .ai-grid{grid-template-columns:1fr;}
+  .hist-form{grid-template-columns:repeat(3,minmax(0,1fr));}
 }
 @media (max-width:640px){
   body{font-size:14px;}
@@ -267,6 +287,10 @@ table.tbl tr.hit td{background:#f0fdf4;}
   .t-grid{grid-template-columns:1fr;}
   .two-col{grid-template-columns:1fr;}
   .adv-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .hist-form{grid-template-columns:1fr;}
+  .mode-switch{width:100%;display:flex;}
+  .mode-btn{flex:1 1 0;justify-content:center;padding:8px 9px;font-size:12.5px;}
+  .hist-loading{padding:15px 13px;}
   .steps li{font-size:12.5px;padding:9px 10px;}
   .sug-row{padding:12px 11px;}
   .chart-wrap{margin-left:-4px;margin-right:-4px;}
@@ -288,7 +312,7 @@ table.tbl tr.hit td{background:#f0fdf4;}
 }
 @media print{
   body{background:#fff;}
-  .topbar,.hero,.search-card,.params,.fold,.exec-actions,.ai-panel,.footer,.bounds,.warn-box{display:none!important;}
+  .topbar,.hero,.search-card,.params,.fold,.exec-actions,.ai-panel,.footer,.bounds,.warn-box,.mode-switch,.hist-presets{display:none!important;}
   .wrap{max-width:none;padding:0;}
   .card{box-shadow:none;border:1px solid #ddd;break-inside:avoid;margin-top:10px;padding:14px;}
   .kpi-grid{grid-template-columns:repeat(4,1fr);}
@@ -296,6 +320,8 @@ table.tbl tr.hit td{background:#f0fdf4;}
   table.tbl{min-width:0;font-size:11px;}
   .chart-wrap svg{max-height:220px;}
   #plan.hidden{display:block!important;}
+  .rl-table-wrap{display:block!important;}
+  .rl-cards{display:none!important;}
 }
 """
 
@@ -314,6 +340,11 @@ _HTML = r"""
 </header>
 
 <main class="wrap">
+  <div class="mode-switch" role="tablist" aria-label="工具切换">
+    <button type="button" class="mode-btn on" id="mode-btn-plan" data-mode="plan" role="tab" aria-selected="true">📈 建仓方案测算</button>
+    <button type="button" class="mode-btn" id="mode-btn-hist" data-mode="hist" role="tab" aria-selected="false">🕰 历史分红再投回测 <span class="new-dot">新</span></button>
+  </div>
+  <div id="mode-plan">
   <section class="hero">
     <div class="hero-top">
       <span class="hero-badge">本地代码精算</span>
@@ -542,6 +573,142 @@ _HTML = r"""
       </div>
     </div>
   </section>
+  </div>
+
+  <div id="mode-hist" class="hidden">
+    <section class="hero hist-hero">
+      <div class="hero-top">
+        <span class="hero-badge">历史真实数据</span>
+        <span class="hero-badge">分红再投 · 复利年化</span>
+        <span class="hero-badge">A 股池 598 只</span>
+      </div>
+      <h1>历史分红再投回测</h1>
+      <p class="hero-sub">假设过去某天按收盘价一次性买入，把现金分红在除息日收盘价继续买入同一只股票，算清到今天赚了多少、复利年化多少。与前瞻建仓测算分开显示，不混口径。</p>
+    </section>
+
+    <section class="card search-card">
+      <div class="sec-head" style="margin-bottom:10px;">
+        <div class="sec-num">＋</div>
+        <div><h2>选择股票</h2><p>输入名称、代码或拼音，支持常用标的快捷选择；全池 598 只都能回测</p></div>
+      </div>
+      <div class="search-row">
+        <div class="search-box">
+          <input id="hist-stock-search" type="search" inputmode="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="输入股票名称或 6 位代码，例如：光大银行 / 601818" aria-label="搜索要回测的股票">
+          <div id="hist-sug" class="sug" role="listbox"></div>
+        </div>
+        <button type="button" class="btn primary" id="hist-search-btn">搜索</button>
+      </div>
+      <div class="quick" id="hist-quick">
+        <span class="quick-label">常用：</span>
+        <button type="button" class="chip" data-hsym="601818">光大银行</button>
+        <button type="button" class="chip" data-hsym="601658">邮储银行</button>
+        <button type="button" class="chip" data-hsym="600519">贵州茅台</button>
+        <button type="button" class="chip" data-hsym="600938">中国海油</button>
+        <button type="button" class="chip" data-hsym="600036">招商银行</button>
+        <button type="button" class="chip" data-hsym="601398">工商银行</button>
+      </div>
+    </section>
+
+    <div class="card hist-empty-state" id="hist-empty">选择一只股票，输入起始日期和本金，就会按真实历史数据自动计算。</div>
+
+    <div class="card hist-loading hidden" id="hist-loading">
+      <div class="spin"></div>
+      <div><b>正在加载全市场历史行情…</b><div class="muted" id="hist-loading-msg">首次打开需下载约 4 MB 前复权日线数据，之后会直接复用。</div></div>
+    </div>
+
+    <div id="hist-result" class="hidden">
+      <section class="card" id="hist-stock-card">
+        <div class="stock-head">
+          <div class="stock-id" style="min-width:0;flex:1 1 260px;">
+            <div class="stock-name" id="hist-name">—</div>
+            <div class="stock-tags" id="hist-tags"></div>
+            <div class="hist-mini-note" id="hist-range-note"></div>
+          </div>
+          <div class="stock-price-wrap">
+            <div class="stock-price" id="hist-last-price">—</div>
+            <div class="stock-meta" id="hist-last-date"></div>
+          </div>
+        </div>
+        <div class="action-band" id="hist-band"></div>
+
+        <div class="params">
+          <div class="params-head">
+            <b>回测条件</b><span>改日期或本金立即重算；按起始日、结束日收盘价成交</span>
+          </div>
+          <div class="form-grid hist-form">
+            <div class="field"><label for="h-start">起始日期（收盘价买入）</label><input id="h-start" type="date"></div>
+            <div class="field"><label for="h-end">结束日期（收盘价卖出）</label><input id="h-end" type="date"></div>
+            <div class="field"><label for="h-capital">初始本金（万元）</label><input id="h-capital" type="number" inputmode="decimal" min="1" step="10" value="365"></div>
+          </div>
+          <div class="hist-presets" id="hist-presets">
+            <span class="quick-label">快捷案例：</span>
+            <button type="button" class="chip" data-hpreset="gd2020">光大 · 2020年初 · 365万</button>
+            <button type="button" class="chip" data-hpreset="gd2020mid">光大 · 2020年中 · 365万</button>
+            <button type="button" class="chip" data-hpreset="yc2020">邮储 · 2020年初 · 365万</button>
+            <button type="button" class="chip" data-hpreset="mt2020">茅台 · 2020年初 · 365万</button>
+          </div>
+          <div class="hist-mini-note" id="hist-clamp-note"></div>
+        </div>
+
+        <div class="kpi-grid" id="hist-kpis"></div>
+        <div class="callout" id="hist-summary"></div>
+        <div class="callout warn hidden" id="hist-warn"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">1</div>
+          <div><h2>资产走势</h2><p>按月末采样展示从起点到终点的资产变化；虚线为本金</p></div>
+        </div>
+        <div class="chart-wrap" id="hist-chart"></div>
+        <div class="legend">
+          <span><i style="background:#2563eb"></i>期末总资产（万元）</span>
+          <span><i style="background:#94a3b8"></i>初始本金</span>
+        </div>
+        <div class="hist-chart-tip" id="hist-chart-tip"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">2</div>
+          <div><h2>逐年资产明细</h2><p>按自然年最后一个交易日结算；复利年化按截至该日的实际天数计算</p></div>
+        </div>
+        <div class="scroll-hint">左右滑动查看完整表格</div>
+        <div class="tbl-wrap" id="hist-year-table"></div>
+        <div class="tbl-note" id="hist-year-note"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">3</div>
+          <div><h2>复利年化 vs 单利年化</h2><p>标准年化用复利；单利只作对照，不能把单利当年化收益</p></div>
+        </div>
+        <div class="two-col">
+          <div class="sub-card" id="hist-compound-card"></div>
+          <div class="sub-card" id="hist-simple-card"></div>
+        </div>
+        <div class="callout" id="hist-compare-note"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">4</div>
+          <div><h2>期间分红与口径</h2><p>前复权收益已包含现金分红再投；下面列出期间现金分红事件供核对</p></div>
+        </div>
+        <details class="fold" id="hist-div-fold">
+          <summary id="hist-div-summary">查看期间现金分红明细</summary>
+          <div class="fold-body">
+            <div class="tbl-wrap" id="hist-div-table"></div>
+            <div class="tbl-note">分红事件来自东方财富历史分红表，仅展示除息日在回测区间内且每股现金分红大于 0 的记录；“名义每股合计”未考虑再投后股数增加，仅用于核对。</div>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>计算口径与假设（点开核对）</summary>
+          <div class="fold-body" id="hist-assumptions"></div>
+        </details>
+      </section>
+    </div>
+  </div>
 
   <div class="footer" id="foot"></div>
 </main>

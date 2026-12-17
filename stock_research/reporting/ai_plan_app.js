@@ -47,6 +47,20 @@
   var composing = false;
   var searchTimer = null;
   var renderTimer = null;
+  var histComposing = false;
+  var histSearchTimer = null;
+  var histRenderTimer = null;
+  var HIST = {
+    loaded: false, loading: false, data: null, dv: null, dateIdx: null,
+    queue: [], sym: '', start: '', end: '', capital: 365, mode: 'plan',
+    footPlan: '', urlApplied: false
+  };
+  var HIST_PRESETS = {
+    gd2020: { sym: '601818', start: '2020-01-02', capital: 365 },
+    gd2020mid: { sym: '601818', start: '2020-06-23', capital: 365 },
+    yc2020: { sym: '601658', start: '2020-01-02', capital: 365 },
+    mt2020: { sym: '600519', start: '2020-01-02', capital: 365 }
+  };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -1084,9 +1098,11 @@
     renderSteps(p, st, L, tp, sims, reachYears);
     renderRules(p, st, L);
     renderAssumptions();
-    $('foot').innerHTML = '数据快照：' + esc(UPDATED_AT || '—') + ' · 覆盖 ' + (META.count || PLANS.length) + ' 只 A 股（本地完整测算池）· '
+    var footPlan = '数据快照：' + esc(UPDATED_AT || '—') + ' · 覆盖 ' + (META.count || PLANS.length) + ' 只 A 股（本地完整测算池）· '
       + esc(META.data_note || '行情/研报/分红来自公开数据') + '<br>计算全部由本页代码完成；不自动交易、不预测股价、不构成投资建议。'
       + '首页与旧版入口保持可访问：<a href="index.html" style="text-decoration:underline;">返回首页</a>';
+    HIST.footPlan = footPlan;
+    if (HIST.mode !== 'hist') $('foot').innerHTML = footPlan;
   }
 
   function scheduleRender() {
@@ -1251,6 +1267,556 @@
     });
   }
 
+  // ==================== 历史分红再投回测 ====================
+  function histIntToDate(v) {
+    var s = String(v == null ? '' : v);
+    if (s.length !== 8) return s;
+    return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8);
+  }
+  function histDateToInt(s) {
+    var t = String(s == null ? '' : s).replace(/[^\d]/g, '');
+    return t.length === 8 ? parseInt(t, 10) : 0;
+  }
+  function histDays(a, b) {
+    var sa = String(a), sb = String(b);
+    if (sa.length !== 8 || sb.length !== 8) return 0;
+    var da = Date.UTC(Number(sa.slice(0, 4)), Number(sa.slice(4, 6)) - 1, Number(sa.slice(6, 8)));
+    var db = Date.UTC(Number(sb.slice(0, 4)), Number(sb.slice(4, 6)) - 1, Number(sb.slice(6, 8)));
+    return Math.round((db - da) / 86400000);
+  }
+  function histSetLoading(on, msg) {
+    var el = $('hist-loading'), emp = $('hist-empty'), res = $('hist-result');
+    if (!el) return;
+    el.classList.toggle('hidden', !on);
+    if (msg) $('hist-loading-msg').textContent = msg;
+    if (on) {
+      if (emp) emp.classList.add('hidden');
+      if (res) res.classList.add('hidden');
+    }
+  }
+  function histShowEmpty(msg) {
+    var emp = $('hist-empty'), res = $('hist-result');
+    if (emp) { emp.textContent = msg || '选择一只股票，输入起始日期和本金，就会按真实历史数据自动计算。'; emp.classList.remove('hidden'); }
+    if (res) res.classList.add('hidden');
+  }
+  function histDecodePayload() {
+    var d = window.__HIST_BACKTEST;
+    if (!d || !d.buf || !d.stocks || !d.dates) return false;
+    try {
+      var bin = atob(d.buf);
+      var len = bin.length;
+      var buf = new ArrayBuffer(len);
+      var bytes = new Uint8Array(buf);
+      for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      HIST.data = d;
+      HIST.dv = new DataView(buf);
+      HIST.dateIdx = {};
+      for (var j = 0; j < d.dates.length; j++) HIST.dateIdx[d.dates[j]] = j;
+      HIST.loaded = true;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function histEnsureData(cb) {
+    if (HIST.loaded) { if (cb) cb(); return; }
+    if (cb) HIST.queue.push(cb);
+    if (HIST.loading) return;
+    HIST.loading = true;
+    histSetLoading(true, '正在加载全市场历史行情（约 4 MB），首次需要几秒…');
+    var s = document.createElement('script');
+    s.src = 'assets/hist_backtest_data.js';
+    s.async = true;
+    s.onload = function () {
+      HIST.loading = false;
+      if (!histDecodePayload()) {
+        histSetLoading(false);
+        histShowEmpty('历史行情文件格式异常，请刷新重试。');
+        HIST.queue = [];
+        return;
+      }
+      histSetLoading(false);
+      var q = HIST.queue || [];
+      HIST.queue = [];
+      for (var i = 0; i < q.length; i++) {
+        try { q[i](); } catch (e) {}
+      }
+      if (HIST.mode === 'hist' && !HIST.sym) histInitDefault();
+    };
+    s.onerror = function () {
+      HIST.loading = false;
+      histSetLoading(false);
+      histShowEmpty('加载历史行情失败：请检查网络后刷新重试。');
+      HIST.queue = [];
+    };
+    document.head.appendChild(s);
+  }
+  function histStock(sym) {
+    return (HIST.data && HIST.data.stocks) ? HIST.data.stocks[sym] : null;
+  }
+  function histLastIdxSt(st) {
+    return HIST.dateIdx[st.l];
+  }
+  function histQ(st, idx) {
+    if (!HIST.dv) return 0;
+    var fi = Number(st.f), li = histLastIdxSt(st);
+    if (idx < fi || idx > li) return 0;
+    return HIST.dv.getUint16((Number(st.o) + idx - fi) * 2, true);
+  }
+  function histPrice(st, idx) {
+    var q = histQ(st, idx);
+    if (!q) return 0;
+    return Number(st.lo) + q * (Number(st.hi) - Number(st.lo)) / 65535;
+  }
+  function histLowerIdx(v) {
+    var dates = HIST.data.dates, lo = 0, hi = dates.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (dates[mid] < v) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
+  function histUpperIdx(v) {
+    var dates = HIST.data.dates, lo = 0, hi = dates.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (dates[mid] <= v) lo = mid + 1; else hi = mid;
+    }
+    return lo - 1;
+  }
+  function histFindForward(st, fromIdx) {
+    var i0 = Math.max(Number(st.f), fromIdx), li = histLastIdxSt(st);
+    for (var i = i0; i <= li; i++) if (histQ(st, i) > 0) return i;
+    return -1;
+  }
+  function histFindBackward(st, toIdx) {
+    var i0 = Math.min(histLastIdxSt(st), toIdx), fi = Number(st.f);
+    for (var i = i0; i >= fi; i--) if (histQ(st, i) > 0) return i;
+    return -1;
+  }
+
+  function histCompute(sym, startStr, endStr, capitalWan) {
+    if (!HIST.loaded) return { error: '历史行情尚未加载' };
+    var st = histStock(sym);
+    if (!st) return { error: '这只股票暂无历史行情数据' };
+    var dates = HIST.data.dates;
+    var capital = Math.max(1, num(capitalWan, 365));
+    var sReq = histDateToInt(startStr) || Number(st.d);
+    var eReq = histDateToInt(endStr) || Number(st.l);
+    var notes = [];
+    if (sReq < Number(st.d)) {
+      sReq = Number(st.d);
+      notes.push('起始日期早于该股可用行情，已顺延至首个交易日 ' + histIntToDate(st.d));
+    }
+    if (sReq > Number(st.l)) sReq = Number(st.l);
+    if (eReq > Number(st.l)) {
+      eReq = Number(st.l);
+      notes.push('结束日期晚于最新行情，已截到 ' + histIntToDate(st.l));
+    }
+    if (eReq < Number(st.d)) eReq = Number(st.d);
+    if (eReq < sReq) {
+      eReq = sReq;
+      notes.push('结束日期早于起始日期，已按同一天处理');
+    }
+    var sIdx = histFindForward(st, histLowerIdx(sReq));
+    var eIdx = histFindBackward(st, histUpperIdx(eReq));
+    if (sIdx < 0 || eIdx < 0 || eIdx < sIdx) {
+      return { error: '所选区间内没有可用的交易日行情，请调整日期。' };
+    }
+    var startDate = dates[sIdx], endDate = dates[eIdx];
+    if (startDate !== sReq && notes.join('').indexOf('起始日期') < 0) {
+      notes.push('起始日 ' + histIntToDate(sReq) + ' 不是交易日，已取之后首个交易日 ' + histIntToDate(startDate));
+    }
+    if (endDate !== eReq && notes.join('').indexOf('结束日期') < 0) {
+      notes.push('结束日 ' + histIntToDate(eReq) + ' 不是交易日，已取之前最后一个交易日 ' + histIntToDate(endDate));
+    }
+    var p0 = histPrice(st, sIdx), p1 = histPrice(st, eIdx);
+    if (!(p0 > 0) || !(p1 > 0)) return { error: '区间起止价格缺失' };
+    var ratio = p1 / p0;
+    var days = histDays(startDate, endDate);
+    var years = days > 0 ? days / 365.25 : 0;
+    var totalPct = (ratio - 1) * 100;
+    var cagr = days > 0 ? (Math.pow(ratio, 365.25 / days) - 1) * 100 : 0;
+    var simple = days > 0 ? totalPct / (days / 365.25) : 0;
+    var endValue = capital * 10000 * ratio;
+    var profit = endValue - capital * 10000;
+
+    // 最大回撤（按前复权日线）
+    var peak = p0, mdd = 0;
+    for (var i = sIdx; i <= eIdx; i++) {
+      var px = histPrice(st, i);
+      if (!(px > 0)) continue;
+      if (px > peak) peak = px;
+      var dd = px / peak - 1;
+      if (dd < mdd) mdd = dd;
+    }
+
+    // 月末资产采样（图表用）
+    var points = [{ d: startDate, vWan: capital }];
+    if (eIdx > sIdx) {
+      var lastMonth = 0, lastI = -1;
+      for (var j = sIdx + 1; j <= eIdx; j++) {
+        var qj = histQ(st, j);
+        if (!qj) continue;
+        var ym = Math.floor(dates[j] / 100);
+        if (lastI >= 0 && ym !== lastMonth) {
+          points.push({ d: dates[lastI], vWan: capital * histPrice(st, lastI) / p0 });
+        }
+        lastMonth = ym;
+        lastI = j;
+      }
+      if (lastI >= 0 && lastI !== sIdx) {
+        points.push({ d: dates[lastI], vWan: capital * histPrice(st, lastI) / p0 });
+      }
+    }
+    if (points.length === 1 || points[points.length - 1].d !== endDate) {
+      points.push({ d: endDate, vWan: capital * ratio });
+    }
+
+    // 自然年逐年表
+    var yearRows = [];
+    yearRows.push({
+      label: histIntToDate(startDate),
+      date: startDate, valWan: capital, yearProfit: null,
+      cumProfit: 0, cumPct: 0, cagr: null
+    });
+    var startYear = Math.floor(startDate / 10000);
+    var endYear = Math.floor(endDate / 10000);
+    var prevVal = capital;
+    var lastRowDate = startDate;
+    for (var y = startYear; y <= endYear; y++) {
+      var yEnd = Math.min(y * 10000 + 1231, endDate);
+      var yi = histFindBackward(st, Math.min(histUpperIdx(yEnd), eIdx));
+      if (yi < sIdx) continue;
+      var yd = dates[yi];
+      if (yd === startDate) continue;
+      var rateY = histPrice(st, yi) / p0;
+      var valY = capital * rateY;
+      var daysY = histDays(startDate, yd);
+      var cagrY = (daysY > 0 && rateY > 0) ? (Math.pow(rateY, 365.25 / daysY) - 1) * 100 : 0;
+      var isFinal = yi === eIdx;
+      var yearLastIdx = histFindBackward(st, histUpperIdx(y * 10000 + 1231));
+      var labelY = String(y) + ' 年末';
+      if (yi === eIdx && yearLastIdx >= 0 && yi < yearLastIdx) {
+        labelY = String(y) + ' 至 ' + histIntToDate(yd).slice(5);
+      }
+      yearRows.push({
+        label: labelY,
+        date: yd, valWan: valY, yearProfit: valY - prevVal,
+        cumProfit: valY - capital, cumPct: (rateY - 1) * 100, cagr: cagrY, isFinal: isFinal
+      });
+      prevVal = valY;
+      lastRowDate = yd;
+      if (isFinal) break;
+    }
+    if (endDate !== startDate && lastRowDate !== endDate) {
+      var valE = capital * ratio;
+      var daysE = histDays(startDate, endDate);
+      yearRows.push({
+        label: '至 ' + histIntToDate(endDate),
+        date: endDate, valWan: valE, yearProfit: valE - prevVal,
+        cumProfit: valE - capital, cumPct: totalPct,
+        cagr: daysE > 0 ? (Math.pow(ratio, 365.25 / daysE) - 1) * 100 : 0,
+        isFinal: true
+      });
+    }
+
+    // 期间现金分红事件（除息日在 (start, end]）
+    var divs = [];
+    var divSum = 0;
+    (st.divs || []).forEach(function (it) {
+      if (!it || it.length < 2) return;
+      var ex = Number(it[0]), dps = Number(it[1]);
+      if (ex > startDate && ex <= endDate && dps > 0) {
+        divs.push({ ex: ex, dps: dps });
+        divSum += dps;
+      }
+    });
+
+    if (years < 1) {
+      notes.push('持有不满 1 年，年化数字仅按区间折算，参考意义有限；未扣红利税（默认持有满 1 年免税口径）。');
+    }
+
+    var p = BY[sym];
+    return {
+      sym: sym, name: st.n || (p ? p.n : sym), st: st,
+      startDate: startDate, endDate: endDate, days: days, years: years,
+      startPrice: p0, endPrice: p1, ratio: ratio,
+      totalPct: totalPct, cagr: cagr, simple: simple,
+      capitalWan: capital, endValue: endValue, profit: profit,
+      mdd: mdd, points: points, yearRows: yearRows,
+      divs: divs, divSum: divSum, notes: notes,
+      latestPrice: p ? num(p.price, 0) : histPrice(st, histLastIdxSt(st))
+    };
+  }
+
+  function histChart(r) {
+    var pts = r.points || [];
+    if (!pts.length) return '';
+    var narrow = (typeof window !== 'undefined' && (window.innerWidth || 900) <= 640);
+    var W = narrow ? 430 : 760, H = narrow ? 245 : 280;
+    var pl = narrow ? 44 : 58, pr = narrow ? 12 : 18, pt = 20, pb = narrow ? 28 : 34;
+    var fs = narrow ? 11.5 : 10.5;
+    var vals = pts.map(function (x) { return x.vWan; });
+    vals.push(r.capitalWan);
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (!(hi > lo)) { hi = lo * 1.05 + 1; lo = lo * 0.95; }
+    var pad = (hi - lo) * 0.08;
+    lo = Math.max(0, lo - pad); hi = hi + pad;
+    function X(i) { return pl + (W - pl - pr) * (pts.length <= 1 ? 0 : i / (pts.length - 1)); }
+    function Y(v) { return pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo)); }
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="历史资产走势">';
+    for (var g = 0; g <= 4; g++) {
+      var gy = lo + (hi - lo) * g / 4;
+      var yy = Y(gy);
+      svg += '<line x1="' + pl + '" y1="' + yy.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + yy.toFixed(1) + '" stroke="#e2e8f0" stroke-width="1"/>';
+      svg += '<text x="' + (pl - 6) + '" y="' + (yy + 4).toFixed(1) + '" text-anchor="end" font-size="' + fs + '" fill="#64748b">' + (Math.abs(gy) >= 1000 ? f0(gy) : f1(gy)) + '</text>';
+    }
+    var capY = Y(r.capitalWan).toFixed(1);
+    svg += '<line x1="' + pl + '" y1="' + capY + '" x2="' + (W - pr) + '" y2="' + capY + '" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>';
+    svg += '<text x="' + (W - pr - 2) + '" y="' + (Number(capY) - 6) + '" text-anchor="end" font-size="' + fs + '" fill="#64748b">本金 ' + f1(r.capitalWan) + ' 万</text>';
+    var line = '';
+    for (var i = 0; i < pts.length; i++) line += (i ? ' L' : 'M') + X(i).toFixed(1) + ',' + Y(pts[i].vWan).toFixed(1);
+    var area = line + ' L' + X(pts.length - 1).toFixed(1) + ',' + Y(lo).toFixed(1) + ' L' + X(0).toFixed(1) + ',' + Y(lo).toFixed(1) + ' Z';
+    svg += '<path d="' + area + '" fill="#2563eb" opacity="0.07"/>';
+    svg += '<path d="' + line + '" fill="none" stroke="#2563eb" stroke-width="' + (narrow ? 2.2 : 2.6) + '" stroke-linejoin="round" stroke-linecap="round"/>';
+    var lx = X(pts.length - 1).toFixed(1), ly = Y(pts[pts.length - 1].vWan).toFixed(1);
+    svg += '<circle cx="' + lx + '" cy="' + ly + '" r="' + (narrow ? 3.5 : 4) + '" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
+    svg += '<text x="' + (X(pts.length - 1) - 6).toFixed(1) + '" y="' + (Y(pts[pts.length - 1].vWan) - 7).toFixed(1) + '" text-anchor="end" font-size="' + (narrow ? 12.5 : 12) + '" font-weight="800" fill="#1d4ed8">' + f1(pts[pts.length - 1].vWan) + ' 万</text>';
+    var tickCount = Math.min(5, pts.length);
+    for (var t = 0; t < tickCount; t++) {
+      var ti = tickCount === 1 ? 0 : Math.round(t * (pts.length - 1) / (tickCount - 1));
+      var td = histIntToDate(pts[ti].d);
+      var lab = r.years >= 1.5 ? td.slice(0, 4) : td.slice(2, 10);
+      var anchor = t === 0 ? 'start' : (t === tickCount - 1 ? 'end' : 'middle');
+      svg += '<text x="' + X(ti).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + anchor + '" font-size="' + fs + '" fill="#64748b">' + esc(lab) + '</text>';
+    }
+    svg += '</svg>';
+    return svg;
+  }
+
+  function histRenderAll() {
+    if (!HIST.loaded || !HIST.sym) return;
+    histReadInputs();
+    var r = histCompute(HIST.sym, HIST.start, HIST.end, HIST.capital);
+    if (r.error) { histShowEmpty(r.error); return; }
+    $('hist-empty').classList.add('hidden');
+    $('hist-result').classList.remove('hidden');
+    var st = r.st, meta = HIST.data.meta || {};
+    var firstD = histIntToDate(st.d), lastD = histIntToDate(st.l);
+    $('hist-name').innerHTML = esc(r.name) + '<span class="code">' + esc(r.sym) + '</span>';
+    $('hist-tags').innerHTML = '<span class="tag blue">A 股</span><span class="tag">前复权</span><span class="tag">除息日收盘再投</span><span class="tag">复利年化</span>';
+    $('hist-range-note').innerHTML = '可用数据：' + esc(firstD) + ' 至 ' + esc(lastD) + '（前复权日线）· 回测区间：' + esc(histIntToDate(r.startDate)) + ' 至 ' + esc(histIntToDate(r.endDate)) + ' · 起点复权价 ' + f2(r.startPrice) + ' 元（已按历年分红调整，不是当年实际成交价）→ 终点复权价 ' + f2(r.endPrice) + ' 元';
+    var latestPrice = num(r.latestPrice, 0);
+    $('hist-last-price').innerHTML = f2(latestPrice) + '<small>元</small>';
+    $('hist-last-date').textContent = '最新收盘 · ' + histIntToDate(meta.asof || st.l) + '（数据截止）';
+    $('hist-band').className = 'action-band ' + (r.profit >= 0 ? 'go' : 'wait');
+    $('hist-band').innerHTML = '从 <b>' + esc(histIntToDate(r.startDate)) + '</b> 收盘一次性投入 <b>' + f1(r.capitalWan) + ' 万元</b>，分红再投，到 <b>' + esc(histIntToDate(r.endDate)) + '</b> 变为 <b>' + f1(r.endValue / 10000) + ' 万元</b>；'
+      + (r.profit >= 0 ? '赚了 ' : '亏了 ') + '<b>' + f1(Math.abs(r.profit) / 10000) + ' 万元</b>，总收益率 <b>' + pct(r.totalPct, 2, true) + '</b>，复利年化 <b>' + pct(r.cagr, 2, true) + '</b>，单利对照 ' + pct(r.simple, 2, true) + '。';
+
+    var kpiItems = [
+      { k: '期末总资产', v: f1(r.endValue / 10000) + '<small>万元</small>', n: '初始本金 ' + f1(r.capitalWan) + ' 万元', c: '#2563eb' },
+      { k: '累计收益', v: (r.profit >= 0 ? '+' : '−') + f1(Math.abs(r.profit) / 10000) + '<small>万元</small>', n: '总收益率 ' + pct(r.totalPct, 2, true), c: r.profit >= 0 ? '#dc2626' : '#15803d' },
+      { k: '复利年化（标准）', v: pct(r.cagr, 2, true), n: '单利对照 ' + pct(r.simple, 2, true) + '（仅参考）', c: '#0f766e' },
+      { k: '最大回撤', v: (r.mdd * 100).toFixed(1) + '%', n: '持有 ' + f1(r.years) + ' 年' + (r.divs.length ? ' · 分红 ' + r.divs.length + ' 次' : ''), c: '#b45309' }
+    ];
+    $('hist-kpis').innerHTML = kpiItems.map(function (it) {
+      return '<div class="kpi" style="--kc:' + it.c + '"><div class="k">' + esc(it.k) + '</div><div class="v">' + it.v + '</div><div class="n">' + esc(it.n) + '</div></div>';
+    }).join('');
+
+    $('hist-summary').innerHTML = '<b>怎么理解：</b>把 <b>' + f1(r.capitalWan) + ' 万元</b>放在 ' + esc(r.name) + ' 上，从 ' + esc(histIntToDate(r.startDate)) + ' 拿到 ' + esc(histIntToDate(r.endDate)) + '，期间现金分红全部在除息日收盘价继续买入，复利年化是 <b>' + pct(r.cagr, 2, true) + '</b>。前复权价格已经包含现金分红再投，所以不需要再手动把分红加一遍。';
+    var warns = (r.notes || []).slice();
+    if (warns.length) {
+      $('hist-warn').innerHTML = warns.map(function (w) { return '⚠ ' + esc(w); }).join('<br>');
+      $('hist-warn').classList.remove('hidden');
+    } else {
+      $('hist-warn').classList.add('hidden');
+      $('hist-warn').innerHTML = '';
+    }
+
+    $('hist-chart').innerHTML = histChart(r);
+    $('hist-chart-tip').textContent = '月末采样 ' + r.points.length + ' 个点；数据截至 ' + histIntToDate(meta.asof || st.l) + '。前复权口径，未计佣金、印花税和红利税；历史回测不代表未来收益。';
+
+    var yhtml = '<table class="tbl"><thead><tr><th>日期</th><th class="r">期末资产（万元）</th><th class="r">当年收益（万元）</th><th class="r">累计收益（万元）</th><th class="r">累计收益率</th><th class="r">复利年化</th></tr></thead><tbody>';
+    (r.yearRows || []).forEach(function (row) {
+      var cls = row.isFinal ? ' class="hl"' : '';
+      yhtml += '<tr' + cls + '><td>' + esc(row.label) + '</td>'
+        + '<td class="r">' + f1(row.valWan) + '</td>'
+        + '<td class="r">' + (row.yearProfit == null ? '—' : ((row.yearProfit >= 0 ? '+' : '−') + f1(Math.abs(row.yearProfit)))) + '</td>'
+        + '<td class="r">' + ((row.cumProfit >= 0 ? '+' : '−') + f1(Math.abs(row.cumProfit))) + '</td>'
+        + '<td class="r">' + pct(row.cumPct, 2, true) + '</td>'
+        + '<td class="r">' + (row.cagr == null ? '—' : pct(row.cagr, 2, true)) + '</td></tr>';
+    });
+    yhtml += '</tbody></table>';
+    $('hist-year-table').innerHTML = yhtml;
+    $('hist-year-note').textContent = '首尾年度可能是不完整年度；年数按自然日÷365.25 计算；表内资产按前复权价格换算，已包含分红再投。';
+
+    $('hist-compound-card').innerHTML = '<h3>复利年化（标准口径）</h3><div style="font-size:28px;font-weight:900;color:#0f766e;line-height:1.3;">' + pct(r.cagr, 2, true) + '</div><p>公式：（期末 ÷ 期初）<sup>365.25 ÷ 持有天数</sup> − 1。每一年的收益滚入下一年，这是通常所说的“年化收益率”。</p>';
+    $('hist-simple-card').innerHTML = '<h3>单利年化（只作对照）</h3><div style="font-size:28px;font-weight:900;color:#64748b;line-height:1.3;">' + pct(r.simple, 2, true) + '</div><p>公式：总收益率 ÷ 持有年数。不把中间收益滚入，数值通常会偏高，不能把它当成标准年化。</p>';
+    $('hist-compare-note').innerHTML = '<b>对照：</b>本区间总收益率 <b>' + pct(r.totalPct, 2, true) + '</b>，持有 <b>' + f1(r.years) + ' 年</b>。按复利年化是 <b>' + pct(r.cagr, 2, true) + '</b>，按单利是 ' + pct(r.simple, 2, true) + '，两者相差约 ' + Math.abs(r.simple - r.cagr).toFixed(2) + ' 个百分点。判断收益是否达标，应统一用复利年化。';
+
+    var dsum = $('hist-div-summary');
+    if (r.divs.length) {
+      dsum.textContent = '查看期间现金分红明细（共 ' + r.divs.length + ' 次，名义每股合计 ' + r.divSum.toFixed(3) + ' 元）';
+      var dh = '<table class="tbl"><thead><tr><th>序号</th><th>除息日</th><th class="r">每股现金分红（元）</th><th>说明</th></tr></thead><tbody>';
+      r.divs.forEach(function (it, idx) {
+        dh += '<tr><td>' + (idx + 1) + '</td><td>' + histIntToDate(it.ex) + '</td><td class="r">' + it.dps.toFixed(3) + '</td><td>除息日收盘价再投</td></tr>';
+      });
+      dh += '<tr class="hl"><td colspan="2"><b>合计</b></td><td class="r"><b>' + r.divSum.toFixed(3) + '</b></td><td>名义每股合计</td></tr></tbody></table>';
+      $('hist-div-table').innerHTML = dh;
+    } else {
+      dsum.textContent = '查看期间现金分红明细（区间内 0 次）';
+      $('hist-div-table').innerHTML = '<div class="hist-empty-state" style="padding:14px 8px;">区间内没有已实施的现金分红记录。</div>';
+    }
+
+    $('hist-assumptions').innerHTML = '<div class="callout" style="margin-top:0;line-height:1.85;">'
+      + '<b>1) 数据来源：</b>' + esc(meta.source || '前复权日线') + '，数据区间 ' + esc(histIntToDate(meta.start || st.d)) + ' 至 ' + esc(histIntToDate(meta.asof || st.l)) + ' 收盘。<br>'
+      + '<b>2) 买入与卖出：</b>起始日按当日收盘价一次性买入，结束日按当日收盘价卖出；非交易日自动取之后/之前最近的交易日；没有考虑 100 股/手的取整限制（按比例计算）。页面显示的起点价是前复权价，已按历年分红向下调整，低于当年实际股价是正常的，收益看区间比值。<br>'
+      + '<b>3) 分红再投：</b>' + esc(meta.method || '前复权价格口径，等价于现金分红在除息日收盘价再投') + '；持有满 1 年通常免征红利税，因此本回测未扣红利税，也未扣佣金和印花税。<br>'
+      + '<b>4) 年化口径：</b>复利年化 =（期末复权价 ÷ 期初复权价）<sup>365.25 ÷ 持有自然日</sup> − 1；单利年化 = 总收益率 ÷ 持有年数，仅作对照，不是标准年化。<br>'
+      + '<b>5) 边界：</b>历史回测只说明过去，不代表未来收益，不构成投资建议；停牌、涨跌停无法成交、税费和券商规则以实际为准。</div>';
+
+    var footHist = '历史回测数据：' + esc(meta.source || '前复权日线') + ' · 截止 ' + esc(histIntToDate(meta.asof || st.l)) + ' · 覆盖 ' + (meta.count || 0) + ' 只 A 股<br>'
+      + '复利年化为标准口径；不自动交易、不预测股价、不构成投资建议。 <a href="index.html" style="text-decoration:underline;">返回首页</a>';
+    HIST.footHist = footHist;
+    if (HIST.mode === 'hist') $('foot').innerHTML = footHist;
+  }
+
+  function histReadInputs() {
+    var s = $('h-start'), e = $('h-end'), c = $('h-capital');
+    if (!s || !e || !c) return;
+    HIST.start = s.value || '';
+    HIST.end = e.value || '';
+    var cv = String(c.value == null ? '' : c.value).trim();
+    HIST.capital = Math.max(1, cv ? num(cv, 365) : 365);
+  }
+  function histScheduleRender() {
+    clearTimeout(histRenderTimer);
+    histRenderTimer = setTimeout(function () { histReadInputs(); histRenderAll(); }, 80);
+  }
+  function histApplyStockToInputs(code, opts) {
+    var st = histStock(code);
+    if (!st) return false;
+    var first = histIntToDate(st.d), last = histIntToDate(st.l);
+    var sEl = $('h-start'), eEl = $('h-end'), cEl = $('h-capital');
+    if (!sEl || !eEl || !cEl) return false;
+    sEl.min = first; sEl.max = last; eEl.min = first; eEl.max = last;
+    var sVal = opts && opts.start ? opts.start : (sEl.value || '2020-01-02');
+    if (histDateToInt(sVal) < Number(st.d) || histDateToInt(sVal) > Number(st.l)) {
+      sVal = histDateToInt('2020-01-02') >= Number(st.d) ? '2020-01-02' : first;
+    }
+    var eVal = opts && opts.end ? opts.end : (eEl.value || last);
+    if (!eVal || histDateToInt(eVal) > Number(st.l) || histDateToInt(eVal) < Number(st.d)) eVal = last;
+    if (histDateToInt(eVal) < histDateToInt(sVal)) eVal = last;
+    sEl.value = sVal; eEl.value = eVal;
+    if (opts && opts.capital != null) cEl.value = opts.capital;
+    else if (!cEl.value) cEl.value = 365;
+    var inp = $('hist-stock-search');
+    if (inp) inp.value = (st.n || (DIR_BY_CODE[code] ? DIR_BY_CODE[code].name : code)) + '（' + code + '）';
+    HIST.sym = code;
+    histReadInputs();
+    return true;
+  }
+  function histPickStock(code) {
+    code = norm(code);
+    if (!code) return;
+    if (HIST.data && !histStock(code)) {
+      histShowEmpty('「' + code + '」暂无历史行情数据，请换一只股票。');
+      return;
+    }
+    if (!HIST.loaded) {
+      HIST.sym = code;
+      histEnsureData(function () { histApplyStockToInputs(code); histRenderAll(); });
+      return;
+    }
+    if (histApplyStockToInputs(code)) histRenderAll();
+  }
+  function histDoSearch(pickFirst) {
+    var inp = $('hist-stock-search'), box = $('hist-sug');
+    if (!inp || !box) return;
+    var q = norm(inp.value);
+    if (!q) { box.classList.remove('on'); box.innerHTML = ''; return; }
+    var res = lookupStocks(q);
+    if (res.corrected) {
+      inp.value = res.corrected;
+      q = res.corrected;
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+      res = lookupStocks(q);
+    }
+    if (!res.rows.length) {
+      box.innerHTML = '<div class="sug-empty">没找到「' + esc(q) + '」。请检查名称或直接输入 6 位代码（如 601818）。</div>';
+      box.classList.add('on');
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < res.rows.length; i++) {
+      var r = res.rows[i];
+      var ok = !!BY[r.code];
+      html += '<div class="sug-row" data-hcode="' + esc(r.code) + '" role="option">'
+        + '<div><b>' + esc(r.name) + '</b><span class="code">' + esc(r.code) + '</span></div>'
+        + '<span class="st' + (ok ? '' : ' off') + '">' + (ok ? '✓ 可回测' : '未收录历史数据') + '</span></div>';
+    }
+    box.innerHTML = html;
+    box.classList.add('on');
+    if (pickFirst) {
+      var first = res.rows.filter(function (x) { return !!BY[x.code]; })[0] || res.rows[0];
+      if (first) histPickStock(first.code);
+    }
+  }
+  function histApplyPreset(key) {
+    var pr = HIST_PRESETS[key];
+    if (!pr) return;
+    histEnsureData(function () {
+      var st = histStock(pr.sym);
+      if (!st) return;
+      var last = histIntToDate(st.l);
+      var start = pr.start;
+      if (histDateToInt(start) < Number(st.d)) start = histIntToDate(st.d);
+      if (histDateToInt(start) > Number(st.l)) start = histIntToDate(st.d);
+      histApplyStockToInputs(pr.sym, { start: start, end: last, capital: pr.capital });
+      var box = $('hist-sug'); if (box) { box.classList.remove('on'); box.innerHTML = ''; }
+      histRenderAll();
+    });
+  }
+  function histInitDefault() {
+    if (!HIST.loaded) return;
+    var sym = norm(getParam('symbol'));
+    if (!sym || !histStock(sym)) sym = '601818';
+    var st = histStock(sym);
+    if (!st) return;
+    var last = histIntToDate(st.l);
+    var sp = getParam('start'), ep = getParam('end'), cp = getParam('capital');
+    var start = sp || '2020-01-02';
+    if (histDateToInt(start) < Number(st.d)) start = histIntToDate(st.d);
+    if (histDateToInt(start) > Number(st.l)) start = histIntToDate(st.d);
+    var end = ep || last;
+    if (histDateToInt(end) > Number(st.l)) end = last;
+    if (histDateToInt(end) < histDateToInt(start)) end = last;
+    var cv = String(cp == null ? '' : cp).trim();
+    var capital = Math.max(1, cv ? num(cv, 365) : 365);
+    histApplyStockToInputs(sym, { start: start, end: end, capital: capital });
+    histRenderAll();
+  }
+  function setMode(mode) {
+    mode = (mode === 'hist') ? 'hist' : 'plan';
+    HIST.mode = mode;
+    var planRoot = $('mode-plan'), histRoot = $('mode-hist');
+    if (planRoot) planRoot.classList.toggle('hidden', mode !== 'plan');
+    if (histRoot) histRoot.classList.toggle('hidden', mode !== 'hist');
+    var pb = $('mode-btn-plan'), hb = $('mode-btn-hist');
+    if (pb) { pb.classList.toggle('on', mode === 'plan'); pb.setAttribute('aria-selected', mode === 'plan' ? 'true' : 'false'); }
+    if (hb) { hb.classList.toggle('on', mode === 'hist'); hb.setAttribute('aria-selected', mode === 'hist' ? 'true' : 'false'); }
+    if (mode === 'hist') {
+      if (HIST.footHist) $('foot').innerHTML = HIST.footHist;
+      histEnsureData(function () {
+        if (!HIST.sym) histInitDefault();
+        else histRenderAll();
+      });
+    } else {
+      if (HIST.footPlan) $('foot').innerHTML = HIST.footPlan;
+    }
+  }
+
   function bind() {
     fillAiCfg();
     bindVoice();
@@ -1362,6 +1928,63 @@
     $('ai-clear').addEventListener('click', function () { app.aiCfg = {}; saveCfg({}); fillAiCfg(); aiShow('已清空本机保存的接口配置与密钥。', ''); });
     $('ai-parse').addEventListener('click', aiParse);
     $('ai-explain').addEventListener('click', aiExplain);
+
+    // ===== 模式切换：建仓测算 / 历史分红再投回测 =====
+    var mbPlan = $('mode-btn-plan'), mbHist = $('mode-btn-hist');
+    if (mbPlan) mbPlan.addEventListener('click', function () { setMode('plan'); });
+    if (mbHist) mbHist.addEventListener('click', function () { setMode('hist'); });
+
+    // ===== 历史回测搜索与参数 =====
+    var hs = $('hist-stock-search');
+    if (hs) {
+      hs.addEventListener('compositionstart', function () { histComposing = true; });
+      hs.addEventListener('compositionend', function () {
+        histComposing = false;
+        clearTimeout(histSearchTimer);
+        histSearchTimer = setTimeout(function () { histDoSearch(false); }, 80);
+      });
+      hs.addEventListener('input', function () {
+        if (histComposing) return;
+        clearTimeout(histSearchTimer);
+        histSearchTimer = setTimeout(function () { histDoSearch(false); }, 120);
+      });
+      hs.addEventListener('keydown', function (e) {
+        var key = e.key || '';
+        if (key === 'Enter' && !histComposing && e.keyCode !== 229) {
+          e.preventDefault();
+          var first = $('hist-sug') ? $('hist-sug').querySelector('.sug-row') : null;
+          if (first && $('hist-sug').classList.contains('on')) histPickStock(first.getAttribute('data-hcode'));
+          else histDoSearch(true);
+        } else if (key === 'Escape') {
+          var box = $('hist-sug'); if (box) { box.classList.remove('on'); box.innerHTML = ''; }
+        }
+      });
+      hs.addEventListener('blur', function () {
+        setTimeout(function () { var box = $('hist-sug'); if (box) box.classList.remove('on'); }, 220);
+      });
+    }
+    var hSug = $('hist-sug');
+    if (hSug) {
+      hSug.addEventListener('click', function (e) {
+        var t = e.target;
+        while (t && t !== hSug && !(t.getAttribute && t.getAttribute('data-hcode'))) t = t.parentNode;
+        if (t && t.getAttribute) histPickStock(t.getAttribute('data-hcode'));
+      });
+    }
+    var hSearchBtn = $('hist-search-btn');
+    if (hSearchBtn) hSearchBtn.addEventListener('click', function () { histDoSearch(true); });
+    Array.prototype.forEach.call(document.querySelectorAll('#hist-quick [data-hsym]'), function (b) {
+      b.addEventListener('click', function () { histPickStock(b.getAttribute('data-hsym')); });
+    });
+    ['h-start', 'h-end', 'h-capital'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('change', function () { histReadInputs(); histRenderAll(); });
+      el.addEventListener('input', histScheduleRender);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#hist-presets [data-hpreset]'), function (b) {
+      b.addEventListener('click', function () { histApplyPreset(b.getAttribute('data-hpreset')); });
+    });
   }
   function fallbackCopy(txt) {
     try {
@@ -1405,6 +2028,9 @@
         $('nl').value = defaultText;
         doNlParse();
       }
+      var modeParam = getParam('mode');
+      if (modeParam === 'hist' || location.hash === '#hist') setMode('hist');
+      else setMode('plan');
     } catch (e) {
       try {
         $('empty').classList.remove('hidden');
@@ -1420,7 +2046,14 @@
     buildLadder: buildLadder,
     simulate: simulate,
     redlineSim: redlineSim,
-    getActive: function () { return app.active; }
+    getActive: function () { return app.active; },
+    histCompute: histCompute,
+    histPickStock: histPickStock,
+    histApplyPreset: histApplyPreset,
+    setMode: setMode,
+    histState: function () {
+      return { loaded: HIST.loaded, sym: HIST.sym, start: HIST.start, end: HIST.end, capital: HIST.capital, mode: HIST.mode };
+    }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
