@@ -51,6 +51,36 @@ def _load_rows(root: Path, sym: str) -> List[Dict[str, Any]]:
         return []
 
 
+def _load_raw_rows(root: Path, sym: str) -> List[Tuple[int, float]]:
+    """读取不复权收盘价缓存（腾讯行情）→ [(YYYYMMDD, close), ...]。"""
+    fp = root / ".cache" / "raw_kline" / f"A_{sym}.json"
+    if not fp.exists():
+        return []
+    try:
+        rows = json.loads(fp.read_text(encoding="utf-8")).get("rows") or []
+    except Exception:
+        return []
+    out: Dict[int, float] = {}
+    for it in rows:
+        if isinstance(it, (list, tuple)) and len(it) >= 2:
+            d = _date_to_int(str(it[0]))
+            try:
+                c = float(it[1])
+            except (TypeError, ValueError):
+                continue
+        elif isinstance(it, dict):
+            d = _date_to_int(str(it.get("date") or ""))
+            try:
+                c = float(it.get("close") or 0)
+            except (TypeError, ValueError):
+                continue
+        else:
+            continue
+        if d and math.isfinite(c) and c > 0:
+            out[d] = c
+    return sorted(out.items())
+
+
 def _load_dividends(root: Path) -> Dict[str, Dict[str, Any]]:
     fp = root / "stock_research" / "data" / "dividend_history.json"
     if not fp.exists():
@@ -132,7 +162,12 @@ def build_hist_data(
 
     stocks: Dict[str, Dict[str, Any]] = {}
     packed = array("H")
+    raw_packed = array("H")
     offset = 0
+    raw_offset = 0
+    raw_count = 0
+    first_global = dates[0]
+    last_global = dates[-1]
     for sym in syms:
         items = raw[sym]
         closes = [c for _, c in items]
@@ -169,9 +204,49 @@ def build_hist_data(
         }
         offset += len(qvals)
 
+        # 不复权收盘价（腾讯行情）：供「除权日尾盘买入、现金分红不再投」回测使用
+        raw_items = [
+            (d, c) for d, c in _load_raw_rows(root, sym)
+            if first_global <= d <= last_global and c > 0
+        ]
+        if len(raw_items) >= 2:
+            rcloses = [c for _, c in raw_items]
+            rlo = min(rcloses)
+            rhi = max(rcloses)
+            if rhi <= rlo:
+                rhi = rlo + max(0.01, abs(rlo) * 0.0001)
+            rspan = rhi - rlo
+            rfirst_d, rlast_d = raw_items[0][0], raw_items[-1][0]
+            rfi = date_index[rfirst_d]
+            rli = date_index[rlast_d]
+            rvals = [0.0] * (rli - rfi + 1)
+            for d, c in raw_items:
+                rvals[date_index[d] - rfi] = c
+            rqvals: List[int] = []
+            for v in rvals:
+                if v <= 0:
+                    rqvals.append(0)
+                else:
+                    q = int(round((v - rlo) / rspan * 65535))
+                    rqvals.append(max(1, min(65535, q)))
+            raw_packed.extend(rqvals)
+            st = stocks[sym]
+            st["raw"] = True
+            st["ro"] = raw_offset
+            st["rf"] = rfi
+            st["rl"] = rli
+            st["rlo"] = round(rlo, 6)
+            st["rhi"] = round(rhi, 6)
+            st["rfirst"] = rfirst_d
+            st["rlast"] = rlast_d
+            raw_offset += len(rqvals)
+            raw_count += 1
+
     if sys.byteorder != "little":
         packed.byteswap()
+        raw_packed.byteswap()
     buf_b64 = base64.b64encode(packed.tobytes()).decode("ascii")
+    rbuf_b64 = base64.b64encode(raw_packed.tobytes()).decode("ascii") if raw_packed else ""
 
     meta = {
         "asof": asof_int,
@@ -181,9 +256,12 @@ def build_hist_data(
         "days": len(dates),
         "source": "前复权日线（新浪 / baostock 缓存）",
         "method": "前复权价格口径：等价于现金分红在除息日收盘价全额再投同一只股票，未计佣金、印花税和红利税",
+        "raw_source": "不复权日线（腾讯行情）",
+        "raw_count": raw_count,
+        "raw_method": "除权日按当日收盘价买入（不复权价），现金分红不再投；未扣佣金、印花税，红利税按持有期估算",
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
-    return {"meta": meta, "dates": dates, "stocks": stocks, "buf": buf_b64}
+    return {"meta": meta, "dates": dates, "stocks": stocks, "buf": buf_b64, "rbuf": rbuf_b64}
 
 
 def write_hist_data_js(

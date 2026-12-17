@@ -83,8 +83,8 @@ a{color:inherit;text-decoration:none}
 .search-row{display:flex;gap:8px;align-items:stretch;}
 .search-row .btn{flex:0 0 auto;}
 .search-box{position:relative;flex:1;min-width:0;}
-#stock-search,#hist-stock-search{width:100%;height:46px;border:1.5px solid #cbd5e1;border-radius:12px;padding:0 13px;font-size:16px;outline:none;background:#fff;}
-#stock-search:focus,#hist-stock-search:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
+#stock-search,#hist-stock-search,#hold-stock-search{width:100%;height:46px;border:1.5px solid #cbd5e1;border-radius:12px;padding:0 13px;font-size:16px;outline:none;background:#fff;}
+#stock-search:focus,#hist-stock-search:focus,#hold-stock-search:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
 .sug{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(15,31,51,.16);z-index:40;max-height:310px;overflow:auto;display:none;}
 .sug.on{display:block;}
 .sug-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line-2);cursor:pointer;}
@@ -236,6 +236,11 @@ table.tbl tr.hit td{background:#f0fdf4;}
 .hist-presets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:11px;}
 .hist-presets .quick-label{font-size:12px;color:var(--muted);}
 .hist-form{grid-template-columns:repeat(3,minmax(0,1fr));}
+.hold-form{grid-template-columns:repeat(4,minmax(0,1fr));}
+.tbl tr.clickable{cursor:pointer;}
+.tbl tr.clickable:hover td{background:#f8fafc;}
+.tbl tr.sel td{background:#eff6ff;font-weight:700;}
+.hold-target-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:#eff6ff;color:#1d4ed8;margin-left:4px;}
 .hist-stock-line{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;}
 .hist-pill{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:#f1f5f9;color:#475569;border:1px solid var(--line);}
 .hist-pill.good{background:#f0fdf4;border-color:#bbf7d0;color:#166534;}
@@ -251,6 +256,7 @@ table.tbl tr.hit td{background:#f0fdf4;}
   .bounds-grid{grid-template-columns:1fr;}
   .ai-grid{grid-template-columns:1fr;}
   .hist-form{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .hold-form{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 @media (max-width:640px){
   body{font-size:14px;}
@@ -287,9 +293,10 @@ table.tbl tr.hit td{background:#f0fdf4;}
   .t-grid{grid-template-columns:1fr;}
   .two-col{grid-template-columns:1fr;}
   .adv-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
-  .hist-form{grid-template-columns:1fr;}
+  .hist-form,.hold-form{grid-template-columns:1fr;}
   .mode-switch{width:100%;display:flex;}
-  .mode-btn{flex:1 1 0;justify-content:center;padding:8px 9px;font-size:12.5px;}
+  .mode-btn{flex:1 1 0;justify-content:center;padding:8px 4px;font-size:12px;gap:3px;}
+  .mode-btn .new-dot{display:none;}
   .hist-loading{padding:15px 13px;}
   .steps li{font-size:12.5px;padding:9px 10px;}
   .sug-row{padding:12px 11px;}
@@ -341,8 +348,9 @@ _HTML = r"""
 
 <main class="wrap">
   <div class="mode-switch" role="tablist" aria-label="工具切换">
-    <button type="button" class="mode-btn on" id="mode-btn-plan" data-mode="plan" role="tab" aria-selected="true">📈 建仓方案测算</button>
-    <button type="button" class="mode-btn" id="mode-btn-hist" data-mode="hist" role="tab" aria-selected="false">🕰 历史分红再投回测 <span class="new-dot">新</span></button>
+    <button type="button" class="mode-btn on" id="mode-btn-plan" data-mode="plan" role="tab" aria-selected="true" title="前瞻性分批建仓方案测算">📈 建仓测算</button>
+    <button type="button" class="mode-btn" id="mode-btn-hold" data-mode="hold" role="tab" aria-selected="false" title="除权日尾盘买入、中间不操作、现金分红不再投">🏦 除权买持有 <span class="new-dot">新</span></button>
+    <button type="button" class="mode-btn" id="mode-btn-hist" data-mode="hist" role="tab" aria-selected="false" title="任意日期买入、分红再投复利回测">🕰 分红再投</button>
   </div>
   <div id="mode-plan">
   <section class="hero">
@@ -575,6 +583,130 @@ _HTML = r"""
   </section>
   </div>
 
+  <div id="mode-hold" class="hidden">
+    <section class="hero hist-hero">
+      <div class="hero-top">
+        <span class="hero-badge">傻瓜投资法</span>
+        <span class="hero-badge">除权日尾盘竞价买</span>
+        <span class="hero-badge">中间不操作 · 现金分红不再投</span>
+      </div>
+      <h1>除权日买入持有回测</h1>
+      <p class="hero-sub">在分红除权当天按收盘价（尾盘竞价）一次性买入，中间不做任何买卖，现金分红拿在手里不再买入；可以选一个最晚卖出日期，或填一个目标价（收盘首次达到就卖）。一眼看清每个除权买点赚多少、年化多少、4 块多卖能多赚多少。</p>
+    </section>
+
+    <section class="card search-card">
+      <div class="sec-head" style="margin-bottom:10px;">
+        <div class="sec-num">＋</div>
+        <div><h2>选择股票</h2><p>输入名称、代码或拼音；全池 598 只 A 股都能按除权日买入回测</p></div>
+      </div>
+      <div class="search-row">
+        <div class="search-box">
+          <input id="hold-stock-search" type="search" inputmode="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="输入股票名称或 6 位代码，例如：光大银行 / 601818" aria-label="搜索要做除权持有回测的股票">
+          <div id="hold-sug" class="sug" role="listbox"></div>
+        </div>
+        <button type="button" class="btn primary" id="hold-search-btn">搜索</button>
+      </div>
+      <div class="quick" id="hold-quick">
+        <span class="quick-label">常用：</span>
+        <button type="button" class="chip" data-holdsym="601818">光大银行</button>
+        <button type="button" class="chip" data-holdsym="601658">邮储银行</button>
+        <button type="button" class="chip" data-holdsym="600519">贵州茅台</button>
+        <button type="button" class="chip" data-holdsym="600938">中国海油</button>
+        <button type="button" class="chip" data-holdsym="600036">招商银行</button>
+        <button type="button" class="chip" data-holdsym="601398">工商银行</button>
+      </div>
+    </section>
+
+    <div class="card hist-empty-state" id="hold-empty">选择一只股票，按除权日收盘价买入、选好卖出日期或目标价，就会用真实历史行情自动计算。</div>
+
+    <div class="card hist-loading hidden" id="hold-loading">
+      <div class="spin"></div>
+      <div><b>正在加载全市场历史行情…</b><div class="muted" id="hold-loading-msg">首次打开需下载约 8 MB 历史日线（前复权 + 不复权），之后会直接复用。</div></div>
+    </div>
+
+    <div id="hold-result" class="hidden">
+      <section class="card" id="hold-stock-card">
+        <div class="stock-head">
+          <div class="stock-id" style="min-width:0;flex:1 1 260px;">
+            <div class="stock-name" id="hold-name">—</div>
+            <div class="stock-tags" id="hold-tags"></div>
+            <div class="hist-mini-note" id="hold-range-note"></div>
+          </div>
+          <div class="stock-price-wrap">
+            <div class="stock-price" id="hold-last-price">—</div>
+            <div class="stock-meta" id="hold-last-date"></div>
+          </div>
+        </div>
+        <div class="action-band" id="hold-band"></div>
+
+        <div class="params">
+          <div class="params-head">
+            <b>傻瓜持有条件</b><span>除权日按当日收盘价买入（不复权价），中间不交易；现金分红不再投</span>
+          </div>
+          <div class="form-grid hold-form">
+            <div class="field"><label for="hold-ex">除权日买入（尾盘收盘价）</label><select id="hold-ex"></select></div>
+            <div class="field"><label for="hold-sell">最晚卖出日期（收盘价）</label><input id="hold-sell" type="date"></div>
+            <div class="field"><label for="hold-target">目标价（选填，收盘首次≥就卖）</label><input id="hold-target" type="number" inputmode="decimal" min="0" step="0.01" placeholder="例如 4.25，留空按日期卖"></div>
+            <div class="field"><label for="hold-capital">初始本金（万元）</label><input id="hold-capital" type="number" inputmode="decimal" min="1" step="10" value="365"></div>
+          </div>
+          <div class="hist-presets" id="hold-presets">
+            <span class="quick-label">快捷案例：</span>
+            <button type="button" class="chip" data-holdpreset="gd2024">光大 · 2024除权买 → 2025-06卖</button>
+            <button type="button" class="chip" data-holdpreset="gd2024_425">光大 · 2024除权买 → 4.25卖</button>
+            <button type="button" class="chip" data-holdpreset="gd2020">光大 · 2020除权买 → 2025-06卖</button>
+            <button type="button" class="chip" data-holdpreset="gd2022">光大 · 2022除权买 → 2025-06卖</button>
+          </div>
+          <div class="hist-mini-note" id="hold-note"></div>
+        </div>
+
+        <div class="kpi-grid" id="hold-kpis"></div>
+        <div class="callout" id="hold-summary"></div>
+        <div class="callout warn hidden" id="hold-warn"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">1</div>
+          <div><h2>哪个除权日买最赚？</h2><p>每个除权日按当日收盘价买入，按上面的卖出规则卖出；点一行切换看该买点的详情和走势</p></div>
+        </div>
+        <div class="scroll-hint">左右滑动查看完整表格</div>
+        <div class="tbl-wrap" id="hold-ex-table"></div>
+        <div class="tbl-note" id="hold-ex-note"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">2</div>
+          <div><h2>选中买点的资产走势</h2><p>总资产 = 股票市值 + 已收现金分红（不再投）+ 剩余现金；虚线为本金</p></div>
+        </div>
+        <div class="chart-wrap" id="hold-chart"></div>
+        <div class="legend">
+          <span><i style="background:#2563eb"></i>总资产（万元）</span>
+          <span><i style="background:#94a3b8"></i>初始本金</span>
+        </div>
+        <div class="hist-chart-tip" id="hold-chart-tip"></div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-num">3</div>
+          <div><h2>期间分红与口径</h2><p>买入除权日之后、卖出日之前实施的现金分红，拿现金不再投</p></div>
+        </div>
+        <details class="fold" id="hold-div-fold">
+          <summary id="hold-div-summary">查看期间现金分红明细</summary>
+          <div class="fold-body">
+            <div class="tbl-wrap" id="hold-div-table"></div>
+            <div class="tbl-note">分红事件来自东方财富历史分红表；买入除权日当天的那次分红不归买入方（当天除息），只计算之后实施的分红；表内为税前金额。</div>
+          </div>
+        </details>
+        <details class="fold">
+          <summary>计算口径与假设（点开核对）</summary>
+          <div class="fold-body" id="hold-assumptions"></div>
+        </details>
+      </section>
+    </div>
+  </div>
+
   <div id="mode-hist" class="hidden">
     <section class="hero hist-hero">
       <div class="hero-top">
@@ -613,7 +745,7 @@ _HTML = r"""
 
     <div class="card hist-loading hidden" id="hist-loading">
       <div class="spin"></div>
-      <div><b>正在加载全市场历史行情…</b><div class="muted" id="hist-loading-msg">首次打开需下载约 4 MB 前复权日线数据，之后会直接复用。</div></div>
+      <div><b>正在加载全市场历史行情…</b><div class="muted" id="hist-loading-msg">首次打开需下载约 8 MB 历史日线数据（前复权 + 不复权），之后会直接复用。</div></div>
     </div>
 
     <div id="hist-result" class="hidden">
