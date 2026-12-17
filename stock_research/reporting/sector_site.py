@@ -516,6 +516,7 @@ def _page(title: str, body: str, sector_color: str = "#2563eb") -> str:
 _PRIMARY_NAV = [
     ("index.html", "工作台", "index"),
     ("screener.html", "条件选股", "screener"),
+    ("build_plan.html", "AI建仓测算", "build_plan"),
     ("stock_calc.html", "建仓做T", "stock_calc"),
     ("capital.html", "3000万方案", "capital"),
     ("paper.html", "模拟盘", "paper"),
@@ -527,6 +528,8 @@ def _nav_key(subtitle: str) -> str:
     s = subtitle or ""
     if "单股策略" in s:
         return "stock_opt"
+    if "AI 建仓" in s or "AI建仓" in s or "建仓测算" in s:
+        return "build_plan"
     if "单股建仓" in s or "单股计算" in s:
         return "stock_calc"
     if "3000" in s or "大资金建仓" in s:
@@ -567,7 +570,7 @@ def _header(back_href: str, back_text: str, subtitle: str) -> str:
     <div class="brand"><a href="{_esc(back_href)}" style="display:flex;align-items:center;gap:9px;"><span class="brand-mark">A</span>AlphaScope</a></div>
     <span class="muted" style="font-size:12.5px;font-weight:700;">{_esc(subtitle)}</span>
     <a class="back-btn" href="{_esc(back_href)}">← {_esc(back_text)}</a>
-    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜全市场</button>
+    <button class="gs-open-btn" type="button" onclick="window.openStockSearch&&window.openStockSearch()" title="搜索股票：本地全A目录，输入名称/代码/拼音，池内直达研报，池外现场诊股（Ctrl/⌘+K）">🔎 搜索股票</button>
   </div>
   {subnav}
 </header>"""

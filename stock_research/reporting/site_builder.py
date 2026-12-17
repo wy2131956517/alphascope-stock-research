@@ -1077,6 +1077,31 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 单股计算页失败不得阻断门户
         stock_calc_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
+    # AI 建仓测算器（P0 阶梯建仓 + 分红再投 + 7% 达标时间 + 四条回撤红线 + P2/P3 语音/大模型可选）
+    build_plan_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
+    try:
+        from ..strategies.build_plan import build_plan_universe
+        from .build_plan_site import render_build_plan_page
+
+        plan_calc = stock_calc_report if stock_calc_result.get("ok") else None
+        plan_payload = build_plan_universe(stocks, reports_dir, cfg.root_dir, plan_calc)
+        (out_root / "build_plan.html").write_text(
+            render_build_plan_page(plan_payload, datetime.now().strftime("%Y-%m-%d %H:%M")),
+            encoding="utf-8",
+        )
+        build_plan_result = {"ok": bool(plan_payload.get("plans")), "count": (plan_payload.get("meta") or {}).get("count") or 0}
+    except Exception as exc:  # 建仓测算页失败不得阻断门户
+        build_plan_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+        try:
+            msg = (
+                '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                '<title>AI 建仓测算器</title></head><body style="font-family:sans-serif;padding:24px;line-height:1.8;">'
+                '<h1>AI 建仓测算器</h1><p>页面生成失败：' + str(exc) + '</p><p><a href="index.html">返回首页</a></p></body></html>'
+            )
+            (out_root / "build_plan.html").write_text(msg, encoding="utf-8")
+        except Exception:
+            pass
+
     # 单股「收益最大操作」历史回测：逐股走步样本外 + 全样本规则 + 可信度分级
     stock_opt_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
@@ -1445,6 +1470,7 @@ def _render_portal_index(
             ("valuation_map.html", "质量×估值矩阵", "在同一张图上看谁是好公司、又有好价格，避开又贵又差。"),
         ]),
         ("看个股", "🎯", [
+            ("build_plan.html", "AI建仓测算器", "说一句话或填数字，自动算阶梯建仓、分红再投、7%达标时间与回撤红线。"),
             ("stock_calc.html", "建仓与做T", "输入一只股票，自动算分批买入区、止损位、做T价位和股数。"),
             ("stock_opt.html", "策略回测", "这只股票用什么策略更合适？逐只测试 10 类策略。"),
         ]),
@@ -1492,10 +1518,13 @@ def _render_portal_index(
     tools_panel = f"""<div id="pp-tools" class="ppanel">
     <section class="panel" style="margin-top:14px;">
       <div style="font-size:18px;font-weight:800;">🧰 投研工具</div>
-      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">只保留 6 个最常用入口，按「找股票 → 看个股 → 管组合」三步选；其他进阶工具收在页面底部。</div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">只保留最常用的入口，按「找股票 → 看个股 → 管组合」三步选；其他进阶工具收在页面底部。</div>
       <div class="tools-hero">
         <div><b>不知道用哪个？</b> 想<b>找股票</b>用筛选器 / 质量估值；想<b>研究一只</b>用建仓做T / 策略回测；想<b>管多只</b>用 3000万方案 / 模拟盘。</div>
-        <button type="button" class="xl-btn primary" onclick="window.openStockSearch && window.openStockSearch()">🔎 任意股票即时诊股</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="xl-btn primary" href="build_plan.html" style="text-decoration:none;">🧮 AI 建仓测算</a>
+          <button type="button" class="xl-btn primary" onclick="window.openStockSearch && window.openStockSearch()">🔎 搜索股票</button>
+        </div>
       </div>
       {tools_html}
       <details class="tools-more">
@@ -2036,13 +2065,13 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
     <div class="tb-search">
       <span class="tb-search-ic">🔍</span>
-      <input id="search-box" type="search" placeholder="筛选自选池；回车可搜全市场" title="输入即筛选当前自选池；按回车或点击右侧「全市场诊股」可查询任意 A/港/美股（Ctrl/⌘+K）" />
+      <input id="search-box" type="search" placeholder="搜索股票：名称 / 6位代码；回车查全市场" title="输入即筛选当前自选池；按回车或点击右侧「搜索股票」可查询任意 A/港/美股（Ctrl/⌘+K）" />
       <span class="tb-kbd">/</span>
     </div>
 
     <div class="tb-actions">
       <a class="icon-btn" href="cloud_report.html" style="text-decoration:none;" title="输入任意 A/港/美股，云端自动生成完整研报并更新门户">☁️ 云端研报</a>
-      <button id="gs-open" class="icon-btn" type="button" title="全市场搜索：池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 全市场诊股</button>
+      <button id="gs-open" class="icon-btn" type="button" title="搜索股票：本地全A目录，池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜索股票</button>
     </div>
   </div>
 </header>
@@ -2582,6 +2611,7 @@ function passesColFilters(s, skipCol = null) {{
 
 function getFilteredSorted(skipCol = null) {{
   const q = (document.getElementById('search-box').value || '').trim().toLowerCase();
+  const qrev = q.length >= 2 ? q.split('').reverse().join('') : q;
   const sMin = parseNumInput(document.getElementById('score-min').value);
   const sMax = parseNumInput(document.getElementById('score-max').value);
 
@@ -2597,14 +2627,15 @@ function getFilteredSorted(skipCol = null) {{
     if (!passesColFilters(s, skipCol)) return false;
     if (!q) return true;
     const _hz = activeHorizon ? hzOf(s, activeHorizon) : {{}};
-    return (
+    const blob = (
       s.name + ' ' + s.symbol + ' ' + s.industry + ' ' + s.rating + ' ' +
       s.action_label + ' ' + s.trend_status + ' ' + s.board + ' ' +
       (s.macd_signal || '') + ' ' + (s.kdj_signal || '') + ' ' +
       (s.top_pattern || '') + ' ' + (s.candle_desc || '') + ' ' +
       (s.boll_status || '') + ' ' + (s.obv_status || '') + ' ' +
       (_hz.label || '') + ' ' + (_hz.plan || '') + ' ' + (_hz.view || '') + ' ' + ((_hz.tags || []).join(' '))
-    ).toLowerCase().includes(q);
+    ).toLowerCase();
+    return blob.includes(q) || (qrev !== q && blob.includes(qrev));
   }});
 
   function stockSortVal(s, col) {{
@@ -3294,7 +3325,9 @@ document.querySelectorAll('#horizon-switch .hz-opt').forEach(btn => {{
 renderHorizonCards();
 
 const _searchBoxEl = document.getElementById('search-box');
+let _searchComposing = false;
 function _onSearchInput() {{
+  if (_searchComposing) return;
   const q = _searchBoxEl.value.trim();
   if (q) {{
     const stockPanel = document.getElementById('pp-stocks');
@@ -3304,8 +3337,10 @@ function _onSearchInput() {{
   renderAll();
 }}
 ['input', 'search'].forEach(evt => _searchBoxEl.addEventListener(evt, _onSearchInput));
+_searchBoxEl.addEventListener('compositionstart', () => {{ _searchComposing = true; }});
+_searchBoxEl.addEventListener('compositionend', () => {{ _searchComposing = false; _onSearchInput(); }});
 _searchBoxEl.addEventListener('keydown', ev => {{
-  if (ev.key !== 'Enter') return;
+  if (ev.key !== 'Enter' || ev.isComposing || _searchComposing) return;
   const q = _searchBoxEl.value.trim();
   if (!q) return;
   ev.preventDefault();

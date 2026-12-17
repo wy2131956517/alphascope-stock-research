@@ -288,14 +288,17 @@ function scMatchAb(board, sel) {
 }
 function applyScFilter() {
   const search = document.getElementById('sc-search');
-  const q = search ? search.value.trim().toLowerCase() : '';
+  const q0 = search ? search.value.trim().toLowerCase() : '';
+  const q = q0.replace(/\s+/g, ' ');
+  const qrev = q.length >= 2 ? q.split('').reverse().join('') : q;
   const rows = document.querySelectorAll('#sc-table tbody tr');
   let n = 0;
   rows.forEach(function (tr) {
     const m = tr.getAttribute('data-market') || 'A';
     const ab = tr.getAttribute('data-aboard') || '';
     const hitM = scMkt === 'all' || (scMkt === 'A' ? (m === 'A' && scMatchAb(ab, scAboard)) : m === scMkt);
-    const hitQ = !q || (tr.getAttribute('data-search') || '').toLowerCase().indexOf(q) >= 0;
+    const ds = (tr.getAttribute('data-search') || '').toLowerCase();
+    const hitQ = !q || ds.indexOf(q) >= 0 || (qrev !== q && ds.indexOf(qrev) >= 0);
     const hit = hitM && hitQ;
     tr.style.display = hit ? '' : 'none';
     if (hit) n += 1;
@@ -331,7 +334,12 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
   const search = document.getElementById('sc-search');
-  if (search) search.addEventListener('input', applyScFilter);
+  if (search) {
+    let scComposing = false;
+    search.addEventListener('compositionstart', function () { scComposing = true; });
+    search.addEventListener('compositionend', function () { scComposing = false; applyScFilter(); });
+    search.addEventListener('input', function () { if (!scComposing) applyScFilter(); });
+  }
   document.querySelectorAll('.sc-mkt-btn').forEach(function (b) {
     b.addEventListener('click', function () {
       scMkt = b.getAttribute('data-mkt') || 'all';
@@ -688,7 +696,7 @@ def render_stock_calc_page(res: Dict[str, Any], updated_at: str = "") -> str:
           <span class="sc-aboard-title">A股细分：</span>
           {ab_buttons}
         </div>
-        <input id="sc-search" type="search" placeholder="搜索代码 / 名称 / 行业 / 评级，例如 600028、00700、腾讯" />
+        <input id="sc-search" type="search" inputmode="search" autocomplete="off" placeholder="搜索股票：输入名称或代码，如 光大银行 / 601818" />
         <span class="cnt" id="sc-count">显示 {n} / {n} 只</span>
       </div>
       <div class="cp-scroll"><table class="cp-t" id="sc-table" style="min-width:1040px;">
