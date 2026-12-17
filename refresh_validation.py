@@ -75,6 +75,12 @@ def main() -> int:
     manifest["validation"] = _manifest_summary(snap)
     if manifest:
         (docs / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        from stock_research.reporting.quant_center_site import write_quant_center
+
+        write_quant_center(root, inject_search=True, update_manifest=True)
+    except Exception:
+        pass
 
     sm = snap.get("summary") or {}
     print(

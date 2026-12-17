@@ -519,39 +519,43 @@ _PRIMARY_NAV = [
     ("build_plan.html", "AI建仓测算", "build_plan"),
     ("stock_calc.html", "建仓做T", "stock_calc"),
     ("capital.html", "3000万方案", "capital"),
-    ("paper.html", "模拟盘", "paper"),
+    ("quant_center.html", "量化中心", "quant"),
     ("sectors/index.html", "板块", "sectors"),
 ]
 
 
 def _nav_key(subtitle: str) -> str:
     s = subtitle or ""
-    if "单股策略" in s:
-        return "stock_opt"
+    if "单股策略" in s or "策略回测" in s:
+        return "quant"
     if "AI 建仓" in s or "AI建仓" in s or "建仓测算" in s:
         return "build_plan"
     if "单股建仓" in s or "单股计算" in s:
         return "stock_calc"
     if "3000" in s or "大资金建仓" in s:
         return "capital"
+    if "量化" in s:
+        return "quant"
     if "龙虎榜" in s:
-        return "lhb"
+        return "quant"
     if "模拟盘" in s or "模拟实盘" in s or "盘中模拟" in s or "验证" in s or "闸门" in s:
-        return "paper"
+        return "quant"
+    if "券商" in s or "实盘接入" in s:
+        return "quant"
     if "历史复盘" in s:
-        return "history"
+        return "quant"
     if "三视角" in s:
-        return "horizons"
+        return "quant"
     if "质量" in s and "估值" in s:
         return "valuation_map"
     if "筛选器" in s:
         return "screener"
     if "组合风险" in s:
-        return "portfolio"
+        return "quant"
     if "策略优化" in s or "因子验证" in s or "因子有效性" in s:
-        return "optimizer"
+        return "quant"
     if "策略实验室" in s or "选股策略" in s:
-        return "strategies"
+        return "quant"
     if "板块" in s:
         return "sectors"
     return ""

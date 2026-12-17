@@ -1141,6 +1141,12 @@ def render_and_write(
     docs.mkdir(parents=True, exist_ok=True)
     out = docs / "realtime_paper.html"
     out.write_text(html, encoding="utf-8")
+    try:
+        from ..reporting.quant_center_site import write_quant_center
+
+        write_quant_center(root, inject_search=True, update_manifest=update_manifest)
+    except Exception:
+        pass
     if update_manifest:
         manifest_path = root / MANIFEST_PATH.relative_to(ROOT) if root != ROOT else MANIFEST_PATH
         manifest = _load_json(manifest_path, {}) or {}

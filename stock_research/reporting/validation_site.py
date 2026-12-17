@@ -209,6 +209,7 @@ def _render_hero(s: Dict[str, Any]) -> str:
     )
     links = (
         '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;">'
+        '<a class="vt-link" href="quant_center.html">← 返回量化模拟中心</a>'
         '<a class="vt-link" href="paper.html">← 回 32 套模拟盘看前向表现</a>'
         '<a class="vt-link" href="capital.html">看原 3000 万建仓方案</a>'
         '<a class="vt-link" href="strategies.html">策略规则库</a>'
@@ -614,7 +615,7 @@ def render_validation_page(snapshot: Dict[str, Any]) -> str:
     rows = snapshot.get("strategies") or []
     rows_by = {r.get("id"): r for r in rows}
     body = (
-        _header("index.html", "返回工作台", "策略验证与实盘闸门")
+        _header("quant_center.html", "返回量化中心", "策略验证与实盘闸门")
         + _CSS_EXTRA
         + '<main class="wrap">'
         + _render_hero(snapshot)

@@ -93,6 +93,12 @@ def main() -> int:
         # 保持与 site_builder 相同的 JSON 排版
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     apply_search_overlay(docs, manifest.get("stocks") or [])
+    try:
+        from stock_research.reporting.quant_center_site import write_quant_center
+
+        write_quant_center(root, inject_search=True, update_manifest=True)
+    except Exception:
+        pass
 
     print(f"[paper] 已更新：asof={new_asof}，页面 {len(page)} 字符，快照已写入 {snap_path.relative_to(root)}")
     live = rep.get("live_summary") or {}

@@ -111,7 +111,7 @@ def render_broker_page(root: Path = ROOT) -> str:
 
     body: List[str] = [
         f"<style>{_CSS}{_BROKER_CSS}</style>",
-        _header("index.html", "返回首页", "券商实盘接入"),
+        _header("quant_center.html", "返回量化中心", "券商实盘接入"),
         '<div class="cp-wrap">',
         '<div class="bk-hero">',
         '<h1>🔌 券商实盘接入准备 <span class="bk-pill"><span>●</span>当前未连接</span></h1>',

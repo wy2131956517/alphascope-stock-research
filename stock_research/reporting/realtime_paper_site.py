@@ -1322,7 +1322,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
 
     body: List[str] = [
         f"<style>{_CSS}{_RT_CSS}</style>",
-        _header("index.html", "返回首页", "盘中模拟实盘"),
+        _header("quant_center.html", "返回量化中心", "盘中模拟实盘"),
         '<div class="cp-wrap">',
         '<div class="rt-hero">',
         f"<h1>{hero_title}<span class=\"rt-pill{' closed' if is_closed else ''}\"><span class=\"dot\"></span>{_esc(phase)}</span></h1>",
@@ -1344,6 +1344,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<a href="#positions">📌 实时持仓行情 ↓</a>'
         '<a href="#accounts">🧭 分账户持仓与操作记录 ↓</a>'
         '<a href="#daily">🗓 每日结算记录 ↓</a>'
+        '<a href="quant_center.html">🧭 返回量化模拟中心 →</a>'
         '<a href="paper.html">📊 返回日频模拟盘 →</a>'
         '<a href="validation.html">🛡 策略验证与闸门 →</a>'
         '<a href="broker.html">🔌 实盘接入准备 →</a>'

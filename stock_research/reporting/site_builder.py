@@ -1381,6 +1381,13 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         (out_root / "cloud_report.html").write_text(render_cloud_report_page(), encoding="utf-8")
     except Exception as exc:
         print(f"[cloud-report] 页面生成失败: {exc}")
+    # 量化模拟中心独立窗口页：集中承接模拟盘、策略验证与实盘接入入口
+    try:
+        from .quant_center_site import write_quant_center
+
+        write_quant_center(cfg.root_dir, docs_dir=out_root, inject_search=False, update_manifest=False)
+    except Exception as exc:
+        print(f"[quant-center] 页面生成失败: {exc}")
     # 全站搜索浮层：把各页 <!--AS_SEARCH--> 占位符替换成 池内直达研报 + 池外现场诊股 的浮层
     overlay_pages = apply_search_overlay(out_root, stocks)
     if overlay_pages:
@@ -1472,21 +1479,9 @@ def _render_portal_index(
         ("看个股", "🎯", [
             ("build_plan.html", "AI建仓测算器", "说一句话或填数字，自动算阶梯建仓、分红再投、7%达标时间与回撤红线。"),
             ("stock_calc.html", "建仓与做T", "输入一只股票，自动算分批买入区、止损位、做T价位和股数。"),
-            ("stock_opt.html", "策略回测", "这只股票用什么策略更合适？逐只测试 10 类策略。"),
-        ]),
-        ("管组合", "💼", [
-            ("capital.html", "3000万组合方案", "四股组合建仓、做T、分红再投资与逐年路径模拟。"),
         ]),
     ]
-    more_tools = [
-        ("策略验证与闸门", "validation.html", "六步验证：长历史、成本压力、逐策略评分卡与资金放大规则"),
-        ("三视角评分", "horizons.html", "短线 / 中线 / 长线分开打分的完整榜单"),
-        ("选股策略库", "strategies.html", "常见选股思路规则与历史表现"),
-        ("组合风险", "portfolio.html", "集中度、行业暴露、回撤检查"),
-        ("龙虎榜跟单", "lhb.html", "按普通投资者能成交的时间模拟席位跟单"),
-        ("因子有效性验证", "optimizer.html", "回测检验哪些因子真正有预测力"),
-        ("历史复盘", "history.html", "回看当时的评分、建议与后续表现"),
-    ]
+    more_tools = []
 
     def _tool_card(href, title, desc, tag):
         return (
@@ -1513,39 +1508,27 @@ def _render_portal_index(
         for title, href, desc in more_tools
     )
 
-    sim_hero = """<section class="sim-hero" aria-label="模拟盘主入口">
-      <div class="sim-hero-badge">● 首页直达 · 交易时段 3 秒实时更新 · 32 套独立虚拟账户</div>
-      <h2>📈 盘中模拟实盘：先看模拟表现，再谈真实交易</h2>
-      <p>32 套策略各 100 万虚拟资金独立记账：实时行情、分账户独立持仓、全部操作记录、每只股票实时详情。<b>当前 0 套通过实盘门槛</b>，实盘接入只做准备页，不会连接券商或下单。</p>
-      <div class="sim-hero-actions">
-        <a class="primary" href="realtime_paper.html">⚡ 进入盘中实时模拟 →</a>
-        <a href="paper.html">📊 日频量化模拟盘</a>
-        <a href="validation.html">🛡 策略验证与闸门</a>
-        <a class="live" href="broker.html">🔌 券商实盘接入（准备中）</a>
+    quant_entry = """<section class="quant-entry" aria-label="量化模拟中心入口">
+      <div class="qe-main">
+        <span class="qe-badge">独立工作窗口</span>
+        <b>📈 量化模拟中心</b>
+        <span class="qe-desc">多套策略 · 盘中实时模拟 · 日频模拟盘 · 策略验证闸门 · 券商实盘接入准备</span>
       </div>
-      <div class="sim-hero-metrics">
-        <div class="sim-hero-metric"><b>32 套策略独立账户</b><span>每套 100 万虚拟资金，持仓与操作记录分开查看</span></div>
-        <div class="sim-hero-metric"><b>3 秒实时行情</b><span>腾讯实时快照刷新价格、净值与盈亏，价格变动闪烁提示</span></div>
-        <div class="sim-hero-metric"><b>0 / 32 通过实盘闸门</b><span>前向 0 / 60 个交易日；未通过前不接真实资金</span></div>
-      </div>
+      <a class="qe-btn" href="quant_center.html" target="_blank" rel="noopener">打开量化模拟窗口 ↗</a>
     </section>"""
 
     tools_panel = f"""<div id="pp-tools" class="ppanel">
     <section class="panel" style="margin-top:14px;">
       <div style="font-size:18px;font-weight:800;">🧰 投研工具</div>
-      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">只保留最常用的入口，按「找股票 → 看个股 → 管组合」三步选；其他进阶工具收在页面底部。</div>
+      <div class="muted" style="font-size:12.5px;margin-top:4px;line-height:1.7;">首页只保留最常用的「找股票 → 看个股」；策略回测、组合方案、验证闸门和模拟盘已统一收进上方的「量化模拟中心」独立窗口。</div>
       <div class="tools-hero">
-        <div><b>不知道用哪个？</b> 想<b>找股票</b>用筛选器 / 质量估值；想<b>研究一只</b>用建仓做T / 策略回测；想<b>管多只</b>用 3000万方案 / 模拟盘。</div>
+        <div><b>不知道用哪个？</b> 想<b>找股票</b>用筛选器 / 质量估值；想<b>研究一只</b>用建仓做T / AI建仓测算；想看量化策略和模拟盘，点上方<b>量化模拟中心</b>。</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a class="xl-btn primary" href="build_plan.html" style="text-decoration:none;">🧮 AI 建仓测算</a>
           <button type="button" class="xl-btn primary" onclick="window.openStockSearch && window.openStockSearch()">🔎 搜索股票</button>
         </div>
       </div>
       {tools_html}
-      <details class="tools-more">
-        <summary>更多进阶工具（点开，7 项）</summary>
-        <div class="tools-more-grid">{more_links}</div>
-      </details>
     </section>
   </div>"""
 
@@ -1764,21 +1747,14 @@ body.dark .hz-opt-tx b {{ color: #f1f5f9; }}
 .tools-icon {{ width: 24px; height: 24px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft); font-size: 13px; }}
 .tools-group-title {{ font-size: 14px; font-weight: 800; color: var(--ink); }}
 .tools-hero {{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:12px; padding:11px 14px; border-radius:11px; background:var(--brand-soft); border:1px solid var(--brand-border); font-size:12.5px; line-height:1.7; color:var(--ink-2); }}
-.sim-hero {{ position:relative; overflow:hidden; margin:12px 0 4px; padding:18px 22px; border-radius:16px; background:linear-gradient(135deg,#071b34 0%,#0b3b5e 50%,#0f766e 100%); color:#fff; box-shadow:0 10px 28px rgba(15,23,42,.18); }}
-.sim-hero::after {{ content:""; position:absolute; right:-60px; top:-60px; width:220px; height:220px; border-radius:50%; background:rgba(52,211,153,.15); pointer-events:none; }}
-.sim-hero-badge {{ display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:800; padding:3px 10px; border-radius:999px; background:rgba(52,211,153,.18); border:1px solid rgba(52,211,153,.35); color:#a7f3d0; }}
-.sim-hero h2 {{ margin:8px 0 6px; font-size:23px; font-weight:800; letter-spacing:-.3px; line-height:1.3; color:#fff; }}
-.sim-hero p {{ margin:0; max-width:800px; font-size:12.5px; line-height:1.85; color:#cbd5e1; }}
-.sim-hero-actions {{ display:flex; gap:9px; flex-wrap:wrap; margin-top:14px; position:relative; z-index:1; }}
-.sim-hero-actions a {{ display:inline-flex; align-items:center; gap:6px; padding:10px 16px; border-radius:10px; font-size:13px; font-weight:800; text-decoration:none; border:1px solid rgba(255,255,255,.2); color:#e2e8f0; background:rgba(255,255,255,.08); }}
-.sim-hero-actions a:hover {{ background:rgba(255,255,255,.16); }}
-.sim-hero-actions a.primary {{ background:#10b981; border-color:#10b981; color:#052e16; }}
-.sim-hero-actions a.live {{ background:#f59e0b; border-color:#f59e0b; color:#451a03; }}
-.sim-hero-metrics {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:14px; position:relative; z-index:1; }}
-.sim-hero-metric {{ background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:8px 10px; }}
-.sim-hero-metric b {{ display:block; font-size:13px; color:#fff; }}
-.sim-hero-metric span {{ display:block; font-size:11px; color:#cbd5e1; margin-top:2px; line-height:1.55; }}
-@media(max-width:760px) {{ .sim-hero {{ padding:15px 14px; }} .sim-hero h2 {{ font-size:19px; }} .sim-hero-metrics {{ grid-template-columns:1fr; }} .sim-hero-actions a {{ flex:1 1 auto; justify-content:center; font-size:12.5px; padding:9px 11px; }} }}
+.quant-entry {{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:12px 0 2px; padding:12px 16px; border-radius:14px; background:linear-gradient(135deg,#071b34 0%,#0b3b5e 55%,#0f766e 100%); color:#fff; box-shadow:0 8px 22px rgba(15,23,42,.14); }}
+.quant-entry .qe-main {{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; min-width:0; }}
+.quant-entry .qe-badge {{ display:inline-flex; align-items:center; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(52,211,153,.18); border:1px solid rgba(52,211,153,.35); color:#a7f3d0; white-space:nowrap; }}
+.quant-entry b {{ font-size:15px; font-weight:800; color:#fff; white-space:nowrap; }}
+.quant-entry .qe-desc {{ font-size:12px; color:#cbd5e1; line-height:1.6; }}
+.quant-entry .qe-btn {{ display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:8px 14px; border-radius:9px; font-size:12.5px; font-weight:800; background:#10b981; color:#052e16; text-decoration:none; white-space:nowrap; flex:none; }}
+.quant-entry .qe-btn:hover {{ background:#34d399; }}
+@media(max-width:760px) {{ .quant-entry {{ padding:11px 12px; align-items:flex-start; }} .quant-entry .qe-main {{ gap:5px 8px; }} .quant-entry .qe-desc {{ flex-basis:100%; font-size:11.5px; }} .quant-entry .qe-btn {{ width:100%; }} }}
 .tools-more {{ margin-top:18px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); padding:0 14px; }}
 .tools-more summary {{ cursor:pointer; padding:11px 0; font-size:13px; font-weight:700; color:var(--muted); }}
 .tools-more-grid {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px; padding:0 0 12px; }}
@@ -2090,7 +2066,6 @@ table.fin-table tbody td.center {{ text-align: center; }}
         <button class="ntab" data-ptab="monitor">📡 买卖监控 <span id="mon-badge" class="ah-tag" style="margin-left:3px;">0</span></button>
         <button class="ntab" data-ptab="tools">🧰 投研工具</button>
         <button class="ntab" data-ptab="sector">🧭 板块研究</button>
-        <a class="ntab" href="realtime_paper.html" style="text-decoration:none;color:#0f766e;font-weight:800;">📈 模拟盘</a>
       </nav>
     </div>
 
@@ -2102,14 +2077,14 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
     <div class="tb-actions">
       <a class="icon-btn" href="cloud_report.html" style="text-decoration:none;" title="输入任意 A/港/美股，云端自动生成完整研报并更新门户">☁️ 云端研报</a>
-      <a class="icon-btn" href="broker.html" style="text-decoration:none;color:#92400e;border-color:#fde68a;background:#fffbeb;" title="券商实盘接入准备：仅准备页，不连接券商">🔌 实盘接入</a>
+      <a class="icon-btn" href="quant_center.html" target="_blank" rel="noopener" style="text-decoration:none;color:#065f46;border-color:#a7f3d0;background:#ecfdf5;" title="打开独立的量化模拟中心窗口：模拟盘、策略验证与实盘接入">📈 量化模拟</a>
       <button id="gs-open" class="icon-btn" type="button" title="搜索股票：本地全A目录，池内直达研报，池外任意 A/港/美股现场诊股（Ctrl/⌘+K）">🔎 搜索股票</button>
     </div>
   </div>
 </header>
 
 <main class="wrap">
-  {sim_hero}
+  {quant_entry}
   {tools_panel}
   {sector_panel}
   <!-- 面板 1：自选看盘主工作台 -->
