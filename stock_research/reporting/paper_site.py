@@ -1111,6 +1111,7 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         '<a href="#selector" style="font-size:12.5px;font-weight:800;color:#6d28d9;text-decoration:none;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:999px;padding:6px 12px;">🔎 滚动样本外优选 ↓</a>'
         '<a href="realtime_paper.html" style="font-size:12.5px;font-weight:800;color:#0f766e;text-decoration:none;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:6px 12px;">⚡ 盘中实时模拟 →</a>'
         '<a href="validation.html" style="font-size:12.5px;font-weight:800;color:#ffffff;text-decoration:none;background:#0f766e;border:1px solid #0f766e;border-radius:999px;padding:6px 12px;">🛡 策略验证与实盘闸门 →</a>'
+        '<a href="broker.html" style="font-size:12.5px;font-weight:800;color:#92400e;text-decoration:none;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:6px 12px;">🔌 券商实盘接入（准备中）</a>'
         '</div>'
     )
     body.append(_render_live_cards(rep))

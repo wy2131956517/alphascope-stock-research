@@ -1346,6 +1346,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<a href="#daily">🗓 每日结算记录 ↓</a>'
         '<a href="paper.html">📊 返回日频模拟盘 →</a>'
         '<a href="validation.html">🛡 策略验证与闸门 →</a>'
+        '<a href="broker.html">🔌 实盘接入准备 →</a>'
         "</div>",
         '<div class="rt-sec" id="intraday">',
         "<h3>今日实时净值曲线 <span class=\"rt-live-dot\"></span><span style=\"font-size:11.5px;font-weight:600;color:#64748b;\" id=\"rt-live-status\">实时行情准备中…</span></h3>",
