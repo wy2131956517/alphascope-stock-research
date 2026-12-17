@@ -1,7 +1,7 @@
 {
   "ok": true,
   "degraded": false,
-  "generated_at": "2026-12-16 23:46",
+  "generated_at": "2026-12-17 10:13",
   "asof": "2026-12-16",
   "history_start": "2025-12-16",
   "window": {
@@ -1038,15 +1038,15 @@
     }
   ],
   "live_summary": {
-    "initial_total": 32000000.0,
-    "equity": 32000000.0,
+    "initial_total": 34000000.0,
+    "equity": 34000000.0,
     "total_ret": 0.0,
-    "strategy_count": 32,
+    "strategy_count": 34,
     "history_backtest_count": 16,
-    "forward_only_count": 16,
+    "forward_only_count": 18,
     "created_date": "2026-12-16",
     "last_update_date": "2026-12-16",
-    "pending_orders": 199
+    "pending_orders": 214
   },
   "strategies": [
     {
@@ -24559,6 +24559,286 @@
       }
     },
     {
+      "id": "home_today_buy",
+      "name": "首页·今日精选买入",
+      "tag": "首页联动 · 每日调仓",
+      "horizon": "短线",
+      "horizon_label": "短期博弈",
+      "group": "首页联动策略",
+      "color": "#e11d48",
+      "kind": "factor",
+      "rule": "完整复刻首页「今日精选买入」规则：剔除跌破短线止损、减持评级、触及止盈或短线过热股后，按综合分 45% + 估值空间 25% + 回测胜率加成 + 买区/右侧低吸加成排序，取 Top5，单只 20%，每交易日按最新名单调仓。",
+      "regime_rule": "不额外叠加指数择时，首页规则里的止损/过热/减持过滤本身就是风控。",
+      "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出；同时名单每日重算，跌出 Top5 次日调出。",
+      "bias_note": "依赖首页当前行情和评分快照，只从新增日起做前向模拟，不回填历史；首页本身是辅助工具，历史胜率未证明。",
+      "rebalance_days": 1,
+      "stop_loss": 0.08,
+      "weight": 0.2,
+      "top_n": 5,
+      "history_available": false,
+      "forward_only": true,
+      "history": {
+        "available": false,
+        "metrics": {},
+        "equity": [],
+        "monthly": [],
+        "recent_trades": [],
+        "trade_count": 0,
+        "note": "依赖当前快照/评分，仅从首次运行日起做前向模拟，不回填历史。"
+      },
+      "live": {
+        "cash": 1000000.0,
+        "equity": 1000000.0,
+        "initial_capital": 1000000.0,
+        "total_ret": 0.0,
+        "max_dd": 0.0,
+        "positions": [],
+        "pending_orders": [
+          {
+            "side": "BUY",
+            "code": "600428",
+            "name": "中远海特",
+            "amount": 200000.0,
+            "reason": "定期调仓买入（策略排名前 5）",
+            "signal_date": "2026-12-16",
+            "score": 94.365,
+            "price_hint": 12.01,
+            "bench_ok": true,
+            "est_amount": 200000.0
+          },
+          {
+            "side": "BUY",
+            "code": "603444",
+            "name": "吉比特",
+            "amount": 200000.0,
+            "reason": "定期调仓买入（策略排名前 5）",
+            "signal_date": "2026-12-16",
+            "score": 90.425,
+            "price_hint": 330.93,
+            "bench_ok": true,
+            "est_amount": 200000.0
+          },
+          {
+            "side": "BUY",
+            "code": "688825",
+            "name": "长鑫科技",
+            "amount": 200000.0,
+            "reason": "定期调仓买入（策略排名前 5）",
+            "signal_date": "2026-12-16",
+            "score": 88.22,
+            "price_hint": 40.23,
+            "bench_ok": true,
+            "est_amount": 200000.0
+          },
+          {
+            "side": "BUY",
+            "code": "002602",
+            "name": "世纪华通",
+            "amount": 200000.0,
+            "reason": "定期调仓买入（策略排名前 5）",
+            "signal_date": "2026-12-16",
+            "score": 87.655,
+            "price_hint": 10.93,
+            "bench_ok": true,
+            "est_amount": 200000.0
+          },
+          {
+            "side": "BUY",
+            "code": "000657",
+            "name": "中钨高新",
+            "amount": 200000.0,
+            "reason": "定期调仓买入（策略排名前 5）",
+            "signal_date": "2026-12-16",
+            "score": 87.615,
+            "price_hint": 36.39,
+            "bench_ok": true,
+            "est_amount": 200000.0
+          }
+        ],
+        "trades_recent": [],
+        "trade_count": 0,
+        "equity_history": [
+          {
+            "date": "2026-12-16",
+            "equity": 1000000.0,
+            "cash": 1000000.0,
+            "positions": 0
+          }
+        ],
+        "created_date": "2026-12-16"
+      }
+    },
+    {
+      "id": "hz_action_buy",
+      "name": "首页·三视角可买区",
+      "tag": "首页联动 · 回踩到位才买",
+      "horizon": "中线",
+      "horizon_label": "中期波段",
+      "group": "首页联动策略",
+      "color": "#be123c",
+      "kind": "factor",
+      "rule": "从首页三视角评分中筛选 A 级且当前价已进入对应操作买点的股票：短期/中期要求现价回踩到计划区间上沿以内（允许 0.5% 误差），长期要求处于长期配置区且可分批建仓；同一只股票取达标周期最高分，前 10 只等权，每 10 个交易日调仓。",
+      "regime_rule": "不叠加大盘择时，用三视角各自的操作计划过滤「评分高但还没回踩到位」的股票。",
+      "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
+      "bias_note": "三视角评分和操作计划均为当前快照，只做前向模拟，不回填历史；计划价来自首页文本解析，后续首页规则变化需同步。",
+      "rebalance_days": 10,
+      "stop_loss": 0.08,
+      "weight": 0.1,
+      "top_n": 10,
+      "history_available": false,
+      "forward_only": true,
+      "history": {
+        "available": false,
+        "metrics": {},
+        "equity": [],
+        "monthly": [],
+        "recent_trades": [],
+        "trade_count": 0,
+        "note": "依赖当前快照/评分，仅从首次运行日起做前向模拟，不回填历史。"
+      },
+      "live": {
+        "cash": 1000000.0,
+        "equity": 1000000.0,
+        "initial_capital": 1000000.0,
+        "total_ret": 0.0,
+        "max_dd": 0.0,
+        "positions": [],
+        "pending_orders": [
+          {
+            "side": "BUY",
+            "code": "000807",
+            "name": "云铝股份",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 97.3,
+            "price_hint": 20.11,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "603444",
+            "name": "吉比特",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 97.3,
+            "price_hint": 330.93,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "000933",
+            "name": "神火股份",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 96.3,
+            "price_hint": 21.23,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "002532",
+            "name": "天山铝业",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 96.3,
+            "price_hint": 10.14,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "002558",
+            "name": "巨人网络",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 96.1,
+            "price_hint": 18.95,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "601600",
+            "name": "中国铝业",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 95.0,
+            "price_hint": 7.77,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "601168",
+            "name": "西部矿业",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 94.7,
+            "price_hint": 25.26,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "600989",
+            "name": "宝丰能源",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 94.3,
+            "price_hint": 20.86,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "601899",
+            "name": "紫金矿业",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 94.1,
+            "price_hint": 24.65,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          },
+          {
+            "side": "BUY",
+            "code": "603986",
+            "name": "兆易创新",
+            "amount": 100000.0,
+            "reason": "定期调仓买入（策略排名前 10）",
+            "signal_date": "2026-12-16",
+            "score": 93.8,
+            "price_hint": 222.97,
+            "bench_ok": true,
+            "est_amount": 100000.0
+          }
+        ],
+        "trades_recent": [],
+        "trade_count": 0,
+        "equity_history": [
+          {
+            "date": "2026-12-16",
+            "equity": 1000000.0,
+            "cash": 1000000.0,
+            "positions": 0
+          }
+        ],
+        "created_date": "2026-12-16"
+      }
+    },
+    {
       "id": "opt_return_top10",
       "name": "安全度·收益Top10",
       "tag": "收益优先 · 60日调仓",
@@ -25533,8 +25813,8 @@
     "成本按佣金万 2.5（单笔最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5 计算，全部从虚拟账户扣除。",
     "一字涨停买不到、一字跌停卖不出、停牌或缺少开盘价的订单当日自动放弃；涨停/跌停用开盘价相对前收盘判断；龙虎榜买入额外要求 T+1 开盘涨幅在 0~5% 区间。",
     "价量类策略只使用截至当日可得的价量数据；行研精选、红利价值使用当前研报/财务快照，龙虎榜使用历史战绩席位筛选，均存在后视镜/幸存者偏差，已在对应策略卡片单独标注。",
-    "当前全量模拟盘覆盖 32 套可执行规则：核心量化 10 套 + 策略库价格类 6 套 + 策略库财务与事件 9 套 + 三视角评分 3 套 + 财务安全度三方案 3 套 + 3000万四股组合 1 套，每套独立 100 万元虚拟账户，按同一交易日历自动推进。",
-    "其中 16 套有同一口径的历史回测，另外 16 套依赖当前财务/评分快照（或固定组合），缺少历史快照，严禁回填历史，只从首次运行日起做前向模拟并在页面标注“仅前向”。",
+    "当前全量模拟盘覆盖 34 套可执行规则：核心量化 10 套 + 策略库价格类 6 套 + 策略库财务与事件 9 套 + 三视角评分 3 套 + 首页联动策略 2 套 + 财务安全度三方案 3 套 + 3000万四股组合 1 套，每套独立 100 万元虚拟账户，按同一交易日历自动推进。",
+    "其中 16 套有同一口径的历史回测，另外 18 套依赖当前财务/评分/首页快照（或固定组合），缺少历史快照，严禁回填历史，只从首次运行日起做前向模拟并在页面标注“仅前向”。",
     "前向模拟盘从首次运行日（2026-12-16）收盘建立首批信号，后续新增策略会在新增当日收盘生成下一交易日指令，不影响原有策略账户；历史回测不代表未来收益。"
   ],
   "strategy_selector": {
@@ -25682,6 +25962,16 @@
       {
         "id": "hz_long",
         "name": "三视角·长期评分",
+        "reason": "历史净值不完整"
+      },
+      {
+        "id": "home_today_buy",
+        "name": "首页·今日精选买入",
+        "reason": "历史净值不完整"
+      },
+      {
+        "id": "hz_action_buy",
+        "name": "首页·三视角可买区",
         "reason": "历史净值不完整"
       },
       {
@@ -30101,7 +30391,7 @@
     },
     "notes": [
       "规则固定：过去60个交易日按“收益40% + 夏普35% + 回撤控制25%”的截面排名，选前3等权持有，每20个交易日调仓；不使用未来数据，也不拿全期收益反推参数。",
-      "主方案只在 13 套没有后视镜/幸存者偏差且有完整历史净值的策略里选；其余 19 套（含仅前向、历史净值不完整或含快照偏差）被剔除出可信池，避免偏差策略靠虚高历史曲线长期占据第一名。",
+      "主方案只在 13 套没有后视镜/幸存者偏差且有完整历史净值的策略里选；其余 21 套（含仅前向、历史净值不完整或含快照偏差）被剔除出可信池，避免偏差策略靠虚高历史曲线长期占据第一名。",
       "换仓按单边5.0bp扣成本；各策略内部买卖已各自扣过佣金、印花税、过户费和滑点，这里只额外计策略之间的切换成本。",
       "样本外区间只有 182 个交易日（约 8.7 个月），且只覆盖一段市场行情；滚动优选本质是跟随近期强势风格，风格切换时可能连续跑输等权。",
       "18组参数敏感性中有 13 组为正、17 组跑赢等权；敏感性网格也提示参数有影响，不能把主方案当成必然最优。",

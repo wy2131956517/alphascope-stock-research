@@ -157,6 +157,71 @@ table.pp-mini tr.hl td{background:#eff6ff;font-weight:700;}
 .pp-acc-body{padding:2px 16px 16px;border-top:1px dashed #e2e8f0;}
 .pp-acc-body .rule{margin-top:12px;}
 .pp-acc .pp-grid2{margin-top:10px;}
+
+/* ===== 2026-12 小白友好改版 ===== */
+body{overflow-x:hidden}
+.pp-new{max-width:100%;overflow-x:clip}
+.pp-top{background:linear-gradient(135deg,#0b1f3a 0%,#12324a 50%,#0f766e 100%);color:#fff;border-radius:20px;padding:22px 24px 20px;margin:6px 0 14px;}
+.pp-top .eyebrow{font-size:11.5px;font-weight:800;letter-spacing:.08em;color:#99f6e4;text-transform:uppercase;}
+.pp-top h1{margin:6px 0 8px;font-size:25px;line-height:1.35;font-weight:800;letter-spacing:-.3px;}
+.pp-top p{margin:0;font-size:13px;line-height:1.8;color:#dbeafe;max-width:900px;}
+.pp-top-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+.pp-btn{display:inline-flex;align-items:center;gap:5px;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:800;text-decoration:none;line-height:1.4;white-space:nowrap;}
+.pp-btn.primary{background:#fde68a;color:#78350f;}
+.pp-btn.ghost{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);}
+.pp-btn:hover{filter:brightness(1.04);}
+.pp-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:15px;}
+.pp-stat{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:13px;padding:10px 12px;min-width:0;}
+.pp-stat .k{font-size:11px;color:#bfdbfe;font-weight:700;}
+.pp-stat .v{font-size:20px;font-weight:800;line-height:1.35;margin-top:3px;color:#fff;font-variant-numeric:tabular-nums;word-break:break-word;}
+.pp-stat .n{font-size:10.5px;color:#cbd5e1;line-height:1.5;margin-top:2px;}
+@media(max-width:860px){.pp-overview{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:520px){.pp-top{padding:18px 16px;border-radius:16px;}.pp-top h1{font-size:21px;}.pp-overview{gap:8px;}.pp-stat{padding:9px 10px;}.pp-stat .v{font-size:17px;}.pp-btn{padding:7px 11px;font-size:12px;}}
+.pp-softnote{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:9px 13px;font-size:12px;line-height:1.7;color:#9a3412;margin:0 0 14px;}
+.pp-softnote a{color:#9a3412;font-weight:800;text-decoration:underline;}
+.pp-newbox{background:#fff;border:1px solid #fecdd3;border-radius:16px;padding:14px 16px;margin:0 0 14px;box-shadow:0 1px 2px rgba(15,23,42,.03);}
+.pp-newbox h2{margin:0 0 4px;font-size:16px;font-weight:800;color:#881337;}
+.pp-newbox .lead{font-size:12px;color:#64748b;line-height:1.7;margin:0 0 10px;}
+.pp-newgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+@media(max-width:820px){.pp-newgrid{grid-template-columns:1fr;}}
+.pp-newcard{background:#fff7f8;border:1px solid #fecdd3;border-radius:13px;padding:11px 12px;min-width:0;}
+.pp-newcard h3{margin:0 0 4px;font-size:13.5px;font-weight:800;color:#9f1239;}
+.pp-newcard p{margin:0;font-size:11.5px;line-height:1.7;color:#475569;}
+.pp-stockchips{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px;}
+.pp-stockchips span{font-size:11px;font-weight:700;color:#9f1239;background:#fff;border:1px solid #fecdd3;border-radius:999px;padding:2px 8px;line-height:1.5;}
+.pp-card{background:#fff;border:1px solid #e6eaf2;border-radius:16px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 2px rgba(15,23,42,.03);}
+.pp-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+.pp-card-head h2{margin:0;font-size:17px;font-weight:800;color:#0f172a;}
+.pp-card-head .hint{font-size:11.5px;color:#94a3b8;font-weight:600;}
+.pp-card .lead{font-size:12.5px;color:#64748b;line-height:1.75;margin:0 0 10px;}
+.pp-planbox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0;}
+@media(max-width:680px){.pp-planbox{grid-template-columns:1fr;}}
+.pp-planbox > div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:11px;padding:9px 11px;min-width:0;}
+.pp-planbox .k{font-size:11px;color:#64748b;font-weight:700;}
+.pp-planbox .v{font-size:16px;font-weight:800;color:#0f172a;margin-top:2px;line-height:1.4;font-variant-numeric:tabular-nums;}
+.pp-planbox .n{font-size:10.5px;color:#94a3b8;margin-top:2px;line-height:1.5;}
+.pp-scrollx{overflow-x:auto;max-width:100%;border:1px solid #e2e8f0;border-radius:12px;background:#fff;}
+table.pp-clean{border-collapse:collapse;width:100%;font-size:12px;background:#fff;}
+table.pp-clean th{text-align:left;padding:8px 9px;color:#64748b;font-weight:700;background:#f8fafc;border-bottom:1px solid #e2e8f0;white-space:nowrap;position:sticky;top:0;z-index:1;}
+table.pp-clean td{padding:8px 9px;border-bottom:1px solid #eef2f8;color:#334155;vertical-align:middle;line-height:1.55;}
+table.pp-clean tr:last-child td{border-bottom:none;}
+table.pp-clean td.r,table.pp-clean th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.pp-scrollhint{font-size:11px;color:#94a3b8;margin:4px 0 0;}
+.pp-rankname{font-weight:800;color:#0f172a;line-height:1.45;}
+.pp-ranksub{font-size:10.5px;color:#94a3b8;margin-top:1px;line-height:1.45;}
+.pp-medal{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:8px;background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;}
+.pp-medal.top{background:#fef3c7;color:#92400e;}
+.pp-fold{background:#fff;border:1px solid #e6eaf2;border-radius:14px;margin:8px 0;padding:0 15px;box-shadow:0 1px 2px rgba(15,23,42,.02);}
+.pp-fold > summary{cursor:pointer;list-style:none;padding:13px 0;font-size:14px;font-weight:800;color:#334155;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.pp-fold > summary::-webkit-details-marker{display:none;}
+.pp-fold > summary:after{content:"展开 ▾";font-size:11px;color:#94a3b8;font-weight:600;white-space:nowrap;}
+.pp-fold[open] > summary:after{content:"收起 ▴";}
+.pp-fold[open] > summary{border-bottom:1px dashed #e2e8f0;margin-bottom:8px;}
+.pp-fold > .pp-sec{border:none;box-shadow:none;padding:0 0 10px;margin:0;background:transparent;}
+.pp-fold > .pp-sec > h3{font-size:14px;}
+.pp-advtitle{margin:18px 0 7px;font-size:14px;font-weight:800;color:#334155;display:flex;align-items:center;gap:7px;}
+.pp-advtitle:before{content:"";width:4px;height:14px;border-radius:2px;background:#94a3b8;display:inline-block;}
+.pp-advhint{font-size:11.5px;color:#94a3b8;margin:0 0 6px;line-height:1.65;}
 """
 
 
@@ -337,7 +402,7 @@ def _render_kpis(rep: Dict[str, Any]) -> str:
 
 _GROUP_ORDER = [
     "核心量化策略", "策略库·价格类", "策略库·财务与事件",
-    "三视角评分", "因子验证三方案", "固定大资金方案",
+    "三视角评分", "首页联动策略", "因子验证三方案", "固定大资金方案",
     "短期博弈", "中期波段", "长期价值",
 ]
 
@@ -1041,8 +1106,167 @@ def _render_rules(rep: Dict[str, Any]) -> str:
     return "".join(out)
 
 
+def _pending_order_items(rep: Dict[str, Any]) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for s in rep.get("strategies") or []:
+        lv = s.get("live") or {}
+        for o in lv.get("pending_orders") or []:
+            side = str(o.get("side") or "").upper()
+            amt = float(o.get("amount") or o.get("est_amount") or 0)
+            out.append({
+                "strategy_id": s.get("id"),
+                "strategy": s.get("name") or s.get("id"),
+                "color": s.get("color") or "#2563eb",
+                "side": side,
+                "code": str(o.get("code") or ""),
+                "name": str(o.get("name") or o.get("code") or ""),
+                "amount": amt,
+                "shares": o.get("shares"),
+                "price": o.get("price_hint"),
+                "reason": str(o.get("reason") or ""),
+                "gap_max": o.get("gap_max"),
+            })
+    return out
+
+
+def _render_clean_pending(rep: Dict[str, Any]) -> str:
+    rows = _pending_order_items(rep)
+    buys = [x for x in rows if x["side"] == "BUY"]
+    sells = [x for x in rows if x["side"] == "SELL"]
+    buy_amt = sum(x["amount"] for x in buys)
+    sell_amt = sum(x["amount"] for x in sells)
+    out = ['<div class="pp-card" id="today-plan">']
+    out.append(
+        '<div class="pp-card-head"><h2>下一交易日会自动做什么</h2>'
+        f'<span class="hint">信号日 {_esc(rep.get("asof") or "—")} 收盘 · 下一交易日开盘模拟成交</span></div>'
+    )
+    out.append(
+        '<p class="lead">系统按策略规则自动模拟买卖：收盘后算好名单，下一交易日 09:30 按开盘价成交，'
+        '扣除佣金、印花税、过户费和滑点。你不需要手动下单，这里只是展示模拟盘明天准备做什么。</p>'
+    )
+    out.append(
+        '<div class="pp-planbox">'
+        f'<div><div class="k">准备买入</div><div class="v">{len(buys)} 笔</div><div class="n">合计约 {_wan(buy_amt)}</div></div>'
+        f'<div><div class="k">准备卖出</div><div class="v">{len(sells)} 笔</div><div class="n">合计约 {_wan(sell_amt)}</div></div>'
+        f'<div><div class="k">合计委托</div><div class="v">{len(rows)} 单</div><div class="n">全部虚拟账户自动模拟</div></div>'
+        '</div>'
+    )
+    if buys:
+        top_buys = sorted(buys, key=lambda x: -x["amount"])[:6]
+        out.append('<div class="pp-scrollx"><table class="pp-clean" style="min-width:560px;"><thead><tr>'
+                   '<th>策略</th><th>方向</th><th>股票</th><th class="r">拟买入金额</th><th class="r">参考价</th></tr></thead><tbody>')
+        for x in top_buys:
+            out.append(
+                f'<tr><td><b style="color:{_esc(x["color"])};">{_esc(x["strategy"])}</b></td>'
+                f'<td>{_side_badge(x["side"])}</td>'
+                f'<td><span class="pp-name">{_esc(x["name"])}</span><div class="pp-code">{_esc(x["code"])}</div></td>'
+                f'<td class="r">{_wan(x["amount"])}</td><td class="r">{_num(x["price"])}</td></tr>'
+            )
+        out.append('</tbody></table></div><div class="pp-scrollhint">先展示拟买入金额最大的 6 笔；完整清单在下方折叠里。</div>')
+    elif not rows:
+        out.append('<div class="pp-empty">暂时没有待执行委托，持仓按规则继续等待调仓或止损。</div>')
+    if rows:
+        out.append(f'<details class="pp-fold" style="margin-top:10px;"><summary>查看全部 {len(rows)} 条模拟委托（含买入、卖出和触发原因）</summary>')
+        out.append('<div class="pp-scrollx" style="max-height:460px;"><table class="pp-clean" style="min-width:760px;"><thead><tr>'
+                   '<th>策略</th><th>方向</th><th>股票</th><th class="r">金额 / 股数</th><th class="r">参考价</th><th>为什么操作</th></tr></thead><tbody>')
+        for x in rows:
+            qty = f'约 {_wan(x["amount"])}' if x["side"] == "BUY" else f'{_num(x["shares"], 0)} 股（约 {_wan(x["amount"])}）'
+            out.append(
+                f'<tr><td><b style="color:{_esc(x["color"])};">{_esc(x["strategy"])}</b></td>'
+                f'<td>{_side_badge(x["side"])}</td>'
+                f'<td><span class="pp-name">{_esc(x["name"])}</span><div class="pp-code">{_esc(x["code"])}</div></td>'
+                f'<td class="r">{_esc(qty)}</td><td class="r">{_num(x["price"])}</td><td>{_esc(x["reason"])}</td></tr>'
+            )
+        out.append('</tbody></table></div></details>')
+    out.append('</div>')
+    return "".join(out)
+
+
+def _render_clean_new_strategies(rep: Dict[str, Any]) -> str:
+    by_id = {str(s.get("id")): s for s in (rep.get("strategies") or [])}
+    specs = [
+        ("home_today_buy", "照首页『今日精选买入 Top5』操作：每天收盘重算名单，下一交易日开盘等权买入；跌出名单或跌破 8% 止损就卖出。"),
+        ("hz_action_buy", "从首页短/中/长三视角里挑 A 级且「已经回踩到计划买点」的股票，避免只看高分却在追高；取前 10 只等权，每 10 个交易日调仓。"),
+    ]
+    cards = []
+    for sid, desc in specs:
+        s = by_id.get(sid)
+        if not s:
+            continue
+        lv = s.get("live") or {}
+        po = [o for o in (lv.get("pending_orders") or []) if str(o.get("side") or "").upper() == "BUY"]
+        chips = "".join(f'<span>{_esc(o.get("name") or o.get("code"))}</span>' for o in po[:10])
+        if not chips:
+            chips = '<span>当前暂无买入信号</span>'
+        cards.append(
+            '<div class="pp-newcard">'
+            f'<h3>{_esc(s.get("name"))}</h3>'
+            f'<p>{desc}</p>'
+            f'<div class="pp-stockchips">{chips}</div>'
+            f'<div class="pp-ranksub">首批 {len(po)} 只 · 每套 100 万独立账户 · 仅前向模拟，不回填历史</div>'
+            '</div>'
+        )
+    if not cards:
+        return ""
+    return (
+        '<div class="pp-newbox">'
+        '<h2>本次新增 2 套「首页联动」策略</h2>'
+        '<p class="lead">之前只有三视角评分策略，没有直接照首页操作提示下单的策略；现在补上了，仍然各用 100 万虚拟资金独立跑。</p>'
+        f'<div class="pp-newgrid">{"".join(cards)}</div>'
+        '</div>'
+    )
+
+
+def _render_clean_ranking(rep: Dict[str, Any]) -> str:
+    strat = rep.get("strategies") or []
+    ranked = sorted(strat, key=lambda s: -float((s.get("live") or {}).get("total_ret") or 0))
+    out = ['<div class="pp-card" id="ranking">']
+    out.append(
+        '<div class="pp-card-head"><h2>策略成绩单</h2>'
+        f'<span class="hint">共 {len(ranked)} 套 · 每套独立 100 万 · 按前向累计收益排序</span></div>'
+    )
+    all_zero = all(abs(float((s.get("live") or {}).get("total_ret") or 0)) < 1e-9 for s in ranked)
+    if all_zero:
+        out.append('<p class="lead">刚起步：首批委托还没在日频账本里成交，所以目前所有策略收益都是 0%。先看规则和名单，等成交后再比较谁更稳。</p>')
+    else:
+        out.append('<p class="lead">这是模拟盘启动后的真实前向结果，不是历史回测；刚开始的短期排名波动很大，至少观察 20 个交易日再下结论。</p>')
+    top = ranked[:5]
+    out.append('<div class="pp-scrollx"><table class="pp-clean" style="min-width:620px;"><thead><tr>'
+               '<th>排名</th><th>策略</th><th class="r">当前权益</th><th class="r">累计收益</th><th class="r">持仓</th><th class="r">待执行</th></tr></thead><tbody>')
+    for i, s in enumerate(top, 1):
+        lv = s.get("live") or {}
+        medal = f'<span class="pp-medal{" top" if i <= 3 else ""}">{i}</span>'
+        out.append(
+            f'<tr><td>{medal}</td>'
+            f'<td><div class="pp-rankname" style="color:{_esc(s.get("color"))};">{_esc(s.get("name"))}</div>'
+            f'<div class="pp-ranksub">{_esc(s.get("tag"))}</div></td>'
+            f'<td class="r">{_wan(lv.get("equity"))}</td><td class="r"><b>{_pct(lv.get("total_ret"))}</b></td>'
+            f'<td class="r">{len(lv.get("positions") or [])}</td><td class="r">{len(lv.get("pending_orders") or [])}</td></tr>'
+        )
+    out.append('</tbody></table></div><div class="pp-scrollhint">只展示前 5 名；手机可左右滑动表格。</div>')
+    out.append(f'<details class="pp-fold" style="margin-top:10px;"><summary>展开全部 {len(ranked)} 套策略排行</summary>')
+    out.append('<div class="pp-scrollx" style="max-height:520px;"><table class="pp-clean" style="min-width:700px;"><thead><tr>'
+               '<th>排名</th><th>策略</th><th class="r">当前权益</th><th class="r">累计收益</th><th class="r">持仓</th><th class="r">待执行</th><th>数据</th></tr></thead><tbody>')
+    for i, s in enumerate(ranked, 1):
+        lv = s.get("live") or {}
+        nature = '<span class="pp-tag back">可回测</span>' if s.get("history_available") else '<span class="pp-tag forward">仅前向</span>'
+        out.append(
+            f'<tr><td>{i}</td><td><div class="pp-rankname" style="color:{_esc(s.get("color"))};">{_esc(s.get("name"))}</div>'
+            f'<div class="pp-ranksub">{_esc(s.get("group") or "")} · {_esc(s.get("tag"))}</div></td>'
+            f'<td class="r">{_wan(lv.get("equity"))}</td><td class="r"><b>{_pct(lv.get("total_ret"))}</b></td>'
+            f'<td class="r">{len(lv.get("positions") or [])}</td><td class="r">{len(lv.get("pending_orders") or [])}</td>'
+            f'<td>{nature}</td></tr>'
+        )
+    out.append('</tbody></table></div></details>')
+    out.append('<div class="pp-rule" style="margin-top:10px;"><b>怎么看：</b>「可回测」表示有过去一年历史回测作参考，'
+               '「仅前向」表示依赖当前评分/财务/首页快照，只能从启动日起真实记录。历史回测好不代表未来一定好，'
+               '前向时间太短也不能说明策略有效。</div>')
+    out.append('</div>')
+    return "".join(out)
+
+
 def render_paper_page(rep: Dict[str, Any]) -> str:
-    """把 paper_trading.build_paper_report() 的结果渲染成完整 HTML 页面。"""
+    """把 paper_trading.build_paper_report() 的结果渲染成小白也能看懂的分层页面。"""
     if not rep or not rep.get("ok"):
         reason = _esc((rep or {}).get("reason") or "行情数据暂时不可用")
         body = (
@@ -1055,74 +1279,89 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
         return _page("量化模拟盘 · AlphaScope", body, "#0f766e")
 
     live = rep.get("live_summary") or {}
-    win = rep.get("window") or {}
     strat = rep.get("strategies") or []
     hist_strats = [s for s in strat if ((s.get("history") or {}).get("metrics"))]
     n_hist = live.get("history_backtest_count") or len(hist_strats)
     n_fwd = live.get("forward_only_count") or max(len(strat) - len(hist_strats), 0)
-    best_strategy = max(hist_strats, key=lambda s: ((s.get("history") or {}).get("metrics") or {}).get("total_ret") or -999) if hist_strats else {}
-    hb = (best_strategy.get("history") or {}).get("metrics") or {}
-    best_name = best_strategy.get("name") if best_strategy else "—"
-    best_bias = "（⚠含后视镜/幸存者偏差，见下方标注）" if best_strategy.get("bias_note") else ""
-    bench_m = (rep.get("benchmark") or {}).get("metrics") or {}
     asof = rep.get("asof") or "—"
-    pending = live.get("pending_orders") or 0
     n_strat = live.get("strategy_count") or len(strat)
-    univ = rep.get("universe") or {}
-    quote_note = f'{univ.get("used", "—")} 只 A 股'
-    if univ.get("quote_codes") and int(univ.get("quote_codes")) > int(univ.get("used") or 0):
-        quote_note += f'（含龙虎榜扩展行情共 {univ.get("quote_codes")} 只）'
-    lead = (
-        f"模拟盘自 {_esc(live.get('created_date') or asof)} 收盘开始，<b>{n_strat} 套可执行策略</b>各 100 万、分别独立记账，"
-        f"覆盖核心量化 10 套、策略库 15 套、三视角评分 3 套、因子验证 3 套和 3000万四股组合 1 套；"
-        f"其中 <b>{n_hist} 套有历史回测</b>、<b>{n_fwd} 套依赖当前快照仅做前向模拟</b>。当前合计权益 <b>{_money(live.get('equity'))}</b>"
-        f"（累计 {_pct(live.get('total_ret'))}），下一交易日有 <b>{pending} 单</b>待系统模拟执行。"
-        f"历史回测区间 {_esc(win.get('start', '—'))} ~ {_esc(win.get('end', asof))}：最佳是 <b>{_esc(best_name)} {_pct(hb.get('total_ret'))}</b>{best_bias}，"
-        f"同期沪深300ETF {_pct(bench_m.get('total_ret'))}；历史回测不代表未来，全部策略都要靠持续前向表现检验。"
-    )
+    pending_items = _pending_order_items(rep)
+    pending = live.get("pending_orders") if live.get("pending_orders") is not None else len(pending_items)
+    n_buy = sum(1 for x in pending_items if x["side"] == "BUY")
+    n_sell = sum(1 for x in pending_items if x["side"] == "SELL")
+    buy_amt = sum(x["amount"] for x in pending_items if x["side"] == "BUY")
+    sell_amt = sum(x["amount"] for x in pending_items if x["side"] == "SELL")
+    n_pos = sum(len((s.get("live") or {}).get("positions") or []) for s in strat)
 
-    # 股票代码 → 研报链接（render_paper_page 不单独读 manifest；占位保留，有链接时自动生效）
-    universe_href: Dict[str, str] = {}
     body = [
         f"<style>{_EXTRA_CSS}{_PAPER_CSS}</style>",
         _header("quant_center.html", "返回量化中心", "量化模拟盘"),
-        '<div class="cp-wrap">',
-        '<div class="pp-hero">',
-        f"<h1>量化模拟盘：{n_strat} 套策略全量并行，各 100 万</h1>",
-        f'<div class="sub">数据截至 {_esc(asof)} · 行情源：腾讯证券前复权日线 · 股票池 {_esc(quote_note)} · '
-        f'{n_hist} 套历史回测 + {n_fwd} 套仅前向模拟 + 滚动样本外策略优选 · 不接实盘、不构成投资建议</div>',
-        f'<div class="verdict">{lead}</div>',
-        "</div>",
+        '<div class="cp-wrap pp-new">',
+        '<div class="pp-top">',
+        '<div class="eyebrow">量化模拟盘 · 全部虚拟资金，不接实盘</div>',
+        f'<h1>{n_strat} 套策略，各用 100 万虚拟资金每天比赛</h1>',
+        f'<p>数据截至 {_esc(asof)}。系统收盘后按规则选股，下一交易日开盘自动模拟成交；先看结论，再按需展开明细。'
+        f'当前 {n_hist} 套有历史回测，{n_fwd} 套仅做前向模拟。</p>',
+        '<div class="pp-top-actions">'
+        '<a class="pp-btn primary" href="realtime_paper.html">⚡ 看盘中实时模拟</a>'
+        '<a class="pp-btn ghost" href="#today-plan">📋 下一交易日操作</a>'
+        '<a class="pp-btn ghost" href="#ranking">🏆 策略排行</a>'
+        '<a class="pp-btn ghost" href="quant_center.html">🧭 量化中心</a>'
+        '</div>',
+        '<div class="pp-overview">',
+        f'<div class="pp-stat"><div class="k">模拟总资产</div><div class="v">{_money(live.get("equity"))}</div>'
+        f'<div class="n">{n_strat} 套独立账户 × 100 万</div></div>',
+        f'<div class="pp-stat"><div class="k">累计收益</div><div class="v">{_pct(live.get("total_ret"))}</div>'
+        f'<div class="n">自 {_esc(live.get("created_date") or asof)} 收盘开始计算</div></div>',
+        f'<div class="pp-stat"><div class="k">下一交易日委托</div><div class="v">{pending} 单</div>'
+        f'<div class="n">买 {n_buy} 笔约 {_wan(buy_amt)} · 卖 {n_sell} 笔约 {_wan(sell_amt)}</div></div>',
+        f'<div class="pp-stat"><div class="k">当前已持仓</div><div class="v">{n_pos} 只</div>'
+        f'<div class="n">开盘成交后才会产生持仓和盈亏</div></div>',
+        '</div>',
+        '</div>',
+        '<div class="pp-softnote"><b>先提醒：</b>这里是纸面模拟，不是实盘，不会向券商发真实委托，也不构成投资建议。'
+        '当前还没有策略通过全部实盘门槛，先把它当成每天的“策略实验记录”。'
+        '<a href="validation.html">查看策略验证与实盘闸门 →</a></div>',
     ]
     if rep.get("degraded"):
-        body.append(f'<div class="pp-warnbox">当前展示的是仓库快照降级版本（原因：{_esc(rep.get("degraded_reason") or "本地行情缓存不可用")}），数据可能不是最新。</div>')
+        body.append(
+            f'<div class="pp-warnbox">当前展示的是仓库快照降级版本（原因：{_esc(rep.get("degraded_reason") or "本地行情缓存不可用")}），数据可能不是最新。</div>'
+        )
+    body.append(_render_clean_new_strategies(rep))
+    body.append(_render_clean_pending(rep))
+    body.append(_render_clean_ranking(rep))
+
+    universe_href: Dict[str, str] = {}
+    body.append('<div class="pp-advtitle">想深入再看（默认收起，点开才展开）</div>')
+    body.append('<p class="pp-advhint">下面保留历史回测、滚动优选、逐套策略明细、规则和开源参考；第一次看可以完全不用展开。</p>')
     body.append(
-        '<div class="pp-warnbox" style="border-color:#fecaca;background:#fef2f2;color:#991b1b;">'
-        '先看验证再谈实盘：当前没有策略通过全部门槛（前向不足 60 日、股票池有幸存者偏差、做 T 缺少分钟线已关闭）。'
-        '<a href="validation.html" style="color:#991b1b;font-weight:800;text-decoration:underline;">打开策略验证与实盘闸门 →</a>'
-        '</div>'
+        '<details class="pp-fold"><summary>📈 历史回测对比：哪些策略有过去一年的成绩</summary>'
+        + _render_comparison(rep) + '</details>'
     )
-    body.append(_render_kpis(rep))
+    selector_html = _render_selector(rep)
+    if selector_html:
+        body.append(
+            '<details class="pp-fold"><summary>🔎 滚动样本外优选：历史挑策略的方法靠谱吗</summary>'
+            + selector_html + '</details>'
+        )
     body.append(
-        '<div class="pp-tools">'
-        '<a href="#live" style="font-size:12.5px;font-weight:800;color:#0f766e;text-decoration:none;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:6px 12px;">📊 全策略前向总览 ↓</a>'
-        '<a href="#orders" style="font-size:12.5px;font-weight:800;color:#92400e;text-decoration:none;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:6px 12px;">📋 下日操作清单 ↓</a>'
-        '<a href="#history" style="font-size:12.5px;font-weight:800;color:#1d4ed8;text-decoration:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:6px 12px;">🧪 历史回测对比 ↓</a>'
-        '<a href="quant_center.html" style="font-size:12.5px;font-weight:800;color:#0f766e;text-decoration:none;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:6px 12px;">🧭 返回量化模拟中心 →</a>'
-        '<a href="#selector" style="font-size:12.5px;font-weight:800;color:#6d28d9;text-decoration:none;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:999px;padding:6px 12px;">🔎 滚动样本外优选 ↓</a>'
-        '<a href="realtime_paper.html" style="font-size:12.5px;font-weight:800;color:#0f766e;text-decoration:none;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:6px 12px;">⚡ 盘中实时模拟 →</a>'
-        '<a href="validation.html" style="font-size:12.5px;font-weight:800;color:#ffffff;text-decoration:none;background:#0f766e;border:1px solid #0f766e;border-radius:999px;padding:6px 12px;">🛡 策略验证与实盘闸门 →</a>'
-        '<a href="broker.html" style="font-size:12.5px;font-weight:800;color:#92400e;text-decoration:none;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:6px 12px;">🔌 券商实盘接入（准备中）</a>'
-        '</div>'
+        f'<details class="pp-fold"><summary>🧩 全部 {n_strat} 套策略逐套明细：规则、持仓、成交</summary>'
+        + _render_strategies(rep, universe_href) + '</details>'
     )
-    body.append(_render_live_cards(rep))
-    body.append(_render_orders(rep))
-    body.append(_render_comparison(rep))
-    body.append(_render_selector(rep))
-    body.append(_render_strategies(rep, universe_href))
-    body.append(_render_references(rep))
-    body.append(_render_sop(rep))
-    body.append(_render_rules(rep))
+    body.append(
+        '<details class="pp-fold"><summary>📚 规则、费用与局限（想认真用之前再看）</summary>'
+        + _render_rules(rep) + '</details>'
+    )
+    body.append(
+        '<details class="pp-fold"><summary>🛠 这套模拟盘每天怎么运转</summary>'
+        + _render_sop(rep) + '</details>'
+    )
+    refs_html = _render_references(rep)
+    if refs_html:
+        body.append(
+            '<details class="pp-fold"><summary>⭐ 借鉴的 GitHub 开源量化项目</summary>'
+            + refs_html + '</details>'
+        )
     body.append(
         f'<div class="cp-foot">页面生成：{_esc(rep.get("generated_at", "—"))} · AlphaScope 量化模拟盘 · '
         f'每个交易日盘后更新 · 历史回测与模拟盘均不构成投资建议。</div>'

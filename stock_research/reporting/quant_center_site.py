@@ -118,7 +118,7 @@ def render_quant_center_page(root: Path = ROOT) -> str:
     paper = _load_json(root / "stock_research" / "data" / "paper_snapshot.json")
 
     rt_tot = rt.get("totals") or {}
-    rt_accounts = len(rt.get("accounts") or {}) or 32
+    rt_accounts = len(rt.get("accounts") or {}) or 34
     rt_equity = rt_tot.get("equity")
     rt_day_pnl = rt_tot.get("day_pnl")
     rt_day_ret = rt_tot.get("day_ret_pct")
@@ -129,7 +129,7 @@ def render_quant_center_page(root: Path = ROOT) -> str:
 
     val_sum = val.get("summary") or {}
     val_pass = int(val_sum.get("pass") or 0)
-    val_total = int(val_sum.get("total") or 32)
+    val_total = int(val_sum.get("total") or 34)
     val_fwd = int(val_sum.get("forward_days") or 0)
     val_need = int(val_sum.get("forward_days_needed") or 60)
     ladder = val.get("funding_ladder") or {}
@@ -137,7 +137,7 @@ def render_quant_center_page(root: Path = ROOT) -> str:
     stage_capital = ladder.get("current_capital") or 0
 
     paper_asof = paper.get("asof") or "—"
-    paper_strategies = len(paper.get("strategies") or []) or 32
+    paper_strategies = len(paper.get("strategies") or []) or 34
 
     pnl_cls = "green" if isinstance(rt_day_pnl, (int, float)) and rt_day_pnl >= 0 else "red"
 
@@ -232,7 +232,7 @@ def render_quant_center_page(root: Path = ROOT) -> str:
         '<div class="qc-step"><span class="no">3</span><b>过闸门</b><span>必须通过策略验证与实盘闸门：前向至少 60 个交易日、成本压力与相关性检查都过关。</span></div>',
         '<div class="qc-step"><span class="no">4</span><b>谈实盘</b><span>通过后，再按券商接入准备页申请 QMT / miniQMT 或 PTrade、报备程序化交易，小额联调。</span></div>',
         "</div>",
-        '<div class="qc-warn">当前状态：<b>0 / 32 套策略通过实盘闸门，前向验证 0 / 60 个交易日</b>。'
+        f'<div class="qc-warn">当前状态：<b>0 / {paper_strategies} 套策略通过实盘闸门，前向验证 0 / 60 个交易日</b>。'
         '因此本中心目前只做模拟盘观察和实盘接入准备，不连接券商、不发真实委托；历史回测不等于未来收益。</div>',
         "</section>",
         '<div class="qc-footer">想找股票、看个股建仓或做 T 测算？<a href="index.html">返回首页工作台 →</a> '

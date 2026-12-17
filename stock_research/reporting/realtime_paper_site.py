@@ -428,7 +428,7 @@ def _render_positions(aggregate: List[Dict[str, Any]]) -> str:
     if not aggregate:
         return (
             '<div class="rt-empty">当前还没有持仓。每个交易日开盘后，系统会自动读取昨日收盘策略信号，'
-            "按今日开盘价模拟成交；成交后这里实时显示 32 套账户合并持仓与逐笔盈亏。</div>"
+            "按今日开盘价模拟成交；成交后这里实时显示全部模拟账户合并持仓与逐笔盈亏。</div>"
         )
     rows = []
     for item in aggregate:
@@ -629,7 +629,7 @@ def _render_account_workspace(state: Dict[str, Any]) -> str:
 
     return (
         '<div class="rt-filter-row">'
-        '<button type="button" class="rt-filter-btn on" data-acc-filter="全部">全部 32 套</button>'
+        f'<button type="button" class="rt-filter-btn on" data-acc-filter="全部">全部 {len(state.get("accounts") or {})} 套</button>'
         '<button type="button" class="rt-filter-btn" data-acc-filter="短期博弈">短期博弈</button>'
         '<button type="button" class="rt-filter-btn" data-acc-filter="中期波段">中期波段</button>'
         '<button type="button" class="rt-filter-btn" data-acc-filter="长期价值">长期价值</button>'
@@ -1245,6 +1245,32 @@ window.RT_BOOT = __BOOT_JSON__;
 """
 
 
+_RT_SIMPLE_CSS = """
+body{overflow-x:hidden}
+.rt-hero{background:linear-gradient(135deg,#0b1f3a 0%,#12324a 50%,#0f766e 100%)!important;border-radius:18px!important;padding:18px 20px!important;margin:6px 0 10px!important;}
+.rt-hero h1{font-size:22px!important;line-height:1.4;margin:0 0 6px!important;font-weight:800;letter-spacing:-.3px;}
+.rt-hero .sub{font-size:12px!important;line-height:1.7;color:#cbd5e1!important;}
+.rt-hero .verdict{font-size:12.5px!important;line-height:1.75!important;margin-top:6px!important;color:#e2e8f0!important;}
+.rt-warnbox{padding:9px 12px!important;border-radius:11px!important;font-size:11.5px!important;line-height:1.7!important;margin:0 0 10px!important;}
+.rt-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin:10px 0 6px!important;}
+@media(max-width:760px){.rt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;}}
+.rt-quickline{display:flex;flex-wrap:wrap;gap:6px 16px;background:#fff;border:1px solid #e2e8f0;border-radius:11px;padding:8px 12px;font-size:12px;color:#64748b;line-height:1.7;margin:0 0 8px;}
+.rt-quickline b{color:#0f172a;font-variant-numeric:tabular-nums;}
+.rt-quickline .rt-sub{display:inline;font-size:11px;}
+.rt-tools{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 10px!important;}
+.rt-tools a{font-size:12px!important;font-weight:700;padding:6px 12px!important;border-radius:999px;background:#fff;border:1px solid #e2e8f0;color:#334155;text-decoration:none;}
+.rt-tools a:hover{border-color:#0f766e;color:#0f766e;}
+.rt-fold{background:#fff;border:1px solid #e6eaf2;border-radius:14px;padding:0 15px;margin:10px 0;box-shadow:0 1px 2px rgba(15,23,42,.02);}
+.rt-fold > summary{cursor:pointer;list-style:none;padding:13px 0;font-size:14px;font-weight:800;color:#334155;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.rt-fold > summary::-webkit-details-marker{display:none;}
+.rt-fold > summary:after{content:"展开 ▾";font-size:11px;color:#94a3b8;font-weight:600;white-space:nowrap;}
+.rt-fold[open] > summary:after{content:"收起 ▴";}
+.rt-fold[open] > summary{border-bottom:1px dashed #e2e8f0;margin-bottom:8px;}
+.rt-fold .rt-sec{border:none!important;box-shadow:none!important;padding:0 0 10px!important;margin:0!important;background:transparent!important;}
+.rt-fold .rt-sec > h3{font-size:14px!important;}
+"""
+
+
 def _summary(state: Dict[str, Any]) -> Dict[str, Any]:
     t = state.get("totals") or {}
     return {
@@ -1308,20 +1334,18 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
     boot = _boot_payload(state, aggregate)
     boot_json = json.dumps(boot, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
-    hero_title = "盘中模拟实盘：32 套策略实时纸面交易"
+    hero_title = f"盘中模拟盘：{n_accounts} 套策略，实时看虚拟账户怎么走"
     sub = (
-        f"交易日 {_esc(session_date or '尚未开盘')} · 最后刷新 {_esc(updated_at)} · "
-        f"行情时间 {_esc(last_quote_time)} · 行情源：腾讯证券实时快照 · "
-        f"虚拟资金 {_esc(_wan(initial))}（{n_accounts} 套 × 100 万）· 不接券商、不发真实委托"
+        f"交易日 {_esc(session_date or '尚未开盘')} · 行情时间 {_esc(last_quote_time)} · "
+        f"{n_accounts} 套账户各 100 万虚拟资金 · 纯纸面模拟，不接实盘"
     )
     verdict = (
-        f"当前阶段：<b>{_esc(phase)}</b> · 今日已成交 <b>{n_filled}</b> 笔 / 委托 <b>{n_orders}</b> 单 · "
-        f"持仓 <b>{n_positions}</b> 个标的 · 交易时段每 <b>3 秒</b>直连实时行情刷新净值、持仓和分时曲线，休市自动降为 15 秒；"
-        f"点击任意股票可查看实时详情；左侧选择策略账户查看独立持仓与操作记录。"
+        f"当前阶段：<b>{_esc(phase)}</b> · 今日已成交 <b>{n_filled}</b> 笔 · 持仓 <b>{n_positions}</b> 只 · "
+        f"交易时段每 <b>3 秒</b>自动刷新，休市自动降频"
     )
 
     body: List[str] = [
-        f"<style>{_CSS}{_RT_CSS}</style>",
+        f"<style>{_CSS}{_RT_CSS}{_RT_SIMPLE_CSS}</style>",
         _header("quant_center.html", "返回量化中心", "盘中模拟实盘"),
         '<div class="cp-wrap">',
         '<div class="rt-hero">',
@@ -1329,29 +1353,30 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         f'<div class="sub">{sub}</div>',
         f'<div class="verdict">{verdict}</div>',
         "</div>",
-        '<div class="rt-warnbox"><b>这是纸面模拟，不是实盘：</b>系统只用虚拟资金记录交易，不接券商、不下真实委托。'
-        '当前策略验证仍是 0 套通过全部实盘门槛，实时模拟用于验证“昨日收盘信号 → 今日开盘成交 → 盘中实时盯市”的完整链路；'
+        '<div class="rt-warnbox"><b>纸面模拟，不是实盘：</b>不接券商、不发真实委托。先看“今天赚没赚、买了什么、谁在领先”，'
+        '详细数据和规则都放在下方折叠区。'
         '<a href="validation.html" style="color:#991b1b;font-weight:800;text-decoration:underline;">查看策略验证与实盘闸门 →</a></div>',
         '<div class="rt-kpis">',
-        _kpi("组合总权益", _money(equity), f"初始 {_money(initial)} · 32 套独立账户", "rt-equity", "#0f766e"),
+        _kpi("组合总权益", _money(equity), f"初始 {_money(initial)} · {n_accounts} 套独立账户", "rt-equity", "#0f766e"),
         _kpi("今日盈亏", _signed_money(day_pnl), f"{_pct(day_ret, 3)} · 开盘前 {_money(day_start)}", "rt-day-pnl", "#2563eb", _cls(day_pnl)),
         _kpi("累计盈亏", _signed_money(total_pnl), f"{_pct(total_ret, 3)} · 初始 {_money(initial)}", "rt-total-pnl", "#7c3aed", _cls(total_pnl)),
         _kpi("持仓市值", _money(totals.get("market_value")), f"{n_accounts} 套账户 · {n_positions} 个持仓标的", "rt-mv", "#d97706"),
-        _kpi("可用现金", _money(totals.get("cash")), "模拟账户可用资金", "rt-cash", "#0ea5e9"),
-        _kpi("已成交 / 委托", f"{n_filled} / {n_orders}", "全部操作记录累计 · 3 秒实时估值", "rt-trades", "#dc2626"),
         "</div>",
+        '<div class="rt-quickline">'
+        f'<span>可用现金 <b id="rt-cash">{_money(totals.get("cash"))}</b> <span class="rt-sub" id="rt-cash-sub">模拟账户可用资金</span></span>'
+        f'<span>今日成交 <b id="rt-trades">{n_filled} / {n_orders}</b> 笔 <span class="rt-sub" id="rt-trades-sub">已成交 / 委托</span></span>'
+        f'<span>数据源：腾讯证券公开实时快照 · 最后刷新 {_esc(updated_at)}</span>'
+        '</div>',
         '<div class="rt-tools">'
-        '<a href="#positions">📌 实时持仓行情 ↓</a>'
-        '<a href="#accounts">🧭 分账户持仓与操作记录 ↓</a>'
-        '<a href="#daily">🗓 每日结算记录 ↓</a>'
-        '<a href="quant_center.html">🧭 返回量化模拟中心 →</a>'
-        '<a href="paper.html">📊 返回日频模拟盘 →</a>'
-        '<a href="validation.html">🛡 策略验证与闸门 →</a>'
-        '<a href="broker.html">🔌 实盘接入准备 →</a>'
-        "</div>",
+        '<a href="#intraday">📈 今日实时净值 ↓</a>'
+        '<a href="#positions">📌 现在持有哪些股票 ↓</a>'
+        f'<a href="#accounts">🧭 按策略看账户（{n_accounts} 套）</a>'
+        '<a href="paper.html">📊 日频策略排行 →</a>'
+        '<a href="validation.html">🛡 策略验证 →</a>'
+        '</div>',
         '<div class="rt-sec" id="intraday">',
         "<h3>今日实时净值曲线 <span class=\"rt-live-dot\"></span><span style=\"font-size:11.5px;font-weight:600;color:#64748b;\" id=\"rt-live-status\">实时行情准备中…</span></h3>",
-        '<div class="desc">交易时段每 3 秒直连腾讯实时行情重算 32 套账户净值并重绘；盘中每 15 秒追加一个曲线点，服务端 30 秒采样做首屏快照。休市自动降频为 15 秒。</div>',
+        f'<div class="desc">交易时段每 3 秒自动更新一次；图中越往上代表今天赚得越多。当前共 {n_accounts} 套账户合并计算。</div>',
         '<div class="chart-head rt-chart-head">'
         '<div class="rt-chart-meta">今日开盘前权益 <b id="rt-chart-open">' + _money(day_start) + '</b> · 今日高 <b id="rt-chart-high">' + _money(day_high) + '</b> · 今日低 <b id="rt-chart-low">' + _money(day_low) + '</b></div>'
         '<div><button type="button" class="rt-filter-btn" id="rt-refresh-btn">立即刷新行情</button></div>'
@@ -1360,55 +1385,53 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '<div class="rt-chart-foot">'
         '<span>基准：<b id="rt-bench" class="' + bench_cls + '">' + _esc(bench_text) + '</b></span>'
         '<span>日内采样点：<b>' + str(len(chart_points)) + '</b> 个</span>'
-        '<span>成交依据：<b>今日开盘价（实时行情今开字段）</b></span>'
+        '<span>成交依据：<b>今日开盘价</b></span>'
         '</div>',
         "</div>",
         '<div class="rt-sec" id="positions">',
-        "<h3>实时持仓行情（32 套账户合并）</h3>",
-        '<div class="desc">按各策略账户实际模拟成交汇总；价格每 3 秒更新，变动时单元格会闪红/闪绿提示。点击任意一行查看该股票实时行情、全部持仓账户与操作记录。</div>',
-        '<div class="rt-filter-row"><input class="rt-input" id="rt-pos-q" type="search" placeholder="筛选持仓代码 / 名称…" autocomplete="off"></div>',
+        f"<h3>现在我持有哪些股票（{n_accounts} 套账户合并）</h3>",
+        '<div class="desc">每只股票一起展示各策略合计持有股数、成本和浮盈。价格每 3 秒更新；点任意一行可以看这只股票的实时详情。</div>',
+        '<div class="rt-filter-row"><input class="rt-input" id="rt-pos-q" type="search" placeholder="输入股票名称或代码筛选…" autocomplete="off"></div>',
         _render_positions(aggregate),
         "</div>",
-        '<div class="rt-sec" id="accounts">',
-        "<h3>分账户持仓与操作记录</h3>",
-        '<div class="desc">32 套策略各自独立账户、独立持仓、独立操作记录：左侧选择账户（可筛选方向或搜索），右侧是该账户当前持仓、实时市值盈亏和每一笔委托/成交。账户内盈亏随行情每 3 秒重算。</div>',
-        _render_account_workspace(state),
-        "</div>",
-        '<div class="rt-sec" id="daily">',
-        "<h3>每日结算记录</h3>",
-        '<div class="desc">每个交易日收盘后记录开盘前权益、收盘权益和当日盈亏；这些前向记录将用于后续策略验证，不用模拟结果回填历史。</div>',
-        _render_daily_history(state),
-        "</div>",
-        '<div class="rt-sec" id="rules">',
+        '<div id="accounts">',
+        f'<details class="rt-fold"><summary>🧭 按策略看 {n_accounts} 个账户：各自买了什么、每笔怎么操作</summary>'
+        '<div class="rt-sec">'
+        f'<h3>分账户持仓与操作记录（{n_accounts} 套）</h3>'
+        '<div class="desc">左侧选一套策略，右侧就是它自己的持仓和每一笔模拟委托；想先看整体表现可以先不展开。</div>'
+        + _render_account_workspace(state) +
+        "</div></details></div>",
+        '<div id="daily">',
+        '<details class="rt-fold"><summary>🗓 每日结算记录：每个交易日收盘后留下多少</summary>'
+        '<div class="rt-sec"><h3>每日结算记录</h3>'
+        '<div class="desc">每个交易日收盘后记录开盘前权益、收盘权益和当日盈亏，用来积累真实的前向记录。</div>'
+        + _render_daily_history(state) +
+        "</div></details></div>",
+        '<details class="rt-fold" id="rules"><summary>📚 规则、费用与运行方式（想认真核对再看）</summary>'
+        '<div class="rt-sec">'
         "<h3>规则、数据与运行方式</h3>",
-        '<div class="desc">本页把日频模拟盘的信号执行做成可实时观察的纸面账户；所有假设公开，便于和真实成交逐项比对。</div>',
         '<div class="rt-grid2">',
-        '<div class="rt-card"><h4>实时行情与更新频率</h4><ul>'
-        '<li>行情来自腾讯证券公开实时快照（<code>qt.gtimg.cn</code>），交易时段通常几秒更新一次；网页交易时段每 3 秒、休市每 15 秒直连刷新，价格变动会闪烁提示，不需要刷新页面。</li>'
-        '<li>如果浏览器提示“实时行情未连接”，说明当前网络暂时无法访问腾讯行情接口；页面会保留服务端快照并自动重试，可点击“立即刷新行情”。</li>'
-        '<li>本地长循环 <code>realtime_paper.py --loop</code> 默认每 5 秒轮询并每 30 秒记录一次日内采样；GitHub Actions 在每个交易日 09:35 与 15:10 自动执行开盘和收盘结算。</li>'
+        '<div class="rt-card"><h4>行情与刷新</h4><ul>'
+        '<li>行情来自腾讯证券公开实时快照；交易时段网页每 3 秒更新，休市自动降为 15 秒。</li>'
+        '<li>如果提示“实时行情未连接”，说明网络暂时访问不到行情接口；页面会保留最后快照，可点“立即刷新行情”。</li>'
         '<li>只做纸面成交：不连接券商、不发送真实委托、不需要资金账户。</li>'
         '</ul></div>',
-        '<div class="rt-card"><h4>分账户与操作记录口径</h4><ul>'
-        '<li>每套策略账户初始 100 万虚拟资金，现金、持仓、已实现盈亏独立核算，互不挪用；账户之间只在本页做汇总统计。</li>'
-        '<li>“操作记录”展示该账户的全部委托（含成交与跳过），包含时间、方向、股票、委托金额、成交价、股数、成交额、费用、跳过原因和卖出已实现盈亏。</li>'
-        '<li>股票弹窗展示实时价格、涨跌幅、今开/昨收/最高/最低、涨停/跌停、成交量/额、换手率、振幅、量比、均价，并列出持有该股票的全部模拟账户。</li>'
+        '<div class="rt-card"><h4>账户与成交口径</h4><ul>'
+        '<li>每套策略初始 100 万虚拟资金，现金、持仓和盈亏独立核算、互不挪用。</li>'
+        '<li>昨日收盘出信号，今日开盘价模拟成交；100 股整数手，A 股 T+1。</li>'
+        '<li>涨停不买、跌停不卖、停牌跳过；费用按佣金万 2.5（最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5 计算。</li>'
         '</ul></div>',
-        '<div class="rt-card"><h4>模拟撮合规则</h4><ul>'
-        '<li>成交基准：昨日收盘信号，今日开盘价成交（开盘成交价来自实时行情「今开」字段），与日频模拟盘一致。</li>'
-        '<li>交易单位 100 股整数倍；A 股 T+1：当日买入的股份当日不可卖出；持仓隔夜后才释放可卖数量。</li>'
-        '<li>涨停不买、跌停不卖、停牌/无成交跳过；龙虎榜等策略的开盘涨幅区间约束照常检查；资金不足一手跳过。</li>'
-        '<li>费用：佣金万 2.5（最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5；买入成本含费用，卖出扣费用后结算盈亏。</li>'
+        '<div class="rt-card"><h4>为什么和真实成交会有差别</h4><ul>'
+        '<li>免费实时快照没有完整盘口和逐笔成交，这里统一按开盘价加固定滑点近似，无法验证限价单排队。</li>'
+        '<li>本页按真实成交价（不复权）展示，日频模拟盘使用前复权日线；分红送转期间两者会略有差异。</li>'
+        '<li>结果仅用于验证流程和积累前向数据，不构成投资建议。</li>'
         '</ul></div>',
-        '<div class="rt-card"><h4>为什么和真实成交可能不同</h4><ul>'
-        '<li>免费实时快照不是逐笔成交和完整盘口，无法验证限价单排队；本引擎统一按开盘价加固定滑点成交，是近似模拟。</li>'
-        '<li>本页使用真实成交价口径（不复权），日频模拟盘使用前复权日线；若期间有分红送转，两者会有差异，纸面账户暂不处理分红入账。</li>'
-        '<li>开盘价来自实时行情今开字段，网络延迟时可能晚于 09:30 执行记录，但价格基准仍是当日开盘价；若当天停牌或行情异常则跳过并记录原因。</li>'
-        '<li>实时模拟结果仅用于验证流程和积累前向数据，不构成投资建议，也不能替代真实交易前的完整风控和资金管理。</li>'
+        '<div class="rt-card"><h4>自动运行方式</h4><ul>'
+        '<li>本地长循环默认每 5 秒轮询、每 30 秒记录一次日内采样；定时任务在交易日开盘和收盘自动执行。</li>'
+        '<li>分账户的“操作记录”同时列出成交和跳过的委托，以及跳过原因。</li>'
         '</ul></div>',
-        "</div>",
-        "</div>",
-        f'<div class="rt-footer-note">AlphaScope 盘中模拟实盘 · 页面生成 {_esc(now)} · 状态文件更新 {_esc(updated_at)} · '
+        "</div></div></details>",
+        f'<div class="rt-footer-note">AlphaScope 盘中模拟实盘 · 页面生成 {_esc(now)} · 状态更新 {_esc(updated_at)} · '
         '虚拟资金纸面模拟，不接券商，不构成投资建议。</div>',
         "</div>",
         _render_modal(),
@@ -1417,7 +1440,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
     html_doc = (
         "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\" />\n"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n"
-        f"<title>盘中模拟实盘 · AlphaScope</title>\n<style>{_CSS}{_RT_CSS}</style>\n</head>\n"
+        f"<title>盘中模拟实盘 · AlphaScope</title>\n<style>{_CSS}{_RT_CSS}{_RT_SIMPLE_CSS}</style>\n</head>\n"
         "<body style=\"--sector-color:#0f766e;\">\n"
         + "".join(body)
         + "\n<!--AS_SEARCH-->\n"

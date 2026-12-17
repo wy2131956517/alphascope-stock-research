@@ -1,6 +1,6 @@
 """盘中模拟实盘（realtime_paper.py）。
 
-在现有 32 套「收盘出信号、下一交易日开盘成交」的日频模拟盘之上，增加一层
+在日频「收盘出信号、下一交易日开盘成交」模拟盘之上，增加一层
 真实盘中行情执行与实时净值跟踪：
 
 1. 每个交易日开盘前/开盘后，读取 ``paper_state.json`` 中昨日收盘生成的待执行委托；
@@ -1052,11 +1052,14 @@ def run_cycle(
     state["last_cycle_at"] = _now_str(now)
     state["last_error"] = ""
 
-    # 1) 若今天还没建立会话，先取昨日信号，提前把委托标的加入行情请求
+    # 1) 先把昨日信号标的加入行情请求：新交易日开盘前、或盘中新增策略账户时都需要
+    hm = now.hour * 100 + now.minute
     signal_orders: Dict[str, List[Dict[str, Any]]] = {}
     signal_source = ""
-    if state.get("session_date") != today and now.hour * 100 + now.minute >= 915:
-        signal_orders, signal_source = load_signal_orders(root, today, sync_remote=sync_remote)
+    if hm >= 915:
+        signal_orders, signal_source = load_signal_orders(
+            root, today, sync_remote=bool(sync_remote and state.get("session_date") != today)
+        )
         if signal_orders:
             state["signal_source"] = signal_source
 
@@ -1073,7 +1076,6 @@ def run_cycle(
         return {"ok": False, "reason": "no_quotes", "session_date": state.get("session_date"), "totals": state.get("totals")}
 
     quotes_today = _quotes_have_today(quotes, today)
-    hm = now.hour * 100 + now.minute
 
     # 3) 开盘建立新交易日并执行昨日信号
     if quotes_today and hm >= 925 and state.get("session_date") != today:

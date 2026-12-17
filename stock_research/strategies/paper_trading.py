@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import pickle
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -422,6 +423,27 @@ EXTENDED_STRATEGIES: List[Dict[str, Any]] = [
         "stop_rule": "持仓收盘价跌破成本价 12% → 次日开盘卖出。",
         "bias_note": "三视角评分为当前快照，只做前向观察，不回填历史。",
     },
+    # ---- 首页联动策略 2 套（仅前向）----
+    {
+        "id": "home_today_buy", "name": "首页·今日精选买入", "tag": "首页联动 · 每日调仓",
+        "horizon": "短线", "horizon_label": "短期博弈", "group": "首页联动策略",
+        "color": "#e11d48", "kind": "factor", "rebalance_days": 1, "stop_loss": 0.08,
+        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
+        "rule": "完整复刻首页「今日精选买入」规则：剔除跌破短线止损、减持评级、触及止盈或短线过热股后，按综合分 45% + 估值空间 25% + 回测胜率加成 + 买区/右侧低吸加成排序，取 Top5，单只 20%，每交易日按最新名单调仓。",
+        "regime_rule": "不额外叠加指数择时，首页规则里的止损/过热/减持过滤本身就是风控。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出；同时名单每日重算，跌出 Top5 次日调出。",
+        "bias_note": "依赖首页当前行情和评分快照，只从新增日起做前向模拟，不回填历史；首页本身是辅助工具，历史胜率未证明。",
+    },
+    {
+        "id": "hz_action_buy", "name": "首页·三视角可买区", "tag": "首页联动 · 回踩到位才买",
+        "horizon": "中线", "horizon_label": "中期波段", "group": "首页联动策略",
+        "color": "#be123c", "kind": "factor", "rebalance_days": 10, "stop_loss": 0.08,
+        "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
+        "rule": "从首页三视角评分中筛选 A 级且当前价已进入对应操作买点的股票：短期/中期要求现价回踩到计划区间上沿以内（允许 0.5% 误差），长期要求处于长期配置区且可分批建仓；同一只股票取达标周期最高分，前 10 只等权，每 10 个交易日调仓。",
+        "regime_rule": "不叠加大盘择时，用三视角各自的操作计划过滤「评分高但还没回踩到位」的股票。",
+        "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
+        "bias_note": "三视角评分和操作计划均为当前快照，只做前向模拟，不回填历史；计划价来自首页文本解析，后续首页规则变化需同步。",
+    },
     # ---- 因子验证三方案（仅前向）----
     {
         "id": "opt_return_top10", "name": "安全度·收益Top10", "tag": "收益优先 · 60日调仓",
@@ -496,8 +518,8 @@ ASSUMPTIONS = [
     "成本按佣金万 2.5（单笔最低 5 元）、卖出印花税万 5、过户费双边十万分之一、单边滑点万 5 计算，全部从虚拟账户扣除。",
     "一字涨停买不到、一字跌停卖不出、停牌或缺少开盘价的订单当日自动放弃；涨停/跌停用开盘价相对前收盘判断；龙虎榜买入额外要求 T+1 开盘涨幅在 0~5% 区间。",
     "价量类策略只使用截至当日可得的价量数据；行研精选、红利价值使用当前研报/财务快照，龙虎榜使用历史战绩席位筛选，均存在后视镜/幸存者偏差，已在对应策略卡片单独标注。",
-    "当前全量模拟盘覆盖 32 套可执行规则：核心量化 10 套 + 策略库价格类 6 套 + 策略库财务与事件 9 套 + 三视角评分 3 套 + 财务安全度三方案 3 套 + 3000万四股组合 1 套，每套独立 100 万元虚拟账户，按同一交易日历自动推进。",
-    "其中 16 套有同一口径的历史回测，另外 16 套依赖当前财务/评分快照（或固定组合），缺少历史快照，严禁回填历史，只从首次运行日起做前向模拟并在页面标注“仅前向”。",
+    "当前全量模拟盘覆盖 34 套可执行规则：核心量化 10 套 + 策略库价格类 6 套 + 策略库财务与事件 9 套 + 三视角评分 3 套 + 首页联动策略 2 套 + 财务安全度三方案 3 套 + 3000万四股组合 1 套，每套独立 100 万元虚拟账户，按同一交易日历自动推进。",
+    "其中 16 套有同一口径的历史回测，另外 18 套依赖当前财务/评分/首页快照（或固定组合），缺少历史快照，严禁回填历史，只从首次运行日起做前向模拟并在页面标注“仅前向”。",
     "前向模拟盘从首次运行日（2026-12-16）收盘建立首批信号，后续新增策略会在新增当日收盘生成下一交易日指令，不影响原有策略账户；历史回测不代表未来收益。",
 ]
 
@@ -586,6 +608,84 @@ def _num_or_none(v: Any) -> Optional[float]:
         return None
 
 
+_PULLBACK_RE = re.compile(r"回踩\s*([0-9]+(?:\.[0-9]+)?)(?:\s*[~～\-—－]\s*([0-9]+(?:\.[0-9]+)?))?")
+
+
+def _parse_pullback_ceiling(plan: Any) -> Optional[float]:
+    """从首页三视角计划文本中解析回踩区间上沿，例如「回踩 11.76 ~ 12.00」→ 12.00。"""
+    m = _PULLBACK_RE.search(str(plan or ""))
+    if not m:
+        return None
+    v = _num_or_none(m.group(2) or m.group(1))
+    return v if v and v > 0 else None
+
+
+def _home_today_buy_conv(u: Dict[str, Any], px: float) -> Optional[float]:
+    """与首页 evaluateMonitorSignals() 同口径：返回今日精选买入的优先级分；不符合返回 None。"""
+    if px <= 0:
+        return None
+    sc = _num_or_none(u.get("overall_score"))
+    if sc is None:
+        return None
+    b20 = _num_or_none(u.get("bias20_pct"))
+    rsi = _num_or_none(u.get("rsi14"))
+    j = _num_or_none(u.get("kdj_j"))
+    b20 = 0.0 if b20 is None else b20
+    rsi = 50.0 if rsi is None else rsi
+    j = 50.0 if j is None else j
+    st_stop = _num_or_none(u.get("st_stop")) or _num_or_none(u.get("stop_loss_price"))
+    st_tp = _num_or_none(u.get("st_tp"))
+    bh = _num_or_none(u.get("buy_high"))
+    bl = _num_or_none(u.get("buy_low"))
+    rating = str(u.get("rating") or "")
+    is_good = rating in ("强烈推荐", "建议买入", "逢低关注") or sc >= 58.0
+    is_sell = rating in ("谨慎减持", "回避")
+    if st_stop is not None and px <= st_stop:
+        return None
+    if is_sell:
+        return None
+    if st_tp is not None and px >= st_tp * 0.992:
+        return None
+    if b20 >= 14.0 or rsi >= 74.0 or j >= 100.0:
+        return None
+    bt = _num_or_none(u.get("bt_win_10d"))
+    bt_bonus = bt * 0.35 if bt is not None else 15.0
+    up = _num_or_none(u.get("upside_pct"))
+    up_val = min(45.0, max(-10.0, up)) if up is not None else 0.0
+    if is_good and bh is not None and px <= bh * 1.015:
+        in_zone = bl is not None and px >= bl * 0.985 and px <= bh * 1.005
+        return sc * 0.45 + up_val * 0.25 + bt_bonus + (14.0 if in_zone else 7.0) + (5.0 if j <= 10.0 else 0.0)
+    if is_good and (
+        "右侧趋势低吸" in str(u.get("st_signal") or "")
+        or (str(u.get("top_pattern_sig") or "") == "偏多" and b20 < 10.0)
+    ):
+        return sc * 0.45 + up_val * 0.25 + bt_bonus + 5.0
+    return None
+
+
+def _hz_action_score(u: Dict[str, Any], px: float) -> Optional[float]:
+    """三视角可买区：A 级且现价已到该周期计划买点，返回达标周期的最高分。"""
+    if px <= 0:
+        return None
+    best: Optional[float] = None
+    for hz in ("short", "mid", "long"):
+        if str(u.get(f"h_{hz}_grade") or "") != "A":
+            continue
+        score = _num_or_none(u.get(f"h_{hz}_score"))
+        if score is None:
+            continue
+        label = str(u.get(f"h_{hz}_label") or "")
+        plan = str(u.get(f"h_{hz}_plan") or "")
+        if hz == "long":
+            ok = ("可分批建仓" in plan) and ("长期配置" in label or "长期配置" in plan or "合理中枢" in plan)
+        else:
+            ceil = _parse_pullback_ceiling(plan)
+            ok = ceil is not None and px <= ceil * 1.005
+        if ok:
+            best = score if best is None else max(best, score)
+    return best
+
+
 def _report_extras(root: Path, code: str, report_file: Any) -> Tuple[Optional[float], Optional[float]]:
     """从最新研报 JSON 读取财务安全度与 Piotroski F 分数；缺失返回 None。"""
     roots = [Path(root) / "reports", Path(root) / "docs" / "reports"]
@@ -662,6 +762,24 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
             "h_short_grade": str(hs.get("grade") or "") if isinstance(hs, dict) else "",
             "h_mid_grade": str(hm.get("grade") or "") if isinstance(hm, dict) else "",
             "h_long_grade": str(hl.get("grade") or "") if isinstance(hl, dict) else "",
+            "h_short_label": str(hs.get("label") or "") if isinstance(hs, dict) else "",
+            "h_mid_label": str(hm.get("label") or "") if isinstance(hm, dict) else "",
+            "h_long_label": str(hl.get("label") or "") if isinstance(hl, dict) else "",
+            "h_short_plan": str(hs.get("plan") or "") if isinstance(hs, dict) else "",
+            "h_mid_plan": str(hm.get("plan") or "") if isinstance(hm, dict) else "",
+            "h_long_plan": str(hl.get("plan") or "") if isinstance(hl, dict) else "",
+            # 首页「今日精选买入 / 今日最强」同口径字段
+            "price": _num_or_none(s.get("price")),
+            "buy_high": _num_or_none(s.get("buy_high")),
+            "buy_low": _num_or_none(s.get("buy_low")),
+            "stop_loss_price": _num_or_none(s.get("stop_loss_price")),
+            "st_stop": _num_or_none(s.get("st_stop")),
+            "st_tp": _num_or_none(s.get("st_tp")),
+            "upside_pct": _num_or_none(s.get("upside_pct")),
+            "bt_win_10d": _num_or_none(s.get("bt_win_10d")),
+            "kdj_j": _num_or_none(s.get("kdj_j")),
+            "st_signal": str(s.get("st_signal") or ""),
+            "top_pattern_sig": str(s.get("top_pattern_sig") or ""),
             "research_score": research_score,
             "research_eligible": bool(research_score is not None and rating in ("强烈推荐", "建议买入", "逢低关注")),
             "dividend_yield_pct": div_y,
@@ -1190,7 +1308,7 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
     elif sid in (
         "lib_quality_value", "lib_graham", "lib_dividend", "lib_piotroski",
         "lib_oversold", "lib_volume_price", "lib_small_cap", "lib_lhb_chase",
-        "hz_short", "hz_mid", "hz_long",
+        "hz_short", "hz_mid", "hz_long", "home_today_buy", "hz_action_buy",
         "opt_return_top10", "opt_win_top20", "opt_long_top30",
         "capital_3000w",
     ):
@@ -1243,6 +1361,20 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             score = _u("h_long_score")
             grade = pd.Series([str(ctx.universe.get(c, {}).get("h_long_grade") or "") for c in codes], index=codes, dtype=object)
             mask = valid & score.notna() & (grade == "A")
+        elif sid == "home_today_buy":
+            vals = {}
+            for c in codes:
+                px = _safe_float(close_i.get(c), 0.0)
+                vals[c] = _home_today_buy_conv(ctx.universe.get(c, {}), px)
+            score = pd.Series(vals, dtype=float).reindex(codes)
+            mask = valid & score.notna() & (score > 0)
+        elif sid == "hz_action_buy":
+            vals = {}
+            for c in codes:
+                px = _safe_float(close_i.get(c), 0.0)
+                vals[c] = _hz_action_score(ctx.universe.get(c, {}), px)
+            score = pd.Series(vals, dtype=float).reindex(codes)
+            mask = valid & score.notna() & (score > 0)
         elif sid in ("opt_return_top10", "opt_win_top20", "opt_long_top30"):
             score = _u("safety_score")
             mask = valid & score.notna()
