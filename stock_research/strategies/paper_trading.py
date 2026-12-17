@@ -429,7 +429,8 @@ EXTENDED_STRATEGIES: List[Dict[str, Any]] = [
         "horizon": "短线", "horizon_label": "短期博弈", "group": "首页联动策略",
         "color": "#e11d48", "kind": "factor", "rebalance_days": 1, "stop_loss": 0.08,
         "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20, "history": False,
-        "rule": "完整复刻首页「今日精选买入」规则：剔除跌破短线止损、减持评级、触及止盈或短线过热股后，按综合分 45% + 估值空间 25% + 回测胜率加成 + 买区/右侧低吸加成排序，取 Top5，单只 20%，每交易日按最新名单调仓。",
+        "industry_cap": 2,
+        "rule": "完整复刻首页「今日精选买入」规则：剔除跌破短线止损、减持评级、触及止盈或短线过热股后，按综合分 45% + 估值空间 25% + 回测胜率加成 + 买区/右侧低吸加成排序，取 Top5（同一一级行业最多 2 只），单只 20%，每交易日按最新名单调仓。",
         "regime_rule": "不额外叠加指数择时，首页规则里的止损/过热/减持过滤本身就是风控。",
         "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出；同时名单每日重算，跌出 Top5 次日调出。",
         "bias_note": "依赖首页当前行情和评分快照，只从新增日起做前向模拟，不回填历史；首页本身是辅助工具，历史胜率未证明。",
@@ -439,10 +440,11 @@ EXTENDED_STRATEGIES: List[Dict[str, Any]] = [
         "horizon": "中线", "horizon_label": "中期波段", "group": "首页联动策略",
         "color": "#be123c", "kind": "factor", "rebalance_days": 10, "stop_loss": 0.08,
         "slots_normal": 10, "slots_weak": 10, "bench_ma": "", "weight": 0.10, "history": False,
-        "rule": "从首页三视角评分中筛选 A 级且当前价已进入对应操作买点的股票：短期/中期要求现价回踩到计划区间上沿以内（允许 0.5% 误差），长期要求处于长期配置区且可分批建仓；同一只股票取达标周期最高分，前 10 只等权，每 10 个交易日调仓。",
+        "industry_cap": 2,
+        "rule": "从首页三视角评分中筛选 A 级且当前价已进入对应操作买点的股票：短期/中期要求现价回踩到计划区间上沿以内（允许 0.5% 误差），长期要求处于长期配置区且可分批建仓；同一只股票取达标周期最高分，按分数取前 10 只（同一一级行业最多 2 只）等权，每 10 个交易日调仓。",
         "regime_rule": "不叠加大盘择时，用三视角各自的操作计划过滤「评分高但还没回踩到位」的股票。",
         "stop_rule": "持仓收盘价跌破成本价 8% → 次日开盘卖出。",
-        "bias_note": "三视角评分和操作计划均为当前快照，只做前向模拟，不回填历史；计划价来自首页文本解析，后续首页规则变化需同步。",
+        "bias_note": "三视角评分和操作计划均为当前快照，只做前向模拟，不回填历史；计划价来自首页文本解析，后续首页规则变化需同步；行业分散约束从下一次调仓信号起生效，2026-12-16 已生成的首批信号不重写。",
     },
     # ---- 因子验证三方案（仅前向）----
     {
@@ -510,6 +512,36 @@ GITHUB_REFERENCES = [
         "url": "https://github.com/OpenByteInc/QuantDinger",
         "learned": "纯信号模拟账户记录固定佣金/滑点、权益曲线、成交明细，并提示回测需区分样本内外与交易成本压力测试。",
     },
+    {
+        "repo": "ZhuLinsen/alphasift",
+        "url": "https://github.com/ZhuLinsen/alphasift",
+        "learned": "选股结果做一级行业分桶、同行业设上限避免押注单一行业；逐笔核对开盘成交可买性，按 T+5/T+20 公开前向账本，回测样本少、成本低于 25bp 或前后半段方向不一致时不可当真。",
+    },
+    {
+        "repo": "shy3130/tick-stock-panel",
+        "url": "https://github.com/shy3130/tick-stock-panel",
+        "learned": "统一快照与策略版本保证回测可复现；用多个时间截点删除未来数据、对比选股结果检查未来函数；把证据报告、样本外验证和风险提示一起存档。",
+    },
+    {
+        "repo": "wbh604/UZI-Skill",
+        "url": "https://github.com/wbh604/UZI-Skill",
+        "learned": "缺少数据的维度按弃权处理，不能当作 0 分或利空；先过数据质量闸门再做评分，并用证据分层区分有数据支撑和有逻辑但无数据的故事。",
+    },
+    {
+        "repo": "CarlsonJiang/dragon-tiger-tracker",
+        "url": "https://github.com/CarlsonJiang/dragon-tiger-tracker",
+        "learned": "龙虎榜席位胜率/平均收益/回撤画像与协同网络，次日开盘买、N 日后收盘卖的幂等回测，叠加缓存、限流重试和字段漂移保护。",
+    },
+    {
+        "repo": "kunkundi/niuone",
+        "url": "https://github.com/kunkundi/niuone",
+        "learned": "A 股模拟交易工作台：账户快照可恢复、交易日历驱动、每笔委托记录决策依据、成交落库后再发通知。",
+    },
+    {
+        "repo": "hugo2046/QuantsPlaybook",
+        "url": "https://github.com/hugo2046/QuantsPlaybook",
+        "learned": "券商金工研报复现库，适合查阅 RSRS 择时、市场宽度、量价因子等公开规则；项目无明确许可证，只学习方法不回填或照搬代码。",
+    },
 ]
 
 ASSUMPTIONS = [
@@ -521,6 +553,7 @@ ASSUMPTIONS = [
     "当前全量模拟盘覆盖 34 套可执行规则：核心量化 10 套 + 策略库价格类 6 套 + 策略库财务与事件 9 套 + 三视角评分 3 套 + 首页联动策略 2 套 + 财务安全度三方案 3 套 + 3000万四股组合 1 套，每套独立 100 万元虚拟账户，按同一交易日历自动推进。",
     "其中 16 套有同一口径的历史回测，另外 18 套依赖当前财务/评分/首页快照（或固定组合），缺少历史快照，严禁回填历史，只从首次运行日起做前向模拟并在页面标注“仅前向”。",
     "前向模拟盘从首次运行日（2026-12-16）收盘建立首批信号，后续新增策略会在新增当日收盘生成下一交易日指令，不影响原有策略账户；历史回测不代表未来收益。",
+    "首页联动两套策略增加「同一一级行业最多 2 只」的分散约束，避免单押一个行业；其余策略仍按各自规则执行。",
 ]
 
 
@@ -1416,6 +1449,18 @@ def _asset_weight(strategy: Dict[str, Any]) -> float:
     return min(w, MAX_WEIGHT)
 
 
+def _industry_bucket(meta: Dict[str, Any]) -> str:
+    """把行业归到一级行业，用于控制单行业集中度（如 有色金属·工业金属 -> 有色金属）。"""
+    raw = str(meta.get("industry") or meta.get("sector_name") or "").strip()
+    if not raw:
+        return "其他"
+    for sep in ("·", "-", "/", "—"):
+        if sep in raw:
+            raw = raw.split(sep, 1)[0]
+            break
+    return raw.strip() or "其他"
+
+
 def make_orders(
     ctx: MarketContext,
     account: Dict[str, Any],
@@ -1457,12 +1502,19 @@ def make_orders(
     cand, slots, bench_ok = select_candidates(ctx, strategy, i)
     target_codes: List[Dict[str, Any]] = []
     score_map: Dict[str, Any] = {}
+    industry_cap = int(strategy.get("industry_cap") or 0)
+    bucket_used: Dict[str, int] = {}
     if not cand.empty:
         for row in cand.to_dict("records"):
             code = str(row.get("code") or "")
             if code in stops:
                 continue
             if code not in [x["code"] for x in target_codes]:
+                if industry_cap > 0:
+                    bucket = _industry_bucket(universe.get(code) or {})
+                    if bucket_used.get(bucket, 0) >= industry_cap:
+                        continue
+                    bucket_used[bucket] = bucket_used.get(bucket, 0) + 1
                 target_codes.append({"code": code, "score": _r(row.get("score"), 4)})
             if len(target_codes) >= slots:
                 break
@@ -2062,7 +2114,7 @@ def update_live_state(
             acc = strategies_state.get(st["id"])
             if not isinstance(acc, dict):
                 continue
-            if not acc.get("trades") and not acc.get("positions") and str(acc.get("created_date") or "") == latest_date:
+            if not acc.get("trades") and not acc.get("positions") and not acc.get("pending_orders") and str(acc.get("created_date") or "") == latest_date:
                 if str(st.get("kind") or "factor") == "lhb":
                     acc["pending_orders"] = make_lhb_orders(ctx, acc, latest_i, ctx.universe)
                 else:

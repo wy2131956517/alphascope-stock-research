@@ -3,7 +3,7 @@
 把 strategies/paper_trading.py 的结果渲染成静态页面：
 - 结论先行 + 模拟盘当前状态；
 - 下一交易日开盘要执行的模拟委托（直接告诉系统明天会怎么操作）；
-- 三套策略历史回测对比与净值曲线（起点归一为 1.0）；
+- 全部策略历史回测对比与净值曲线（起点归一为 1.0）；
 - 每个策略的当前持仓、成交记录、月度收益；
 - 每日自动运行流程、规则与局限。
 """
@@ -1071,8 +1071,8 @@ def _render_references(rep: Dict[str, Any]) -> str:
     out = ['<div class="pp-sec" id="refs">']
     out.append('<h3>借鉴的 GitHub 开源量化项目</h3>')
     out.append(
-        '<p class="desc">这次扩展策略前重新检索了 GitHub 上的量化回测/模拟盘项目，'
-        '把适合 A 股日线模拟盘的做法整合进来；策略本身仍保持规则公开、参数固定，便于之后复盘。</p>'
+        '<p class="desc">持续检索 GitHub 上的量化回测/模拟盘项目，只借鉴规则和验证方法，不整套接入外部框架；'
+        '策略保持规则公开、参数固定，便于之后复盘。本次从 AlphaSift 学到的一级行业分散约束已用于首页联动两套策略。</p>'
     )
     out.append('<div class="pp-refs">')
     for r in refs:
