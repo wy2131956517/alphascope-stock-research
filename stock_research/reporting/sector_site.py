@@ -516,7 +516,7 @@ def _page(title: str, body: str, sector_color: str = "#2563eb") -> str:
 _PRIMARY_NAV = [
     ("index.html", "工作台", "index"),
     ("screener.html", "条件选股", "screener"),
-    ("build_plan.html", "AI建仓测算", "build_plan"),
+    ("ai_plan.html", "AI建仓测算", "build_plan"),
     ("stock_calc.html", "建仓做T", "stock_calc"),
     ("capital.html", "3000万方案", "capital"),
     ("quant_center.html", "量化中心", "quant"),

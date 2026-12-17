@@ -1081,14 +1081,16 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     build_plan_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
         from ..strategies.build_plan import build_plan_universe
-        from .build_plan_site import render_build_plan_page
+        from .ai_plan_site import render_ai_plan_page, render_legacy_redirect
 
         plan_calc = stock_calc_report if stock_calc_result.get("ok") else None
         plan_payload = build_plan_universe(stocks, reports_dir, cfg.root_dir, plan_calc)
-        (out_root / "build_plan.html").write_text(
-            render_build_plan_page(plan_payload, datetime.now().strftime("%Y-%m-%d %H:%M")),
+        (out_root / "ai_plan.html").write_text(
+            render_ai_plan_page(plan_payload, datetime.now().strftime("%Y-%m-%d %H:%M")),
             encoding="utf-8",
         )
+        # 旧地址保留兼容，自动跳到独立新版页面
+        (out_root / "build_plan.html").write_text(render_legacy_redirect("ai_plan.html"), encoding="utf-8")
         build_plan_result = {"ok": bool(plan_payload.get("plans")), "count": (plan_payload.get("meta") or {}).get("count") or 0}
     except Exception as exc:  # 建仓测算页失败不得阻断门户
         build_plan_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
@@ -1477,7 +1479,7 @@ def _render_portal_index(
             ("valuation_map.html", "质量×估值矩阵", "在同一张图上看谁是好公司、又有好价格，避开又贵又差。"),
         ]),
         ("看个股", "🎯", [
-            ("build_plan.html", "AI建仓测算器", "说一句话或填数字，自动算阶梯建仓、分红再投、7%达标时间与回撤红线。"),
+            ("ai_plan.html", "AI建仓测算器", "独立工具：说一句话或填数字，自动算阶梯建仓、分红再投、7%达标时间与回撤红线。"),
             ("stock_calc.html", "建仓与做T", "输入一只股票，自动算分批买入区、止损位、做T价位和股数。"),
         ]),
     ]
@@ -1524,7 +1526,7 @@ def _render_portal_index(
       <div class="tools-hero">
         <div><b>不知道用哪个？</b> 想<b>找股票</b>用筛选器 / 质量估值；想<b>研究一只</b>用建仓做T / AI建仓测算；想看量化策略和模拟盘，点上方<b>量化模拟中心</b>。</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a class="xl-btn primary" href="build_plan.html" style="text-decoration:none;">🧮 AI 建仓测算</a>
+          <a class="xl-btn primary" href="ai_plan.html" style="text-decoration:none;">🧮 AI 建仓测算</a>
           <button type="button" class="xl-btn primary" onclick="window.openStockSearch && window.openStockSearch()">🔎 搜索股票</button>
         </div>
       </div>
