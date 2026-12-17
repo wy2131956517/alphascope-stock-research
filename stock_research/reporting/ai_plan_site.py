@@ -463,14 +463,15 @@ _HTML = r"""
           <summary>更多参数：分红/股价增速、回撤红线、做T、红利税与再投</summary>
           <div class="fold-body">
             <div class="adv-grid">
-              <div class="field"><label for="f-dgrow">每股分红年增速（%）</label><input id="f-dgrow" type="number" inputmode="decimal" min="-20" max="40" step="0.5" value="2"></div>
-              <div class="field"><label for="f-pgrow">股价年增速（基准 %）</label><input id="f-pgrow" type="number" inputmode="decimal" min="-30" max="40" step="0.5" value="3"></div>
+              <div class="field"><label for="f-dgrow">每股分红年增速（%，默认近5年+可持续约束）</label><input id="f-dgrow" type="number" inputmode="decimal" min="-20" max="40" step="0.5" value="2"></div>
+              <div class="field"><label for="f-pgrow">股价年增速（基准%，默认ROE×留存率）</label><input id="f-pgrow" type="number" inputmode="decimal" min="-30" max="40" step="0.5" value="3"></div>
               <div class="field"><label for="f-r1">第1月回撤上限（%）</label><input id="f-r1" type="number" inputmode="decimal" min="0" max="50" step="0.1" value="1"></div>
               <div class="field"><label for="f-r2">第2月回撤上限（%）</label><input id="f-r2" type="number" inputmode="decimal" min="0" max="50" step="0.1" value="2"></div>
               <div class="field"><label for="f-r3">第3月回撤上限（%）</label><input id="f-r3" type="number" inputmode="decimal" min="0" max="50" step="0.1" value="3"></div>
               <div class="field"><label for="f-tfrac">做T单次动用底仓（%）</label><input id="f-tfrac" type="number" inputmode="decimal" min="1" max="50" step="1" value="10"></div>
               <div class="field"><label for="f-tpm">做T次数（次/月）</label><input id="f-tpm" type="number" inputmode="decimal" min="0" max="30" step="0.5" value="2"></div>
             </div>
+            <div class="tbl-note" id="growth-basis" style="margin-top:8px;"></div>
             <div class="checks">
               <label class="check"><input type="checkbox" id="f-r4" checked> 第4月必须保本盈利，否则按规则终止平仓</label>
               <label class="check"><input type="checkbox" id="f-tax" checked> 持有满1年免20%红利税（首年先按20%）</label>
@@ -518,7 +519,8 @@ _HTML = r"""
       <details class="fold">
         <summary>查看逐年分红再投明细（前 10 年 · 当前情景）</summary>
         <div class="fold-body tbl-wrap" id="yearly-table"></div>
-        <div class="tbl-note">口径：首年分红按 20% 红利税，满 1 年后免税；分红到账次日按当年情景价再投、100 股整数倍；未买满 1 手的零钱和现金垫按年化 1.5% 计息。</div>
+        <div class="tbl-note" id="yearly-basis" style="padding:0 14px;"></div>
+        <div class="tbl-note" style="padding:0 14px 10px;">口径：首年分红按 20% 红利税，满 1 年后免税；分红到账次日按当年情景价再投、100 股整数倍；未买满 1 手的零钱和现金垫按年化 1.5% 计息。</div>
       </details>
     </section>
 

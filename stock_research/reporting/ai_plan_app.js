@@ -120,13 +120,46 @@
     if (preset === '10') return [10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
     return [15, 25, 50]; // 金字塔，合计 90%，留 10% 现金垫
   }
+  function growthBasis(p) {
+    var price = num(p.price, 0), roe = num(p.roe, NaN), pe = num(p.pe, NaN), dps = num(p.dps, 0);
+    var payout = null;
+    if (price > 0 && pe > 0 && dps > 0) {
+      payout = dps * pe / price;
+      if (!(payout >= 0 && payout <= 1)) payout = null;
+    }
+    var sus = null;
+    if (isFinite(roe) && roe > 0 && payout != null) sus = roe * (1 - payout);
+    var cagr5 = (p.stats && p.stats.cagr5 != null && isFinite(Number(p.stats.cagr5))) ? Number(p.stats.cagr5) : null;
+    var rawP = sus != null ? sus : (cagr5 != null ? cagr5 : 0);
+    var pgrow = clamp(Math.round(rawP * 10) / 10, -5, 15);
+    var dgHist = (p.div_growth5 != null && isFinite(Number(p.div_growth5))) ? Number(p.div_growth5) : null;
+    var rawD = dgHist != null ? (sus != null ? Math.min(dgHist, sus) : dgHist) : (sus != null ? sus : 0);
+    var dgrow = clamp(Math.round(rawD * 10) / 10, -10, 15);
+    var pgText, dgText;
+    if (sus != null) {
+      pgText = '最新 ROE ' + f1(roe) + '% × 留存率 ' + f1((1 - payout) * 100) + '%（分红率 ' + f1(payout * 100) + '%）≈ ' + f1(sus) + '%';
+    } else if (cagr5 != null) {
+      pgText = '近5年前复权年化 ' + pct(cagr5, 1) + '（ROE/分红率缺失，回退历史）';
+    } else {
+      pgText = '缺少 ROE 与历史年化，保守取 0%';
+    }
+    if (dgHist != null) {
+      dgText = '近5年每股分红复合增速 ' + pct(dgHist, 1) + (sus != null ? '，并受可持续增速 ' + f1(sus) + '% 约束' : '');
+    } else if (sus != null) {
+      dgText = '缺少历史分红增速，暂按可持续增速 ' + f1(sus) + '%';
+    } else {
+      dgText = '缺少历史分红增速，保守取 0%';
+    }
+    return { pgrow: pgrow, dgrow: dgrow, sus: sus, payout: payout, cagr5: cagr5, dgHist: dgHist, pgText: pgText, dgText: dgText };
+  }
   function defaultState(p) {
     var tpm = (p.t && p.t.tpm != null) ? Math.max(0, Math.round(num(p.t.tpm, 2) * 2) / 2) : 2;
+    var gb = growthBasis(p);
     return {
       totalWan: 600, target: 7, preset: 'pyramid',
       start: num(p.start_def, round2(p.price * 0.96)),
       cost: num(p.cost_def, round2(p.price * 0.93)),
-      dgrow: 2, pgrow: 3,
+      dgrow: gb.dgrow, pgrow: gb.pgrow,
       r1: 1, r2: 2, r3: 3, r4: true,
       tax1y: true, reinvest: true, dot: false,
       tfrac: 10, tpm: tpm
@@ -270,7 +303,7 @@
       var cagr = (L.total > 0 && equity > 0) ? (Math.pow(equity / L.total, 1 / y) - 1) * 100 : 0;
       if (hitYear === null && cagr >= num(st.target, 7) - 1e-9) hitYear = y;
       rows.push({
-        year: y, price: price, dps: dps, divGross: divGross, tax: tax, divNet: divNet,
+        year: y, price: price, shares: shares, dps: dps, divGross: divGross, tax: tax, divNet: divNet,
         newShares: newShares, reinvestAmt: reinvestAmt, cash: cash,
         equity: equity, cumRet: cumRet, cagr: cagr
       });
@@ -942,8 +975,14 @@
         + '<td class="r"><b>' + f1(r.cagr) + '%</b></td></tr>';
     }
     $('yearly-table').innerHTML = '<div class="scroll-hint">← 左右滑动查看完整表格 →</div><table class="tbl"><thead><tr>'
-      + '<th>年度</th><th class="r">股价</th><th class="r">每股分红</th><th class="r">税后分红</th><th class="r">再投股数</th><th class="r">总股数</th><th class="r">总资产</th><th class="r">累计收益</th><th class="r">年化</th>'
+      + '<th>年度</th><th class="r" title="情景假设价，不是真实股价或预测价">情景假设价</th><th class="r">每股分红</th><th class="r">税后分红</th><th class="r">再投股数</th><th class="r">总股数</th><th class="r">总资产</th><th class="r">累计收益</th><th class="r">年化</th>'
       + '</tr></thead><tbody>' + rows + '</tbody></table>';
+    var yb = $('yearly-basis');
+    if (yb) {
+      var gb = growthBasis(p);
+      var startCost = L.avgCost > 0 ? L.avgCost : num(p.price, 0);
+      yb.innerHTML = '“情景假设价”不是真实股价或预测价：以分批建仓综合成本 <b>' + f2(startCost) + ' 元</b> 为第 0 年起点，第 1 年起按当前情景“股价年增速”复利（' + esc(scnMap[selKey].label) + ' ' + safePct(scnMap[selKey].pg, 1) + '，第 1 年 = 综合成本 × (1 + 增速)）。基准默认依据：' + esc(gb.pgText) + '，假设 PE 不变；可在“更多参数”修改。';
+    }
   }
 
   function renderRedline(p, st, L, tp) {
@@ -1079,8 +1118,14 @@
     $('rules').innerHTML = html;
   }
 
-  function renderAssumptions() {
+  function renderAssumptions(p, st) {
+    var basisHtml = '';
+    if (p && st) {
+      var gb = growthBasis(p);
+      basisHtml = '<b>0) 增长假设（默认按该股真实数据推导，可手动改）：</b>股价基准增速 ' + f1(st.pgrow) + '%（默认依据：' + esc(gb.pgText) + '，限制在 -5%~15%，假设 PE 不变）；每股分红增速 ' + f1(st.dgrow) + '%（默认依据：' + esc(gb.dgText) + '，限制在 -10%~15%）。<br>';
+    }
     $('assumptions').innerHTML = '<div class="callout" style="margin-top:0;line-height:1.85;">'
+      + basisHtml
       + '<b>1) 分批价格：</b>按各批资金权重反推触发价，使加权综合成本贴近目标成本；A 股 100 股/手向下取整，金额未计佣金（实际约 0.03%）。<br>'
       + '<b>2) 分红再投：</b>假设各档全部成交后以综合成本为起点；首年按 20% 红利税、持有满 1 年后免税；分红到账次日按当年情景价再投、100 股整数倍；零钱与现金垫按年化 1.5% 计息。<br>'
       + '<b>3) 情景假设：</b>保守 = 基准股价增速 −3%、分红增速 −2%；乐观 = 基准股价增速 +2%、分红增速 +2%；只靠分红 = 股价与分红均 0 增长。仅为规则推演，不是预测。<br>'
@@ -1118,7 +1163,12 @@
     renderRedline(p, st, L, tp);
     renderSteps(p, st, L, tp, sims, reachYears);
     renderRules(p, st, L);
-    renderAssumptions();
+    renderAssumptions(p, st);
+    var gbEl = $('growth-basis');
+    if (gbEl) {
+      var gbNow = growthBasis(p);
+      gbEl.innerHTML = '<b>默认增长依据：</b>股价基准增速 ' + f1(gbNow.pgrow) + '%（' + esc(gbNow.pgText) + '）；分红基准增速 ' + f1(gbNow.dgrow) + '%（' + esc(gbNow.dgText) + '）。当前参数：股价 ' + f1(st.pgrow) + '% / 分红 ' + f1(st.dgrow) + '%。';
+    }
     var footPlan = '数据快照：' + esc(UPDATED_AT || '—') + ' · 覆盖 ' + (META.count || PLANS.length) + ' 只 A 股（本地完整测算池）· '
       + esc(META.data_note || '行情/研报/分红来自公开数据') + '<br>计算全部由本页代码完成；不自动交易、不预测股价、不构成投资建议。'
       + '首页与旧版入口保持可访问：<a href="index.html" style="text-decoration:underline;">返回首页</a>';
