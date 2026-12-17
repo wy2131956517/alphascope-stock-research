@@ -85,6 +85,10 @@ def main() -> int:
     docs = root / "docs"
     page = render_paper_page(rep)
     (docs / "paper.html").write_text(page, encoding="utf-8")
+    if isinstance(rep.get("forward_ledger"), dict):
+        (docs / "forward_ledger.json").write_text(
+            json.dumps(rep.get("forward_ledger"), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
     manifest_path = docs / "manifest.json"
     manifest = _load_json(manifest_path, {}) or {}

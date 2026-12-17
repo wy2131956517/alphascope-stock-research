@@ -870,6 +870,171 @@ def _build_seat_trades(hyyyb: pd.DataFrame, events: pd.DataFrame, kline: Dict[st
     return m
 
 
+def build_seat_profiles(
+    hyyyb: pd.DataFrame,
+    events: pd.DataFrame,
+    kline: Dict[str, List[Dict[str, Any]]],
+    seat_info: Dict[str, Any],
+    *,
+    min_sample: int = 20,
+    reliable_sample: int = 30,
+    cooccur_min_days: int = 2,
+    max_pairs: int = 50,
+) -> Dict[str, Any]:
+    """席位画像（胜率/平均跟随收益/最大回撤/净买入/活跃天数）与协同席位关系统计。
+
+    口径：用营业部活跃榜的买入股票列表，对齐龙虎榜事件后按 T+1 开盘买、T+2 收盘卖的
+    可执行收益计算；样本数不足 min_sample 标记为小样本，不进入稳健排序。
+    """
+    if hyyyb is None or hyyyb.empty or events is None or events.empty:
+        return {"profiles": [], "pairs": [], "meta": {"reason": "缺少活跃营业部或龙虎榜事件数据"}}
+
+    base_df = seat_info.get("base_df")
+    meta_by_seat: Dict[str, Dict[str, Any]] = {}
+    if base_df is not None and not base_df.empty:
+        for r in base_df.to_dict("records"):
+            meta_by_seat[str(r.get("seat") or "")] = r
+
+    # 画像范围：全部正收益/精英席位 + 重点规避席位；按样本量排序
+    scope: Dict[str, Dict[str, Any]] = {}
+    for group_key in ("all_positive", "seat_rank", "avoid_seats"):
+        for r in seat_info.get(group_key) or []:
+            seat = str(r.get("seat") or "")
+            if seat:
+                scope[seat] = r
+    for seat in seat_info.get("elite_seats") or []:
+        if seat and seat not in scope:
+            scope[seat] = meta_by_seat.get(seat) or {"seat": seat}
+    seat_set = set(scope.keys())
+    if not seat_set:
+        return {"profiles": [], "pairs": [], "meta": {"reason": "无可用席位范围"}}
+
+    trades = _build_seat_trades(hyyyb, events, kline, seat_set, base_df)
+    seat_hy = hyyyb[hyyyb["seat"].isin(seat_set)].copy()
+    hy_stats: Dict[str, Dict[str, Any]] = {}
+    if not seat_hy.empty:
+        for seat, g in seat_hy.groupby("seat"):
+            hy_stats[str(seat)] = {
+                "active_days": int(g["date"].nunique()),
+                "net_amt": float(pd.to_numeric(g.get("net_amt"), errors="coerce").fillna(0.0).sum()),
+                "last_active": str(g["date"].max())[:10],
+                "records": int(len(g)),
+            }
+
+    profiles: List[Dict[str, Any]] = []
+    for seat in sorted(seat_set):
+        row_meta = scope.get(seat) or meta_by_seat.get(seat) or {}
+        g = trades[trades["seat"] == seat] if not trades.empty else trades
+        raw_n = int(len(g))
+        if not trades.empty:
+            gv = g[g["valid_gap"] & g["ret_open_t2"].notna()].sort_values(["date", "code"])
+        else:
+            gv = g
+        vals = [float(x) for x in gv["ret_open_t2"].tolist()] if not gv.empty else []
+        n = len(vals)
+        if vals:
+            win_rate = round(sum(1 for v in vals if v > 0) / n * 100.0, 1)
+            avg_ret = round(sum(vals) / n, 2)
+            eq = np.cumprod(1.0 + np.array(vals, dtype=float) / 100.0)
+            peak = np.maximum.accumulate(eq)
+            mdd = round(float(np.min(eq / peak - 1.0)) * 100.0, 2) if len(eq) else None
+            worst = round(min(vals), 2)
+        else:
+            win_rate = avg_ret = mdd = worst = None
+        hs = hy_stats.get(seat) or {}
+        profile = {
+            "seat": seat,
+            "seat_name": str(row_meta.get("seat_name") or seat),
+            "type": str(row_meta.get("type") or classify_seat(seat)),
+            "is_elite": bool(row_meta.get("is_elite")) or seat in set(seat_info.get("elite_seats") or []),
+            "is_avoid": seat in {str(x.get("seat")) for x in (seat_info.get("avoid_seats") or [])},
+            "sample_n": int(n),
+            "raw_n": int(raw_n),
+            "win_rate": win_rate,
+            "avg_ret": avg_ret,
+            "max_drawdown": mdd,
+            "worst_trade_pct": worst,
+            "net_buy_yi": round(float(hs.get("net_amt") or 0.0) / 1e8, 2),
+            "active_days": int(hs.get("active_days") or 0),
+            "last_active": str(hs.get("last_active") or ""),
+            "small_sample": bool(n < min_sample),
+            "reliable_sample": bool(n >= reliable_sample),
+            "sample_note": f"小样本（<{min_sample}笔）" if n < min_sample else ("达标" if n >= reliable_sample else f"偏低（{min_sample}–{reliable_sample - 1}笔）"),
+            "co_seats": [],
+        }
+        profiles.append(profile)
+
+    # 协同席位：同一交易日、同一只股票共同出现在活跃营业部买入列表中的席位对
+    pair_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    if not trades.empty:
+        work = trades[trades["seat"].isin(seat_set) & trades["valid_gap"] & trades["ret_open_t2"].notna()].copy()
+        if not work.empty:
+            grp = work.groupby(["date", "code"]).agg(
+                seats=("seat", lambda s: sorted(set(str(x) for x in s))),
+                ret=("ret_open_t2", "first"),
+            ).reset_index()
+            for r in grp.itertuples(index=False):
+                ss = list(r.seats or [])
+                if len(ss) < 2:
+                    continue
+                rr = float(r.ret) if r.ret is not None and not (isinstance(r.ret, float) and math.isnan(r.ret)) else None
+                for a_i in range(len(ss)):
+                    for b_i in range(a_i + 1, len(ss)):
+                        a, b = ss[a_i], ss[b_i]
+                        if a == b:
+                            continue
+                        key = (a, b)
+                        item = pair_map.setdefault(key, {"a": a, "b": b, "co_count": 0, "wins": 0, "rets": []})
+                        item["co_count"] += 1
+                        if rr is not None:
+                            item["rets"].append(rr)
+                            if rr > 0:
+                                item["wins"] += 1
+    pairs: List[Dict[str, Any]] = []
+    for item in pair_map.values():
+        rets = item.pop("rets")
+        if item["co_count"] < cooccur_min_days:
+            continue
+        n_ret = len(rets)
+        item["win_rate"] = round(sum(1 for x in rets if x > 0) / n_ret * 100.0, 1) if n_ret else None
+        item["avg_ret"] = round(sum(rets) / n_ret, 2) if n_ret else None
+        item["a_name"] = str((scope.get(item["a"]) or meta_by_seat.get(item["a"]) or {}).get("seat_name") or item["a"])
+        item["b_name"] = str((scope.get(item["b"]) or meta_by_seat.get(item["b"]) or {}).get("seat_name") or item["b"])
+        pairs.append(item)
+    pairs.sort(key=lambda x: (-x["co_count"], -(x["avg_ret"] if x["avg_ret"] is not None else -999), x["a"], x["b"]))
+
+    pair_index: Dict[str, List[Dict[str, Any]]] = {}
+    for p in pairs:
+        for seat, peer, peer_name in ((p["a"], p["b"], p["b_name"]), (p["b"], p["a"], p["a_name"])):
+            pair_index.setdefault(seat, []).append({
+                "seat": peer,
+                "seat_name": peer_name,
+                "co_count": p["co_count"],
+                "win_rate": p["win_rate"],
+                "avg_ret": p["avg_ret"],
+            })
+    pairs = pairs[:max_pairs]
+    for prof in profiles:
+        peers = pair_index.get(prof["seat"]) or []
+        peers.sort(key=lambda x: (-x["co_count"], -(x["avg_ret"] if x["avg_ret"] is not None else -999), x["seat"]))
+        prof["co_seats"] = peers[:3]
+
+    profiles.sort(key=lambda x: (0 if x["is_elite"] else (1 if x["is_avoid"] else 2), -(x["avg_ret"] if x["avg_ret"] is not None else -999), x["seat"]))
+    return {
+        "profiles": profiles,
+        "pairs": pairs,
+        "meta": {
+            "scope": "精英席位 + 正收益席位 + 重点规避席位",
+            "min_sample": min_sample,
+            "reliable_sample": reliable_sample,
+            "cooccur_min_days": cooccur_min_days,
+            "seats": len(profiles),
+            "pairs": len(pairs),
+            "rule": "T+1 开盘买、T+2 收盘卖；净买入为活跃营业部累计净买额；协同为同日同股共同买入达到最小天数。",
+        },
+    }
+
+
 def _aggregate_signals(seat_trades: pd.DataFrame, gap_max: float, exclude_st: bool,
                        min_seats: int = 1) -> pd.DataFrame:
     if seat_trades.empty:
@@ -1284,6 +1449,7 @@ def build_lhb_report(root: Optional[Path] = None, refresh: bool = False,
         kline, kline_meta = ensure_kline_recent(root, ev, kline, refresh=refresh)
 
         seat_info = build_seat_tables(yybph)
+        seat_profiles = build_seat_profiles(hyyyb, ev, kline, seat_info)
         elite_set = set(seat_info.get("elite_seats") or [])
         top_set = set(seat_info.get("top_seats") or [])
 
@@ -1318,6 +1484,9 @@ def build_lhb_report(root: Optional[Path] = None, refresh: bool = False,
             "seat_summary": seat_info.get("summary") or {},
             "seat_rank": seat_info.get("seat_rank") or [],
             "avoid_seats": seat_info.get("avoid_seats") or [],
+            "seat_profiles": seat_profiles.get("profiles") or [],
+            "seat_cooccurrence": seat_profiles.get("pairs") or [],
+            "seat_profile_meta": seat_profiles.get("meta") or {},
             "elite_seats": seat_info.get("elite_seats") or [],
             "today": today_section,
             "assumptions": [

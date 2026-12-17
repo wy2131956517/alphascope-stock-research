@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "generated_at": "2026-12-17 10:47",
+  "generated_at": "2026-12-17 11:07",
   "asof": "2026-12-16",
   "data_audit": {
     "source": "腾讯证券后复权日线 → 按与现有前复权重叠区间缩放为前复权",
@@ -10687,11 +10687,106 @@
     "testable": 13,
     "pass": 0,
     "watch": 0,
-    "weak_watch": 4,
-    "drop": 9,
+    "weak_watch": 0,
+    "drop": 13,
     "untestable": 21,
     "forward_days": 0,
-    "forward_days_needed": 60
+    "forward_days_needed": 60,
+    "future_leak_ok": true,
+    "future_leak_checks": 39,
+    "future_leak_failed": 0
+  },
+  "future_leak_audit": {
+    "ok": true,
+    "generated_at": "2026-12-17 11:02",
+    "method": "选取 3 个历史截点；删去截点之后的全部日线与龙虎榜数据，重建 MarketContext 重跑选股；再与完整数据下同一截点的选股结果对比。",
+    "scope_note": "只检查可历史回测且无 bias_note 的策略；仅前向或有偏策略不做历史回填，故不在截断测试范围。静态财务快照无历史 PIT，相关有偏策略已单独标注不可回测。",
+    "strategies_checked": [
+      {
+        "id": "short_momentum",
+        "name": "短线动量"
+      },
+      {
+        "id": "rsi_reversion",
+        "name": "RSI 超跌反转"
+      },
+      {
+        "id": "mid_multifactor",
+        "name": "中线多因子"
+      },
+      {
+        "id": "rsrs_trend",
+        "name": "RSRS 趋势"
+      },
+      {
+        "id": "turtle_breakout",
+        "name": "海龟突破"
+      },
+      {
+        "id": "sector_rotation",
+        "name": "行业轮动"
+      },
+      {
+        "id": "long_lowvol",
+        "name": "长线低波"
+      },
+      {
+        "id": "lib_momentum",
+        "name": "策略库·60日动量"
+      },
+      {
+        "id": "lib_reversal",
+        "name": "策略库·20日反转"
+      },
+      {
+        "id": "lib_lowvol",
+        "name": "策略库·60日低波"
+      },
+      {
+        "id": "lib_breakout",
+        "name": "策略库·20日突破"
+      },
+      {
+        "id": "lib_ma_dev",
+        "name": "策略库·20日均线偏离"
+      },
+      {
+        "id": "lib_combo3",
+        "name": "策略库·三因子组合"
+      }
+    ],
+    "target_cutoffs": [
+      "2024-06-28",
+      "2025-06-30",
+      "2026-06-30"
+    ],
+    "cutoffs": [
+      {
+        "cutoff": "2024-06-28",
+        "strategies_checked": 13,
+        "passed": 13,
+        "failed": 0,
+        "diffs": []
+      },
+      {
+        "cutoff": "2025-06-30",
+        "strategies_checked": 13,
+        "passed": 13,
+        "failed": 0,
+        "diffs": []
+      },
+      {
+        "cutoff": "2026-06-30",
+        "strategies_checked": 13,
+        "passed": 13,
+        "failed": 0,
+        "diffs": []
+      }
+    ],
+    "total_checks": 39,
+    "passed_checks": 39,
+    "failed_checks": 0,
+    "failed_strategies": []
   },
   "steps": [
     {
@@ -10705,21 +10800,21 @@
       "n": 2,
       "title": "统一回测与验证框架",
       "status": "done",
-      "done": "13 套纯价格策略使用同一上下文与规则，跑 2 倍成本压力、2 组参数扰动、1 日延迟近似、剔除最赚 10% 交易、基准对比、t 检验+Bonferroni 校正、bootstrap 置信区间、滚动年度拆解、容量参与率。",
+      "done": "13 套纯价格策略使用同一上下文与规则，跑额外单边25bp成本档、2 倍成本压力、2 组参数扰动、1 日延迟近似、剔除最赚 10% 交易、前后半段方向一致性、路径最大回撤与最大单笔亏损、样本数门槛、基准对比、t 检验+Bonferroni 校正、bootstrap 置信区间、滚动年度拆解、容量参与率；并做三截点未来数据检查。",
       "gap": "PIT 财务、分钟级做T、历史ST涨跌停未纳入；信号延迟采用收益序列错位 1 日的保守近似。"
     },
     {
       "n": 3,
       "title": "逐策略验证评分卡与通过/观察/淘汰门槛",
       "status": "done",
-      "done": "34 套全部打分：通过 0、候选观察 0、弱观察 4、淘汰 9、不可验证 21。",
+      "done": "34 套全部打分：通过 0、候选观察 0、弱观察 0、淘汰 13、不可验证 21。",
       "gap": "前向仅 0 日（门槛 60 日），因此今天不可能有策略达到『通过』。"
     },
     {
       "n": 4,
       "title": "精简为 3–5 套低相关策略并验证评分增量",
       "status": "partial",
-      "done": "已按相关性和验证分筛出 4 套观察候选；三视角/安全度的历史增量验证框架与控制变量设计已写入。",
+      "done": "已按相关性和验证分筛出 0 套观察候选；三视角/安全度的历史增量验证框架与控制变量设计已写入。",
       "gap": "评分类策略缺少 PIT 历史，前向 0 日，无法证明三视角与财务安全度的增量信息；不凑数。"
     },
     {
@@ -10757,7 +10852,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 1179 笔）",
+          "years": 10.9,
+          "trades": 1179
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -20.99,
+          "excess_ann": -23.94,
+          "max_dd": -95.28
         },
         "cost": {
           "ok": false,
@@ -10770,6 +10874,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -32.33
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -32.66% / 后半 3.33%）",
+          "first_excess": -32.66,
+          "second_excess": 3.33
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -87.44% / -22.81%）",
+          "max_dd": -87.44,
+          "worst_trade_pct": -22.81
         },
         "drop_top": {
           "ok": false,
@@ -10828,6 +10944,14 @@
         "cost_ann": -15.91,
         "cost_excess": -18.86,
         "cost_max_dd": -91.64,
+        "cost25_ann": -20.99,
+        "cost25_excess": -23.94,
+        "cost25_max_dd": -95.28,
+        "first_half_excess": -32.66,
+        "second_half_excess": 3.33,
+        "worst_trade_pct": -22.81,
+        "worst_trade_code": "300475",
+        "worst_trade_date": "2017-04-20",
         "p_adj": 1.0,
         "p_raw": 0.2851,
         "t_stat": -1.069,
@@ -10918,12 +11042,50 @@
           "worst_excess": -46.92
         }
       },
-      "score": 30,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 25,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -32.66% / 后半 3.33%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -87.44% / -22.81%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -32.66% / 后半 3.33%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -87.44% / -22.81%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 1,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "lhb_elite",
@@ -10967,7 +11129,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 336 笔）",
+          "years": 10.9,
+          "trades": 336
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": 1.34,
+          "excess_ann": -1.61,
+          "max_dd": -25.91
         },
         "cost": {
           "ok": true,
@@ -10980,6 +11151,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -10.13
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -2.03% / 后半 5.12%）",
+          "first_excess": -2.03,
+          "second_excess": 5.12
+        },
+        "drawdown": {
+          "ok": true,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -15.84% / -19.66%）",
+          "max_dd": -15.84,
+          "worst_trade_pct": -19.66
         },
         "drop_top": {
           "ok": false,
@@ -11038,6 +11221,14 @@
         "cost_ann": 3.33,
         "cost_excess": 0.38,
         "cost_max_dd": -18.84,
+        "cost25_ann": 1.34,
+        "cost25_excess": -1.61,
+        "cost25_max_dd": -25.91,
+        "first_half_excess": -2.03,
+        "second_half_excess": 5.12,
+        "worst_trade_pct": -19.66,
+        "worst_trade_code": "300607",
+        "worst_trade_date": "2025-04-08",
         "p_adj": 1.0,
         "p_raw": 0.9414,
         "t_stat": 0.073,
@@ -11128,12 +11319,38 @@
           "worst_excess": -31.03
         }
       },
-      "score": 60,
-      "verdict": "弱观察（部分门槛未过）",
-      "verdict_code": "weak_watch",
-      "verdict_note": "成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。",
-      "core_pass": 3,
-      "core_total": 6
+      "score": 45,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
+      "verdict_code": "drop",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -2.03% / 后半 5.12%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -2.03% / 后半 5.12%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
+      "core_pass": 4,
+      "core_total": 9
     },
     {
       "id": "mid_multifactor",
@@ -11154,7 +11371,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 1001 笔）",
+          "years": 10.9,
+          "trades": 1001
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": 1.18,
+          "excess_ann": -1.77,
+          "max_dd": -52.07
         },
         "cost": {
           "ok": true,
@@ -11167,6 +11393,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -4.12
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -4.34% / 后半 21.43%）",
+          "first_excess": -4.34,
+          "second_excess": 21.43
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -41.69% / -49.95%）",
+          "max_dd": -41.69,
+          "worst_trade_pct": -49.95
         },
         "drop_top": {
           "ok": false,
@@ -11225,6 +11463,14 @@
         "cost_ann": 7.38,
         "cost_excess": 4.43,
         "cost_max_dd": -46.29,
+        "cost25_ann": 1.18,
+        "cost25_excess": -1.77,
+        "cost25_max_dd": -52.07,
+        "first_half_excess": -4.34,
+        "second_half_excess": 21.43,
+        "worst_trade_pct": -49.95,
+        "worst_trade_code": "000688",
+        "worst_trade_date": "2020-10-14",
         "p_adj": 1.0,
         "p_raw": 0.1731,
         "t_stat": 1.362,
@@ -11315,12 +11561,42 @@
           "worst_excess": -35.78
         }
       },
-      "score": 60,
-      "verdict": "弱观察（部分门槛未过）",
-      "verdict_code": "weak_watch",
-      "verdict_note": "成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。",
+      "score": 35,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
+      "verdict_code": "drop",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -4.34% / 后半 21.43%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -41.69% / -49.95%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -4.34% / 后半 21.43%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -41.69% / -49.95%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 3,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "rsrs_trend",
@@ -11341,7 +11617,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 1056 笔）",
+          "years": 10.9,
+          "trades": 1056
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -10.05,
+          "excess_ann": -13.0,
+          "max_dd": -79.51
         },
         "cost": {
           "ok": false,
@@ -11354,6 +11639,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -15.45
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -15.71% / 后半 7.75%）",
+          "first_excess": -15.71,
+          "second_excess": 7.75
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -58.3% / -24.11%）",
+          "max_dd": -58.3,
+          "worst_trade_pct": -24.11
         },
         "drop_top": {
           "ok": false,
@@ -11412,6 +11709,14 @@
         "cost_ann": -4.9,
         "cost_excess": -7.85,
         "cost_max_dd": -67.72,
+        "cost25_ann": -10.05,
+        "cost25_excess": -13.0,
+        "cost25_max_dd": -79.51,
+        "first_half_excess": -15.71,
+        "second_half_excess": 7.75,
+        "worst_trade_pct": -24.11,
+        "worst_trade_code": "600740",
+        "worst_trade_date": "2022-04-27",
         "p_adj": 1.0,
         "p_raw": 0.6613,
         "t_stat": -0.438,
@@ -11502,12 +11807,54 @@
           "worst_excess": -38.77
         }
       },
-      "score": 20,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 15,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -15.71% / 后半 7.75%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -58.3% / -24.11%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -15.71% / 后半 7.75%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -58.3% / -24.11%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 0,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "turtle_breakout",
@@ -11528,7 +11875,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 1017 笔）",
+          "years": 10.9,
+          "trades": 1017
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -19.97,
+          "excess_ann": -22.92,
+          "max_dd": -92.65
         },
         "cost": {
           "ok": false,
@@ -11541,6 +11897,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -30.07
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -21.49% / 后半 -10.23%）",
+          "first_excess": -21.49,
+          "second_excess": -10.23
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -83.44% / -49.95%）",
+          "max_dd": -83.44,
+          "worst_trade_pct": -49.95
         },
         "drop_top": {
           "ok": false,
@@ -11599,6 +11967,14 @@
         "cost_ann": -15.82,
         "cost_excess": -18.77,
         "cost_max_dd": -87.76,
+        "cost25_ann": -19.97,
+        "cost25_excess": -22.92,
+        "cost25_max_dd": -92.65,
+        "first_half_excess": -21.49,
+        "second_half_excess": -10.23,
+        "worst_trade_pct": -49.95,
+        "worst_trade_code": "000688",
+        "worst_trade_date": "2020-10-14",
         "p_adj": 1.0,
         "p_raw": 0.1117,
         "t_stat": -1.591,
@@ -11689,12 +12065,50 @@
           "worst_excess": -44.86
         }
       },
-      "score": 30,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 25,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -21.49% / 后半 -10.23%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -83.44% / -49.95%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -21.49% / 后半 -10.23%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -83.44% / -49.95%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 1,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "sector_rotation",
@@ -11715,7 +12129,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 695 笔）",
+          "years": 10.9,
+          "trades": 695
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -12.38,
+          "excess_ann": -15.33,
+          "max_dd": -84.99
         },
         "cost": {
           "ok": false,
@@ -11728,6 +12151,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -24.44
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -12.17% / 后半 -5.92%）",
+          "first_excess": -12.17,
+          "second_excess": -5.92
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -71.33% / -29.33%）",
+          "max_dd": -71.33,
+          "worst_trade_pct": -29.33
         },
         "drop_top": {
           "ok": false,
@@ -11786,6 +12221,14 @@
         "cost_ann": -8.77,
         "cost_excess": -11.72,
         "cost_max_dd": -77.43,
+        "cost25_ann": -12.38,
+        "cost25_excess": -15.33,
+        "cost25_max_dd": -84.99,
+        "first_half_excess": -12.17,
+        "second_half_excess": -5.92,
+        "worst_trade_pct": -29.33,
+        "worst_trade_code": "002192",
+        "worst_trade_date": "2020-02-05",
         "p_adj": 1.0,
         "p_raw": 0.4482,
         "t_stat": -0.758,
@@ -11876,12 +12319,50 @@
           "worst_excess": -38.57
         }
       },
-      "score": 30,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 25,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -12.17% / 后半 -5.92%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -71.33% / -29.33%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -12.17% / 后半 -5.92%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -71.33% / -29.33%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 1,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "long_lowvol",
@@ -11902,7 +12383,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 365 笔）",
+          "years": 10.9,
+          "trades": 365
+        },
+        "cost_25bp": {
+          "ok": true,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": 3.54,
+          "excess_ann": 0.59,
+          "max_dd": -37.55
         },
         "cost": {
           "ok": true,
@@ -11915,6 +12405,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -7.23
+        },
+        "half_consistency": {
+          "ok": true,
+          "label": "前后半段超额方向一致（前半 0.85% / 后半 6.78%）",
+          "first_excess": 0.85,
+          "second_excess": 6.78
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -30.3% / -34.75%）",
+          "max_dd": -30.3,
+          "worst_trade_pct": -34.75
         },
         "drop_top": {
           "ok": false,
@@ -11973,6 +12475,14 @@
         "cost_ann": 5.33,
         "cost_excess": 2.38,
         "cost_max_dd": -33.3,
+        "cost25_ann": 3.54,
+        "cost25_excess": 0.59,
+        "cost25_max_dd": -37.55,
+        "first_half_excess": 0.85,
+        "second_half_excess": 6.78,
+        "worst_trade_pct": -34.75,
+        "worst_trade_code": "600179",
+        "worst_trade_date": "2018-03-27",
         "p_adj": 1.0,
         "p_raw": 0.5171,
         "t_stat": 0.648,
@@ -12064,11 +12574,33 @@
         }
       },
       "score": 60,
-      "verdict": "弱观察（部分门槛未过）",
-      "verdict_code": "weak_watch",
-      "verdict_note": "成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。",
-      "core_pass": 3,
-      "core_total": 6
+      "verdict": "淘汰（未达到统计稳健性门槛）",
+      "verdict_code": "drop",
+      "verdict_note": "未通过：显著性（p_adj<0.10 或 bootstrap 下界>0）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -30.3% / -34.75%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -30.3% / -34.75%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
+      "core_pass": 5,
+      "core_total": 9
     },
     {
       "id": "research_picks",
@@ -12135,7 +12667,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 492 笔）",
+          "years": 10.9,
+          "trades": 492
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -6.56,
+          "excess_ann": -9.51,
+          "max_dd": -82.19
         },
         "cost": {
           "ok": false,
@@ -12148,6 +12689,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -21.38
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -22.81% / 后半 13.29%）",
+          "first_excess": -22.81,
+          "second_excess": 13.29
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -74.52% / -29.82%）",
+          "max_dd": -74.52,
+          "worst_trade_pct": -29.82
         },
         "drop_top": {
           "ok": false,
@@ -12206,6 +12759,14 @@
         "cost_ann": -4.3,
         "cost_excess": -7.25,
         "cost_max_dd": -77.54,
+        "cost25_ann": -6.56,
+        "cost25_excess": -9.51,
+        "cost25_max_dd": -82.19,
+        "first_half_excess": -22.81,
+        "second_half_excess": 13.29,
+        "worst_trade_pct": -29.82,
+        "worst_trade_code": "003021",
+        "worst_trade_date": "2025-04-09",
         "p_adj": 1.0,
         "p_raw": 0.9404,
         "t_stat": 0.075,
@@ -12296,12 +12857,50 @@
           "worst_excess": -41.21
         }
       },
-      "score": 30,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 25,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -22.81% / 后半 13.29%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -74.52% / -29.82%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -22.81% / 后半 13.29%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -74.52% / -29.82%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 1,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "lib_reversal",
@@ -12322,7 +12921,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 657 笔）",
+          "years": 10.9,
+          "trades": 657
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -7.2,
+          "excess_ann": -10.15,
+          "max_dd": -64.48
         },
         "cost": {
           "ok": false,
@@ -12335,6 +12943,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -16.34
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -4.21% / 后半 -5.32%）",
+          "first_excess": -4.21,
+          "second_excess": -5.32
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -54.38% / -32.17%）",
+          "max_dd": -54.38,
+          "worst_trade_pct": -32.17
         },
         "drop_top": {
           "ok": false,
@@ -12393,6 +13013,14 @@
         "cost_ann": -3.81,
         "cost_excess": -6.76,
         "cost_max_dd": -57.0,
+        "cost25_ann": -7.2,
+        "cost25_excess": -10.15,
+        "cost25_max_dd": -64.48,
+        "first_half_excess": -4.21,
+        "second_half_excess": -5.32,
+        "worst_trade_pct": -32.17,
+        "worst_trade_code": "603667",
+        "worst_trade_date": "2025-04-09",
         "p_adj": 1.0,
         "p_raw": 0.8127,
         "t_stat": -0.237,
@@ -12483,12 +13111,54 @@
           "worst_excess": -36.55
         }
       },
-      "score": 20,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 15,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -4.21% / 后半 -5.32%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -54.38% / -32.17%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -4.21% / 后半 -5.32%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -54.38% / -32.17%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 0,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "lib_lowvol",
@@ -12509,7 +13179,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 231 笔）",
+          "years": 10.9,
+          "trades": 231
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": 0.46,
+          "excess_ann": -2.49,
+          "max_dd": -23.27
         },
         "cost": {
           "ok": false,
@@ -12522,6 +13201,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -9.96
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -5.89% / 后半 5.08%）",
+          "first_excess": -5.89,
+          "second_excess": 5.08
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -20.37% / -21.76%）",
+          "max_dd": -20.37,
+          "worst_trade_pct": -21.76
         },
         "drop_top": {
           "ok": false,
@@ -12580,6 +13271,14 @@
         "cost_ann": 1.74,
         "cost_excess": -1.21,
         "cost_max_dd": -21.47,
+        "cost25_ann": 0.46,
+        "cost25_excess": -2.49,
+        "cost25_max_dd": -23.27,
+        "first_half_excess": -5.89,
+        "second_half_excess": 5.08,
+        "worst_trade_pct": -21.76,
+        "worst_trade_code": "300342",
+        "worst_trade_date": "2018-11-08",
         "p_adj": 1.0,
         "p_raw": 0.7687,
         "t_stat": -0.294,
@@ -12670,12 +13369,54 @@
           "worst_excess": -36.16
         }
       },
-      "score": 20,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 15,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -5.89% / 后半 5.08%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -20.37% / -21.76%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -5.89% / 后半 5.08%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -20.37% / -21.76%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 0,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "lib_breakout",
@@ -12696,7 +13437,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 640 笔）",
+          "years": 10.9,
+          "trades": 640
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -13.07,
+          "excess_ann": -16.02,
+          "max_dd": -78.91
         },
         "cost": {
           "ok": false,
@@ -12709,6 +13459,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -23.29
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -19.26% / 后半 -2.9%）",
+          "first_excess": -19.26,
+          "second_excess": -2.9
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -70.13% / -25.94%）",
+          "max_dd": -70.13,
+          "worst_trade_pct": -25.94
         },
         "drop_top": {
           "ok": false,
@@ -12767,6 +13529,14 @@
         "cost_ann": -9.84,
         "cost_excess": -12.79,
         "cost_max_dd": -71.95,
+        "cost25_ann": -13.07,
+        "cost25_excess": -16.02,
+        "cost25_max_dd": -78.91,
+        "first_half_excess": -19.26,
+        "second_half_excess": -2.9,
+        "worst_trade_pct": -25.94,
+        "worst_trade_code": "300223",
+        "worst_trade_date": "2017-04-11",
         "p_adj": 1.0,
         "p_raw": 0.3405,
         "t_stat": -0.953,
@@ -12857,12 +13627,50 @@
           "worst_excess": -43.84
         }
       },
-      "score": 30,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 25,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -19.26% / 后半 -2.9%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -70.13% / -25.94%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；信号延迟1日近似后仍正超额；参数扰动全部正超额，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -19.26% / 后半 -2.9%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -70.13% / -25.94%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "delay",
+          "label": "信号延迟1日近似后仍正超额"
+        },
+        {
+          "key": "param",
+          "label": "参数扰动全部正超额"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 1,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "lib_ma_dev",
@@ -12883,7 +13691,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 631 笔）",
+          "years": 10.9,
+          "trades": 631
+        },
+        "cost_25bp": {
+          "ok": false,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": -2.85,
+          "excess_ann": -5.8,
+          "max_dd": -72.9
         },
         "cost": {
           "ok": false,
@@ -12896,6 +13713,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -15.71
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -4.12% / 后半 6.6%）",
+          "first_excess": -4.12,
+          "second_excess": 6.6
+        },
+        "drawdown": {
+          "ok": false,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -66.16% / -25.94%）",
+          "max_dd": -66.16,
+          "worst_trade_pct": -25.94
         },
         "drop_top": {
           "ok": false,
@@ -12954,6 +13783,14 @@
         "cost_ann": 2.41,
         "cost_excess": -0.54,
         "cost_max_dd": -67.87,
+        "cost25_ann": -2.85,
+        "cost25_excess": -5.8,
+        "cost25_max_dd": -72.9,
+        "first_half_excess": -4.12,
+        "second_half_excess": 6.6,
+        "worst_trade_pct": -25.94,
+        "worst_trade_code": "300223",
+        "worst_trade_date": "2017-04-11",
         "p_adj": 1.0,
         "p_raw": 0.5365,
         "t_stat": 0.618,
@@ -13044,12 +13881,42 @@
           "worst_excess": -37.08
         }
       },
-      "score": 50,
-      "verdict": "淘汰（长期未跑赢成本+基准）",
+      "score": 35,
+      "verdict": "淘汰（未达到统计稳健性门槛）",
       "verdict_code": "drop",
-      "verdict_note": "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。",
+      "verdict_note": "未通过：额外单边25bp成本档后仍正收益且正超额；2倍成本后正超额且正收益；显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -4.12% / 后半 6.6%）；路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -66.16% / -25.94%）；剔除最赚10%平仓交易后，已实现盈亏仍为正，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "cost_25bp",
+          "label": "额外单边25bp成本档后仍正收益且正超额"
+        },
+        {
+          "key": "cost",
+          "label": "2倍成本后正超额且正收益"
+        },
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -4.12% / 后半 6.6%）"
+        },
+        {
+          "key": "drawdown",
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -66.16% / -25.94%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
       "core_pass": 3,
-      "core_total": 6
+      "core_total": 9
     },
     {
       "id": "lib_combo3",
@@ -13070,7 +13937,16 @@
       "gates": {
         "sample": {
           "ok": true,
-          "label": "10.9年样本"
+          "label": "样本数：≥5年且≥30笔平仓（实际 10.9 年 / 607 笔）",
+          "years": 10.9,
+          "trades": 607
+        },
+        "cost_25bp": {
+          "ok": true,
+          "label": "额外单边25bp成本档后仍正收益且正超额",
+          "ann_ret": 7.08,
+          "excess_ann": 4.13,
+          "max_dd": -45.83
         },
         "cost": {
           "ok": true,
@@ -13083,6 +13959,18 @@
           "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
           "p_adj": 1.0,
           "ci_low": -3.12
+        },
+        "half_consistency": {
+          "ok": false,
+          "label": "前后半段超额方向一致（前半 -3.48% / 后半 24.49%）",
+          "first_excess": -3.48,
+          "second_excess": 24.49
+        },
+        "drawdown": {
+          "ok": true,
+          "label": "路径最大回撤≤50% 且最大单笔亏损≤20%（实际 -37.66% / -19.34%）",
+          "max_dd": -37.66,
+          "worst_trade_pct": -19.34
         },
         "drop_top": {
           "ok": false,
@@ -13141,6 +14029,14 @@
         "cost_ann": 10.44,
         "cost_excess": 7.49,
         "cost_max_dd": -40.87,
+        "cost25_ann": 7.08,
+        "cost25_excess": 4.13,
+        "cost25_max_dd": -45.83,
+        "first_half_excess": -3.48,
+        "second_half_excess": 24.49,
+        "worst_trade_pct": -19.34,
+        "worst_trade_code": "300209",
+        "worst_trade_date": "2016-01-11",
         "p_adj": 1.0,
         "p_raw": 0.1196,
         "t_stat": 1.557,
@@ -13232,11 +14128,33 @@
         }
       },
       "score": 60,
-      "verdict": "弱观察（部分门槛未过）",
-      "verdict_code": "weak_watch",
-      "verdict_note": "成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。",
-      "core_pass": 3,
-      "core_total": 6
+      "verdict": "淘汰（未达到统计稳健性门槛）",
+      "verdict_code": "drop",
+      "verdict_note": "未通过：显著性（p_adj<0.10 或 bootstrap 下界>0）；前后半段超额方向一致（前半 -3.48% / 后半 24.49%）；剔除最赚10%平仓交易后，已实现盈亏仍为正；容量：3000万单策略参与率中位≤5%、p95≤15%，不具备实盘资格。",
+      "failed_gates": [
+        {
+          "key": "significance",
+          "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）"
+        },
+        {
+          "key": "half_consistency",
+          "label": "前后半段超额方向一致（前半 -3.48% / 后半 24.49%）"
+        },
+        {
+          "key": "drop_top",
+          "label": "剔除最赚10%平仓交易后，已实现盈亏仍为正"
+        },
+        {
+          "key": "capacity",
+          "label": "容量：3000万单策略参与率中位≤5%、p95≤15%"
+        },
+        {
+          "key": "forward",
+          "label": "前向≥60个交易日"
+        }
+      ],
+      "core_pass": 5,
+      "core_total": 9
     },
     {
       "id": "lib_quality_value",
@@ -13867,38 +14785,9 @@
       ]
     ]
   },
-  "shortlist": [
-    {
-      "id": "lib_combo3",
-      "name": "策略库·三因子组合",
-      "score": 60,
-      "group": "策略库·价格类",
-      "horizon": "中期"
-    },
-    {
-      "id": "mid_multifactor",
-      "name": "中线多因子",
-      "score": 60,
-      "group": "核心量化策略",
-      "horizon": "中线"
-    },
-    {
-      "id": "long_lowvol",
-      "name": "长线低波",
-      "score": 60,
-      "group": "核心量化策略",
-      "horizon": "长线"
-    },
-    {
-      "id": "rsi_reversion",
-      "name": "RSI 超跌反转",
-      "score": 60,
-      "group": "核心量化策略",
-      "horizon": "短线"
-    }
-  ],
+  "shortlist": [],
   "shortlist_skipped": [],
-  "shortlist_note": "从历史验证为『候选观察/弱观察』的策略中，按验证分排序并剔除两两相关性>0.85 的重复暴露，最多保留 5 套。",
+  "shortlist_note": "从历史验证为『候选观察/弱观察』的策略中，按验证分排序并剔除两两相关性>0.85 的重复暴露，最多保留 5 套。 当前合格候选仅 0 套，未凑满 3–5 套；不足即说明当前没有足够多的低相关有效策略。",
   "capital_validation": {
     "original_plan": {
       "label": "原约束：四股各20% + 现金20%",
@@ -14111,10 +15000,11 @@
     "forward_days": 0,
     "forward_days_needed": 60,
     "pass_count": 0,
-    "shortlist_count": 4,
+    "shortlist_count": 0,
     "blocked_reasons": [
       "前向仅 0 个交易日，未满 60 日",
-      "尚无策略通过全部门槛（数据/成本/显著性/稳健性/容量/前向）"
+      "尚无策略通过全部门槛（数据/成本/显著性/稳健性/容量/前向）",
+      "低相关观察候选池为空"
     ],
     "stages": [
       {

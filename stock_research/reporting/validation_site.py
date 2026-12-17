@@ -45,7 +45,9 @@ _CSS_EXTRA = """
   .vt-na,.vt-blocked{background:#1e293b;color:#cbd5e1}
 }
 .vt-grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:14px}
-@media(max-width:900px){.vt-grid2{grid-template-columns:1fr}}
+.vt-grid2>*{min-width:0}
+.card{min-width:0}
+@media(max-width:900px){.vt-grid2{grid-template-columns:minmax(0,1fr)}}
 .vt-kv{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .vt-kv .it{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:10px;padding:9px 11px}
 .vt-kv .k{font-size:11px;color:var(--muted);font-weight:700}
@@ -53,7 +55,7 @@ _CSS_EXTRA = """
 .vt-note{font-size:12px;color:var(--ink-2);line-height:1.72}
 .vt-note ul{margin:6px 0 0;padding-left:18px}
 .vt-note li{margin:3px 0}
-.vt-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.vt-wrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .vt{width:100%;border-collapse:collapse;font-size:12.4px;min-width:1120px;table-layout:fixed}
 .vt th{position:sticky;top:0;background:var(--surface-2);color:var(--muted);font-size:11.5px;font-weight:800;text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vt td{padding:9px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top;word-break:break-word}
@@ -287,6 +289,55 @@ def _render_audit(s: Dict[str, Any]) -> str:
 """
 
 
+def _render_future_leak(s: Dict[str, Any]) -> str:
+    le = s.get("future_leak_audit") or {}
+    if not le:
+        return ""
+    ok = bool(le.get("ok"))
+    cuts = le.get("cutoffs") or []
+    strategies_n = len(le.get("strategies_checked") or [])
+    rows_html = []
+    for c in cuts:
+        diffs = c.get("diffs") or []
+        if diffs:
+            diff_html = "".join(
+                f'<div class="sub" style="color:#b91c1c;">{_esc(d.get("name"))}（{_esc(",".join(d.get("fields") or []))}）：{_esc(d.get("detail") or "")}</div>'
+                for d in diffs[:6]
+            )
+        else:
+            diff_html = '<span class="vt-muted">无差异</span>'
+        rows_html.append(
+            f'<tr><td>{_esc(c.get("cutoff"))}</td><td class="num">{_esc(c.get("strategies_checked"))}</td>'
+            f'<td class="num">{_esc(c.get("passed"))}</td><td class="num">{_esc(c.get("failed"))}</td><td>{diff_html}</td></tr>'
+        )
+    failed_list = le.get("failed_strategies") or []
+    fail_note = ""
+    if failed_list:
+        items = "".join(
+            f'<li>{_esc(f.get("cutoff"))} · {_esc(f.get("name"))} · 差异字段：{_esc("、".join(f.get("fields") or []))}</li>'
+            for f in failed_list[:10]
+        )
+        fail_note = f'<div class="vt-alert" style="margin-top:10px;"><b>已阻止上线：</b>发现未来数据泄漏，先修复以下策略再发布：<ul>{items}</ul></div>'
+    return f"""
+<section class="sec" id="future-leak">
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">未来数据自动检查（三截点）</h2><div class="sec-note">{'通过 · 0 差异' if ok else '未通过 · 已阻止上线'}</div></div>
+  <div class="vt-alert {'blue' if ok else ''}" style="margin-top:0;margin-bottom:12px;">
+    <b>怎么检查：</b>{_esc(le.get("method") or "")}
+    共检查 <b>{_esc(le.get("total_checks", 0))}</b> 项（{strategies_n} 套可回测策略 × {len(cuts)} 个截点），
+    通过 <b>{_esc(le.get("passed_checks", 0))}</b> 项，失败 <b>{_esc(le.get("failed_checks", 0))}</b> 项。
+    <div class="vt-muted" style="margin-top:6px;">{_esc(le.get("scope_note") or "")}</div>
+  </div>
+  <div class="vt-wrap">
+    <table class="vt">
+      <thead><tr><th>截点</th><th>检查策略数</th><th>通过</th><th>有差异</th><th>差异股票 / 字段</th></tr></thead>
+      <tbody>{"".join(rows_html) or '<tr><td colspan="5">暂无检查结果</td></tr>'}</tbody>
+    </table>
+  </div>
+  {fail_note}
+</section>
+"""
+
+
 def _render_scorecard(s: Dict[str, Any], rows: List[Dict[str, Any]]) -> str:
     sm = s.get("summary") or {}
     # 可回测：按 验证分 降序，其次 2 倍成本超额降序
@@ -298,20 +349,22 @@ def _render_scorecard(s: Dict[str, Any], rows: List[Dict[str, Any]]) -> str:
         m = r["metrics"]
         g = r.get("gates") or {}
         fails = []
-        for k in ["sample", "cost", "significance", "drop_top", "delay", "param", "capacity"]:
+        gate_labels = {
+            "sample": "样本不足",
+            "cost_25bp": "25bp成本档",
+            "cost": "2倍成本压力",
+            "significance": "不显著",
+            "half_consistency": "前后半段不一致",
+            "drawdown": "回撤超限",
+            "drop_top": "依赖Top10%",
+            "delay": "延迟失效",
+            "param": "参数不稳",
+            "capacity": "容量不够",
+        }
+        for k in ["sample", "cost_25bp", "cost", "significance", "half_consistency", "drawdown", "drop_top", "delay", "param", "capacity"]:
             gg = g.get(k) or {}
             if not gg.get("ok"):
-                fails.append(
-                    {
-                        "sample": "样本不足",
-                        "cost": "成本压力",
-                        "significance": "不显著",
-                        "drop_top": "依赖Top10%",
-                        "delay": "延迟失效",
-                        "param": "参数不稳",
-                        "capacity": "容量不够",
-                    }[k]
-                )
+                fails.append(gate_labels[k])
         fail_txt = "、".join(fails) or "无"
         variants = (g.get("param") or {}).get("variants") or []
         var_txt = "；".join(f'{_esc(v.get("label"))}: 年化 {_pct(v.get("ann_ret"))} / 超额 {_pct(v.get("excess_ann"))}' for v in variants)
@@ -329,9 +382,13 @@ def _render_scorecard(s: Dict[str, Any], rows: List[Dict[str, Any]]) -> str:
   <div style="margin-top:6px;"><b>收益风险：</b>10年年化 {_pct(m.get("ann_ret"))}（基准 {_pct(m.get("bench_ann"))}，超额 {_pct(m.get("excess_ann"))}）· 年化波动 {_num(m.get("vol"), 1)}% · Sharpe {_num(m.get("sharpe"), 2)} · 最大回撤 {_pct(m.get("max_dd"))}</div>
   <div><b>统计检验：</b>t={_num(m.get("t_stat"), 3)} · p原始={_esc(m.get("p_raw"))} · p校正（{sm.get("total", 0)}套Bonferroni）={_esc(m.get("p_adj"))} · bootstrap 95% 超额区间 [{_pct(m.get("ci_low"))}, {_pct(m.get("ci_high"))}]</div>
   <div><b>2倍成本压力：</b>年化 {_pct(m.get("cost_ann"))} · 超额 {_pct(m.get("cost_excess"))} · 最大回撤 {_pct(m.get("cost_max_dd"))}</div>
+  <div><b>额外单边25bp成本档：</b>年化 {_pct(m.get("cost25_ann"))} · 超额 {_pct(m.get("cost25_excess"))} · 最大回撤 {_pct(m.get("cost25_max_dd"))}</div>
+  <div><b>前后半段一致性：</b>前半超额 {_pct(m.get("first_half_excess"))} · 后半超额 {_pct(m.get("second_half_excess"))}</div>
+  <div><b>回撤与单笔风险：</b>路径最大回撤 {_pct(m.get("max_dd"))} · 最大单笔亏损 {_pct(m.get("worst_trade_pct"))}{('（' + _esc(str(m.get("worst_trade_code") or '')) + ' ' + _esc(str(m.get("worst_trade_date") or '')) + '）') if m.get("worst_trade_code") else ''}</div>
   <div><b>参数扰动：</b>{var_txt or "—"}（最差超额 {_pct(m.get("param_worst_excess"))}）</div>
   <div><b>延迟1日近似：</b>超额 {_pct(m.get("excess_lag"))} · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 {_num(m.get("drop_top_remaining_pnl"), 0)} 元（Top10%占已实现盈利 {_num(m.get("top10_share_pct"), 0)}%）</div>
-  <div><b>容量（按3000万单策略估算）：</b>中位参与率 {_num(m.get("capacity_median_pct"), 2)}% · p95 {_num(m.get("capacity_p95_pct"), 2)}% · 未过门槛：{_esc(fail_txt)}</div>
+  <div><b>容量（按3000万单策略估算）：</b>中位参与率 {_num(m.get("capacity_median_pct"), 2)}% · p95 {_num(m.get("capacity_p95_pct"), 2)}% · <b>未过门槛：</b>{_esc(fail_txt)}</div>
+  <div><b>逐项未过原因：</b>{'；'.join(_esc(x.get('label') or '') for x in (r.get('failed_gates') or [])) or '无'}</div>
   <div style="margin-top:8px;"><b>年度收益 vs 沪深300ETF：</b></div>
   <table class="yrs"><thead><tr><th>年份</th><th>策略</th><th>沪深300ETF</th><th>超额</th></tr></thead><tbody>{yearly_rows}</tbody></table>
   <div class="vt-muted" style="margin-top:6px;">注：延迟为收益序列错位1日保守近似；参数扰动为持仓数-1与调仓周期×1.5；Top10%为平仓交易笔数前10%的盈利交易。前向当前 {_esc((g.get("forward") or {}).get("days", 0))}/60 个交易日。</div>
@@ -346,7 +403,10 @@ def _render_scorecard(s: Dict[str, Any], rows: List[Dict[str, Any]]) -> str:
   <td class="num">{_pct(m.get("cost_ann"))}<div class="sub">超额 {_pct(m.get("cost_excess"))}</div></td>
   <td class="num">{_pct(m.get("max_dd"))}<div class="sub">波动 {_num(m.get("vol"), 1)}%</div></td>
   <td>
+    {_flag(bool((g.get("cost_25bp") or {}).get("ok")), "25bp成本")}
     {_flag(bool((g.get("significance") or {}).get("ok")), "显著")}
+    {_flag(bool((g.get("half_consistency") or {}).get("ok")), "前后一致")}
+    {_flag(bool((g.get("drawdown") or {}).get("ok")), "回撤")}
     {_flag(bool((g.get("drop_top") or {}).get("ok")), "剔Top10%")}
     {_flag(bool((g.get("delay") or {}).get("ok")), "延迟1日")}
     {_flag(bool((g.get("param") or {}).get("ok")), "参数扰动")}
@@ -381,7 +441,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeVtModal
     return f"""
 <section class="sec" id="scorecard">
   <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">逐策略评分卡（{sm.get("total", 0)} 套全量）</h2><div class="sec-note">通过 {sm.get("pass", 0)} · 候选观察 {sm.get("watch", 0)} · 弱观察 {sm.get("weak_watch", 0)} · 淘汰 {sm.get("drop", 0)} · 不可验证 {sm.get("untestable", 0)}</div></div>
-  <div class="vt-alert blue" style="margin-top:0;margin-bottom:12px;"><b>门槛定义：</b>通过 = 数据合规 + ≥5年样本 + 2倍成本后正收益且正超额 + 多重检验显著 + 剔除Top10%交易仍正 + 延迟1日仍正 + 参数扰动全部为正 + 容量达标 + 前向≥60日；缺一项都不能标「通过」。验证分满分 100 只是排序工具，不等于可投资。</div>
+  <div class="vt-alert blue" style="margin-top:0;margin-bottom:12px;"><b>门槛定义：</b>通过 = 数据合规 + ≥5年且≥30笔平仓样本 + 额外单边25bp成本档为正 + 2倍成本后正收益且正超额 + 多重检验显著 + 前后半段超额方向一致 + 路径最大回撤≤50%且最大单笔亏损≤20% + 剔除Top10%交易仍正 + 延迟1日仍正 + 参数扰动全部为正 + 容量达标 + 前向≥60日；缺一项都不能标「通过」。验证分满分 100 只是排序工具，不等于可投资。</div>
   <div class="vt-wrap">
     <table class="vt">
       <colgroup><col style="width:15%;"><col style="width:10%;"><col style="width:5%;"><col style="width:13%;"><col style="width:12%;"><col style="width:8%;"><col style="width:18%;"><col style="width:9%;"><col style="width:5%;"><col style="width:5%;"></colgroup>
@@ -415,7 +475,11 @@ def _render_shortlist(s: Dict[str, Any], rows_by: Dict[str, Dict[str, Any]]) -> 
         g = r.get("gates") or {}
         missing = []
         for key, lab in [
+            ("sample", "样本不足"),
+            ("cost_25bp", "25bp成本档未过"),
             ("significance", "显著性未过"),
+            ("half_consistency", "前后半段方向不一致"),
+            ("drawdown", "回撤超限"),
             ("drop_top", "依赖Top10%交易"),
             ("delay", "延迟1日失效"),
             ("param", "参数不稳"),
@@ -622,6 +686,7 @@ def render_validation_page(snapshot: Dict[str, Any]) -> str:
         + _render_hero(snapshot)
         + _render_steps(snapshot)
         + _render_audit(snapshot)
+        + _render_future_leak(snapshot)
         + _render_scorecard(snapshot, rows)
         + _render_shortlist(snapshot, rows_by)
         + _render_capital(snapshot)

@@ -57,8 +57,9 @@ _LHB_CSS = """
 .lhb-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#475569;margin:2px 0 4px;}
 .lhb-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px;}
 .lhb-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-@media(max-width:960px){.lhb-grid2{grid-template-columns:1fr;}}
-.lhb-box{background:#fbfdff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;}
+@media(max-width:960px){.lhb-grid2{grid-template-columns:minmax(0,1fr);}}
+.lhb-box{min-width:0;background:#fbfdff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;}
+.cp-scroll{max-width:100%;}
 .lhb-box h4{margin:0 0 6px;font-size:13.5px;font-weight:800;color:#0f172a;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
 .lhb-box h4 span{font-size:11px;font-weight:600;color:#94a3b8;}
 table.lhb-mini{border-collapse:collapse;width:100%;font-size:11.5px;}
@@ -83,6 +84,17 @@ table.lhb-mini tr.hl td{background:#eff6ff;font-weight:700;}
 .lhb-sub{font-size:10.5px;color:#94a3b8;line-height:1.45;}
 .lhb-backtest-table td{font-size:12px;}
 .lhb-warnbox{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:10px 13px;font-size:12px;line-height:1.75;color:#991b1b;margin-top:8px;}
+@media(max-width:820px){
+  .lhb-stack{overflow-x:visible;border:none;background:transparent;}
+  .lhb-stack table{min-width:0!important;width:100%;}
+  .lhb-stack thead{display:none;}
+  .lhb-stack tbody{display:block;}
+  .lhb-stack tr{display:block;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin:0 0 8px;}
+  .lhb-stack table.cp-t td{position:relative;display:block;border:none;padding:3px 0 3px 92px;text-align:left!important;white-space:normal!important;min-height:20px;}
+  .lhb-stack table.cp-t td:before{content:attr(data-label);position:absolute;left:0;top:3px;width:82px;font-size:10.5px;font-weight:700;color:#94a3b8;}
+  .lhb-stack table.cp-t td>div{min-width:0;}
+  .lhb-stack .lhb-tag{display:inline-block;}
+}
 """
 
 _TODAY_JS = r"""
@@ -608,6 +620,73 @@ def _render_seats(rep: Dict[str, Any]) -> str:
     return "".join(out)
 
 
+def _render_seat_profiles(rep: Dict[str, Any]) -> str:
+    profiles = rep.get("seat_profiles") or []
+    pairs = rep.get("seat_cooccurrence") or []
+    meta = rep.get("seat_profile_meta") or {}
+    if not profiles:
+        return ""
+    out = ['<div class="lhb-sec" id="seat-profile">']
+    out.append('<h3>席位画像：跟这个大佬买，历史上赚不赚钱、回撤多大</h3>')
+    out.append(
+        '<p class="desc">口径：把营业部“活跃榜”里的买入股票对齐到龙虎榜事件，按真人可执行的 T+1 开盘买、T+2 收盘卖计算样本；'
+        f'样本少于 {meta.get("min_sample", 20)} 笔标记为「小样本」，{meta.get("reliable_sample", 30)} 笔以上才算达标。'
+        '最大回撤按逐笔跟随收益复利累计的路径计算；净买入为营业部活跃榜累计净买额；协同席位是同日同股共同买入的关系。只是历史统计，不构成投资建议。</p>'
+    )
+
+    def _table(items: List[Dict[str, Any]], limit: int = 12) -> str:
+        rows = []
+        for i, p in enumerate(items[:limit], 1):
+            small = _tag("小样本", "red") if p.get("small_sample") else ""
+            elite = _tag("精英", "red") if p.get("is_elite") else (_tag("避雷", "blue") if p.get("is_avoid") else "")
+            peers = "、".join(
+                f'{_esc(str(c.get("seat_name") or c.get("seat") or "").replace("证券营业部", "").replace("证券股份有限公司", "").replace("有限公司", ""))}({int(c.get("co_count") or 0)}次)'
+                for c in (p.get("co_seats") or [])[:2]
+            ) or "—"
+            rows.append(
+                f'<tr><td data-label="序号">{i}</td><td data-label="营业部"><div class="lhb-name" style="font-size:12px;">{_esc(p.get("seat_name"))}</div>'
+                f'<div class="lhb-sub">{_esc(p.get("type") or "—")}</div>{elite}{small}</td>'
+                f'<td data-label="样本" class="r">{int(p.get("sample_n") or 0)}<div class="lhb-sub">{_esc(p.get("sample_note") or "")}</div></td>'
+                f'<td data-label="胜率" class="r">{_plain_pct(p.get("win_rate"), 1)}</td>'
+                f'<td data-label="平均跟随收益" class="r"><b>{_pct(p.get("avg_ret"))}</b></td>'
+                f'<td data-label="最大回撤" class="r">{_pct(p.get("max_drawdown"))}</td>'
+                f'<td data-label="最大单笔亏损" class="r">{_pct(p.get("worst_trade_pct"))}</td>'
+                f'<td data-label="累计净买(亿)" class="r">{_num(p.get("net_buy_yi"), 2, plus=True)}</td>'
+                f'<td data-label="活跃天数" class="r">{int(p.get("active_days") or 0)}</td>'
+                f'<td data-label="协同席位" style="font-size:11.5px;">{peers}</td></tr>'
+            )
+        return (
+            '<div class="cp-scroll lhb-stack"><table class="cp-t" style="min-width:1100px;"><thead><tr>'
+            '<th>#</th><th>营业部</th><th class="r">样本</th><th class="r">胜率</th><th class="r">平均跟随收益</th>'
+            '<th class="r">最大回撤</th><th class="r">最大单笔亏损</th><th class="r">累计净买(亿)</th><th class="r">活跃天数</th><th>协同席位</th>'
+            '</tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>'
+        )
+
+    out.append('<div class="lhb-box" style="margin-top:12px;"><h4>重点席位画像（先看前 12 个）<span>样本达标且精英/重点规避优先</span></h4>' + _table(profiles, 12) + '</div>')
+    out.append(
+        f'<div class="lhb-box" style="margin-top:12px;"><details><summary style="cursor:pointer;font-weight:800;font-size:12.5px;color:#0f172a;">展开全部 {len(profiles)} 个席位画像</summary>'
+        + _table(profiles, len(profiles)) + '</details></div>'
+    )
+    if pairs:
+        pair_rows = "".join(
+            f'<tr><td data-label="席位 A"><div class="lhb-name" style="font-size:12px;">{_esc(p.get("a_name"))}</div></td>'
+            f'<td data-label="席位 B"><div class="lhb-name" style="font-size:12px;">{_esc(p.get("b_name"))}</div></td>'
+            f'<td data-label="同现次数" class="r">{int(p.get("co_count") or 0)}</td>'
+            f'<td data-label="共同买入胜率" class="r">{_plain_pct(p.get("win_rate"), 1)}</td>'
+            f'<td data-label="共同买入平均收益" class="r">{_pct(p.get("avg_ret"))}</td></tr>'
+            for p in pairs[:25]
+        )
+        out.append(
+            '<div class="lhb-box" style="margin-top:12px;"><h4>协同席位统计（同日同股共同买入，按同现次数排序）<span>共出现至少 '
+            + str(int(meta.get("cooccur_min_days") or 2))
+            + ' 次才列入</span></h4><div class="cp-scroll lhb-stack"><table class="cp-t" style="min-width:720px;"><thead><tr>'
+            '<th>席位 A</th><th>席位 B</th><th class="r">同现次数</th><th class="r">共同买入胜率</th><th class="r">共同买入平均收益</th></tr></thead><tbody>'
+            + pair_rows + '</tbody></table></div></div>'
+        )
+    out.append('</div>')
+    return "".join(out)
+
+
 def _render_groups(rep: Dict[str, Any]) -> str:
     groups = rep.get("groups") or []
     if not groups:
@@ -718,6 +797,7 @@ def render_lhb_page(rep: Dict[str, Any]) -> str:
     body.append(_render_comparisons(rep))
     body.append(_render_portfolio(rep))
     body.append(_render_seats(rep))
+    body.append(_render_seat_profiles(rep))
     body.append(_render_groups(rep))
     body.append(_render_sop(rep))
     body.append(_render_limitations(rep))

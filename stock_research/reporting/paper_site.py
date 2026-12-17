@@ -714,6 +714,15 @@ def _render_strategies(rep: Dict[str, Any], universe_href: Dict[str, str]) -> st
                 )
             if s.get("bias_note"):
                 out.append(f'<div class="pp-warnbox"><b>偏差提示：</b>{_esc(s.get("bias_note"))}</div>')
+            cov = s.get("coverage") or {}
+            if cov:
+                fields = "、".join(cov.get("required_fields") or [])
+                out.append(
+                    '<div class="pp-chips" style="margin-top:8px;">'
+                    f'<span class="pp-chip">财务覆盖 {_num(cov.get("coverage_pct"), 1)}%</span>'
+                    f'<span class="pp-chip">缺失弃权 {int(cov.get("abstained") or 0)} 只</span>'
+                    f'<span class="pp-chip">必需字段：{_esc(fields)}</span></div>'
+                )
             out.append('<div class="pp-grid2">')
             out.append(
                 '<div class="pp-box"><h4>当前模拟持仓<span>'
@@ -1250,9 +1259,14 @@ def _render_clean_ranking(rep: Dict[str, Any]) -> str:
     for i, s in enumerate(ranked, 1):
         lv = s.get("live") or {}
         nature = '<span class="pp-tag back">可回测</span>' if s.get("history_available") else '<span class="pp-tag forward">仅前向</span>'
+        cov = s.get("coverage") or {}
+        cov_txt = (
+            f' · 财务覆盖 {_num(cov.get("coverage_pct"), 1)}% / 弃权 {int(cov.get("abstained") or 0)} 只'
+            if cov else ""
+        )
         out.append(
             f'<tr><td>{i}</td><td><div class="pp-rankname" style="color:{_esc(s.get("color"))};">{_esc(s.get("name"))}</div>'
-            f'<div class="pp-ranksub">{_esc(s.get("group") or "")} · {_esc(s.get("tag"))}</div></td>'
+            f'<div class="pp-ranksub">{_esc(s.get("group") or "")} · {_esc(s.get("tag"))}{cov_txt}</div></td>'
             f'<td class="r">{_wan(lv.get("equity"))}</td><td class="r"><b>{_pct(lv.get("total_ret"))}</b></td>'
             f'<td class="r">{len(lv.get("positions") or [])}</td><td class="r">{len(lv.get("pending_orders") or [])}</td>'
             f'<td>{nature}</td></tr>'
@@ -1261,6 +1275,133 @@ def _render_clean_ranking(rep: Dict[str, Any]) -> str:
     out.append('<div class="pp-rule" style="margin-top:10px;"><b>怎么看：</b>「可回测」表示有过去一年历史回测作参考，'
                '「仅前向」表示依赖当前评分/财务/首页快照，只能从启动日起真实记录。历史回测好不代表未来一定好，'
                '前向时间太短也不能说明策略有效。</div>')
+    out.append('</div>')
+    return "".join(out)
+
+
+def _fmt_return_cell(v: Any, excess: Any, status: str) -> str:
+    if v is not None:
+        txt = f'<b>{_pct(v)}</b>'
+        if excess is not None:
+            txt += f'<div class="pp-ranksub">超额 {_pct(excess)}</div>'
+        return txt
+    labels = {
+        "pending": "待成熟",
+        "unbuyable": "不可买",
+        "missing_price": "缺价格",
+    }
+    return f'<span style="color:#94a3b8;">{labels.get(status, "待成熟")}</span>'
+
+
+def _render_clean_forward_ledger(rep: Dict[str, Any]) -> str:
+    fl = rep.get("forward_ledger") or {}
+    if not fl.get("ok"):
+        return ""
+    sm = fl.get("summary") or {}
+    t5 = sm.get("t5") or {}
+    t20 = sm.get("t20") or {}
+    records = fl.get("records") or []
+    by_strat = sorted(fl.get("by_strategy") or [], key=lambda x: (-(x.get("signals") or 0), x.get("strategy") or ""))
+    out = ['<div class="pp-card" id="forward-ledger">']
+    out.append(
+        '<div class="pp-card-head"><h2>公开前向账本（T+5 / T+20）</h2>'
+        f'<span class="hint">累计 {len(records)} 条买入信号 · 截至 {_esc(fl.get("asof") or "—")}</span></div>'
+    )
+    out.append(
+        '<p class="lead">每次实际买入信号都留一条公开记录（已持有不动的持仓不重复记）：信号日 T 收盘选出，按 T+1 开盘参考价观察是否可买；'
+        'T+5 / T+20 只记录已经真实走完的交易日，没到期就显示“待成熟”，不回填、不预测。'
+        '<a href="forward_ledger.json" target="_blank" rel="noopener" style="color:#0f766e;font-weight:700;">下载完整账本 →</a></p>'
+    )
+    out.append(
+        '<div class="pp-chips">'
+        f'<span class="pp-chip">累计选股 {len(records)} 条</span>'
+        f'<span class="pp-chip">次日可买 {int(sm.get("buyable") or 0)}</span>'
+        f'<span class="pp-chip">不可买 {int(sm.get("unbuyable") or 0)}</span>'
+        f'<span class="pp-chip">待开盘 {int(sm.get("pending_open") or 0)}</span>'
+        f'<span class="pp-chip">T+5 已到期 {int(t5.get("n") or 0)}</span>'
+        f'<span class="pp-chip">T+20 已到期 {int(t20.get("n") or 0)}</span>'
+        '</div>'
+    )
+    if not int(t5.get("n") or 0) and not int(t20.get("n") or 0):
+        out.append(
+            '<div class="pp-softnote" style="margin-top:10px;"><b>当前还没有到期样本：</b>'
+            f'最新信号日为 {_esc(sm.get("latest_signal_date") or "—")}，T+5 需要信号日后至少 5 个交易日、T+20 需要 20 个交易日才能结算。'
+            '系统会在后续每日刷新时自动补齐胜率、平均收益和相对沪深300ETF的超额收益。</div>'
+        )
+    if records:
+        recent = records[:8]
+        out.append(
+            '<div class="pp-scrollx" style="margin-top:10px;"><table class="pp-clean" style="min-width:680px;"><thead><tr>'
+            '<th>信号日</th><th>策略 / 股票</th><th class="r">次日开盘参考</th><th>可买性</th><th class="r">T+5 收益</th><th class="r">T+20 收益</th></tr></thead><tbody>'
+        )
+        for r in recent:
+            buyable = r.get("buyable")
+            if buyable is True:
+                buy_txt = '<span class="pp-tag back">可买</span>'
+            elif buyable is False:
+                reason = _esc(r.get("skip_reason") or "不可买")
+                buy_txt = f'<span class="pp-tag" style="background:#fee2e2;color:#b91c1c;">不可买</span><div class="pp-ranksub">{reason}</div>'
+            else:
+                buy_txt = '<span class="pp-tag forward">待开盘</span>'
+            op = r.get("open_ref_price")
+            out.append(
+                f'<tr><td>{_esc(r.get("signal_date"))}</td>'
+                f'<td><div class="pp-rankname">{_esc(r.get("name"))} <span style="font-weight:400;color:#64748b;">{_esc(r.get("code"))}</span></div>'
+                f'<div class="pp-ranksub">{_esc(r.get("strategy"))}</div></td>'
+                f'<td class="r">{_num(op, 2) if op is not None else "—"}</td><td>{buy_txt}</td>'
+                f'<td class="r">{_fmt_return_cell(r.get("ret_5"), r.get("excess_5"), str(r.get("t5_status") or ""))}</td>'
+                f'<td class="r">{_fmt_return_cell(r.get("ret_20"), r.get("excess_20"), str(r.get("t20_status") or ""))}</td></tr>'
+            )
+        out.append('</tbody></table></div><div class="pp-scrollhint">展示最近 8 条信号；手机可左右滑动查看。</div>')
+    out.append(
+        f'<details class="pp-fold" style="margin-top:10px;"><summary>展开 {len(by_strat)} 套策略的 T+5 / T+20 汇总</summary>'
+        '<div class="pp-scrollx" style="max-height:420px;"><table class="pp-clean" style="min-width:760px;"><thead><tr>'
+        '<th>策略</th><th class="r">信号</th><th class="r">可买/不可买</th>'
+        '<th class="r">T+5 样本</th><th class="r">T+5 胜率</th><th class="r">T+5 均收益/超额</th>'
+        '<th class="r">T+20 样本</th><th class="r">T+20 胜率</th><th class="r">T+20 均收益/超额</th></tr></thead><tbody>'
+    )
+    for s in by_strat:
+        a5 = s.get("t5") or {}
+        a20 = s.get("t20") or {}
+        def _cell_pair(a: Dict[str, Any]) -> str:
+            if not int(a.get("n") or 0):
+                return '<span style="color:#94a3b8;">待成熟</span>'
+            return f'{_pct(a.get("avg_ret"))} / {_pct(a.get("avg_excess")) if a.get("avg_excess") is not None else "—"}'
+        out.append(
+            f'<tr><td>{_esc(s.get("strategy"))}</td><td class="r">{int(s.get("signals") or 0)}</td>'
+            f'<td class="r">{int(s.get("buyable") or 0)} / {int(s.get("unbuyable") or 0)}</td>'
+            f'<td class="r">{int(a5.get("n") or 0)}</td><td class="r">{_num(a5.get("win_rate"), 1) + "%" if a5.get("win_rate") is not None else "—"}</td>'
+            f'<td class="r">{_cell_pair(a5)}</td>'
+            f'<td class="r">{int(a20.get("n") or 0)}</td><td class="r">{_num(a20.get("win_rate"), 1) + "%" if a20.get("win_rate") is not None else "—"}</td>'
+            f'<td class="r">{_cell_pair(a20)}</td></tr>'
+        )
+    out.append('</tbody></table></div></details>')
+
+    dc = rep.get("data_coverage") or {}
+    by_cov = dc.get("by_strategy") or {}
+    if by_cov:
+        name_by_id = {str(s.get("id") or ""): str(s.get("name") or "") for s in (rep.get("strategies") or [])}
+        cov_items = sorted(by_cov.values(), key=lambda x: (x.get("coverage_pct") if x.get("coverage_pct") is not None else 100, str(x.get("name") or "")))
+        min_cov = min(float(x.get("coverage_pct") or 0) for x in cov_items)
+        max_abs = max(int(x.get("abstained") or 0) for x in cov_items)
+        rows = []
+        for sid, x in by_cov.items():
+            miss = "、".join(f"{k} {v}只" for k, v in (x.get("missing_by_field") or {}).items() if v) or "无"
+            rows.append(
+                f'<tr><td>{_esc(x.get("name") or name_by_id.get(str(sid)) or sid)}</td><td>{_esc("、".join(x.get("required_fields") or []))}</td>'
+                f'<td class="r">{int(x.get("complete") or 0)} / {int(x.get("total") or 0)}</td>'
+                f'<td class="r">{int(x.get("abstained") or 0)}</td><td class="r">{_num(x.get("coverage_pct"), 1)}%</td>'
+                f'<td>{_esc(miss)}</td></tr>'
+            )
+        out.append(
+            '<div class="pp-softnote" style="margin-top:10px;"><b>财务数据覆盖：</b>'
+            f'{len(cov_items)} 套财务/评分策略启用“缺失字段即弃权、不按 0 分排序”；'
+            f'覆盖率最低 {min_cov:.1f}%，单套最多弃权 {max_abs} 只。'
+            '<details style="margin-top:6px;"><summary style="cursor:pointer;font-weight:700;">查看各策略覆盖率与缺失字段</summary>'
+            '<div class="pp-scrollx" style="max-height:360px;margin-top:6px;"><table class="pp-clean" style="min-width:700px;">'
+            '<thead><tr><th>策略</th><th>必需字段</th><th class="r">完整 / 总数</th><th class="r">缺失弃权</th><th class="r">覆盖率</th><th>缺失字段</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div></details></div>'
+        )
     out.append('</div>')
     return "".join(out)
 
@@ -1329,6 +1470,7 @@ def render_paper_page(rep: Dict[str, Any]) -> str:
     body.append(_render_clean_new_strategies(rep))
     body.append(_render_clean_pending(rep))
     body.append(_render_clean_ranking(rep))
+    body.append(_render_clean_forward_ledger(rep))
 
     universe_href: Dict[str, str] = {}
     body.append('<div class="pp-advtitle">想深入再看（默认收起，点开才展开）</div>')

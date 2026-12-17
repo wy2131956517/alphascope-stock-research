@@ -833,6 +833,52 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
     return out
 
 
+FINANCIAL_COVERAGE_FIELDS: Dict[str, Tuple[str, ...]] = {
+    "lib_quality_value": ("roe_pct", "pe_ttm", "pb"),
+    "lib_graham": ("pe_ttm", "pb"),
+    "lib_dividend": ("dividend_yield_pct",),
+    "lib_piotroski": ("f_score", "roe_pct"),
+    "lib_small_cap": ("roe_pct", "pe_ttm", "market_cap_yi"),
+    "opt_return_top10": ("safety_score",),
+    "opt_win_top20": ("safety_score",),
+    "opt_long_top30": ("safety_score",),
+    "capital_3000w": ("safety_score",),
+    "research_picks": ("h_long_score", "h_mid_score", "overall_score"),
+    "dividend_value": ("dividend_yield_pct", "roe_pct", "pe_ttm"),
+}
+
+
+def build_financial_coverage(universe: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """统计财务类策略的字段覆盖率和缺失弃权数量；缺失不再按 0 分参与排序。"""
+    total = len(universe)
+    out: Dict[str, Dict[str, Any]] = {}
+    for sid, fields in FINANCIAL_COVERAGE_FIELDS.items():
+        missing_by_field = {f: 0 for f in fields}
+        complete = 0
+        for item in universe.values():
+            missing = []
+            for f in fields:
+                if _num_or_none(item.get(f)) is None:
+                    missing.append(f)
+            if missing:
+                for f in missing:
+                    missing_by_field[f] += 1
+            else:
+                complete += 1
+        missing_n = total - complete
+        out[sid] = {
+            "required_fields": list(fields),
+            "total": int(total),
+            "complete": int(complete),
+            "missing": int(missing_n),
+            "abstained": int(missing_n),
+            "coverage_pct": round((complete / total * 100.0) if total else 0.0, 1),
+            "missing_by_field": missing_by_field,
+            "rule": "任一必需财务字段缺失即弃权，不按 0 分参与排序",
+        }
+    return out
+
+
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"
 _TL = threading.local()
 
@@ -1363,8 +1409,9 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             mask = valid & dy.notna() & (dy >= 4.0)
         elif sid == "lib_piotroski":
             f, roe = _u("f_score"), _u("roe_pct")
-            score = f + roe.fillna(0.0) * 0.01
-            mask = valid & f.notna() & (f >= 7.0)
+            # 财务字段缺失按弃权处理，不再把缺失 ROE 当成 0 分
+            score = f + roe * 0.01
+            mask = valid & f.notna() & roe.notna() & (f >= 7.0)
         elif sid == "lib_oversold":
             rsi, bias = _u("rsi14"), _u("bias20_pct")
             score = -bias
@@ -1569,11 +1616,13 @@ def execute_orders(
     i: int,
     universe: Dict[str, Dict[str, Any]],
     cost_mult: float = 1.0,
+    extra_cost_bps: float = 0.0,
 ) -> List[Dict[str, Any]]:
-    """在 T+1 开盘执行委托；返回本次成交记录（跳过/失败的订单不伪造成交）。cost_mult 用于成本压力测试。"""
+    """在 T+1 开盘执行委托；返回本次成交记录（跳过/失败的订单不伪造成交）。cost_mult/extra_cost_bps 用于成本压力测试。"""
     if not orders:
         return []
     cm = max(0.0, float(cost_mult or 1.0))
+    extra_rate = max(0.0, float(extra_cost_bps or 0.0)) / 10000.0
     date = ctx.dates[i]
     row_open = ctx.open.iloc[i]
     row_vol = ctx.volume.iloc[i]
@@ -1611,7 +1660,7 @@ def execute_orders(
                 continue
             px = opx * (1.0 - SLIPPAGE * cm)
             gross = shares * px
-            fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE) * cm
+            fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE) * cm + gross * extra_rate
             net = gross - fee
             cost_basis = shares * _safe_float(pos.get("cost_price"), 0.0)
             pnl = net - cost_basis
@@ -1657,7 +1706,7 @@ def execute_orders(
                 continue
             while shares > 0:
                 gross = shares * px
-                fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm
+                fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm + gross * extra_rate
                 total = gross + fee
                 if total <= _safe_float(account.get("cash"), 0.0) + 1e-6:
                     break
@@ -1665,7 +1714,7 @@ def execute_orders(
             if shares <= 0:
                 continue
             gross = shares * px
-            fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm
+            fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm + gross * extra_rate
             total = gross + fee
             account["cash"] = _safe_float(account.get("cash"), 0.0) - total
             positions[code] = {
@@ -1845,9 +1894,10 @@ def make_lhb_orders(
     return orders
 
 
-def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int, cost_mult: float = 1.0) -> List[Dict[str, Any]]:
+def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int, cost_mult: float = 1.0, extra_cost_bps: float = 0.0) -> List[Dict[str, Any]]:
     """龙虎榜持仓在买入后的下一个交易日收盘卖出（T+1 开盘买 → T+2 收盘卖）。"""
     cm = max(0.0, float(cost_mult or 1.0))
+    extra_rate = max(0.0, float(extra_cost_bps or 0.0)) / 10000.0
     positions: Dict[str, Dict[str, Any]] = account.setdefault("positions", {})
     trades: List[Dict[str, Any]] = account.setdefault("trades", [])
     sold: List[Dict[str, Any]] = []
@@ -1867,7 +1917,7 @@ def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int, cost_mult
             continue
         px = px_close * (1.0 - SLIPPAGE * cm)
         gross = shares * px
-        fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE) * cm
+        fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE) * cm + gross * extra_rate
         net = gross - fee
         cost_basis = shares * _safe_float(pos.get("cost_price"), 0.0)
         pnl = net - cost_basis
@@ -1900,6 +1950,7 @@ def simulate_lhb_history(
     start_date: str = HISTORY_START,
     cost_mult: float = 1.0,
     include_trades: bool = False,
+    extra_cost_bps: float = 0.0,
 ) -> Dict[str, Any]:
     """龙虎榜策略历史回测：T 日收盘信号、T+1 开盘买、T+2 收盘卖。"""
     start_i = next((k for k, d in enumerate(ctx.dates) if d >= start_date), None)
@@ -1911,9 +1962,9 @@ def simulate_lhb_history(
     idxs = list(range(start_i, last_i + 1))
     for j, i in enumerate(idxs):
         if j > 0 and account["pending_orders"]:
-            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe, cost_mult=cost_mult)
+            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe, cost_mult=cost_mult, extra_cost_bps=extra_cost_bps)
             account["pending_orders"] = []
-        _sell_lhb_due(ctx, account, i, cost_mult=cost_mult)
+        _sell_lhb_due(ctx, account, i, cost_mult=cost_mult, extra_cost_bps=extra_cost_bps)
         equity = _mark_equity(ctx, account, i)
         equity_history.append(
             {
@@ -1977,9 +2028,10 @@ def simulate_history(
     start_date: str = HISTORY_START,
     cost_mult: float = 1.0,
     include_trades: bool = False,
+    extra_cost_bps: float = 0.0,
 ) -> Dict[str, Any]:
     if str(strategy.get("kind") or "factor") == "lhb":
-        return simulate_lhb_history(ctx, strategy, start_date, cost_mult=cost_mult, include_trades=include_trades)
+        return simulate_lhb_history(ctx, strategy, start_date, cost_mult=cost_mult, include_trades=include_trades, extra_cost_bps=extra_cost_bps)
     start_i = None
     for i, d in enumerate(ctx.dates):
         if d >= start_date:
@@ -1993,7 +2045,7 @@ def simulate_history(
     idxs = list(range(start_i, last_i + 1))
     for j, i in enumerate(idxs):
         if j > 0 and account["pending_orders"]:
-            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe, cost_mult=cost_mult)
+            execute_orders(ctx, account, account["pending_orders"], i, ctx.universe, cost_mult=cost_mult, extra_cost_bps=extra_cost_bps)
             account["pending_orders"] = []
         equity = _mark_equity(ctx, account, i)
         equity_history.append(
@@ -2235,6 +2287,7 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
         universe = load_universe(root)
         if not universe:
             raise RuntimeError("A 股池为空")
+        coverage_map = build_financial_coverage(universe)
         lhb_doc = load_lhb_signals(root)
         ctx = MarketContext(data, universe, meta, lhb_signals=lhb_doc)
         manifest_doc = _load_json(Path(root) / "docs" / "manifest.json", {}) or {}
@@ -2315,6 +2368,7 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                     "forward_only": not history_available,
                     "history": history_payload,
                     "live": live,
+                    "coverage": coverage_map.get(sid),
                 }
             )
 
@@ -2369,6 +2423,10 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
                 "pending_orders": sum(len(s["live"].get("pending_orders") or []) for s in strategies_out),
             },
             "strategies": strategies_out,
+            "data_coverage": {
+                "field_rule": "财务类策略必需字段缺失即弃权，不按 0 分参与排序",
+                "by_strategy": coverage_map,
+            },
             "assumptions": list(ASSUMPTIONS),
         }
         # 基于已算好的历史净值做滚动样本外策略优选（失败不影响主报告）
@@ -2377,6 +2435,12 @@ def build_paper_report(root: Optional[Path] = None, refresh: bool = False) -> Di
             rep["strategy_selector"] = build_selector_report(rep)
         except Exception as exc:
             rep["strategy_selector"] = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+        # 公开前向账本：记录每次买入信号的次日开盘参考价与 T+5/T+20 收益（失败不影响主报告）
+        try:
+            from .forward_ledger import build_forward_ledger
+            rep["forward_ledger"] = build_forward_ledger(root, ctx, state, STRATEGIES)
+        except Exception as exc:
+            rep["forward_ledger"] = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
         return rep
     except Exception as exc:
         return _load_snapshot_degraded(root, f"{type(exc).__name__}: {exc}")

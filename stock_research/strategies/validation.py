@@ -148,8 +148,11 @@ def run_sim_cached(
     cost_mult: float = 1.0,
     include_trades: bool = False,
     label: str = "base",
+    extra_cost_bps: float = 0.0,
 ) -> Dict[str, Any]:
     key = f"{CACHE_VERSION}|{meta.get('updated_at')}|{_sim_signature(st)}|cost={cost_mult:.2f}|trades={int(include_trades)}|{label}"
+    if extra_cost_bps:
+        key += f"|bps={extra_cost_bps:.2f}"
     if key in cache:
         return cache[key]
     t0 = time.time()
@@ -159,6 +162,7 @@ def run_sim_cached(
         start_date=VALIDATION_START,
         cost_mult=cost_mult,
         include_trades=include_trades,
+        extra_cost_bps=extra_cost_bps,
     )
     payload = {
         "metrics": _native(res.get("metrics") or {}),
@@ -650,6 +654,202 @@ def _build_ladder(forward_days: int, pass_count: int, shortlist: List[Dict[str, 
     }
 
 
+def _audit_selection(ctx: pt.MarketContext, st: Dict[str, Any], i: int) -> Dict[str, Any]:
+    df, slots, bench_ok = pt.select_candidates(ctx, st, i)
+    codes = [str(c).zfill(6) for c in (df["code"].tolist() if df is not None and not df.empty else [])]
+    scores = {}
+    if df is not None and not df.empty:
+        for r in df.to_dict("records"):
+            try:
+                scores[str(r.get("code")).zfill(6)] = round(float(r.get("score")), 6)
+            except Exception:
+                scores[str(r.get("code")).zfill(6)] = None
+    top_n = max(1, int(st.get("slots_normal") or 5))
+    # 选择结果包含：排序后的完整候选代码、前 top_n 代码与分数
+    return {
+        "codes": codes,
+        "top_codes": codes[:top_n],
+        "scores": scores,
+        "top_scores": {c: scores.get(c) for c in codes[:top_n]},
+        "bench_ok": bool(bench_ok),
+        "slots": slots,
+    }
+
+
+def build_future_leak_audit(
+    root: Optional[Path] = None,
+    ctx: Optional[pt.MarketContext] = None,
+    meta: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """三截点未来数据检查：只用截点前数据构造上下文重跑选股，与完整数据下的同截点选股对比。
+
+    覆盖范围：可历史回测且无 bias_note 的策略（当前为 13 套纯价格/价量策略）；
+    仅前向或已标记有偏的策略不参与此检查（它们不会回填历史）。
+    """
+    root = Path(root) if root else pt.DEFAULT_ROOT
+    if ctx is None:
+        ctx, meta, _ = load_long_context(root)
+    meta = meta or {}
+    cdir = _cache_dir(root)
+    lpath = cdir / "kline_long.pkl"
+    if not lpath.exists():
+        return {"ok": False, "reason": "缺少 .cache/paper/kline_long.pkl，无法执行三截点检查", "cutoffs": []}
+    data = pickle.loads(lpath.read_bytes())
+    lhb = pt.load_lhb_signals(root)
+    lhb_days = dict(lhb.get("days") or {})
+    strategies = [
+        st for st in pt.STRATEGIES
+        if st.get("history", True) and not st.get("bias_note")
+    ]
+    targets = ["2024-06-28", "2025-06-30", "2026-06-30"]
+    ds = ctx.dates
+    actual_cutoffs: List[str] = []
+    for t in targets:
+        found = None
+        for d in ds:
+            if d <= t:
+                found = d
+            else:
+                break
+        if found and found not in actual_cutoffs and ctx.date_to_i.get(found, 0) >= 60:
+            actual_cutoffs.append(found)
+
+    cutoffs_out: List[Dict[str, Any]] = []
+    total_checks = 0
+    passed_checks = 0
+    failed_strategies: List[Dict[str, Any]] = []
+    for cutoff in actual_cutoffs:
+        data_cut: Dict[str, List[Dict[str, Any]]] = {}
+        for code, rows in data.items():
+            sub = [r for r in (rows or []) if str(r.get("date") or "")[:10] <= cutoff]
+            if sub:
+                data_cut[code] = sub
+        days_cut = {d: v for d, v in lhb_days.items() if str(d)[:10] <= cutoff}
+        latest_cut = []
+        if days_cut:
+            latest_cut = list(days_cut[max(days_cut.keys())] or [])
+        lhb_cut = dict(lhb)
+        lhb_cut["days"] = days_cut
+        lhb_cut["latest"] = latest_cut
+        lhb_cut["asof"] = cutoff
+        meta_cut = dict(meta or {})
+        meta_cut["end"] = cutoff
+        ctx_cut = pt.MarketContext(data_cut, ctx.universe, meta_cut, lhb_signals=lhb_cut, start_date=LONG_START)
+        ctx_cut.capital_codes = list(getattr(ctx, "capital_codes", []) or [])
+        i_cut = ctx_cut.date_to_i.get(cutoff, len(ctx_cut.dates) - 1)
+        i_full = ctx.date_to_i.get(cutoff)
+        if i_full is None:
+            continue
+        diffs: List[Dict[str, Any]] = []
+        for st in strategies:
+            total_checks += 1
+            try:
+                cut_res = _audit_selection(ctx_cut, st, i_cut)
+                full_res = _audit_selection(ctx, st, i_full)
+            except Exception as exc:
+                diffs.append({
+                    "strategy_id": st["id"],
+                    "name": st["name"],
+                    "fields": ["exception"],
+                    "detail": f"{type(exc).__name__}: {exc}",
+                })
+                failed_strategies.append({"id": st["id"], "name": st["name"], "cutoff": cutoff, "fields": ["exception"]})
+                continue
+            fields: List[str] = []
+            detail_parts: List[str] = []
+            if cut_res["top_codes"] != full_res["top_codes"]:
+                fields.append("top_codes")
+                detail_parts.append(f"前{max(1, int(st.get('slots_normal') or 5))}选股：截断={cut_res['top_codes']} vs 完整={full_res['top_codes']}")
+            if cut_res["codes"] != full_res["codes"]:
+                # 排序列表长度/顺序有差异；如果只是全量顺序由于浮点精度微差也记录
+                only_cut = [c for c in cut_res["codes"] if c not in full_res["codes"]]
+                only_full = [c for c in full_res["codes"] if c not in cut_res["codes"]]
+                if only_cut or only_full or len(cut_res["codes"]) != len(full_res["codes"]):
+                    fields.append("candidate_list")
+                    detail_parts.append(f"候选池差异：仅截断有={only_cut[:5]}，仅完整有={only_full[:5]}，数量 {len(cut_res['codes'])} vs {len(full_res['codes'])}")
+                elif not fields:
+                    fields.append("candidate_order")
+                    detail_parts.append("候选代码集合一致但排序不同")
+            for code in cut_res["top_codes"]:
+                if code in full_res["scores"] and code in cut_res["scores"]:
+                    a, b = cut_res["scores"].get(code), full_res["scores"].get(code)
+                    if a is not None and b is not None and abs(a - b) > 1e-5:
+                        fields.append(f"score:{code}")
+                        detail_parts.append(f"{code} 分数：截断={a} vs 完整={b}")
+            if cut_res["bench_ok"] != full_res["bench_ok"]:
+                fields.append("bench_ok")
+                detail_parts.append(f"bench_ok：截断={cut_res['bench_ok']} vs 完整={full_res['bench_ok']}")
+            if fields:
+                diffs.append({
+                    "strategy_id": st["id"],
+                    "name": st["name"],
+                    "fields": fields,
+                    "detail": "；".join(detail_parts),
+                    "cut_top_codes": cut_res["top_codes"],
+                    "full_top_codes": full_res["top_codes"],
+                    "cut_count": len(cut_res["codes"]),
+                    "full_count": len(full_res["codes"]),
+                })
+                failed_strategies.append({"id": st["id"], "name": st["name"], "cutoff": cutoff, "fields": fields})
+            else:
+                passed_checks += 1
+        cutoffs_out.append({
+            "cutoff": cutoff,
+            "strategies_checked": len(strategies),
+            "passed": len(strategies) - len(diffs),
+            "failed": len(diffs),
+            "diffs": diffs,
+        })
+
+    ok = bool(actual_cutoffs) and total_checks >= len(strategies) * 3 and not failed_strategies
+    return _native({
+        "ok": ok,
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "method": "选取 3 个历史截点；删去截点之后的全部日线与龙虎榜数据，重建 MarketContext 重跑选股；再与完整数据下同一截点的选股结果对比。",
+        "scope_note": "只检查可历史回测且无 bias_note 的策略；仅前向或有偏策略不做历史回填，故不在截断测试范围。静态财务快照无历史 PIT，相关有偏策略已单独标注不可回测。",
+        "strategies_checked": [{"id": st["id"], "name": st["name"]} for st in strategies],
+        "target_cutoffs": targets,
+        "cutoffs": cutoffs_out,
+        "total_checks": total_checks,
+        "passed_checks": passed_checks,
+        "failed_checks": total_checks - passed_checks,
+        "failed_strategies": failed_strategies,
+    })
+
+
+def _series_ann(ret: np.ndarray) -> Optional[float]:
+    r = np.asarray(ret, dtype=float)
+    r = r[np.isfinite(r)]
+    if len(r) < 20:
+        return None
+    growth = float(np.prod(1.0 + r))
+    if growth <= 0:
+        return -100.0
+    return (growth ** (pt.TRADING_DAYS / len(r)) - 1.0) * 100.0
+
+
+def _half_period_excess(daily: np.ndarray, bench_d: np.ndarray) -> Dict[str, Any]:
+    n = min(len(daily), len(bench_d))
+    if n < 40:
+        return {"first_excess": None, "second_excess": None, "ok": False}
+    mid = n // 2
+    s1, b1 = daily[:mid], bench_d[:mid]
+    s2, b2 = daily[mid:n], bench_d[mid:n]
+    sa1, ba1 = _series_ann(s1), _series_ann(b1)
+    sa2, ba2 = _series_ann(s2), _series_ann(b2)
+    e1 = (sa1 - ba1) if (sa1 is not None and ba1 is not None) else None
+    e2 = (sa2 - ba2) if (sa2 is not None and ba2 is not None) else None
+    return {
+        "first_excess": _r(e1),
+        "second_excess": _r(e2),
+        "first_strat_ann": _r(sa1),
+        "second_strat_ann": _r(sa2),
+        "first_bench_ann": _r(ba1),
+        "second_bench_ann": _r(ba2),
+        "ok": bool(e1 is not None and e2 is not None and e1 > 0 and e2 > 0),
+    }
+
+
 def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) -> Dict[str, Any]:
     """运行完整验证并返回可写入快照的字典。"""
     root = Path(root) if root else pt.DEFAULT_ROOT
@@ -770,6 +970,16 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
         cost_ann = _r(cost_stats.get("ann_ret")) or 0.0
         cost_excess = cost_ann - bench_ann_local
 
+        # 显式 25bp 成本档：在基础费率上再按单边加收 25bp
+        cost25 = run_sim_cached(
+            root, ctx, st, meta, cache, cost_mult=1.0, include_trades=False,
+            label="cost25bp", extra_cost_bps=25.0,
+        )
+        _, cost25_eq, _ = _daily_series(cost25)
+        cost25_stats = _curve_stats(cost25_eq)
+        cost25_ann = _r(cost25_stats.get("ann_ret")) or 0.0
+        cost25_excess = cost25_ann - bench_ann_local
+
         # 参数扰动 2 个变体
         variants = []
         for label, vst in _variant_configs(st):
@@ -797,6 +1007,9 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
         remaining_pnl = realized_pnl - top_pnl
         top_share_pct = (top_pnl / realized_pnl * 100.0) if realized_pnl > 0 else None
         excess_after_drop = None  # 不再用复利终值近似；以已实现盈亏是否仍为正作为门槛
+        worst_trade = min(sells, key=lambda t: float(t.get("pnl_pct") or 0.0)) if sells else None
+        worst_trade_pct = _r(worst_trade.get("pnl_pct")) if worst_trade else None
+        half = _half_period_excess(daily, bench_d)
 
         # 信号延迟 1 日近似：把策略日收益序列错位 1 日，现金日收益 0
         initial = float(eq[0]) if len(eq) else pt.INITIAL_CAPITAL
@@ -809,8 +1022,27 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
         cap = _capacity(ctx, trades)
 
         years = len(dates) / 244.0
+        n_sells = len(sells)
+        sample_ok = bool(years >= 5.0 and n_sells >= 30)
+        path_dd = _r(base_stats.get("max_dd"))
+        dd_ok = bool(
+            path_dd is not None and path_dd >= -50.0
+            and worst_trade_pct is not None and worst_trade_pct >= -20.0
+        )
         gates = {
-            "sample": {"ok": years >= 5.0, "label": f"{years:.1f}年样本"},
+            "sample": {
+                "ok": sample_ok,
+                "label": f"样本数：≥5年且≥30笔平仓（实际 {years:.1f} 年 / {n_sells} 笔）",
+                "years": _r(years, 2),
+                "trades": n_sells,
+            },
+            "cost_25bp": {
+                "ok": bool(cost25_ann > 0 and cost25_excess > 0),
+                "label": "额外单边25bp成本档后仍正收益且正超额",
+                "ann_ret": _r(cost25_ann),
+                "excess_ann": _r(cost25_excess),
+                "max_dd": _r(cost25_stats.get("max_dd")),
+            },
             "cost": {
                 "ok": bool(cost_excess > 0 and cost_ann > 0),
                 "label": "2倍成本后正超额且正收益",
@@ -822,6 +1054,18 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                 "label": "显著性（p_adj<0.10 或 bootstrap 下界>0）",
                 "p_adj": sig.get("p_adj"),
                 "ci_low": sig.get("ci_low"),
+            },
+            "half_consistency": {
+                "ok": bool(half.get("ok")),
+                "label": f"前后半段超额方向一致（前半 {half.get('first_excess')}% / 后半 {half.get('second_excess')}%）",
+                "first_excess": half.get("first_excess"),
+                "second_excess": half.get("second_excess"),
+            },
+            "drawdown": {
+                "ok": dd_ok,
+                "label": f"路径最大回撤≤50% 且最大单笔亏损≤20%（实际 {path_dd}% / {worst_trade_pct}%）",
+                "max_dd": path_dd,
+                "worst_trade_pct": worst_trade_pct,
             },
             "drop_top": {
                 "ok": bool(remaining_pnl > 0),
@@ -848,40 +1092,57 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
             },
             "forward": {"ok": bool(forward_days >= 60), "label": "前向≥60个交易日", "days": forward_days},
         }
-        core_keys = ["cost", "significance", "drop_top", "delay", "param", "capacity"]
+        core_keys = ["cost_25bp", "cost", "significance", "half_consistency", "drawdown", "drop_top", "delay", "param", "capacity"]
         core_pass = sum(1 for k in core_keys if gates[k]["ok"])
-        # 验证分 0–100
+        # 验证分 0–100：权重统一覆盖全部统计稳健性门槛
         score = 0
-        if gates["sample"]["ok"]:
-            score += 20
-        if gates["cost"]["ok"]:
-            score += 20
-        if gates["significance"]["ok"]:
-            score += 20
-        if gates["drop_top"]["ok"]:
-            score += 10
-        if gates["delay"]["ok"]:
-            score += 10
-        if gates["param"]["ok"]:
-            score += 10
-        if gates["capacity"]["ok"]:
-            score += 10
+        weights = {
+            "sample": 15,
+            "cost_25bp": 15,
+            "cost": 10,
+            "significance": 15,
+            "half_consistency": 10,
+            "drawdown": 10,
+            "drop_top": 5,
+            "delay": 5,
+            "param": 5,
+            "capacity": 10,
+        }
+        for k, w in weights.items():
+            if gates[k]["ok"]:
+                score += w
 
+        failed_gates = [
+            {"key": k, "label": gates[k].get("label") or k}
+            for k in ("sample", "cost_25bp", "cost", "significance", "half_consistency", "drawdown", "drop_top", "delay", "param", "capacity", "forward")
+            if not gates[k]["ok"]
+        ]
+        fail_core = [g for g in failed_gates if g["key"] != "forward"]
+        fail_text = "；".join(g["label"] for g in fail_core) if fail_core else ""
+        block_watch = bool(
+            not gates["sample"]["ok"]
+            or not gates["cost_25bp"]["ok"]
+            or not gates["cost"]["ok"]
+            or not gates["half_consistency"]["ok"]
+            or not gates["drawdown"]["ok"]
+        )
         all_core_ok = all(gates[k]["ok"] for k in core_keys)
         all_ok = all_core_ok and gates["sample"]["ok"] and gates["forward"]["ok"]
-        robust_n = sum(1 for k in ("drop_top", "delay", "param") if gates[k]["ok"])
-        if ann > 0 and cost_excess > 0 and cost_ann > 0 and sig.get("sig_ok") and gates["capacity"]["ok"] and robust_n >= 2:
+        robust_n = sum(1 for k in ("drop_top", "delay", "param", "half_consistency", "drawdown") if gates[k]["ok"])
+        if ann > 0 and cost_excess > 0 and cost_ann > 0 and sig.get("sig_ok") and gates["capacity"]["ok"] and robust_n >= 4 and not block_watch:
             verdict_code = "watch"
             verdict = "候选观察（待前向60日）"
             verdict_note = "历史门槛大部分通过；前向未满60日，且股票池有幸存者偏差，最高只能进观察池。"
-        elif ann > 0 and cost_excess > 0 and cost_ann > 0 and core_pass >= 2:
+            if not gates["forward"]["ok"]:
+                verdict_note += " 未通过原因含：前向未满60交易日。"
+        elif ann > 0 and cost_excess > 0 and cost_ann > 0 and core_pass >= 4 and not block_watch:
             verdict_code = "weak_watch"
             verdict = "弱观察（部分门槛未过）"
-            verdict_note = "成本后为正，但显著性/稳健性/容量未同时达标，仅作研究观察。"
+            verdict_note = "成本后为正，但以下门槛未通过：" + (fail_text or "部分稳健性门槛未达标") + "，仅作研究观察。"
         else:
             verdict_code = "drop"
-            verdict = "淘汰（长期未跑赢成本+基准）"
-            verdict_note = "10年样本经2倍成本后仍不能同时实现正收益与正超额，不具备实盘资格。"
+            verdict = "淘汰（未达到统计稳健性门槛）"
+            verdict_note = "未通过：" + (fail_text or "长期收益未跑赢成本+基准") + "，不具备实盘资格。"
         if all_ok and row["data"]["status"] == "pass":
             verdict_code, verdict = "pass", "通过"
             verdict_note = "全部门槛通过。"
@@ -899,6 +1160,14 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                     "cost_ann": _r(cost_ann),
                     "cost_excess": _r(cost_excess),
                     "cost_max_dd": _r(cost_stats.get("max_dd")),
+                    "cost25_ann": _r(cost25_ann),
+                    "cost25_excess": _r(cost25_excess),
+                    "cost25_max_dd": _r(cost25_stats.get("max_dd")),
+                    "first_half_excess": half.get("first_excess"),
+                    "second_half_excess": half.get("second_excess"),
+                    "worst_trade_pct": worst_trade_pct,
+                    "worst_trade_code": (worst_trade or {}).get("code"),
+                    "worst_trade_date": (worst_trade or {}).get("date"),
                     "p_adj": sig.get("p_adj"),
                     "p_raw": sig.get("p"),
                     "t_stat": sig.get("t"),
@@ -921,6 +1190,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                 "verdict": verdict,
                 "verdict_code": verdict_code,
                 "verdict_note": verdict_note,
+                "failed_gates": failed_gates,
                 "core_pass": core_pass,
                 "core_total": len(core_keys),
             }
@@ -983,6 +1253,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
 
     capital = build_capital_validation(ctx, universe)
     ladder = _build_ladder(forward_days, pass_count, shortlist)
+    future_leak = build_future_leak_audit(root, ctx, meta)
     factor_incremental = {
         "status": "blocked",
         "title": "三视角评分与财务安全度增量信息",
@@ -1017,7 +1288,11 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
             "untestable": untest_count,
             "forward_days": forward_days,
             "forward_days_needed": 60,
+            "future_leak_ok": bool(future_leak.get("ok")),
+            "future_leak_checks": int(future_leak.get("total_checks") or 0),
+            "future_leak_failed": int(future_leak.get("failed_checks") or 0),
         },
+        "future_leak_audit": future_leak,
         "steps": [
             {
                 "n": 1,
@@ -1030,7 +1305,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                 "n": 2,
                 "title": "统一回测与验证框架",
                 "status": "done",
-                "done": "13 套纯价格策略使用同一上下文与规则，跑 2 倍成本压力、2 组参数扰动、1 日延迟近似、剔除最赚 10% 交易、基准对比、t 检验+Bonferroni 校正、bootstrap 置信区间、滚动年度拆解、容量参与率。",
+                "done": "13 套纯价格策略使用同一上下文与规则，跑额外单边25bp成本档、2 倍成本压力、2 组参数扰动、1 日延迟近似、剔除最赚 10% 交易、前后半段方向一致性、路径最大回撤与最大单笔亏损、样本数门槛、基准对比、t 检验+Bonferroni 校正、bootstrap 置信区间、滚动年度拆解、容量参与率；并做三截点未来数据检查。",
                 "gap": "PIT 财务、分钟级做T、历史ST涨跌停未纳入；信号延迟采用收益序列错位 1 日的保守近似。",
             },
             {
