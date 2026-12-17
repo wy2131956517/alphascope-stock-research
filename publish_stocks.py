@@ -15,6 +15,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -101,7 +102,47 @@ def _git_push_site(commit_msg: str) -> int:
     return p.returncode
 
 
-def run_specific_stocks(queries: List[str], no_cache: bool, do_push: bool) -> int:
+def build_and_sync_nuxt(repo_root: Path, skip_nuxt: bool = False) -> int:
+    """Python build_static_site 之后、git 推送之前，构建 Nuxt 产物并同步到 docs/。
+
+    顺序约束：必须在 Python site_builder 重建 docs/ 之后执行，否则 Nuxt 页会被
+    site_builder 再次覆盖。
+    - 可通过 --skip-nuxt 参数或环境变量 ALPHASCOPE_SKIP_NUXT=1 跳过；
+    - 本机缺 node/npm 时仅警告并跳过，不阻断原 Python 流程；
+    - 任一步骤失败则返回非零，调用方应中止推送，避免把旧页面发布上线。
+    """
+    if skip_nuxt or os.environ.get("ALPHASCOPE_SKIP_NUXT") == "1":
+        print("[Nuxt] 已按配置跳过 Nuxt 构建与 docs 同步。")
+        return 0
+    if not shutil.which("node"):
+        print("[Nuxt] 警告：未检测到 node，跳过 Nuxt 构建与 docs 同步（Python 流程继续）。")
+        return 0
+    if not shutil.which("npm"):
+        print("[Nuxt] 警告：未检测到 npm，跳过 Nuxt 构建与 docs 同步（Python 流程继续）。")
+        return 0
+
+    frontend_dir = repo_root / "frontend"
+    try:
+        print("[Nuxt] 导出前端所需 JSON 数据 …")
+        subprocess.run(
+            [sys.executable, "-m", "stock_research.web.export_json", "all"],
+            cwd=repo_root,
+            check=True,
+        )
+        print("[Nuxt] 安装前端依赖 …")
+        install_cmd = ["npm", "ci"] if (frontend_dir / "package-lock.json").exists() else ["npm", "install"]
+        subprocess.run(install_cmd, cwd=frontend_dir, shell=sys.platform == "win32", check=True)
+        print("[Nuxt] 构建 Nuxt 静态产物 …")
+        subprocess.run(["npm", "run", "generate"], cwd=frontend_dir, shell=sys.platform == "win32", check=True)
+        print("[Nuxt] 同步 Nuxt 产物到 docs/ …")
+        subprocess.run(["node", "scripts/sync-to-docs.mjs", "--apply"], cwd=frontend_dir, shell=sys.platform == "win32", check=True)
+    except subprocess.CalledProcessError as exc:
+        print(f"[Nuxt] 失败：{exc}；已中止推送，避免发布旧页面。请排查后重试。")
+        return 1
+    return 0
+
+
+def run_specific_stocks(queries: List[str], no_cache: bool, do_push: bool, skip_nuxt: bool = False) -> int:
     cfg = AppConfig.load()
     aggregator = DataAggregator(cfg)
     synthesizer = ResearchSynthesizer(cfg)
@@ -174,12 +215,14 @@ def run_specific_stocks(queries: List[str], no_cache: bool, do_push: bool) -> in
         return 1
 
     if do_push:
+        if build_and_sync_nuxt(ROOT, skip_nuxt) != 0:
+            return 1
         names = ", ".join(queries[:5]) + ("..." if len(queries) > 5 else "")
         return _git_push_site(f"chore(auto): update research for {names} ({date_tag})")
     return 0
 
 
-def run_ths_watchlist(ths_json: Optional[str], limit: int, workers: int, no_cache: bool, do_push: bool) -> int:
+def run_ths_watchlist(ths_json: Optional[str], limit: int, workers: int, no_cache: bool, do_push: bool, skip_nuxt: bool = False) -> int:
     path = Path(ths_json) if ths_json else _find_ths_selfstock_json()
     if not path or not path.exists():
         print("[错误] 未在本机自动找到同花顺自选股文件 SelfStockInfo.json，请使用 --ths-json 指定路径。")
@@ -192,6 +235,8 @@ def run_ths_watchlist(ths_json: Optional[str], limit: int, workers: int, no_cach
     if res.returncode != 0:
         return res.returncode
     if do_push:
+        if build_and_sync_nuxt(ROOT, skip_nuxt) != 0:
+            return 1
         date_tag = datetime.now().strftime("%Y%m%d")
         return _git_push_site(f"chore(auto): refresh Top-{limit} watchlist portal ({date_tag})")
     return 0
@@ -206,12 +251,13 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4, help="并行进程数（默认 4）")
     parser.add_argument("--no-cache", action="store_true", help="强制拉取最新实盘数据（忽略缓存）")
     parser.add_argument("--push", action="store_true", help="分析完成并校验通过后自动推送 GitHub Pages")
+    parser.add_argument("--skip-nuxt", action="store_true", help="跳过 Nuxt 构建与 docs 同步（也可用环境变量 ALPHASCOPE_SKIP_NUXT=1）")
     args = parser.parse_args()
 
     if args.stocks:
-        return run_specific_stocks(args.stocks, args.no_cache, args.push)
+        return run_specific_stocks(args.stocks, args.no_cache, args.push, args.skip_nuxt)
     if args.ths_auto or args.ths_json:
-        return run_ths_watchlist(args.ths_json or None, args.limit, args.workers, args.no_cache, args.push)
+        return run_ths_watchlist(args.ths_json or None, args.limit, args.workers, args.no_cache, args.push, args.skip_nuxt)
     parser.print_help()
     return 1
 

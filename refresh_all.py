@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
@@ -29,6 +32,46 @@ from stock_research.config import AppConfig  # noqa: E402
 from stock_research.models import ResolvedTicker  # noqa: E402
 from stock_research.providers import DataAggregator  # noqa: E402
 from stock_research.reporting.site_builder import build_static_site  # noqa: E402
+
+
+def build_and_sync_nuxt(repo_root: Path, skip_nuxt: bool = False) -> int:
+    """Python build_static_site 之后、git 推送之前，构建 Nuxt 产物并同步到 docs/。
+
+    顺序约束：必须在 Python site_builder 重建 docs/ 之后执行，否则 Nuxt 页会被
+    site_builder 再次覆盖。
+    - 可通过 --skip-nuxt 参数或环境变量 ALPHASCOPE_SKIP_NUXT=1 跳过；
+    - 本机缺 node/npm 时仅警告并跳过，不阻断原 Python 流程；
+    - 任一步骤失败则返回非零，调用方应中止推送，避免把旧页面发布上线。
+    """
+    if skip_nuxt or os.environ.get("ALPHASCOPE_SKIP_NUXT") == "1":
+        print("[Nuxt] 已按配置跳过 Nuxt 构建与 docs 同步。", flush=True)
+        return 0
+    if not shutil.which("node"):
+        print("[Nuxt] 警告：未检测到 node，跳过 Nuxt 构建与 docs 同步（Python 流程继续）。", flush=True)
+        return 0
+    if not shutil.which("npm"):
+        print("[Nuxt] 警告：未检测到 npm，跳过 Nuxt 构建与 docs 同步（Python 流程继续）。", flush=True)
+        return 0
+
+    frontend_dir = repo_root / "frontend"
+    try:
+        print("[Nuxt] 导出前端所需 JSON 数据 …", flush=True)
+        subprocess.run(
+            [sys.executable, "-m", "stock_research.web.export_json", "all"],
+            cwd=repo_root,
+            check=True,
+        )
+        print("[Nuxt] 安装前端依赖 …", flush=True)
+        install_cmd = ["npm", "ci"] if (frontend_dir / "package-lock.json").exists() else ["npm", "install"]
+        subprocess.run(install_cmd, cwd=frontend_dir, shell=sys.platform == "win32", check=True)
+        print("[Nuxt] 构建 Nuxt 静态产物 …", flush=True)
+        subprocess.run(["npm", "run", "generate"], cwd=frontend_dir, shell=sys.platform == "win32", check=True)
+        print("[Nuxt] 同步 Nuxt 产物到 docs/ …", flush=True)
+        subprocess.run(["node", "scripts/sync-to-docs.mjs", "--apply"], cwd=frontend_dir, shell=sys.platform == "win32", check=True)
+    except subprocess.CalledProcessError as exc:
+        print(f"[Nuxt] 失败：{exc}；已中止推送，避免发布旧页面。请排查后重试。", flush=True)
+        return 1
+    return 0
 
 
 def _load_pool(root: Path) -> List[Dict[str, str]]:
@@ -86,6 +129,7 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--push", action="store_true")
     ap.add_argument("--skip-build", action="store_true", help="只重跑研报，不重建站点")
+    ap.add_argument("--skip-nuxt", action="store_true", help="跳过 Nuxt 构建与 docs 同步（也可用环境变量 ALPHASCOPE_SKIP_NUXT=1）")
     args = ap.parse_args()
 
     pool = _load_pool(ROOT)
@@ -139,14 +183,17 @@ def main() -> int:
     for f in failed[:12]:
         print("  失败:", f)
 
+    nuxt_ok = 0
     if not args.skip_build:
         print("[刷新] 重建门户站点 docs/ …", flush=True)
         idx = build_static_site(cfg)
         print(f"[刷新] 站点已重建：{idx}", flush=True)
+        nuxt_ok = build_and_sync_nuxt(ROOT, args.skip_nuxt)
 
     if args.push:
-        import subprocess
-
+        if nuxt_ok != 0:
+            print("[推送] Nuxt 构建/同步失败，已中止推送，避免发布旧页面。", flush=True)
+            return 1
         stamp = datetime.now().strftime("%Y%m%d_%H%M")
         subprocess.run(["git", "add", "-A", "reports/", "docs/"], cwd=ROOT, check=False)
         diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT)

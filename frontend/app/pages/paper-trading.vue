@@ -1,0 +1,144 @@
+<template>
+  <main class="pt-wrap">
+    <template v-if="payload">
+      <p class="pt-lead">
+        纸面交易跟踪各策略的历史回测与实盘权益；历史指标为样本外规则化结果，不构成收益承诺。
+        <span class="muted">截至 {{ payload.asof || '—' }} · 生成于 {{ payload.generated_at || '—' }}</span>
+      </p>
+
+      <div v-if="payload.degraded" class="pt-warn">
+        <b>部分数据降级：</b>本次汇总存在缺失或不可用模块，下列指标请结合标注谨慎解读。
+      </div>
+
+      <!-- 顶部 KPI -->
+      <div class="pt-kpis">
+        <div class="pt-kpi">
+          <div class="k">初始资金</div>
+          <div class="v num">{{ liveSummary?.initial_total != null ? fmtMoney(liveSummary.initial_total) : '—' }}</div>
+        </div>
+        <div class="pt-kpi">
+          <div class="k">当前权益</div>
+          <div class="v num">{{ liveSummary?.equity != null ? fmtMoney(liveSummary.equity) : '—' }}</div>
+          <div class="n">累计收益 {{ fmtPct(liveSummary?.total_ret) }}</div>
+        </div>
+        <div class="pt-kpi">
+          <div class="k">策略数</div>
+          <div class="v num">{{ liveSummary?.strategy_count ?? '—' }}</div>
+          <div class="n">历史 {{ liveSummary?.history_backtest_count ?? '—' }} · 仅前向 {{ liveSummary?.forward_only_count ?? '—' }}</div>
+        </div>
+        <div class="pt-kpi">
+          <div class="k">待挂单</div>
+          <div class="v num">{{ liveSummary?.pending_orders ?? '—' }}</div>
+          <div class="n">窗口 {{ window?.start || '—' }} 至 {{ window?.end || '—' }} · {{ window?.trading_days ?? '—' }} 个交易日</div>
+        </div>
+      </div>
+
+      <!-- 基准表现 -->
+      <section v-if="benchmark" class="pt-card">
+        <h4>基准表现（{{ benchmark.code || '—' }} · {{ benchmark.name || '—' }}）</h4>
+        <div class="pt-bm">
+          <div class="bm"><span class="bm-k">总收益</span><span class="bm-v num">{{ fmtPct(benchmark.metrics?.total_ret) }}</span></div>
+          <div class="bm"><span class="bm-k">年化</span><span class="bm-v num">{{ fmtPct(benchmark.metrics?.ann_ret) }}</span></div>
+          <div class="bm"><span class="bm-k">最大回撤</span><span class="bm-v num">{{ fmtPct(benchmark.metrics?.max_dd) }}</span></div>
+          <div class="bm"><span class="bm-k">波动率</span><span class="bm-v num">{{ fmtPct(benchmark.metrics?.vol) }}</span></div>
+          <div class="bm"><span class="bm-k">夏普</span><span class="bm-v num">{{ fmtNum(benchmark.metrics?.sharpe) }}</span></div>
+          <div class="bm"><span class="bm-k">期末权益</span><span class="bm-v num">{{ fmtMoney(benchmark.metrics?.final_equity) }}</span></div>
+          <div class="bm"><span class="bm-k">天数</span><span class="bm-v num">{{ fmtInt(benchmark.metrics?.days) }}</span></div>
+        </div>
+      </section>
+
+      <!-- 策略表 -->
+      <section class="pt-card">
+        <h4>策略明细（{{ strategies.length }} 条）</h4>
+        <div class="pt-scroll">
+          <table class="pt-t">
+            <thead>
+              <tr>
+                <th>策略</th><th>分组</th><th>期限</th>
+                <th style="text-align:right">历史收益</th><th style="text-align:right">年化</th><th style="text-align:right">最大回撤</th>
+                <th style="text-align:right">夏普</th><th style="text-align:right">胜率</th><th style="text-align:right">交易笔数</th>
+                <th style="text-align:right">实盘权益</th><th style="text-align:right">持仓</th><th style="text-align:right">挂单</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(s, i) in strategies" :key="s.id || s.name || i">
+                <td>
+                  <div class="pt-nm">{{ s.name }}</div>
+                  <div class="pt-sub">{{ s.tag || '—' }}</div>
+                </td>
+                <td class="pt-grp">{{ s.group || '—' }}</td>
+                <td>{{ s.horizon || '—' }}</td>
+                <td class="r num">{{ fmtPct(s.history?.total_ret) }}</td>
+                <td class="r num">{{ fmtPct(s.history?.ann_ret) }}</td>
+                <td class="r num">{{ fmtPct(s.history?.max_dd) }}</td>
+                <td class="r num">{{ fmtNum(s.history?.sharpe) }}</td>
+                <td class="r num">{{ fmtPct(s.history?.win_rate) }}</td>
+                <td class="r num">{{ fmtInt(s.history?.trades) }}</td>
+                <td class="r num">{{ fmtMoney(s.live?.equity) }}</td>
+                <td class="r num">{{ fmtInt(s.live?.positions) }}</td>
+                <td class="r num">{{ fmtInt(s.live?.pending_orders) }}</td>
+              </tr>
+              <tr v-if="!strategies.length"><td colspan="12" class="pt-empty">暂无策略数据</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="pt-note muted">「仅前向」策略缺少历史回测窗口，历史指标列以「—」占位；实盘权益与挂单为当前快照。</p>
+      </section>
+
+      <p class="pt-foot">页面由 Nuxt 4 静态生成 · 数据契约与后端 /api/v1 同源，静态产物回退 public/data 导出 JSON。</p>
+    </template>
+    <p v-else class="pt-empty-page">纸面交易数据暂未导出，迁移完成后这里展示策略明细与基准对照。</p>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { PaperTradingPayload } from '~/types/portal'
+
+useHead({ title: '纸面交易 · AlphaScope' })
+
+const { data: payload } = usePortalData<PaperTradingPayload>('paper-trading')
+
+const liveSummary = computed(() => payload.value?.live_summary || null)
+const window = computed(() => payload.value?.window || null)
+const benchmark = computed(() => payload.value?.benchmark || null)
+const strategies = computed(() => payload.value?.strategies || [])
+
+const fmtPct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(2)}%`)
+const fmtNum = (v: number | null | undefined) => (v == null ? '—' : v.toFixed(2))
+const fmtInt = (v: number | null | undefined) => (v == null ? '—' : String(v))
+const fmtMoney = (v: number | null | undefined) =>
+  v == null ? '—' : Number(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+</script>
+
+<style scoped>
+.pt-wrap { max-width: 1240px; margin: 0 auto; padding: 26px 22px 60px; }
+.pt-lead { font-size: 13.5px; line-height: 1.75; color: var(--muted); max-width: 1000px; }
+.pt-warn { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; font-size: 12.5px; line-height: 1.75; color: #78350f; margin: 14px 0 4px; }
+.pt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 18px 0 6px; }
+.pt-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); }
+.pt-kpi .k { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
+.pt-kpi .v { font-size: 20px; font-weight: 800; margin-top: 6px; color: var(--ink); }
+.pt-kpi .n { font-size: 11.5px; color: var(--muted-2); margin-top: 4px; line-height: 1.5; }
+.pt-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); margin-top: 14px; }
+.pt-card h4 { margin: 0 0 8px; font-size: 12.5px; font-weight: 800; color: var(--ink-2); letter-spacing: .3px; }
+.pt-bm { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.bm { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; }
+.bm-k { display: block; font-size: 11px; color: var(--muted-2); }
+.bm-v { display: block; font-size: 15px; font-weight: 800; color: var(--ink); margin-top: 3px; }
+.pt-scroll { overflow-x: auto; }
+.pt-t { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 960px; }
+.pt-t th { background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left; padding: 10px 11px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.pt-t td { padding: 10px 11px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.pt-t tr:last-child td { border-bottom: none; }
+.pt-nm { font-weight: 800; color: var(--ink); white-space: nowrap; }
+.pt-sub { font-size: 11px; color: var(--muted-2); margin-top: 3px; white-space: nowrap; }
+.pt-grp { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.pt-empty { color: var(--muted-2); }
+.pt-note { font-size: 11.5px; margin: 10px 0 0; }
+.pt-foot { font-size: 11.5px; color: var(--muted-2); margin-top: 20px; }
+.pt-empty-page { color: var(--muted); padding: 30px 0; }
+@media (max-width: 720px) {
+  .pt-kpi .v { font-size: 17px; }
+}
+</style>

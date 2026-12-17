@@ -10,7 +10,7 @@
 1. 增量更新龙虎榜精英信号（stock_research/data/lhb_elite_signals.json）；
 2. 抓取 A 股池 + 龙虎榜信号扩展标的 + 沪深300ETF 前复权日线到 .cache/paper/kline.pkl；
 3. 重算全部策略（历史可回测 + 仅前向）前向模拟盘账户，写 paper_state.json 与 paper_snapshot.json；
-4. 渲染 docs/paper.html，注入全市场搜索浮层；
+4. 导出 docs/data/paper-trading.json；
 5. 更新 docs/manifest.json 里的 paper_trading 摘要。
 
 如果当天没有新的交易日数据（周末/节假日/盘后还没出数据）且策略数量/内容未变，默认不重写页面，避免产生无意义提交。
@@ -25,8 +25,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
-from stock_research.reporting.paper_site import render_paper_page
-from stock_research.reporting.search_overlay import apply_search_overlay
 from stock_research.strategies.lhb_paper import sync_lhb_signals
 from stock_research.strategies.paper_trading import (
     SNAPSHOT_PATH,
@@ -83,8 +81,13 @@ def main() -> int:
 
     write_paper_snapshot(rep, root)
     docs = root / "docs"
-    page = render_paper_page(rep)
-    (docs / "paper.html").write_text(page, encoding="utf-8")
+    # 页面已迁移为 Nuxt /paper-trading，不再生成旧版 docs/paper.html
+    try:
+        from stock_research.web.export_json import export_paper_trading
+
+        export_paper_trading(docs)
+    except Exception as exc:
+        print(f"[paper] paper-trading.json 导出失败：{type(exc).__name__}: {exc}")
     if isinstance(rep.get("forward_ledger"), dict):
         (docs / "forward_ledger.json").write_text(
             json.dumps(rep.get("forward_ledger"), ensure_ascii=False, indent=2), encoding="utf-8"
@@ -96,15 +99,14 @@ def main() -> int:
     if manifest:
         # 保持与 site_builder 相同的 JSON 排版
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    apply_search_overlay(docs, manifest.get("stocks") or [])
     try:
         from stock_research.reporting.quant_center_site import write_quant_center
 
-        write_quant_center(root, inject_search=True, update_manifest=True)
+        write_quant_center(root, update_manifest=True)
     except Exception:
         pass
 
-    print(f"[paper] 已更新：asof={new_asof}，页面 {len(page)} 字符，快照已写入 {snap_path.relative_to(root)}")
+    print(f"[paper] 已更新：asof={new_asof}，快照已写入 {snap_path.relative_to(root)}，页面由 Nuxt /paper-trading 提供")
     live = rep.get("live_summary") or {}
     print(f"[paper] 模拟盘总权益 {live.get('equity')} 元（累计 {live.get('total_ret')}%），待执行 {live.get('pending_orders')} 单")
     return 0

@@ -43,6 +43,23 @@ jobs:
           fi
           python build_site.py
 
+      # Python site_builder 重建 docs/ 之后，必须再构建 Nuxt 页并同步覆盖，
+      # 否则已迁移页面会保留 Python 旧版。顺序不可颠倒。
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build Nuxt pages and sync to docs
+        run: |
+          python -m stock_research.web.export_json all
+          cd frontend
+          npm ci
+          npm run generate
+          node scripts/sync-to-docs.mjs --apply
+
       - name: Commit updated reports and portal
         run: |
           git config user.name "github-actions[bot]"

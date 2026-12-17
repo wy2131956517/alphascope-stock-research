@@ -933,8 +933,9 @@ def render_ai_plan_page(
     payload: Dict[str, Any],
     updated_at: str = "",
     directory: Sequence[Sequence[str]] | None = None,
+    docs_dir: Path | str | None = None,
 ) -> str:
-    """渲染独立版 AI 建仓方案测算器完整 HTML。"""
+    """渲染独立版 AI 建仓方案测算器：HTML 壳 + 外置可缓存的 CSS/JS/启动数据资源。"""
     meta = payload.get("meta") or {}
     updated = updated_at or str(meta.get("updated_at") or "")
     data_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -946,14 +947,25 @@ def render_ai_plan_page(
         "window.__AI_UPDATED_AT=" + json.dumps(updated, ensure_ascii=False) + ";"
     )
     app_js = _JS_PATH.read_text(encoding="utf-8")
+    # 把大块资源外置到 docs/assets，让浏览器分别缓存，ai_plan.html 壳降到几 KB
+    target_docs = Path(docs_dir) if docs_dir is not None else (_HERE.parents[1] / "docs")
+    assets_dir = target_docs / "assets"
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    (assets_dir / "ai_plan_app.css").write_text(_CSS, encoding="utf-8")
+    (assets_dir / "ai_plan_boot.js").write_text(prelude, encoding="utf-8")
+    (assets_dir / "ai_plan_app.js").write_text(app_js, encoding="utf-8")
     return (
         "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
         "<meta charset=\"utf-8\" />\n"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\" />\n"
         "<meta name=\"theme-color\" content=\"#123b66\" />\n"
         "<title>AI 建仓方案测算器 · 独立工具</title>\n"
-        "<style>\n" + _CSS + "\n</style>\n</head>\n<body>\n" + _HTML + "\n</body>\n</html>\n"
-    ).replace("__PRELUDE__", prelude).replace("__APP_JS__", app_js)
+        "<link rel=\"stylesheet\" href=\"assets/ai_plan_app.css\" />\n"
+        "</head>\n<body>\n" + _HTML + "\n"
+        "<script src=\"assets/ai_plan_boot.js\"></script>\n"
+        "<script src=\"assets/ai_plan_app.js\"></script>\n"
+        "</body>\n</html>\n"
+    )
 
 
 def render_legacy_redirect(target: str = "ai_plan.html") -> str:

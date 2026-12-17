@@ -278,12 +278,11 @@ def write_quant_center(
     inject_search: bool = True,
     update_manifest: bool = True,
 ) -> Path:
+    """写量化模拟中心 manifest 摘要（页面已迁移为 Nuxt /quant-center，不再生成旧 HTML）。"""
     root = Path(root)
     docs = Path(docs_dir) if docs_dir is not None else root / "docs"
     docs.mkdir(parents=True, exist_ok=True)
-    page = render_quant_center_page(root) if inject_search else render_quant_center_without_search(root)
-    out = docs / "quant_center.html"
-    out.write_text(page, encoding="utf-8")
+    manifest_path = docs / "manifest.json"
     if update_manifest:
         try:
             mp = docs / "manifest.json"
@@ -293,7 +292,7 @@ def write_quant_center(
             rt_tot = rt.get("totals") or {}
             val_sum = val.get("summary") or {}
             manifest["quant_center"] = {
-                "page": "docs/quant_center.html",
+                "page": "quant-center",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "realtime_equity": rt_tot.get("equity"),
                 "realtime_updated_at": rt.get("updated_at"),
@@ -306,4 +305,4 @@ def write_quant_center(
             mp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         except Exception:
             pass
-    return out
+    return manifest_path

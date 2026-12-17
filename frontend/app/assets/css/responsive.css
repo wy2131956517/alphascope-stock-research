@@ -1,0 +1,41 @@
+/* AlphaScope 全局移动端 / 窄屏适配（375px 基准）。
+ * 说明：页面内 scoped 样式带属性选择器，特异性高于普通类选择器；
+ * 下面需要覆盖 scoped 规则的地方统一用 `main.页类 .子类` 的元素+类组合选择器保证生效。 */
+
+/* 全局横向溢出兜底：禁止整页出现横向滚动条 */
+html, body { max-width: 100%; }
+body { overflow-x: hidden; }
+body { overflow-x: clip; }
+img, canvas, svg { max-width: 100%; }
+
+@media (max-width: 720px) {
+  /* 各页面容器收窄左右 padding，给表格/卡片留出可用宽度 */
+  main.home-wrap,
+  main.hz-wrap,
+  main.qc-wrap,
+  main.pt-wrap {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  /* 双栏网格在窄屏回退为单列，避免 minmax(300/330px) 把容器顶出横向滚动 */
+  main.hz-wrap .hz-2col,
+  main.qc-wrap .qc-2col {
+    grid-template-columns: 1fr;
+  }
+
+  /* 散点图容器在窄屏收紧内边距，图表本身宽度 100% + ResizeObserver 自适应高度 */
+  main.hz-wrap .hz-scatter-wrap {
+    padding: 6px 6px 2px;
+  }
+
+  /* 三视角筛选工具条：原生 input/select 允许换行并占满可用宽度 */
+  main.hz-wrap .hz-ctl {
+    gap: 6px;
+  }
+  main.hz-wrap .hz-ctl .hz-input,
+  main.hz-wrap .hz-ctl .hz-select {
+    width: 100% !important;
+    max-width: 220px;
+  }
+}

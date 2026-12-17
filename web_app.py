@@ -1,260 +1,140 @@
 #!/usr/bin/env python3
 """AlphaScope 动态网页版工作台（FastAPI + Uvicorn）。
 
-支持在浏览器中直接输入任意 A股/港股/美股 名称或代码，一键实时深度调研、
-自动联动 A+H/港美多地上市、查看交互图表，并自动同步更新 docs/ 静态发布站点。
+支持在浏览器中直接输入 A股/港股/美股 名称或代码，一键实时深度调研、
+自动联动 A+H/港美多地上市。旧版 ``/api/manifest``、``/api/search``、
+``/api/research``、``/view/{filename}`` 路径保持兼容；``/view/{filename}``
+在安全校验后 200 直出磁盘原始 HTML（不做正则改写、不注入返回栏/脚本）；
+门户首页由 ``/portal`` 静态挂载（Nuxt 静态产物 ``docs/index.html``），``/`` 跳转过去。
 
 启动命令：
-    python web_app.py
-    # 浏览器访问 http://localhost:8000
+    python web_app.py                # 启动时确保 docs/ 静态站点已构建
+    python web_app.py --no-build     # 跳过整站重建（冒烟 / 测试用）
+    python web_app.py --port 8019
+环境变量 ``ALPHASCOPE_WEBAPP_NO_BUILD=1`` 与 ``--no-build`` 等效。
+
+注意：导入本模块（``import web_app``）不会再触发整站重建；整站重建只在
+``create_app(build_on_start=True)`` 或调研流程内由服务层显式调用。
 """
 
 from __future__ import annotations
 
-import json
-import re
-from datetime import datetime
+import argparse
+import os
 from pathlib import Path
-from typing import Dict, List
+from typing import Optional
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
 from stock_research.analysis import ResearchSynthesizer
+from stock_research.api.routers import api_router
+from stock_research.api.routers.research import build_research_router
 from stock_research.config import AppConfig
-from stock_research.models import ResearchReport, ResolvedTicker
 from stock_research.providers import DataAggregator
-from stock_research.providers.fx import fetch_fx_rates_to_cny
-from stock_research.reporting import (
-    render_comparison_html,
-    render_comparison_markdown,
-    render_html_report,
-    render_markdown_report,
-)
-from stock_research.reporting.site_builder import _inject_back_bar, build_static_site
-
-cfg = AppConfig.load()
-aggregator = DataAggregator(cfg)
-synthesizer = ResearchSynthesizer(cfg)
-
-# 启动时先确保 docs/ 已构建
-build_static_site(cfg)
-
-app = FastAPI(title="AlphaScope 股票深度调研工作台", version="1.1.0")
-app.mount("/reports", StaticFiles(directory=str(cfg.output_dir)), name="reports")
+from stock_research.reporting.site_builder import build_static_site
+from stock_research.services.research import ResearchService
 
 
-class ResearchRequest(BaseModel):
-    query: str
-    include_cross: bool = True
-    no_cache: bool = False
+class CleanRouteStaticFiles(StaticFiles):
+    """静态目录挂载：兼容 ``/screener`` 这类无扩展名路由到 ``screener.html``。
 
-
-def _save_report_files(report: ResearchReport) -> Dict[str, str]:
-    out_dir = cfg.output_dir
-    stamp = datetime.now().strftime("%Y%m%d")
-    safe_sym = report.ticker.symbol.replace("/", "_").replace(".", "_")
-    stem = f"{safe_sym}_{report.ticker.market}_{stamp}"
-
-    html_name = f"{stem}.html"
-    md_name = f"{stem}.md"
-    json_name = f"{stem}.json"
-
-    (out_dir / html_name).write_text(render_html_report(report), encoding="utf-8")
-    (out_dir / md_name).write_text(render_markdown_report(report), encoding="utf-8")
-    (out_dir / json_name).write_text(
-        json.dumps(report.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    return {"html": html_name, "md": md_name, "json": json_name}
-
-
-@app.get("/api/manifest")
-def get_manifest() -> JSONResponse:
-    manifest_path = cfg.root_dir / "docs" / "manifest.json"
-    if not manifest_path.exists():
-        build_static_site(cfg)
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    return JSONResponse(data)
-
-
-@app.get("/api/search")
-def api_search(q: str = Query(..., min_length=1)) -> JSONResponse:
-    cands = aggregator.resolver.search_candidates(q, limit=8)
-    return JSONResponse(
-        [
-            {"symbol": c.symbol, "name": c.name, "market": c.market, "currency": c.currency}
-            for c in cands
-        ]
-    )
-
-
-@app.post("/api/research")
-def api_research(req: ResearchRequest) -> JSONResponse:
-    raw_items = [x.strip() for x in re.split(r"[\s,，;；]+", req.query.strip()) if x.strip()]
-    if not raw_items:
-        raise HTTPException(status_code=400, detail="请输入至少一个股票代码或中文简称")
-
-    queue: List[ResolvedTicker] = []
-    seen = set()
-    same_company_label = ""
-    tag = "compare"
-
-    for raw in raw_items:
-        try:
-            sibs = (
-                aggregator.resolver.resolve_with_siblings(raw)
-                if req.include_cross
-                else [aggregator.resolver.resolve(raw)]
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-        if len(sibs) > 1 and len(raw_items) == 1:
-            same_company_label = sibs[0].name
-            tag = f"cross_{sibs[0].symbol}"
-
-        for tk in sibs:
-            key = (tk.market, tk.symbol.upper())
-            if key not in seen:
-                seen.add(key)
-                queue.append(tk)
-
-    reports: List[ResearchReport] = []
-    html_links: Dict[str, str] = {}
-    items_out = []
-
-    for tk in queue:
-        bundle = aggregator.fetch_bundle_for_ticker(tk, use_cache=not req.no_cache)
-        rep = synthesizer.analyze(bundle)
-        saved = _save_report_files(rep)
-        reports.append(rep)
-        html_links[f"{rep.ticker.market}:{rep.ticker.symbol}"] = saved["html"]
-        items_out.append(
-            {
-                "name": rep.ticker.name,
-                "symbol": rep.ticker.symbol,
-                "market": rep.ticker.market,
-                "price": rep.quote.price,
-                "currency": rep.ticker.currency,
-                "overall_score": rep.overall_score,
-                "rating": rep.rating,
-                "report_url": f"/view/{saved['html']}",
-            }
-        )
-
-    primary_url = items_out[0]["report_url"]
-    if len(reports) >= 2:
-        fx = fetch_fx_rates_to_cny(timeout=cfg.timeout)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M")
-        cmp_html = f"{tag}_{stamp}.html"
-        cmp_md = f"{tag}_{stamp}.md"
-        (cfg.output_dir / cmp_html).write_text(
-            render_comparison_html(
-                reports,
-                report_links=html_links,
-                fx_to_cny=fx,
-                same_company_label=same_company_label,
-            ),
-            encoding="utf-8",
-        )
-        (cfg.output_dir / cmp_md).write_text(
-            render_comparison_markdown(reports, fx_to_cny=fx, same_company_label=same_company_label),
-            encoding="utf-8",
-        )
-        primary_url = f"/view/{cmp_html}"
-
-    # 同步刷新 docs/ 静态站点
-    build_static_site(cfg)
-    return JSONResponse(
-        {
-            "ok": True,
-            "primary_url": primary_url,
-            "count": len(items_out),
-            "items": items_out,
-        }
-    )
-
-
-@app.get("/view/{filename}", response_class=HTMLResponse)
-def view_report(filename: str) -> HTMLResponse:
-    safe_name = Path(filename).name
-    target = cfg.output_dir / safe_name
-    if not target.exists() or target.suffix.lower() != ".html":
-        raise HTTPException(status_code=404, detail="研报文件不存在")
-    raw = target.read_text(encoding="utf-8")
-    # 将同目录对比链接修正为 /view/... 以便始终携带返回首页栏
-    raw = re.sub(r'href="([^"/]+\.html)"', r'href="/view/\1"', raw)
-    return HTMLResponse(_inject_back_bar(raw, home_href="/", title_hint=safe_name))
-
-
-@app.get("/", response_class=HTMLResponse)
-def workbench_home() -> HTMLResponse:
-    """在静态门户基础上增强“在线实时输入股票调研”交互表单。"""
-    index_path = cfg.root_dir / "docs" / "index.html"
-    if not index_path.exists():
-        build_static_site(cfg)
-    raw = index_path.read_text(encoding="utf-8")
-    # 指向动态查看路由 /view/
-    raw = raw.replace('"reports/', '"/view/').replace('href="reports/', 'href="/view/')
-
-    live_bar = """
-    <section class="section" style="margin-top:-6px;">
-      <div class="panel" style="background:linear-gradient(135deg,#eff6ff 0%,#f8fafc 100%);border:1px solid #bfdbfe;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <strong style="font-size:16px;color:#1e3a8a;">⚡ 实时在线调研工作台（动态模式）</strong>
-          <span style="font-size:12.5px;color:#475569;">支持输入中文简称或代码，多个标的用空格隔开可自动对比</span>
-        </div>
-        <form id="live-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <input id="live-query" type="text" required placeholder="例如：中国海油、宁德时代、阿里巴巴、NVDA 或 600519 00700 AAPL"
-            style="flex:1;min-width:260px;padding:11px 14px;border-radius:10px;border:1px solid #93c5fd;font-size:14.5px;outline:none;" />
-          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#334155;cursor:pointer;">
-            <input id="live-cross" type="checkbox" checked /> 自动联动 A+H / 港美多地上市
-          </label>
-          <button id="live-btn" type="submit"
-            style="background:#1d4ed8;color:#fff;border:none;border-radius:10px;padding:11px 20px;font-size:14px;font-weight:700;cursor:pointer;">
-            立即深度调研
-          </button>
-        </form>
-        <div id="live-status" style="margin-top:10px;font-size:13px;color:#1e40af;display:none;"></div>
-      </div>
-    </section>
-    <script>
-    document.getElementById('live-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const q = document.getElementById('live-query').value.trim();
-      const cross = document.getElementById('live-cross').checked;
-      const btn = document.getElementById('live-btn');
-      const st = document.getElementById('live-status');
-      if (!q) return;
-      btn.disabled = true; btn.textContent = '调研计算中...';
-      st.style.display = 'block';
-      st.textContent = '正在跨市场拉取实时行情、多期财报、估值分位与机构研报（约 8~20 秒），请稍候...';
-      try {
-        const res = await fetch('/api/research', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({query: q, include_cross: cross, no_cache: false})
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || '调研失败');
-        st.innerHTML = `调研完成（共 ${{data.count}} 个标的）！正在打开可视化研报... <a href="${{data.primary_url}}" style="font-weight:700;">点击直接进入 →</a>`;
-        window.location.href = data.primary_url;
-      } catch (err) {
-        st.style.color = '#dc2626';
-        st.textContent = '调研失败：' + err.message;
-      } finally {
-        btn.disabled = false; btn.textContent = '立即深度调研';
-      }
-    });
-    </script>
+    GitHub Pages 会把 ``/horizons`` 映射到 ``horizons.html``，但本地
+    ``web_app.py`` 使用的 Starlette StaticFiles 只支持目录 index.html；
+    若不做此映射，本地点击导航（/alphascope-stock-research/screener）会 404。
     """
-    raw = raw.replace('<main class="main">\n  <div class="wrap">', '<main class="main">\n  <div class="wrap">' + live_bar, 1)
-    return HTMLResponse(raw)
+
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        clean = path.rstrip("/")
+        if clean and "." not in Path(clean).name:
+            candidate = Path(self.directory) / f"{clean}.html"
+            if candidate.is_file():
+                path = f"{clean}.html"
+        return await super().get_response(path, scope)
+
+
+def create_app(
+    config: Optional[AppConfig] = None,
+    aggregator: Optional[DataAggregator] = None,
+    synthesizer: Optional[ResearchSynthesizer] = None,
+    service: Optional[ResearchService] = None,
+    build_on_start: bool = False,
+) -> FastAPI:
+    """构造 FastAPI 应用；依赖均可注入，便于测试与冒烟。
+
+    :param build_on_start: 是否在工厂内立即重建 docs/ 整站（默认 False，
+        导入与测试不触发真实整站重建）。
+    """
+    cfg = config or AppConfig.load()
+    agg = aggregator or DataAggregator(cfg)
+    syn = synthesizer or ResearchSynthesizer(cfg)
+    svc = service or ResearchService(aggregator=agg, synthesizer=syn, config=cfg)
+
+    app = FastAPI(title="AlphaScope 股票深度调研工作台", version="1.2.0")
+    # 本地门户资源（_nuxt JS/CSS、data JSON）体积明显大于 1KB，启用 gzip 显著降低本地预览延迟。
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    # 新版分层 API（/api/v1/*）：与静态 JSON 契约同源，旧路由保留兼容。
+    app.include_router(api_router, prefix="/api/v1")
+
+    # 研报产物静态目录（旧契约：/reports 指向输出目录）。
+    app.mount("/reports", StaticFiles(directory=str(cfg.output_dir)), name="reports")
+
+    # 静态门户（Nuxt 静态产物目录 docs/）；目录不存在时不挂载，避免启动报错。
+    # 说明：Nuxt 产物内资源路径带 app.baseURL 前缀（/alphascope-stock-research/），
+    # 与 GitHub Pages 项目站点一致；本地经 web_app 访问时用同名挂载别名提供 _nuxt 与 data，
+    # 避免 /portal/ 页面下的脚本、样式、静态 JSON 404。
+    docs_dir = cfg.root_dir / "docs"
+    if docs_dir.exists():
+        app.mount("/portal", CleanRouteStaticFiles(directory=str(docs_dir), html=True), name="portal")
+        app.mount(
+            "/alphascope-stock-research",
+            CleanRouteStaticFiles(directory=str(docs_dir), html=True),
+            name="portal_base",
+        )
+
+    @app.get("/", include_in_schema=False)
+    def workbench_home() -> RedirectResponse:
+        """根路径跳转静态门户首页，不再做 HTML 字符串替换与表单注入。"""
+        return RedirectResponse("/portal/", status_code=307)
+
+    @app.get("/view/{filename}", include_in_schema=False)
+    def view_report(filename: str) -> FileResponse:
+        """旧研报查看路径：安全校验后 200 直出磁盘原始 HTML，不做正则改写或注入返回栏/脚本。"""
+        safe_name = Path(filename).name
+        target = cfg.output_dir / safe_name
+        if not target.is_file() or target.suffix.lower() != ".html":
+            raise HTTPException(status_code=404, detail="研报文件不存在")
+        return FileResponse(target, media_type="text/html; charset=utf-8")
+
+    # 旧动态兼容路由（路径带完整 /api 前缀，不进 /api/v1 聚合）。
+    app.include_router(build_research_router(svc, agg))
+
+    if build_on_start:
+        build_static_site(cfg)
+
+    return app
+
+
+# 兼容 uvicorn web_app:app 与旧代码 ``import web_app`` 的模块级实例；
+# 工厂默认 build_on_start=False，导入不触发整站重建。
+app = create_app()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="AlphaScope 动态投研网页工作台")
+    parser.add_argument("--no-build", action="store_true", help="启动时跳过 docs/ 整站重建")
+    parser.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
+    args = parser.parse_args()
+
+    no_build = args.no_build or os.environ.get("ALPHASCOPE_WEBAPP_NO_BUILD") == "1"
+    application = create_app(build_on_start=not no_build)
+    print(f"AlphaScope 动态投研网页已启动：http://localhost:{args.port}")
+    uvicorn.run(application, host="0.0.0.0", port=args.port)
 
 
 if __name__ == "__main__":
-    print("AlphaScope 动态投研网页已启动：http://localhost:8000")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    main()

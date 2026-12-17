@@ -1164,14 +1164,14 @@ def render_and_write(
     root: Path = ROOT,
     update_manifest: bool = False,
 ) -> Path:
-    """渲染实时模拟盘页面；可选更新 manifest 摘要。"""
-    from ..reporting.realtime_paper_site import render_realtime_page, realtime_manifest_summary
+    """写入实时模拟盘 JSON（docs/data/realtime-paper.json）；可选更新 manifest 摘要。"""
+    from ..reporting.realtime_paper_site import realtime_manifest_summary
+    from ..web.export_tools import build_realtime_payload, write_tool_json
 
-    html = render_realtime_page(state, root=root)
     docs = root / "docs"
     docs.mkdir(parents=True, exist_ok=True)
-    out = docs / "realtime_paper.html"
-    out.write_text(html, encoding="utf-8")
+    payload = build_realtime_payload(state)
+    out = write_tool_json(docs, "realtime-paper", payload)
     try:
         from ..reporting.quant_center_site import write_quant_center
 

@@ -121,10 +121,10 @@ def main() -> int:
     }
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     SNAPSHOT_PATH.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
-    html = render_ths_page(snapshot, root=ROOT)
-    DOCS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    DOCS_PATH.write_text(html, encoding="utf-8")
-    print(f"已生成 {DOCS_PATH}：覆盖 {len(watchlist)} 只（有研报 {ok_stocks} 只），研报 {len(reports)} 篇，快讯 {len(news)} 条。")
+    from stock_research.web.export_tools import build_ths_payload, write_tool_json
+
+    DOCS_JSON = write_tool_json(ROOT / "docs", "ths-data", build_ths_payload(snapshot))
+    print(f"已生成 {DOCS_JSON}：覆盖 {len(watchlist)} 只（有研报 {ok_stocks} 只），研报 {len(reports)} 篇，快讯 {len(news)} 条。")
     return 0
 
 

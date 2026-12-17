@@ -39,11 +39,29 @@ jobs:
       - name: Refresh validation gate page
         run: python refresh_validation.py --live-only
 
+      # Python 刷新会直接重写 docs/paper.html、docs/validation.html；
+      # 必须在其后再构建 Nuxt 页并同步覆盖，否则已迁移的 Nuxt 页会被旧版覆盖。
+      # 顺序不可颠倒。
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build Nuxt pages and sync to docs
+        run: |
+          python -m stock_research.web.export_json all
+          cd frontend
+          npm ci
+          npm run generate
+          node scripts/sync-to-docs.mjs --apply
+
       - name: Commit updated paper trading files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add stock_research/data/paper_state.json stock_research/data/paper_snapshot.json stock_research/data/lhb_elite_signals.json stock_research/data/validation_snapshot.json docs/paper.html docs/validation.html docs/manifest.json
+          git add stock_research/data/paper_state.json stock_research/data/paper_snapshot.json stock_research/data/lhb_elite_signals.json stock_research/data/validation_snapshot.json docs/
           if git diff --staged --quiet; then
             echo "No new trading data; nothing to commit."
           else

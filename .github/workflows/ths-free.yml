@@ -1,0 +1,53 @@
+name: THS Free Data Refresh
+
+on:
+  schedule:
+    # 每个交易日北京时间 06:30 刷新自选研报、7×24 快讯与问财示例（UTC 周日-周四 22:30）
+    - cron: "30 22 * * 0-4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ths-free-refresh
+  cancel-in-progress: false
+
+jobs:
+  ths-free:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Refresh THS snapshot and static JSON
+        run: |
+          set +e
+          python refresh_ths_free.py
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "No fresh reports returned; keeping previous snapshot."
+            exit 0
+          fi
+          exit "$code"
+
+      - name: Commit refreshed data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stock_research/data/ths_free_snapshot.json docs/data/ths-data.json
+          if git diff --staged --quiet; then
+            echo "No THS data changes; nothing to commit."
+          else
+            git commit -m "chore(ths): 同花顺免费数据自动刷新"
+            git push
+          fi
