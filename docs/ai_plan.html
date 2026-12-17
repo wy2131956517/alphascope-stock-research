@@ -226,7 +226,31 @@ table.tbl tr.hit td{background:#f0fdf4;}
 .hist-presets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:11px;}
 .hist-presets .quick-label{font-size:12px;color:var(--muted);}
 .hist-form{grid-template-columns:repeat(3,minmax(0,1fr));}
-.hold-form{grid-template-columns:repeat(4,minmax(0,1fr));}
+.hold-form{grid-template-columns:repeat(3,minmax(0,1fr));}
+.hold-cost-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;}
+.hold-cost-cell{border:1px solid #dbe7f5;border-radius:12px;padding:10px 12px;background:linear-gradient(180deg,#f8fbff,#fff);}
+.hold-cost-cell.hl{background:linear-gradient(180deg,#eff6ff,#f8fbff);border-color:#bfdbfe;}
+.hold-cost-cell .k{font-size:11.5px;color:var(--muted);font-weight:700;}
+.hold-cost-cell .v{font-size:17px;font-weight:800;color:var(--navy-2);margin-top:3px;line-height:1.35;}
+.hold-cost-cell .n{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5;}
+.hold-chart-tabs{display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#eef2f7;margin-bottom:10px;}
+.hold-ctab{border:none;background:transparent;border-radius:8px;padding:7px 13px;font-size:12.5px;font-weight:800;color:#52627a;min-height:34px;}
+.hold-ctab.on{background:#fff;color:var(--navy-2);box-shadow:0 1px 4px rgba(15,31,51,.12);}
+.kline-toolbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:2px 0 8px;}
+.kline-seg{display:inline-flex;gap:3px;padding:2px;border-radius:9px;background:#f1f5f9;border:1px solid #e2e8f0;}
+.kline-seg button{border:none;background:transparent;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:800;color:#5b6b82;min-height:30px;}
+.kline-seg button.on{background:#fff;color:#1d4ed8;box-shadow:0 1px 3px rgba(15,31,51,.12);}
+.kline-tip{font-size:12px;color:#334155;background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:7px;line-height:1.6;min-height:33px;}
+.kline-tip b{color:var(--navy-2);}
+.kline-legend{display:flex;flex-wrap:wrap;gap:8px 13px;font-size:11.5px;color:var(--muted);margin:4px 0 8px;align-items:center;}
+.kline-legend span{display:inline-flex;align-items:center;gap:4px;}
+.kline-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;}
+.kline-legend i.line{height:2px;width:14px;border-radius:1px;}
+.kline-legend i.cost{background:transparent;border-top:2px dashed #b45309;border-radius:0;height:0;width:16px;}
+.kline-legend i.hold{background:#bfdbfe;opacity:.85;}
+.kline-box{width:100%;overflow:hidden;touch-action:pan-y;position:relative;}
+.kline-box svg{display:block;width:100%;height:auto;max-width:100%;}
+.kline-fail{padding:20px 10px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.8;}
 .tbl tr.clickable{cursor:pointer;}
 .tbl tr.clickable:hover td{background:#f8fafc;}
 .tbl tr.sel td{background:#eff6ff;font-weight:700;}
@@ -284,6 +308,11 @@ table.tbl tr.hit td{background:#f0fdf4;}
   .two-col{grid-template-columns:1fr;}
   .adv-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
   .hist-form,.hold-form{grid-template-columns:1fr;}
+  .hold-cost-strip{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .hold-cost-cell{padding:9px 10px;}
+  .hold-cost-cell .v{font-size:16px;}
+  .hold-chart-tabs{width:100%;}
+  .hold-ctab{flex:1 1 0;}
   .mode-switch{width:100%;display:flex;}
   .mode-btn{flex:1 1 0;justify-content:center;padding:8px 4px;font-size:12px;gap:3px;}
   .mode-btn .new-dot{display:none;}
@@ -583,13 +612,13 @@ table.tbl tr.hit td{background:#f0fdf4;}
         <span class="hero-badge">中间不操作 · 现金分红不再投</span>
       </div>
       <h1>除权日买入持有回测</h1>
-      <p class="hero-sub">在分红除权当天按收盘价（尾盘竞价）一次性买入，中间不做任何买卖，现金分红拿在手里不再买入；可以选一个最晚卖出日期，或填一个目标价（收盘首次达到就卖）。一眼看清每个除权买点赚多少、年化多少、4 块多卖能多赚多少。</p>
+      <p class="hero-sub">两种用法：① 在分红除权当天按收盘价（尾盘竞价）一次性买入；② 直接填你想买入的价格，系统按真实历史日K自动找出哪天买到。中间不做买卖，现金分红拿在手里不再投；配真实K线图、买卖点和成本线，几月几号、每股成本、分红后成本一眼看清。</p>
     </section>
 
     <section class="card search-card">
       <div class="sec-head" style="margin-bottom:10px;">
         <div class="sec-num">＋</div>
-        <div><h2>选择股票</h2><p>输入名称、代码或拼音；全池 598 只 A 股都能按除权日买入回测</p></div>
+        <div><h2>选择股票</h2><p>输入名称、代码或拼音；全池 598 只 A 股都能回测（除权日买入 / 按指定价买入）</p></div>
       </div>
       <div class="search-row">
         <div class="search-box">
@@ -609,7 +638,7 @@ table.tbl tr.hit td{background:#f0fdf4;}
       </div>
     </section>
 
-    <div class="card hist-empty-state" id="hold-empty">选择一只股票，按除权日收盘价买入、选好卖出日期或目标价，就会用真实历史行情自动计算。</div>
+    <div class="card hist-empty-state" id="hold-empty">选择一只股票，按除权日收盘价买入，或直接填你想买入的价格；系统会用真实历史行情自动找出买入日期并计算成本。</div>
 
     <div class="card hist-loading hidden" id="hold-loading">
       <div class="spin"></div>
@@ -630,23 +659,29 @@ table.tbl tr.hit td{background:#f0fdf4;}
           </div>
         </div>
         <div class="action-band" id="hold-band"></div>
+        <div class="hold-cost-strip" id="hold-cost-strip"></div>
 
         <div class="params">
           <div class="params-head">
-            <b>傻瓜持有条件</b><span>除权日按当日收盘价买入（不复权价），中间不交易；现金分红不再投</span>
+            <b>傻瓜持有条件</b><span id="hold-cond-sub">按除权日收盘价买入（不复权真实价），中间不交易；现金分红不再投</span>
           </div>
           <div class="form-grid hold-form">
-            <div class="field"><label for="hold-ex">除权日买入（尾盘收盘价）</label><select id="hold-ex"></select></div>
+            <div class="field"><label for="hold-buy-mode">买入方式</label><select id="hold-buy-mode"><option value="ex">按除权日收盘价买入（傻瓜法）</option><option value="price">按我指定的价格买入</option></select></div>
+            <div class="field" id="hold-f-ex"><label for="hold-ex">除权日买入（尾盘收盘价）</label><select id="hold-ex"></select></div>
+            <div class="field hidden" id="hold-f-buyprice"><label for="hold-buy-price">我想在多少钱买入（元）</label><input id="hold-buy-price" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="例如 3.05"></div>
+            <div class="field hidden" id="hold-f-buystart"><label for="hold-buy-start">从哪天开始等这个价</label><input id="hold-buy-start" type="date"></div>
             <div class="field"><label for="hold-sell">最晚卖出日期（收盘价）</label><input id="hold-sell" type="date"></div>
             <div class="field"><label for="hold-target">目标价（选填，收盘首次≥就卖）</label><input id="hold-target" type="number" inputmode="decimal" min="0" step="0.01" placeholder="例如 4.25，留空按日期卖"></div>
             <div class="field"><label for="hold-capital">初始本金（万元）</label><input id="hold-capital" type="number" inputmode="decimal" min="1" step="10" value="365"></div>
           </div>
+          <div class="hist-mini-note hidden" id="hold-price-hint">按指定价格买入：从「起始日期」起逐日查真实不复权日K，首次触及你的价格就买入——若当天开盘价 ≤ 想买价，按更便宜的开盘价成交；否则当天最低价 ≤ 想买价，按想买价成交。</div>
           <div class="hist-presets" id="hold-presets">
             <span class="quick-label">快捷案例：</span>
             <button type="button" class="chip" data-holdpreset="gd2024">光大 · 2024除权买 → 2025-06卖</button>
             <button type="button" class="chip" data-holdpreset="gd2024_425">光大 · 2024除权买 → 4.25卖</button>
             <button type="button" class="chip" data-holdpreset="gd2020">光大 · 2020除权买 → 2025-06卖</button>
             <button type="button" class="chip" data-holdpreset="gd2022">光大 · 2022除权买 → 2025-06卖</button>
+            <button type="button" class="chip" data-holdpreset="gd_price305">光大 · 3.05元买 → 2025-06卖</button>
           </div>
           <div class="hist-mini-note" id="hold-note"></div>
         </div>
@@ -656,27 +691,60 @@ table.tbl tr.hit td{background:#f0fdf4;}
         <div class="callout warn hidden" id="hold-warn"></div>
       </section>
 
-      <section class="card">
+      <section class="card" id="hold-ex-card">
         <div class="sec-head">
           <div class="sec-num">1</div>
-          <div><h2>哪个除权日买最赚？</h2><p>每个除权日按当日收盘价买入，按上面的卖出规则卖出；点一行切换看该买点的详情和走势</p></div>
+          <div><h2>哪个除权日买最赚？</h2><p>每个除权日按当日收盘价买入，按上面的卖出规则卖出；点一行切换看该买点的详情、K线和成本</p></div>
         </div>
         <div class="scroll-hint">左右滑动查看完整表格</div>
         <div class="tbl-wrap" id="hold-ex-table"></div>
         <div class="tbl-note" id="hold-ex-note"></div>
       </section>
 
-      <section class="card">
+      <section class="card" id="hold-chart-card">
         <div class="sec-head">
           <div class="sec-num">2</div>
-          <div><h2>选中买点的资产走势</h2><p>总资产 = 股票市值 + 已收现金分红（不再投）+ 剩余现金；虚线为本金</p></div>
+          <div><h2>K线图 · 买点与成本</h2><p>真实不复权日K（红涨绿跌），标出买入日、卖出日和分红后每股成本线；点一下或滑动K线，看当天几月几号、开高低收</p></div>
         </div>
-        <div class="chart-wrap" id="hold-chart"></div>
-        <div class="legend">
-          <span><i style="background:#2563eb"></i>总资产（万元）</span>
-          <span><i style="background:#94a3b8"></i>初始本金</span>
+        <div class="hold-chart-tabs" id="hold-chart-tabs">
+          <button type="button" class="hold-ctab on" data-ktab="kline">K线图</button>
+          <button type="button" class="hold-ctab" data-ktab="asset">资产走势</button>
         </div>
-        <div class="hist-chart-tip" id="hold-chart-tip"></div>
+        <div id="hold-kline-panel">
+          <div class="kline-toolbar">
+            <div class="kline-seg" id="hold-kline-range">
+              <button type="button" data-krange="holding" class="on">持有区间</button>
+              <button type="button" data-krange="y1">近1年</button>
+              <button type="button" data-krange="y3">近3年</button>
+              <button type="button" data-krange="all">全部</button>
+            </div>
+            <div class="kline-seg" id="hold-kline-gran">
+              <button type="button" data-kgran="day">日K</button>
+              <button type="button" data-kgran="week">周K</button>
+              <button type="button" data-kgran="month">月K</button>
+              <button type="button" data-kgran="quarter">季K</button>
+            </div>
+          </div>
+          <div class="kline-tip" id="hold-kline-tip">K线加载后，点或滑动K线查看当天日期、开盘、最高、最低、收盘。</div>
+          <div class="kline-legend">
+            <span><i style="background:#dc2626"></i>上涨</span>
+            <span><i style="background:#15803d"></i>下跌</span>
+            <span><i class="line" style="background:#f59e0b"></i>MA5</span>
+            <span><i class="line" style="background:#2563eb"></i>MA20</span>
+            <span><i class="cost"></i>分红后成本</span>
+            <span><i class="hold"></i>持有区间</span>
+          </div>
+          <div class="kline-box" id="hold-kline"></div>
+          <div class="hist-chart-tip" id="hold-kline-note"></div>
+        </div>
+        <div id="hold-asset-panel" class="hidden">
+          <div class="chart-wrap" id="hold-chart"></div>
+          <div class="legend">
+            <span><i style="background:#2563eb"></i>总资产（万元）</span>
+            <span><i style="background:#94a3b8"></i>初始本金</span>
+          </div>
+          <div class="hist-chart-tip" id="hold-chart-tip"></div>
+        </div>
       </section>
 
       <section class="card">
@@ -896,13 +964,22 @@ table.tbl tr.hit td{background:#f0fdf4;}
     footPlan: '', footHist: '', urlApplied: false
   };
   var HOLD = {
-    sym: '', ex: '', sell: '', target: '', capital: 365, foot: '', last: null, forceEx: ''
+    sym: '', ex: '', sell: '', target: '', capital: 365, foot: '', last: null, forceEx: '',
+    buyMode: 'ex', buyPrice: '', buyStart: '', ktab: 'kline', krange: 'holding', kgran: ''
   };
+  var KLINE = {
+    cache: {}, sym: '', rows: [], loading: false, err: '', seq: 0, view: null
+  };
+  var KLINE_RANGES = [
+    ['2014-12-01', '2017-06-30'], ['2017-06-01', '2019-12-31'], ['2019-12-01', '2022-06-30'],
+    ['2022-06-01', '2025-01-31'], ['2024-12-01', '2026-12-31']
+  ];
   var HOLD_PRESETS = {
     gd2024: { sym: '601818', ex: '2024-07-24', sell: '2025-06-30', target: '', capital: 365 },
     gd2024_425: { sym: '601818', ex: '2024-07-24', sell: '2025-06-30', target: '4.25', capital: 365 },
     gd2020: { sym: '601818', ex: '2020-06-24', sell: '2025-06-30', target: '', capital: 365 },
-    gd2022: { sym: '601818', ex: '2022-06-29', sell: '2025-06-30', target: '', capital: 365 }
+    gd2022: { sym: '601818', ex: '2022-06-29', sell: '2025-06-30', target: '', capital: 365 },
+    gd_price305: { sym: '601818', buyMode: 'price', buyPrice: '3.05', buyStart: '2023-01-01', sell: '2025-06-30', target: '', capital: 365 }
   };
   var holdComposing = false;
   var holdSearchTimer = null;
@@ -2156,7 +2233,7 @@ table.tbl tr.hit td{background:#f0fdf4;}
     var holdMode = HIST.mode === 'hold';
     var emp = $(holdMode ? 'hold-empty' : 'hist-empty');
     var res = $(holdMode ? 'hold-result' : 'hist-result');
-    var defMsg = holdMode ? '选择一只股票，按除权日收盘价买入、选好卖出日期或目标价，就会用真实历史行情自动计算。' : '选择一只股票，输入起始日期和本金，就会按真实历史数据自动计算。';
+    var defMsg = holdMode ? '选择一只股票，按除权日收盘价买入，或直接填你想买入的价格，就会用真实历史行情自动计算并画出K线。' : '选择一只股票，输入起始日期和本金，就会按真实历史数据自动计算。';
     if (emp) { emp.textContent = msg || defMsg; emp.classList.remove('hidden'); }
     if (res) res.classList.add('hidden');
   }
@@ -2677,8 +2754,408 @@ table.tbl tr.hit td{background:#f0fdf4;}
     histRenderAll();
   }
   // ==================== 除权日尾盘买入 · 傻瓜持有回测 ====================
+  function holdDateAdd(intD, years) {
+    var y = Math.floor(intD / 10000), m = Math.floor(intD / 100) % 100, d = intD % 100;
+    if (!y || !m || !d) return intD;
+    var dt = new Date(Date.UTC(y + (years || 0), m - 1, d));
+    return dt.getUTCFullYear() * 10000 + (dt.getUTCMonth() + 1) * 100 + dt.getUTCDate();
+  }
+  var klineVarSeq = 0;
+  function holdKlineJsonp(url, varName) {
+    return new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return; done = true;
+        try { sc.remove(); } catch (e) {}
+        reject(new Error('请求超时'));
+      }, 15000);
+      sc.onload = function () {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        var val = window[varName];
+        try { delete window[varName]; } catch (e) { try { window[varName] = undefined; } catch (e2) {} }
+        try { sc.remove(); } catch (e3) {}
+        resolve(val);
+      };
+      sc.onerror = function () {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        try { sc.remove(); } catch (e) {}
+        reject(new Error('网络错误'));
+      };
+      sc.src = url;
+      document.head.appendChild(sc);
+    });
+  }
+  function holdKlineRequest(tc, rg, hostIdx) {
+    var hosts = ['proxy.finance.qq.com/ifzqgtimg', 'ifzq.gtimg.cn'];
+    var varName = '__hold_kline_' + (++klineVarSeq);
+    var url = 'https://' + hosts[hostIdx] + '/appstock/app/fqkline/get?param=' + tc + ',day,' + rg[0] + ',' + rg[1] + ',640,bfq&_var=' + varName;
+    return holdKlineJsonp(url, varName).then(function (val) {
+      var root = val && val.data ? val.data[tc] : null;
+      var arr = root ? (root.day || root.bfqday || root.qfqday || []) : [];
+      if (!arr.length) {
+        if (hostIdx === 0) return holdKlineRequest(tc, rg, 1);
+        return [];
+      }
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var x = arr[i];
+        if (!x || x.length < 5) continue;
+        var d = histDateToInt(String(x[0]));
+        var o = parseFloat(x[1]), c = parseFloat(x[2]), h = parseFloat(x[3]), l = parseFloat(x[4]);
+        if (d && o > 0 && c > 0 && h > 0 && l > 0) out.push({ d: d, o: o, h: h, l: l, c: c });
+      }
+      if (!out.length && hostIdx === 0) return holdKlineRequest(tc, rg, 1);
+      return out;
+    }, function () {
+      if (hostIdx === 0) return holdKlineRequest(tc, rg, 1);
+      return [];
+    });
+  }
+  function holdKlineFetch(sym) {
+    var tc = (String(sym).charAt(0) === '6' ? 'sh' : 'sz') + sym;
+    var seq = ++KLINE.seq;
+    KLINE.sym = sym; KLINE.rows = []; KLINE.loading = true; KLINE.err = ''; KLINE.view = null;
+    var jobs = KLINE_RANGES.map(function (rg) {
+      return holdKlineRequest(tc, rg, 0).catch(function () { return []; });
+    });
+    Promise.all(jobs).then(function (parts) {
+      if (seq !== KLINE.seq || HOLD.sym !== sym) return;
+      var map = {}, rows = [];
+      parts.forEach(function (part) {
+        (part || []).forEach(function (r) { map[r.d] = r; });
+      });
+      rows = Object.keys(map).map(function (k) { return map[k]; });
+      rows.sort(function (a, b) { return a.d - b.d; });
+      KLINE.loading = false;
+      if (!rows.length) {
+        KLINE.err = '没有拉到不复权日K数据，请检查网络后重试';
+        if (HIST.mode === 'hold' && HOLD.sym === sym) holdKlineReady();
+        return;
+      }
+      KLINE.cache[sym] = rows;
+      var keys = Object.keys(KLINE.cache);
+      if (keys.length > 4) {
+        for (var ki = 0; ki < keys.length - 4; ki++) if (keys[ki] !== sym) delete KLINE.cache[keys[ki]];
+      }
+      KLINE.rows = rows;
+      KLINE.err = '';
+      if (HIST.mode === 'hold' && HOLD.sym === sym) holdKlineReady();
+    }).catch(function (e) {
+      if (seq !== KLINE.seq || HOLD.sym !== sym) return;
+      KLINE.loading = false;
+      KLINE.err = (e && e.message) ? e.message : 'K线加载失败';
+      if (HIST.mode === 'hold' && HOLD.sym === sym) holdKlineReady();
+    });
+  }
+  function holdEnsureKline(sym) {
+    if (KLINE.cache[sym] && KLINE.cache[sym].length) {
+      if (KLINE.sym !== sym || KLINE.err) {
+        KLINE.sym = sym; KLINE.rows = KLINE.cache[sym]; KLINE.loading = false; KLINE.err = ''; KLINE.view = null;
+      }
+      return true;
+    }
+    if (KLINE.loading && KLINE.sym === sym) return false;
+    if (KLINE.err && KLINE.sym === sym) return false;
+    holdKlineFetch(sym);
+    return false;
+  }
+  function holdKlineReady() {
+    if (HIST.mode !== 'hold' || !HOLD.sym) return;
+    if (HOLD.buyMode === 'price') holdRenderAll();
+    else holdDrawKline();
+  }
+  function holdKlineAgg(rows, gran) {
+    if (gran === 'day') return rows.map(function (r) { return { s: r.d, e: r.d, o: r.o, h: r.h, l: r.l, c: r.c }; });
+    var out = [], cur = null, curKey = null;
+    function keyOf(d) {
+      var y = Math.floor(d / 10000), m = Math.floor(d / 100) % 100, dd = d % 100;
+      if (gran === 'week') {
+        var dt = new Date(Date.UTC(y, m - 1, dd));
+        var wd = (dt.getUTCDay() + 6) % 7;
+        dt.setUTCDate(dt.getUTCDate() - wd);
+        return dt.getUTCFullYear() * 10000 + (dt.getUTCMonth() + 1) * 100 + dt.getUTCDate();
+      }
+      if (gran === 'quarter') return y * 10 + Math.floor((m - 1) / 3);
+      return y * 100 + m;
+    }
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], key = keyOf(r.d);
+      if (!cur || key !== curKey) {
+        if (cur) out.push(cur);
+        cur = { s: r.d, e: r.d, o: r.o, h: r.h, l: r.l, c: r.c }; curKey = key;
+      } else {
+        cur.e = r.d; cur.h = Math.max(cur.h, r.h); cur.l = Math.min(cur.l, r.l); cur.c = r.c;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  function holdSma(vals, period) {
+    var out = [], sum = 0;
+    for (var i = 0; i < vals.length; i++) {
+      sum += vals[i];
+      if (i >= period) sum -= vals[i - period];
+      out.push(i >= period - 1 ? sum / period : null);
+    }
+    return out;
+  }
+  function holdFmtPx(v) {
+    v = Number(v) || 0;
+    if (Math.abs(v) >= 100) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+  function holdFmtCost(v) {
+    v = Number(v) || 0;
+    return (Math.round(v * 1000) / 1000).toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+  }
+  function holdDrawKlineLoading() {
+    var box = $('hold-kline');
+    if (box) box.innerHTML = '<div class="kline-fail">正在拉取真实不复权日K线…（首次约 1–2 秒）</div>';
+    var note = $('hold-kline-note'); if (note) note.textContent = 'K 线数据来自腾讯行情不复权日线，按日期对齐买卖点与成本线。';
+  }
+  function holdDrawKline() {
+    var box = $('hold-kline');
+    if (!box || !HOLD.last || !HOLD.last.chosen) return;
+    var sel = HOLD.last.chosen, st = HOLD.last.st;
+    if (!holdEnsureKline(HOLD.sym)) {
+      if (KLINE.err) {
+        box.innerHTML = '<div class="kline-fail">K线拉取失败：' + esc(KLINE.err) + '。<br><button type="button" class="btn" id="hold-kline-retry" style="margin-top:8px;">重新加载K线</button></div>';
+        var ne = $('hold-kline-note'); if (ne) ne.textContent = 'K线加载失败不影响收益计算；可点“重新加载K线”重试，或切到“资产走势”查看总资产曲线。';
+      } else {
+        holdDrawKlineLoading();
+      }
+      return;
+    }
+    var krows = KLINE.rows || [];
+    if (!krows.length) return;
+    var buyD = histDateToInt(sel.buyDate), sellD = histDateToInt(sel.sellDateStr);
+    function lowerIdx(arr, d) {
+      var a = 0, b = arr.length - 1, ans = arr.length;
+      while (a <= b) { var m = (a + b) >> 1; if (arr[m].d >= d) { ans = m; b = m - 1; } else a = m + 1; }
+      return ans;
+    }
+    function upperIdx(arr, d) {
+      var a = 0, b = arr.length - 1, ans = -1;
+      while (a <= b) { var m = (a + b) >> 1; if (arr[m].d <= d) { ans = m; a = m + 1; } else b = m - 1; }
+      return ans;
+    }
+    var biRaw = lowerIdx(krows, buyD);
+    if (biRaw >= krows.length) biRaw = krows.length - 1;
+    var siRaw = upperIdx(krows, sellD);
+    if (siRaw < 0) siRaw = 0;
+    if (siRaw < biRaw) siRaw = biRaw;
+    var startIdx = 0, endIdx = krows.length - 1;
+    if (HOLD.krange === 'holding') {
+      startIdx = Math.max(0, biRaw - 8);
+      endIdx = Math.min(krows.length - 1, siRaw + 5);
+    } else if (HOLD.krange === 'y1') {
+      startIdx = lowerIdx(krows, holdDateAdd(sellD, -1));
+      endIdx = siRaw;
+    } else if (HOLD.krange === 'y3') {
+      startIdx = lowerIdx(krows, holdDateAdd(sellD, -3));
+      endIdx = siRaw;
+    } else {
+      startIdx = 0; endIdx = siRaw;
+    }
+    startIdx = Math.max(0, Math.min(startIdx, krows.length - 1));
+    endIdx = Math.max(startIdx, Math.min(endIdx, krows.length - 1));
+    var rawSlice = krows.slice(startIdx, endIdx + 1);
+    var narrow = (typeof window !== 'undefined' && (window.innerWidth || 900) <= 640);
+    var availW = box.clientWidth || (narrow ? Math.max(300, (window.innerWidth || 390) - 64) : 700);
+    availW = Math.max(300, Math.min(920, Math.round(availW)));
+    var maxBars = availW < 520 ? 90 : 160;
+    var gran = HOLD.kgran || '';
+    if (!gran) {
+      if (rawSlice.length <= 90) gran = 'day';
+      else if (rawSlice.length <= 520) gran = 'week';
+      else if (rawSlice.length <= 2600) gran = 'month';
+      else gran = 'quarter';
+    }
+    var bars = holdKlineAgg(rawSlice, gran);
+    var autoNote = '';
+    while (bars.length > maxBars && gran !== 'quarter') {
+      gran = gran === 'day' ? 'week' : (gran === 'week' ? 'month' : 'quarter');
+      bars = holdKlineAgg(rawSlice, gran);
+      autoNote = '这个区间K线太密，已自动改用' + ({ day: '日K', week: '周K', month: '月K', quarter: '季K' }[gran]) + '显示';
+    }
+    if (!bars.length) { box.innerHTML = '<div class="kline-fail">当前区间没有K线数据。</div>'; return; }
+    var buyBar = -1, sellBar = -1;
+    for (var bi = 0; bi < bars.length; bi++) if (bars[bi].s <= buyD && bars[bi].e >= buyD) { buyBar = bi; break; }
+    for (var si = 0; si < bars.length; si++) if (bars[si].s <= sellD && bars[si].e >= sellD) { sellBar = si; break; }
+    var cost = Math.max(0, sel.buyPrice - sel.divSum);
+
+    var W = availW, H = narrow ? 308 : 330;
+    var pl = narrow ? 44 : 52, pr = 12, pt = 26, pb = 30;
+    var plotW = W - pl - pr, plotH = H - pt - pb;
+    var step = plotW / Math.max(1, bars.length);
+    function X(i) { return pl + step * (i + 0.5); }
+    var lo = Infinity, hi = -Infinity;
+    bars.forEach(function (b) { if (b.l < lo) lo = b.l; if (b.h > hi) hi = b.h; });
+    if (buyBar >= 0) { lo = Math.min(lo, sel.buyPrice); hi = Math.max(hi, sel.buyPrice); }
+    if (sellBar >= 0) { lo = Math.min(lo, sel.sellPrice); hi = Math.max(hi, sel.sellPrice); }
+    lo = Math.min(lo, cost); hi = Math.max(hi, cost);
+    if (!(hi > lo)) { hi = lo * 1.05 + 0.01; lo = Math.max(0, lo * 0.95); }
+    var padY = (hi - lo) * 0.09; lo = Math.max(0, lo - padY); hi += padY;
+    function Y(v) { return pt + plotH * (1 - (v - lo) / (hi - lo)); }
+    var ma5 = holdSma(bars.map(function (b) { return b.c; }), 5);
+    var ma20 = holdSma(bars.map(function (b) { return b.c; }), 20);
+    var fs = narrow ? 10.5 : 11;
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="不复权日K线图">';
+    // 网格与价格刻度
+    for (var g = 0; g <= 4; g++) {
+      var gy = lo + (hi - lo) * g / 4;
+      var yy = Y(gy);
+      svg += '<line x1="' + pl + '" y1="' + yy.toFixed(1) + '" x2="' + (W - pr) + '" y2="' + yy.toFixed(1) + '" stroke="#e2e8f0" stroke-width="1"/>';
+      svg += '<text x="' + (pl - 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="' + fs + '" fill="#64748b">' + holdFmtPx(gy) + '</text>';
+    }
+    // 持有区间背景
+    if (buyBar >= 0 && sellBar >= 0 && sellBar >= buyBar) {
+      var x1 = Math.max(pl, X(buyBar) - step / 2), x2 = Math.min(W - pr, X(sellBar) + step / 2);
+      svg += '<rect x="' + x1.toFixed(1) + '" y="' + pt + '" width="' + Math.max(1, x2 - x1).toFixed(1) + '" height="' + plotH + '" fill="#bfdbfe" opacity="0.32"/>';
+    }
+    // K线蜡烛
+    var cw = Math.max(1.2, Math.min(narrow ? 7 : 9, step * 0.64));
+    for (var i = 0; i < bars.length; i++) {
+      var b = bars[i], up = b.c >= b.o;
+      var col = up ? '#dc2626' : '#15803d';
+      var cx = X(i);
+      var yh = Y(b.h), yl = Y(b.l), yo = Y(b.o), yc = Y(b.c);
+      var bodyTop = Math.min(yo, yc), bodyH = Math.max(1.2, Math.abs(yc - yo));
+      svg += '<line x1="' + cx.toFixed(1) + '" y1="' + yh.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + yl.toFixed(1) + '" stroke="' + col + '" stroke-width="' + Math.max(1, Math.min(2, cw * 0.22)).toFixed(2) + '"/>';
+      if (up) {
+        svg += '<rect x="' + (cx - cw / 2).toFixed(2) + '" y="' + bodyTop.toFixed(1) + '" width="' + cw.toFixed(2) + '" height="' + bodyH.toFixed(1) + '" fill="#fff" stroke="' + col + '" stroke-width="1.1"/>';
+      } else {
+        svg += '<rect x="' + (cx - cw / 2).toFixed(2) + '" y="' + bodyTop.toFixed(1) + '" width="' + cw.toFixed(2) + '" height="' + bodyH.toFixed(1) + '" fill="' + col + '" stroke="' + col + '" stroke-width="1"/>';
+      }
+    }
+    // 均线
+    function maPath(arr, color) {
+      var dstr = '', started = false;
+      for (var j = 0; j < arr.length; j++) {
+        if (arr[j] == null) continue;
+        dstr += (started ? ' L' : 'M') + X(j).toFixed(1) + ',' + Y(arr[j]).toFixed(1);
+        started = true;
+      }
+      return dstr ? '<path d="' + dstr + '" fill="none" stroke="' + color + '" stroke-width="1.35" stroke-linejoin="round"/>' : '';
+    }
+    svg += maPath(ma5, '#f59e0b');
+    svg += maPath(ma20, '#2563eb');
+    // 成本线
+    var cy = Y(cost).toFixed(1);
+    svg += '<line x1="' + pl + '" y1="' + cy + '" x2="' + (W - pr) + '" y2="' + cy + '" stroke="#b45309" stroke-width="1.4" stroke-dasharray="5 4"/>';
+    var cLab = '成本 ' + holdFmtCost(cost);
+    svg += '<rect x="' + (W - pr - (narrow ? 75 : 88)) + '" y="' + (Math.max(pt + 1, Y(cost) - 16)).toFixed(1) + '" width="' + (narrow ? 73 : 86) + '" height="16" rx="4" fill="#fffbeb" opacity="0.94"/>';
+    svg += '<text x="' + (W - pr - 4) + '" y="' + (Math.max(pt + 1, Y(cost) - 16) + 12).toFixed(1) + '" text-anchor="end" font-size="' + fs + '" font-weight="800" fill="#92400e">' + esc(cLab) + '</text>';
+    // 买卖点标记
+    function marker(idx, price, isBuy) {
+      if (idx < 0) return '';
+      var bb = bars[idx], cx = X(idx), out = '';
+      var lab = (isBuy ? '买 ' : '卖 ') + holdFmtPx(price);
+      var bw = lab.length * (narrow ? 7.1 : 7.6) + 12, bh = 18;
+      var bx = Math.max(pl + 2, Math.min(W - pr - bw - 2, cx - bw / 2));
+      var by;
+      if (isBuy) {
+        by = Math.max(pt + 2, Math.min(H - pb - bh - 2, Y(bb.l) + 13));
+        out += '<line x1="' + cx.toFixed(1) + '" y1="' + Y(bb.l).toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + by.toFixed(1) + '" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="2 2"/>';
+      } else {
+        by = Math.max(pt + 2, Math.min(H - pb - bh - 2, Y(bb.h) - bh - 13));
+        out += '<line x1="' + cx.toFixed(1) + '" y1="' + Y(bb.h).toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + (by + bh).toFixed(1) + '" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="2 2"/>';
+      }
+      out += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh + '" rx="5" fill="' + (isBuy ? '#2563eb' : '#dc2626') + '"/>';
+      out += '<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (by + 12.6).toFixed(1) + '" text-anchor="middle" font-size="' + (narrow ? 10 : 10.5) + '" font-weight="800" fill="#fff">' + esc(lab) + '</text>';
+      return out;
+    }
+    svg += marker(buyBar, sel.buyPrice, true) + marker(sellBar, sel.sellPrice, false);
+    // 十字线
+    svg += '<line id="hold-kline-cross" x1="0" y1="' + pt + '" x2="0" y2="' + (H - pb) + '" stroke="#334155" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>';
+    // X轴日期
+    var tickCount = Math.min(narrow ? 4 : 5, bars.length);
+    var spanDays = histDays(bars[0].s, bars[bars.length - 1].e);
+    for (var t = 0; t < tickCount; t++) {
+      var ti = tickCount === 1 ? 0 : Math.round(t * (bars.length - 1) / (tickCount - 1));
+      var td = histIntToDate(bars[ti].e);
+      var tlab = (gran === 'month' || gran === 'quarter' || spanDays > 500) ? td.slice(0, 7) : td.slice(2);
+      var anchor = t === 0 ? 'start' : (t === tickCount - 1 ? 'end' : 'middle');
+      var tx = Math.max(pl, Math.min(W - pr, X(ti)));
+      svg += '<text x="' + tx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="' + anchor + '" font-size="' + fs + '" fill="#64748b">' + esc(tlab) + '</text>';
+    }
+    svg += '</svg>';
+    KLINE.view = { W: W, H: H, pl: pl, pr: pr, pt: pt, pb: pb, step: step, bars: bars, gran: gran, cost: cost };
+    box.innerHTML = svg;
+
+    var granName = { day: '日K', week: '周K', month: '月K', quarter: '季K' }[gran];
+    var rangeName = { holding: '持有区间（含前后少量K线）', y1: '近1年', y3: '近3年', all: '全部历史' }[HOLD.krange] || HOLD.krange;
+    var note = $('hold-kline-note');
+    if (note) note.textContent = '数据：腾讯行情不复权日K（' + histIntToDate(krows[0].d) + ' 至 ' + histIntToDate(krows[krows.length - 1].d) + '）；当前显示 ' + rangeName + ' · ' + granName + '，共 ' + bars.length + ' 根K线。'
+      + (autoNote ? ' ' + autoNote + '。' : '')
+      + ' 成本线 = 买入价 ' + f2(sel.buyPrice) + ' − 期间每股分红 ' + sel.divSum.toFixed(3) + ' = ' + holdFmtCost(cost) + ' 元；持有区间内收盘价/最低价触及成本线即视为回本参考，未计佣金和税费。';
+    // 控制按钮高亮
+    Array.prototype.forEach.call(document.querySelectorAll('#hold-kline-range [data-krange]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-krange') === HOLD.krange);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#hold-kline-gran [data-kgran]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-kgran') === gran);
+    });
+    var tip = $('hold-kline-tip');
+    if (tip) tip.innerHTML = '<b>' + esc(sel.buyDate) + '</b> 买入 <b>' + f2(sel.buyPrice) + ' 元</b> · <b>' + esc(sel.sellDateStr) + '</b> 卖出 <b>' + f2(sel.sellPrice) + ' 元</b> · 分红后成本 <b>' + holdFmtCost(cost) + ' 元</b>。点或滑动K线看当天几月几号、开高低收。';
+  }
+  function holdKlineTipAt(clientX) {
+    var v = KLINE.view;
+    if (!v || !v.bars || !v.bars.length) return;
+    var svg = document.querySelector('#hold-kline svg');
+    if (!svg) return;
+    var rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    var vx = (clientX - rect.left) / rect.width * v.W;
+    var idx = Math.round((vx - v.pl) / v.step - 0.5);
+    idx = Math.max(0, Math.min(v.bars.length - 1, idx));
+    var bar = v.bars[idx];
+    var prev = idx > 0 ? v.bars[idx - 1].c : bar.o;
+    var chg = prev > 0 ? (bar.c / prev - 1) * 100 : 0;
+    var granName = { day: '日K', week: '周K', month: '月K', quarter: '季K' }[v.gran];
+    var dateTxt = bar.s === bar.e ? histIntToDate(bar.e) : (histIntToDate(bar.s) + ' ~ ' + histIntToDate(bar.e) + '（' + granName + '）');
+    var tip = $('hold-kline-tip');
+    if (tip) {
+      tip.innerHTML = '<b>' + esc(dateTxt) + '</b> · 开 ' + holdFmtPx(bar.o) + ' · 高 ' + holdFmtPx(bar.h) + ' · 低 ' + holdFmtPx(bar.l) + ' · 收 <b>' + holdFmtPx(bar.c) + '</b>'
+        + ' · 涨跌 <b style="color:' + (chg >= 0 ? '#dc2626' : '#15803d') + '">' + pct(chg, 2, true) + '</b>'
+        + (bar.l <= v.cost + 1e-9 ? ' · 盘中最低曾到分红后成本线，回本参考' : '');
+    }
+    var cross = $('hold-kline-cross');
+    if (cross) {
+      var x = (v.pl + v.step * (idx + 0.5)).toFixed(1);
+      cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('opacity', '1');
+    }
+  }
+  function holdSyncChartTab() {
+    Array.prototype.forEach.call(document.querySelectorAll('#hold-chart-tabs [data-ktab]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-ktab') === HOLD.ktab);
+    });
+    var kp = $('hold-kline-panel'), ap = $('hold-asset-panel');
+    if (kp) kp.classList.toggle('hidden', HOLD.ktab !== 'kline');
+    if (ap) ap.classList.toggle('hidden', HOLD.ktab !== 'asset');
+    if (HOLD.ktab === 'kline' && HOLD.last) holdDrawKline();
+  }
+  function holdApplyModeUI() {
+    var priceMode = HOLD.buyMode === 'price';
+    var fm = $('hold-buy-mode');
+    if (fm && fm.value !== HOLD.buyMode) fm.value = HOLD.buyMode;
+    var fex = $('hold-f-ex'), fbp = $('hold-f-buyprice'), fbs = $('hold-f-buystart'), hint = $('hold-price-hint');
+    if (fex) fex.classList.toggle('hidden', priceMode);
+    if (fbp) fbp.classList.toggle('hidden', !priceMode);
+    if (fbs) fbs.classList.toggle('hidden', !priceMode);
+    if (hint) hint.classList.toggle('hidden', !priceMode);
+    var sub = $('hold-cond-sub');
+    if (sub) sub.textContent = priceMode ? '按你填的价格从历史日K里找首次触价买入，中间不交易；现金分红不再投' : '按除权日收盘价买入（不复权真实价），中间不交易；现金分红不再投';
+  }
   function holdReadInputs() {
     var exEl = $('hold-ex'), sEl = $('hold-sell'), tEl = $('hold-target'), cEl = $('hold-capital');
+    var bmEl = $('hold-buy-mode'), bpEl = $('hold-buy-price'), bsEl = $('hold-buy-start');
+    if (bmEl) HOLD.buyMode = bmEl.value === 'price' ? 'price' : 'ex';
+    if (bpEl) HOLD.buyPrice = String(bpEl.value == null ? '' : bpEl.value).trim();
+    if (bsEl) HOLD.buyStart = bsEl.value || '';
     if (exEl && exEl.options && exEl.options.length) HOLD.ex = exEl.value || '';
     if (sEl) HOLD.sell = sEl.value || '';
     if (tEl) HOLD.target = String(tEl.value == null ? '' : tEl.value).trim();
@@ -2774,34 +3251,86 @@ table.tbl tr.hit td{background:#f0fdf4;}
       if (points[points.length - 1].d !== sellDate) points.push({ d: sellDate, vWan: endValue / 10000 });
     }
     return {
-      ex: buyEx, buyDate: histIntToDate(buyEx), buyIdx: buyIdx, buyPrice: buyPrice, dpsAtEx: exItem.dps,
+      ex: buyEx, buyDate: histIntToDate(buyEx), buyIdx: buyIdx, buyPrice: buyPrice, dpsAtEx: exItem.dps || 0,
+      buyMode: exItem.priceMode ? 'price' : 'ex', buyTarget: exItem.targetBuy || 0, buyHow: exItem.how || '除权日尾盘按收盘价买入',
       sellDate: sellDate, sellDateStr: histIntToDate(sellDate), sellIdx: sellIdx, sellPrice: sellPrice,
       targetHit: targetHit, target: target, days: days, years: days / 365.25,
-      divs: dv.items, divSum: divSum, taxRate: taxRate, taxPerShare: taxPerShare,
+      divs: dv.items, divSum: divSum, costAfterDiv: Math.max(0, buyPrice - divSum), taxRate: taxRate, taxPerShare: taxPerShare,
       totalPct: totalPct, afterTaxPct: afterTaxPct, cagr: cagr,
       capitalWan: capitalWan, shares: shares, wholeLots: wholeLots, cashLeft: cashLeft,
       divCash: divCash, endValue: endValue, profit: profit, points: points
     };
   }
-  function holdCompute(sym, exStr, sellStr, targetStr, capitalWan) {
+  function holdCompute(sym, exStr, sellStr, targetStr, capitalWan, opts) {
     if (!HIST.loaded) return { error: '历史行情尚未加载' };
     var st = histStock(sym);
     if (!st) return { error: '这只股票暂无历史行情数据' };
     if (!st.raw || !HIST.rawDv) return { error: '这只股票暂无不复权行情，无法做除权日买入回测。' };
-    var exAll = holdExList(st);
-    if (!exAll.length) return { error: '这只股票在可用数据区间内没有可用的除权日记录。' };
     var rlast = Number(st.rlast || st.l);
     var rlastDate = histIntToDate(rlast);
     var sellReq = histDateToInt(sellStr) || rlast;
     var actualSellReq = sellReq;
     var notes = [];
     if (sellReq > rlast) { sellReq = rlast; notes.push('最晚卖出日超过可用行情，已截到 ' + rlastDate); }
-    if (sellReq < exAll[0].ex) return { error: '最晚卖出日期早于最早可用除权日（' + histIntToDate(exAll[0].ex) + '），请调晚卖出日期。' };
     var sellMaxIdx = holdFindBackRaw(st, Math.min(histUpperIdx(sellReq), rlast));
     if (sellMaxIdx < 0) return { error: '所选卖出日期内没有可用的不复权收盘价。' };
     var sellMaxDate = HIST.data.dates[sellMaxIdx];
+    var target = Number(targetStr);
+    if (!isFinite(target) || target <= 0) target = 0;
+    var latestPrice = histRawPrice(st, Number(st.rl != null ? st.rl : histLastIdxSt(st)));
+    var buyMode = opts && opts.mode === 'price' ? 'price' : 'ex';
+
+    if (buyMode === 'price') {
+      var krows = (opts && opts.rows) ? opts.rows : (KLINE.cache[sym] || (KLINE.sym === sym ? KLINE.rows : []));
+      if (!krows || !krows.length) return { loading: true, error: '正在加载不复权日K线，马上自动计算…' };
+      var bp = Number(opts && opts.buyPrice);
+      if (!isFinite(bp) || !(bp > 0)) return { error: '请输入你想买入的价格（元），例如 3.05' };
+      var kfirst = krows[0].d, klast = krows[krows.length - 1].d;
+      var startInt = histDateToInt(opts && opts.buyStart);
+      if (!startInt) startInt = holdDefaultBuyStart(sellMaxDate);
+      if (startInt < kfirst) startInt = kfirst;
+      if (startInt > sellMaxDate) return { error: '「从哪天开始等这个价」晚于最晚卖出日期，请把开始日期调早或卖出日期调晚。' };
+      var hit = null;
+      for (var ki = 0; ki < krows.length; ki++) {
+        var kr = krows[ki];
+        if (kr.d < startInt) continue;
+        if (kr.d > sellMaxDate) break;
+        if (kr.o <= bp + 1e-9) {
+          hit = { d: kr.d, price: kr.o, how: '当天开盘价 ' + f2(kr.o) + ' 元 ≤ 想买价，按更便宜的开盘价成交' };
+          break;
+        }
+        if (kr.l <= bp + 1e-9) {
+          hit = { d: kr.d, price: bp, how: '当天最低 ' + f2(kr.l) + ' 元触及想买价，按 ' + f2(bp) + ' 元成交' };
+          break;
+        }
+      }
+      if (!hit) {
+        return { error: '在 ' + histIntToDate(startInt) + ' 至 ' + histIntToDate(sellMaxDate) + ' 之间没有触及 ' + f2(bp) + ' 元；可以把买入价调高、开始日期调早，或把卖出日期调晚。' };
+      }
+      var bidx = HIST.dateIdx[hit.d];
+      if (bidx == null) {
+        for (var dj = 0; dj < HIST.data.dates.length; dj++) if (HIST.data.dates[dj] === hit.d) { bidx = dj; break; }
+      }
+      if (bidx == null) return { error: '买点日期 ' + histIntToDate(hit.d) + ' 没有对齐到日线日期，请换一个开始日期或重试。' };
+      var chosenP = { ex: hit.d, idx: bidx, price: hit.price, dps: 0, priceMode: true, targetBuy: bp, how: hit.how };
+      var selP = holdComputeOne(st, chosenP, sellMaxIdx, target, capitalWan);
+      if (!selP) return { error: '按这个价格买入后，在所选卖出日期内没有可用的交易数据。' };
+      if (target > 0 && !selP.targetHit) {
+        notes.push('目标价 ' + target.toFixed(2) + ' 元在 ' + histIntToDate(sellMaxDate) + ' 前没有收盘达到，已按最晚卖出日收盘价计算。');
+      }
+      return {
+        st: st, sym: sym, name: st.n || sym, rows: [selP], bestTotal: null, bestCagr: null,
+        availExDates: [hit.d], chosen: selP, sellMaxDate: sellMaxDate, target: target,
+        sellReq: actualSellReq, notes: notes, latestPrice: latestPrice, buyMode: 'price',
+        buyTarget: bp, buyStart: histIntToDate(startInt)
+      };
+    }
+
+    var exAll = holdExList(st);
+    if (!exAll.length) return { error: '这只股票在可用数据区间内没有可用的除权日记录；可以切到“按我指定的价格买入”来测算任意买点。' };
+    if (sellReq < exAll[0].ex) return { error: '最晚卖出日期早于最早可用除权日（' + histIntToDate(exAll[0].ex) + '），请调晚卖出日期，或改用“按指定价格买入”。' };
     var availEx = exAll.filter(function (x) { return x.ex <= Number(sellMaxDate); });
-    if (!availEx.length) return { error: '最晚卖出日期之前没有可用的除权日买点。' };
+    if (!availEx.length) return { error: '最晚卖出日期之前没有可用的除权日买点，请把卖出日期调晚，或改用“按指定价格买入”。' };
     var exIntReq = histDateToInt(exStr);
     var chosen = null;
     for (var i = availEx.length - 1; i >= 0; i--) if (availEx[i].ex === exIntReq) { chosen = availEx[i]; break; }
@@ -2809,8 +3338,6 @@ table.tbl tr.hit td{background:#f0fdf4;}
       chosen = availEx[availEx.length - 1];
       if (exIntReq) notes.push('所选除权日不在可买列表，已改用最近可用除权日 ' + histIntToDate(chosen.ex));
     }
-    var target = Number(targetStr);
-    if (!isFinite(target) || target <= 0) target = 0;
     var sel = holdComputeOne(st, chosen, sellMaxIdx, target, capitalWan);
     if (!sel) return { error: '选定区间内没有可用的交易数据。' };
     if (target > 0 && !sel.targetHit) notes.push('目标价 ' + target.toFixed(2) + ' 元在 ' + histIntToDate(sellMaxDate) + ' 前没有收盘达到，已按最晚卖出日收盘价计算。');
@@ -2830,8 +3357,43 @@ table.tbl tr.hit td{background:#f0fdf4;}
     return {
       st: st, sym: sym, name: st.n || sym, rows: rows, bestTotal: bestTotal, bestCagr: bestCagr,
       availExDates: availDates, chosen: sel, sellMaxDate: sellMaxDate, target: target,
-      sellReq: actualSellReq, notes: notes, latestPrice: histRawPrice(st, Number(st.rl != null ? st.rl : histLastIdxSt(st)))
+      sellReq: actualSellReq, notes: notes, latestPrice: latestPrice, buyMode: 'ex'
     };
+  }
+  function holdDefaultBuyStart(sellD) {
+    var y = Math.floor(Number(sellD) / 10000) - 1;
+    if (!(y > 1900)) return 0;
+    return y * 10000 + 101;
+  }
+  function holdShowFormError(st, rfirst, rlast, msg) {
+    var sym = HOLD.sym;
+    HOLD.last = null;
+    HOLD.ktab = 'kline';
+    $('hold-empty').classList.add('hidden');
+    $('hold-result').classList.remove('hidden');
+    $('hold-name').innerHTML = esc(st.n || sym) + '<span class="code">' + esc(sym) + '</span>';
+    $('hold-tags').innerHTML = '<span class="tag blue">A 股</span><span class="tag">不复权真实价</span>' + (HOLD.buyMode === 'price' ? '<span class="tag blue">按价格买入</span>' : '<span class="tag">除权日尾盘买</span>');
+    $('hold-range-note').innerHTML = '可用不复权行情：' + esc(histIntToDate(rfirst)) + ' 至 ' + esc(histIntToDate(rlast)) + ' · 可在上面修改买入方式、价格或日期';
+    $('hold-last-price').innerHTML = f2(histRawPrice(st, Number(st.rl != null ? st.rl : histLastIdxSt(st)))) + '<small>元</small>';
+    $('hold-last-date').textContent = '最新收盘 · ' + histIntToDate(rlast) + '（数据截止）';
+    $('hold-band').className = 'action-band wait';
+    $('hold-band').innerHTML = esc(msg);
+    $('hold-cost-strip').innerHTML = '';
+    $('hold-kpis').innerHTML = '';
+    $('hold-summary').innerHTML = '';
+    $('hold-warn').classList.add('hidden'); $('hold-warn').innerHTML = '';
+    $('hold-ex-card').classList.add('hidden');
+    $('hold-chart-card').classList.remove('hidden');
+    $('hold-kline-panel').classList.remove('hidden');
+    $('hold-asset-panel').classList.add('hidden');
+    $('hold-kline').innerHTML = '<div class="kline-fail">' + esc(msg) + '</div>';
+    var kn = $('hold-kline-note'); if (kn) kn.textContent = '';
+    var kt = $('hold-kline-tip'); if (kt) kt.textContent = '调整条件后会自动重新计算并画K线。';
+    $('hold-chart').innerHTML = '';
+    $('hold-chart-tip').textContent = '';
+    $('hold-div-summary').textContent = '查看期间现金分红明细';
+    $('hold-div-table').innerHTML = '';
+    holdSyncChartTab();
   }
   function holdRenderAll() {
     if (!HIST.loaded || !HOLD.sym) return;
@@ -2839,6 +3401,7 @@ table.tbl tr.hit td{background:#f0fdf4;}
     if (!st) { histShowEmpty('这只股票暂无历史行情数据，请换一只股票。'); return; }
     if (!st.raw || !HIST.rawDv) { histShowEmpty('这只股票暂无不复权行情，无法做除权日买入回测。'); return; }
     holdReadInputs();
+    holdApplyModeUI();
     if (HOLD.forceEx) {
       HOLD.ex = HOLD.forceEx === '__auto__' ? '' : HOLD.forceEx;
       HOLD.forceEx = '';
@@ -2852,43 +3415,93 @@ table.tbl tr.hit td{background:#f0fdf4;}
     if (sellReq > rlast) sellReq = rlast;
     HOLD.sell = histIntToDate(sellReq);
     if (sEl) sEl.value = HOLD.sell;
-    var exAll = holdExList(st);
-    var avail = exAll.filter(function (x) { return x.ex <= sellReq; });
-    if (!avail.length) { histShowEmpty('最晚卖出日期之前没有可用的除权日买点，请把卖出日期调晚。'); return; }
-    var exReq = histDateToInt(HOLD.ex);
-    var hasReq = avail.some(function (x) { return x.ex === exReq; });
-    if (!hasReq) HOLD.ex = histIntToDate(avail[avail.length - 1].ex);
-    var selEl = $('hold-ex');
-    if (selEl) {
-      var ohtml = '';
-      for (var oi = avail.length - 1; oi >= 0; oi--) {
-        var oa = avail[oi];
-        ohtml += '<option value="' + histIntToDate(oa.ex) + '">' + histIntToDate(oa.ex) + '（每股分红 ' + oa.dps.toFixed(3) + ' 元）</option>';
+
+    var res, sel;
+    if (HOLD.buyMode === 'price') {
+      var bsEl = $('hold-buy-start');
+      if (bsEl) { bsEl.min = histIntToDate(rfirst); bsEl.max = histIntToDate(rlast); }
+      var bsVal = bsEl ? histDateToInt(bsEl.value) : histDateToInt(HOLD.buyStart);
+      if (!bsVal) bsVal = holdDefaultBuyStart(sellReq);
+      if (bsVal < rfirst) bsVal = rfirst;
+      if (bsVal > rlast) bsVal = rlast;
+      HOLD.buyStart = histIntToDate(bsVal);
+      if (bsEl && bsEl.value !== HOLD.buyStart) bsEl.value = HOLD.buyStart;
+      if (!holdEnsureKline(HOLD.sym)) {
+        if (KLINE.err) holdShowFormError(st, rfirst, rlast, '不复权日K线拉取失败：' + KLINE.err + '。请检查网络；也可以先切回“按除权日收盘价买入”。');
+        else holdShowFormError(st, rfirst, rlast, '正在拉取 ' + (st.n || HOLD.sym) + ' 的不复权日K线（首次约 1–2 秒），马上自动计算…');
+        return;
       }
-      selEl.innerHTML = ohtml;
-      selEl.value = HOLD.ex;
+      res = holdCompute(HOLD.sym, HOLD.ex, HOLD.sell, HOLD.target, HOLD.capital, {
+        mode: 'price', buyPrice: HOLD.buyPrice, buyStart: HOLD.buyStart, rows: KLINE.cache[HOLD.sym] || KLINE.rows
+      });
+      if (res.loading) { holdShowFormError(st, rfirst, rlast, res.error); return; }
+      if (res.error) { holdShowFormError(st, rfirst, rlast, res.error); return; }
+    } else {
+      var exAll = holdExList(st);
+      var avail = exAll.filter(function (x) { return x.ex <= sellReq; });
+      if (!avail.length) {
+        holdShowFormError(st, rfirst, rlast, '最晚卖出日期之前没有可用的除权日买点，请把卖出日期调晚，或改用“按我指定的价格买入”。');
+        return;
+      }
+      var exReq = histDateToInt(HOLD.ex);
+      var hasReq = avail.some(function (x) { return x.ex === exReq; });
+      if (!hasReq) HOLD.ex = histIntToDate(avail[avail.length - 1].ex);
+      var selEl = $('hold-ex');
+      if (selEl) {
+        var ohtml = '';
+        for (var oi = avail.length - 1; oi >= 0; oi--) {
+          var oa = avail[oi];
+          ohtml += '<option value="' + histIntToDate(oa.ex) + '">' + histIntToDate(oa.ex) + '（每股分红 ' + oa.dps.toFixed(3) + ' 元）</option>';
+        }
+        selEl.innerHTML = ohtml;
+        selEl.value = HOLD.ex;
+      }
+      res = holdCompute(HOLD.sym, HOLD.ex, HOLD.sell, HOLD.target, HOLD.capital, { mode: 'ex' });
+      if (res.error) { holdShowFormError(st, rfirst, rlast, res.error); return; }
+      holdEnsureKline(HOLD.sym);
     }
-    var res = holdCompute(HOLD.sym, HOLD.ex, HOLD.sell, HOLD.target, HOLD.capital);
-    if (res.error) { histShowEmpty(res.error); return; }
     HOLD.last = res;
-    var sel = res.chosen;
+    sel = res.chosen;
+    var priceMode = res.buyMode === 'price';
     $('hold-empty').classList.add('hidden');
     $('hold-result').classList.remove('hidden');
     $('hold-name').innerHTML = esc(res.name) + '<span class="code">' + esc(res.sym) + '</span>';
-    $('hold-tags').innerHTML = '<span class="tag blue">A 股</span><span class="tag">不复权真实价</span><span class="tag">除权日尾盘买</span><span class="tag">分红收现金不再投</span>';
-    $('hold-range-note').innerHTML = '可用不复权行情：' + esc(histIntToDate(rfirst)) + ' 至 ' + esc(histIntToDate(rlast)) + ' · 共 ' + exAll.length + ' 个除权日 · 当前显示 ' + esc(sel.buyDate) + ' 买入';
+    $('hold-tags').innerHTML = '<span class="tag blue">A 股</span><span class="tag">不复权真实价</span>'
+      + (priceMode ? '<span class="tag blue">按指定价买入</span>' : '<span class="tag">除权日尾盘买</span>')
+      + '<span class="tag">分红收现金不再投</span>';
+    $('hold-range-note').innerHTML = '可用不复权行情：' + esc(histIntToDate(rfirst)) + ' 至 ' + esc(histIntToDate(rlast))
+      + (priceMode ? ' · 想买价 ' + f2(res.buyTarget) + ' 元 · 买点从 ' + esc(res.buyStart) + ' 起找' : ' · 共 ' + holdExList(st).length + ' 个除权日')
+      + ' · 当前显示 ' + esc(sel.buyDate) + ' 买入';
     $('hold-last-price').innerHTML = f2(res.latestPrice) + '<small>元</small>';
     $('hold-last-date').textContent = '最新收盘 · ' + histIntToDate(rlast) + '（数据截止）';
 
-    var dayWord = sel.days > 0 ? (sel.days + ' 天（约 ' + sel.years.toFixed(1) + ' 年）') : '当天';
-    $('hold-band').className = 'action-band ' + (sel.totalPct >= 0 ? 'go' : 'wait');
-    $('hold-band').innerHTML = '<b>' + esc(sel.buyDate) + '</b> 除权日收盘 <b>' + f2(sel.buyPrice) + ' 元</b>买入，'
-      + (sel.target > 0 && sel.targetHit ? '目标价 <b>' + f2(sel.target) + ' 元</b>在 <b>' + esc(sel.sellDateStr) + '</b> 收盘达到，按 <b>' + f2(sel.sellPrice) + ' 元</b>卖出' : '持有到 <b>' + esc(sel.sellDateStr) + '</b> 收盘 <b>' + f2(sel.sellPrice) + ' 元</b>卖出')
-      + '，中间不操作；期间每股收现金分红 <b>' + sel.divSum.toFixed(3) + ' 元</b>（不再投）；总收益 <b>' + pct(sel.totalPct, 2, true) + '</b>，复利年化 <b>' + (sel.days >= 30 ? pct(sel.cagr, 2, true) : '—') + '</b>。';
+    if (priceMode) {
+      $('hold-band').className = 'action-band ' + (sel.totalPct >= 0 ? 'go' : 'wait');
+      $('hold-band').innerHTML = '按你想买的 <b>' + f2(sel.buyTarget) + ' 元</b>找买点：<b>' + esc(sel.buyDate) + '</b> ' + esc(sel.buyHow)
+        + '，实际买入价 <b>' + f2(sel.buyPrice) + ' 元</b>；'
+        + (sel.target > 0 && sel.targetHit ? '目标价 <b>' + f2(sel.target) + ' 元</b>在 <b>' + esc(sel.sellDateStr) + '</b> 收盘达到，按 <b>' + f2(sel.sellPrice) + ' 元</b>卖出' : '持有到 <b>' + esc(sel.sellDateStr) + '</b> 收盘 <b>' + f2(sel.sellPrice) + ' 元</b>卖出')
+        + '，中间不操作；期间每股现金分红 <b>' + sel.divSum.toFixed(3) + ' 元</b>（不再投）；总收益 <b>' + pct(sel.totalPct, 2, true) + '</b>，复利年化 <b>' + (sel.days >= 30 ? pct(sel.cagr, 2, true) : '—') + '</b>。';
+    } else {
+      $('hold-band').className = 'action-band ' + (sel.totalPct >= 0 ? 'go' : 'wait');
+      $('hold-band').innerHTML = '<b>' + esc(sel.buyDate) + '</b> 除权日收盘 <b>' + f2(sel.buyPrice) + ' 元</b>买入，'
+        + (sel.target > 0 && sel.targetHit ? '目标价 <b>' + f2(sel.target) + ' 元</b>在 <b>' + esc(sel.sellDateStr) + '</b> 收盘达到，按 <b>' + f2(sel.sellPrice) + ' 元</b>卖出' : '持有到 <b>' + esc(sel.sellDateStr) + '</b> 收盘 <b>' + f2(sel.sellPrice) + ' 元</b>卖出')
+        + '，中间不操作；期间每股收现金分红 <b>' + sel.divSum.toFixed(3) + ' 元</b>（不再投）；总收益 <b>' + pct(sel.totalPct, 2, true) + '</b>，复利年化 <b>' + (sel.days >= 30 ? pct(sel.cagr, 2, true) : '—') + '</b>。';
+    }
+
+    // 显眼展示：几月几号买、买了多少股、总成本、分红后每股成本
+    function costCell(k, v, n, hl) {
+      return '<div class="hold-cost-cell' + (hl ? ' hl' : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + v + '</div><div class="n">' + esc(n) + '</div></div>';
+    }
+    var shareN = sel.wholeLots ? f0(sel.shares) + ' 股' : f0(sel.shares) + ' 股（折算）';
+    $('hold-cost-strip').innerHTML =
+      costCell('买入日期', esc(sel.buyDate), priceMode ? '按指定价 ' + f2(sel.buyTarget) + ' 元找到的买点' : '除权日尾盘（收盘价）买入', false)
+      + costCell('买入价 / 总成本', f2(sel.buyPrice) + '<small>元</small>', shareN + ' · 总成本 ' + f1(sel.capitalWan) + ' 万元', true)
+      + costCell('分红后每股成本', holdFmtCost(sel.costAfterDiv) + '<small>元</small>', '买入价 ' + f2(sel.buyPrice) + ' − 每股分红 ' + sel.divSum.toFixed(3), true)
+      + costCell('卖出日期 / 卖出价', esc(sel.sellDateStr), '收盘 ' + f2(sel.sellPrice) + ' 元 · 持有 ' + sel.days + ' 天', false);
 
     var taxNote = sel.taxRate > 0 ? '按持有 ' + sel.days + ' 天估算红利税 ' + Math.round(sel.taxRate * 100) + '%' : '持有满 1 年免红利税';
     var kpiItems = [
-      { k: '买入价', v: f2(sel.buyPrice) + '<small>元</small>', n: sel.buyDate + ' 除权日收盘', c: '#2563eb' },
+      { k: '买入价', v: f2(sel.buyPrice) + '<small>元</small>', n: sel.buyDate + (priceMode ? ' · 按指定价买入' : ' · 除权日收盘'), c: '#2563eb' },
       { k: '卖出价', v: f2(sel.sellPrice) + '<small>元</small>', n: sel.sellDateStr + (sel.target > 0 && sel.targetHit ? ' · 达到目标价' : ' 收盘'), c: '#0f766e' },
       { k: '现金分红（每股）', v: sel.divSum.toFixed(3) + '<small>元</small>', n: '税前 · ' + taxNote, c: '#b45309' },
       { k: '总收益 / 复利年化', v: pct(sel.totalPct, 2, true) + '<small>' + (sel.days >= 30 ? '年化 ' + pct(sel.cagr, 2, true) : '持有 ' + sel.days + ' 天') + '</small>', n: '税前；税后约 ' + pct(sel.afterTaxPct, 2, true), c: sel.totalPct >= 0 ? '#dc2626' : '#15803d' }
@@ -2898,8 +3511,8 @@ table.tbl tr.hit td{background:#f0fdf4;}
     }).join('');
 
     var shareTxt = sel.wholeLots ? (f0(sel.shares) + ' 股（按 100 股整数倍）') : ('按比例折算 ' + f0(sel.shares) + ' 股（本金不足 1 手）');
-    $('hold-summary').innerHTML = '<b>照着执行：</b>' + esc(sel.buyDate) + ' 除权日尾盘按收盘价 <b>' + f2(sel.buyPrice) + ' 元</b>买入 ' + esc(shareTxt)
-      + '，花 <b>' + f1(sel.capitalWan) + ' 万元</b>；中间不做任何买卖；' + esc(sel.sellDateStr) + ' 按收盘价 <b>' + f2(sel.sellPrice) + ' 元</b>卖出。'
+    $('hold-summary').innerHTML = '<b>照着执行：</b>' + esc(sel.buyDate) + (priceMode ? ' 按 <b>' + f2(sel.buyPrice) + ' 元/股</b>买入 ' : ' 除权日尾盘按收盘价 <b>' + f2(sel.buyPrice) + ' 元</b>买入 ') + esc(shareTxt)
+      + '，总成本 <b>' + f1(sel.capitalWan) + ' 万元</b>；分红后每股成本 <b>' + holdFmtCost(sel.costAfterDiv) + ' 元</b>。中间不做任何买卖；' + esc(sel.sellDateStr) + ' 按收盘价 <b>' + f2(sel.sellPrice) + ' 元</b>卖出。'
       + ' 卖出所得 <b>' + f1(sel.endValue / 10000) + ' 万元</b>（含期间现金分红 ' + f1(sel.divCash / 10000) + ' 万元，税前），净赚 <b>' + f1(sel.profit / 10000) + ' 万元</b>；税前总收益 <b>' + pct(sel.totalPct, 2, true) + '</b>'
       + (sel.taxRate > 0 ? '，按 ' + Math.round(sel.taxRate * 100) + '% 红利税估算税后约 <b>' + pct(sel.afterTaxPct, 2, true) + '</b>' : '（持有满 1 年免红利税）') + '。';
 
@@ -2909,28 +3522,34 @@ table.tbl tr.hit td{background:#f0fdf4;}
     if (warns.length) { $('hold-warn').innerHTML = warns.map(function (w) { return '⚠ ' + esc(w); }).join('<br>'); $('hold-warn').classList.remove('hidden'); }
     else { $('hold-warn').classList.add('hidden'); $('hold-warn').innerHTML = ''; }
 
-    // 全部除权买点对比表
-    var bestEx = res.bestTotal ? res.bestTotal.ex : 0;
-    var th = '<table class="tbl"><thead><tr><th>除权买入日</th><th class="r">买入价</th><th class="r">期间每股分红</th><th>卖出日</th><th class="r">卖出价</th><th class="r">持有</th><th class="r">总收益率</th><th class="r">复利年化</th><th class="r">期末资产(万)</th></tr></thead><tbody>';
-    res.rows.forEach(function (rw) {
-      var isSel = rw.ex === sel.ex;
-      var isBest = rw.ex === bestEx;
-      th += '<tr class="clickable' + (isSel ? ' sel' : '') + '" data-holdrow="' + histIntToDate(rw.ex) + '">'
-        + '<td>' + esc(histIntToDate(rw.ex)) + (isBest ? '<span class="hold-target-tag">最高</span>' : '') + '</td>'
-        + '<td class="r">' + f2(rw.buyPrice) + '</td>'
-        + '<td class="r">' + rw.divSum.toFixed(3) + '</td>'
-        + '<td>' + esc(rw.sellDateStr) + (rw.targetHit ? '<span class="hold-target-tag">达标</span>' : '') + '</td>'
-        + '<td class="r">' + f2(rw.sellPrice) + '</td>'
-        + '<td class="r">' + (rw.days >= 365 ? (rw.years).toFixed(1) + ' 年' : rw.days + ' 天') + '</td>'
-        + '<td class="r" style="color:' + (rw.totalPct >= 0 ? '#dc2626' : '#15803d') + ';font-weight:800;">' + pct(rw.totalPct, 2, true) + '</td>'
-        + '<td class="r">' + (rw.days >= 30 ? pct(rw.cagr, 2, true) : '—') + '</td>'
-        + '<td class="r">' + f1(rw.endValue / 10000) + '</td></tr>';
-    });
-    th += '</tbody></table>';
-    $('hold-ex-table').innerHTML = th;
-    $('hold-ex-note').textContent = '按最晚卖出日 ' + histIntToDate(res.sellMaxDate) + '（或目标价首次收盘达到）计算；共 ' + res.rows.length + ' 个除权买点，按买入日从新到旧排列；点一行切换详情。'
-      + (res.bestTotal ? ' 总收益最高的是 ' + histIntToDate(res.bestTotal.ex) + ' 买入（' + pct(res.bestTotal.totalPct, 2, true) + '）。' : '')
-      + (res.target > 0 ? ' 目标价规则：从买入次日开始，首次收盘价 ≥ ' + f2(res.target) + ' 元就按当日收盘卖出；未达到则按最晚卖出日收盘。' : '');
+    // 全部除权买点对比表（仅除权日模式显示；按指定价买入时隐藏）
+    if (priceMode) {
+      $('hold-ex-card').classList.add('hidden');
+    } else {
+      $('hold-ex-card').classList.remove('hidden');
+      var bestEx = res.bestTotal ? res.bestTotal.ex : 0;
+      var th = '<table class="tbl"><thead><tr><th>除权买入日</th><th class="r">买入价</th><th class="r">分红后成本</th><th class="r">期间每股分红</th><th>卖出日</th><th class="r">卖出价</th><th class="r">持有</th><th class="r">总收益率</th><th class="r">复利年化</th><th class="r">期末资产(万)</th></tr></thead><tbody>';
+      res.rows.forEach(function (rw) {
+        var isSel = rw.ex === sel.ex;
+        var isBest = rw.ex === bestEx;
+        th += '<tr class="clickable' + (isSel ? ' sel' : '') + '" data-holdrow="' + histIntToDate(rw.ex) + '">'
+          + '<td>' + esc(histIntToDate(rw.ex)) + (isBest ? '<span class="hold-target-tag">最高</span>' : '') + '</td>'
+          + '<td class="r">' + f2(rw.buyPrice) + '</td>'
+          + '<td class="r">' + holdFmtCost(rw.costAfterDiv) + '</td>'
+          + '<td class="r">' + rw.divSum.toFixed(3) + '</td>'
+          + '<td>' + esc(rw.sellDateStr) + (rw.targetHit ? '<span class="hold-target-tag">达标</span>' : '') + '</td>'
+          + '<td class="r">' + f2(rw.sellPrice) + '</td>'
+          + '<td class="r">' + (rw.days >= 365 ? (rw.years).toFixed(1) + ' 年' : rw.days + ' 天') + '</td>'
+          + '<td class="r" style="color:' + (rw.totalPct >= 0 ? '#dc2626' : '#15803d') + ';font-weight:800;">' + pct(rw.totalPct, 2, true) + '</td>'
+          + '<td class="r">' + (rw.days >= 30 ? pct(rw.cagr, 2, true) : '—') + '</td>'
+          + '<td class="r">' + f1(rw.endValue / 10000) + '</td></tr>';
+      });
+      th += '</tbody></table>';
+      $('hold-ex-table').innerHTML = th;
+      $('hold-ex-note').textContent = '按最晚卖出日 ' + histIntToDate(res.sellMaxDate) + '（或目标价首次收盘达到）计算；共 ' + res.rows.length + ' 个除权买点，按买入日从新到旧排列；点一行切换详情、K线和成本。'
+        + (res.bestTotal ? ' 总收益最高的是 ' + histIntToDate(res.bestTotal.ex) + ' 买入（' + pct(res.bestTotal.totalPct, 2, true) + '）。' : '')
+        + (res.target > 0 ? ' 目标价规则：从买入次日开始，首次收盘价 ≥ ' + f2(res.target) + ' 元就按当日收盘卖出；未达到则按最晚卖出日收盘。' : '');
+    }
 
     $('hold-chart').innerHTML = histChart({ points: sel.points, capitalWan: sel.capitalWan, years: sel.years });
     $('hold-chart-tip').textContent = '买入 ' + sel.buyDate + ' → 卖出 ' + sel.sellDateStr + '；' + sel.points.length + ' 个采样点；不含佣金、印花税，分红为税前。历史回测不代表未来收益。';
@@ -2946,21 +3565,22 @@ table.tbl tr.hit td{background:#f0fdf4;}
       $('hold-div-table').innerHTML = dh;
     } else {
       dsum.textContent = '查看期间现金分红明细（区间内 0 次）';
-      $('hold-div-table').innerHTML = '<div class="hist-empty-state" style="padding:14px 8px;">买入除权日之后、卖出日之前没有现金分红。</div>';
+      $('hold-div-table').innerHTML = '<div class="hist-empty-state" style="padding:14px 8px;">买入日之后、卖出日之前没有现金分红。</div>';
     }
 
     var rawMeta = HIST.data.meta || {};
     $('hold-assumptions').innerHTML = '<div class="callout" style="margin-top:0;line-height:1.85;">'
-      + '<b>1) 数据来源：</b>' + esc(rawMeta.raw_source || '不复权日线（腾讯行情）') + '，可用区间 ' + esc(histIntToDate(rfirst)) + ' 至 ' + esc(histIntToDate(rlast)) + '；分红事件来自东方财富历史分红表。<br>'
-      + '<b>2) 买入：</b>在分红除权日当天按收盘价（尾盘竞价）一次性买入；除权日当天除息的那笔分红不归买入方，只计算买入日之后实施的现金分红。<br>'
-      + '<b>3) 卖出：</b>按「最晚卖出日期」收盘价卖出；若填了目标价，则从买入次日起找首次收盘价 ≥ 目标价的交易日，按当日收盘价卖出；一直没达到就按最晚卖出日收盘价计算。均为收盘价口径，不是盘中最高价。<br>'
-      + '<b>4) 分红处理：</b>现金分红拿现金、不再买入股票、不计利息；表内为税前。红利税按持有天数估算：≤30 天 20%，31–365 天 10%，超过 1 年 0%，实际以券商和税务规则为准。<br>'
+      + '<b>1) 数据来源：</b>' + esc(rawMeta.raw_source || '不复权日线（腾讯行情）') + '，可用区间 ' + esc(histIntToDate(rfirst)) + ' 至 ' + esc(histIntToDate(rlast)) + '；分红事件来自东方财富历史分红表；K线为腾讯行情不复权日K（开、高、低、收）。<br>'
+      + '<b>2) 买入：</b>除权日模式按分红除权日当天收盘价（尾盘竞价）一次性买入；按指定价格模式从你选的起始日期起逐日查不复权日K，首个触及日买入——当天开盘价 ≤ 想买价按开盘价成交，否则当天最低价 ≤ 想买价按想买价成交。买入当天若恰逢除息，当天那笔分红不归买入方。<br>'
+      + '<b>3) 卖出：</b>按「最晚卖出日期」收盘价卖出；若填了目标价，则从买入次日起找首次收盘价 ≥ 目标价的交易日，按当日收盘价卖出；一直没达到就按最晚卖出日收盘价计算。目标价按收盘价判断，不是盘中最高价。<br>'
+      + '<b>4) 分红与成本：</b>现金分红拿现金、不再买入股票、不计利息；表内为税前。「分红后每股成本」= 买入价 − 期间每股现金分红，仅作回本参考。红利税按持有天数估算：≤30 天 20%，31–365 天 10%，超过 1 年 0%，实际以券商和税务规则为准。<br>'
       + '<b>5) 股数与费用：</b>按 100 股整数倍买入，剩余现金留存；未扣佣金、印花税、过户费；若期间发生送股/转增，本工具未自动增加股数，结果会偏低（光大、邮储、茅台、中海油等近年无送转）。<br>'
       + '<b>6) 边界：</b>复利年化 =（期末总资产 ÷ 本金）<sup>365.25 ÷ 持有天数</sup> − 1；持有不足 30 天不显示年化。历史回测不代表未来收益，不预测股价，不构成投资建议。</div>';
 
-    HOLD.foot = '除权持有回测数据：' + esc(rawMeta.raw_source || '不复权日线') + ' · 截止 ' + esc(histIntToDate(rlast)) + ' · 覆盖 ' + (rawMeta.raw_count || rawMeta.count || 0) + ' 只 A 股<br>'
+    HOLD.foot = '除权/按价买入持有回测数据：' + esc(rawMeta.raw_source || '不复权日线') + ' · 截止 ' + esc(histIntToDate(rlast)) + ' · 覆盖 ' + (rawMeta.raw_count || rawMeta.count || 0) + ' 只 A 股<br>'
       + '现金分红不再投；不自动交易、不预测股价、不构成投资建议。 <a href="index.html" style="text-decoration:underline;">返回首页</a>';
     if (HIST.mode === 'hold') $('foot').innerHTML = HOLD.foot;
+    holdSyncChartTab();
   }
   function holdApplyStockToInputs(code, opts) {
     var st = histStock(code);
@@ -2977,8 +3597,23 @@ table.tbl tr.hit td{background:#f0fdf4;}
     else if (!opts) tEl.value = '';
     if (opts && opts.capital != null) cEl.value = opts.capital;
     else if (!cEl.value) cEl.value = 365;
+    var bmEl = $('hold-buy-mode'), bpEl = $('hold-buy-price'), bsEl = $('hold-buy-start');
+    if (opts && opts.buyMode) HOLD.buyMode = opts.buyMode === 'price' ? 'price' : 'ex';
+    if (bmEl) bmEl.value = HOLD.buyMode;
+    if (bpEl) {
+      if (opts && opts.buyPrice != null) bpEl.value = opts.buyPrice;
+      else if (opts) bpEl.value = '';
+    }
+    if (bsEl) {
+      if (opts && opts.buyStart) bsEl.value = opts.buyStart;
+      else if (!bsEl.value) bsEl.value = histIntToDate(holdDefaultBuyStart(histDateToInt(sellVal)));
+      bsEl.min = rfirst; bsEl.max = rlast;
+    }
+    HOLD.buyPrice = bpEl ? String(bpEl.value == null ? '' : bpEl.value).trim() : '';
+    HOLD.buyStart = bsEl ? (bsEl.value || '') : '';
     HOLD.forceEx = (opts && opts.ex) ? String(opts.ex) : '__auto__';
     HOLD.ex = (opts && opts.ex) ? String(opts.ex) : '';
+    if (code !== HOLD.sym) { HOLD.krange = 'holding'; HOLD.kgran = ''; HOLD.ktab = 'kline'; }
     var inp = $('hold-stock-search');
     if (inp) inp.value = (st.n || (DIR_BY_CODE[code] ? DIR_BY_CODE[code].name : code)) + '（' + code + '）';
     HOLD.sym = code;
@@ -3040,7 +3675,8 @@ table.tbl tr.hit td{background:#f0fdf4;}
       var sell = pr.sell;
       var rfirst = histIntToDate(st.rfirst || st.d), rlast = histIntToDate(st.rlast || st.l);
       if (histDateToInt(sell) < histDateToInt(rfirst) || histDateToInt(sell) > histDateToInt(rlast)) sell = rlast;
-      holdApplyStockToInputs(pr.sym, { ex: pr.ex, sell: sell, target: pr.target || '', capital: pr.capital });
+      var isPrice = pr.buyMode === 'price';
+      holdApplyStockToInputs(pr.sym, { ex: pr.ex || '', sell: sell, target: pr.target || '', capital: pr.capital, buyMode: isPrice ? 'price' : 'ex', buyPrice: isPrice ? (pr.buyPrice || '') : '', buyStart: isPrice ? (pr.buyStart || '') : '' });
       var box = $('hold-sug'); if (box) { box.classList.remove('on'); box.innerHTML = ''; }
       holdRenderAll();
     });
@@ -3060,7 +3696,9 @@ table.tbl tr.hit td{background:#f0fdf4;}
     var target = tp != null && tp !== '' ? tp : '';
     var cv = String(cp == null ? '' : cp).trim();
     var capital = Math.max(1, cv ? num(cv, 365) : 365);
-    holdApplyStockToInputs(sym, { ex: ex, sell: sell, target: target, capital: capital });
+    var bp = getParam('buyprice'), bs = getParam('buystart');
+    var buyMode = (getParam('buymode') === 'price' || bp) ? 'price' : 'ex';
+    holdApplyStockToInputs(sym, { ex: ex, sell: sell, target: target, capital: capital, buyMode: buyMode, buyPrice: bp || '', buyStart: bs || '' });
     holdRenderAll();
   }
   function setMode(mode) {
@@ -3260,6 +3898,63 @@ table.tbl tr.hit td{background:#f0fdf4;}
       el.addEventListener('change', function () { holdReadInputs(); holdRenderAll(); });
       if (id !== 'hold-ex') el.addEventListener('input', holdScheduleRender);
     });
+    var oBm = $('hold-buy-mode');
+    if (oBm) oBm.addEventListener('change', function () {
+      holdReadInputs();
+      holdApplyModeUI();
+      holdRenderAll();
+    });
+    ['hold-buy-price', 'hold-buy-start'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('change', function () { holdReadInputs(); holdRenderAll(); });
+      el.addEventListener('keydown', function (e) { if ((e.key || '') === 'Enter') { e.preventDefault(); holdReadInputs(); holdRenderAll(); } });
+    });
+    var oTabs = $('hold-chart-tabs');
+    if (oTabs) oTabs.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-ktab]') : null;
+      if (!b) return;
+      HOLD.ktab = b.getAttribute('data-ktab') === 'asset' ? 'asset' : 'kline';
+      holdSyncChartTab();
+    });
+    var oRange = $('hold-kline-range');
+    if (oRange) oRange.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-krange]') : null;
+      if (!b) return;
+      HOLD.krange = b.getAttribute('data-krange') || 'holding';
+      HOLD.kgran = '';
+      holdDrawKline();
+    });
+    var oGran = $('hold-kline-gran');
+    if (oGran) oGran.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-kgran]') : null;
+      if (!b) return;
+      HOLD.kgran = b.getAttribute('data-kgran') || '';
+      holdDrawKline();
+    });
+    var oKl = $('hold-kline');
+    if (oKl) {
+      var onKlMove = function (e) {
+        if (e.target && e.target.id === 'hold-kline-retry') return;
+        var cx = e.clientX;
+        if (e.touches && e.touches[0]) cx = e.touches[0].clientX;
+        if (cx == null) return;
+        holdKlineTipAt(cx);
+      };
+      oKl.addEventListener('mousemove', onKlMove);
+      oKl.addEventListener('click', function (e) {
+        if (e.target && e.target.id === 'hold-kline-retry') {
+          delete KLINE.cache[HOLD.sym];
+          KLINE.seq++;
+          KLINE.loading = false; KLINE.sym = ''; KLINE.err = ''; KLINE.view = null;
+          if (HOLD.buyMode === 'price') holdRenderAll(); else holdDrawKline();
+          return;
+        }
+        onKlMove(e);
+      });
+      oKl.addEventListener('touchstart', onKlMove, { passive: true });
+      oKl.addEventListener('touchmove', onKlMove, { passive: true });
+    }
     var oTable = $('hold-ex-table');
     if (oTable) {
       oTable.addEventListener('click', function (e) {
@@ -3397,8 +4092,11 @@ table.tbl tr.hit td{background:#f0fdf4;}
     holdApplyPreset: holdApplyPreset,
     setMode: setMode,
     holdState: function () {
-      return { loaded: HIST.loaded, raw: !!HIST.rawDv, sym: HOLD.sym, ex: HOLD.ex, sell: HOLD.sell, target: HOLD.target, capital: HOLD.capital, mode: HIST.mode };
+      return { loaded: HIST.loaded, raw: !!HIST.rawDv, sym: HOLD.sym, ex: HOLD.ex, sell: HOLD.sell, target: HOLD.target, capital: HOLD.capital, mode: HIST.mode,
+        buyMode: HOLD.buyMode, buyPrice: HOLD.buyPrice, buyStart: HOLD.buyStart, klineLoading: KLINE.loading, klineErr: KLINE.err, klineRows: (KLINE.rows || []).length,
+        krange: HOLD.krange, kgran: HOLD.kgran, ktab: HOLD.ktab };
     },
+    holdKlineReady: function () { return KLINE.view ? { gran: KLINE.view.gran, n: KLINE.view.bars.length, W: KLINE.view.W } : null; },
     histState: function () {
       return { loaded: HIST.loaded, sym: HIST.sym, start: HIST.start, end: HIST.end, capital: HIST.capital, mode: HIST.mode };
     }

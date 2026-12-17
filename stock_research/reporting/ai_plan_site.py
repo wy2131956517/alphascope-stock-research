@@ -236,7 +236,31 @@ table.tbl tr.hit td{background:#f0fdf4;}
 .hist-presets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:11px;}
 .hist-presets .quick-label{font-size:12px;color:var(--muted);}
 .hist-form{grid-template-columns:repeat(3,minmax(0,1fr));}
-.hold-form{grid-template-columns:repeat(4,minmax(0,1fr));}
+.hold-form{grid-template-columns:repeat(3,minmax(0,1fr));}
+.hold-cost-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;}
+.hold-cost-cell{border:1px solid #dbe7f5;border-radius:12px;padding:10px 12px;background:linear-gradient(180deg,#f8fbff,#fff);}
+.hold-cost-cell.hl{background:linear-gradient(180deg,#eff6ff,#f8fbff);border-color:#bfdbfe;}
+.hold-cost-cell .k{font-size:11.5px;color:var(--muted);font-weight:700;}
+.hold-cost-cell .v{font-size:17px;font-weight:800;color:var(--navy-2);margin-top:3px;line-height:1.35;}
+.hold-cost-cell .n{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5;}
+.hold-chart-tabs{display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:#eef2f7;margin-bottom:10px;}
+.hold-ctab{border:none;background:transparent;border-radius:8px;padding:7px 13px;font-size:12.5px;font-weight:800;color:#52627a;min-height:34px;}
+.hold-ctab.on{background:#fff;color:var(--navy-2);box-shadow:0 1px 4px rgba(15,31,51,.12);}
+.kline-toolbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:2px 0 8px;}
+.kline-seg{display:inline-flex;gap:3px;padding:2px;border-radius:9px;background:#f1f5f9;border:1px solid #e2e8f0;}
+.kline-seg button{border:none;background:transparent;border-radius:7px;padding:5px 9px;font-size:11.5px;font-weight:800;color:#5b6b82;min-height:30px;}
+.kline-seg button.on{background:#fff;color:#1d4ed8;box-shadow:0 1px 3px rgba(15,31,51,.12);}
+.kline-tip{font-size:12px;color:#334155;background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-bottom:7px;line-height:1.6;min-height:33px;}
+.kline-tip b{color:var(--navy-2);}
+.kline-legend{display:flex;flex-wrap:wrap;gap:8px 13px;font-size:11.5px;color:var(--muted);margin:4px 0 8px;align-items:center;}
+.kline-legend span{display:inline-flex;align-items:center;gap:4px;}
+.kline-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;}
+.kline-legend i.line{height:2px;width:14px;border-radius:1px;}
+.kline-legend i.cost{background:transparent;border-top:2px dashed #b45309;border-radius:0;height:0;width:16px;}
+.kline-legend i.hold{background:#bfdbfe;opacity:.85;}
+.kline-box{width:100%;overflow:hidden;touch-action:pan-y;position:relative;}
+.kline-box svg{display:block;width:100%;height:auto;max-width:100%;}
+.kline-fail{padding:20px 10px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.8;}
 .tbl tr.clickable{cursor:pointer;}
 .tbl tr.clickable:hover td{background:#f8fafc;}
 .tbl tr.sel td{background:#eff6ff;font-weight:700;}
@@ -294,6 +318,11 @@ table.tbl tr.hit td{background:#f0fdf4;}
   .two-col{grid-template-columns:1fr;}
   .adv-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
   .hist-form,.hold-form{grid-template-columns:1fr;}
+  .hold-cost-strip{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .hold-cost-cell{padding:9px 10px;}
+  .hold-cost-cell .v{font-size:16px;}
+  .hold-chart-tabs{width:100%;}
+  .hold-ctab{flex:1 1 0;}
   .mode-switch{width:100%;display:flex;}
   .mode-btn{flex:1 1 0;justify-content:center;padding:8px 4px;font-size:12px;gap:3px;}
   .mode-btn .new-dot{display:none;}
@@ -591,13 +620,13 @@ _HTML = r"""
         <span class="hero-badge">中间不操作 · 现金分红不再投</span>
       </div>
       <h1>除权日买入持有回测</h1>
-      <p class="hero-sub">在分红除权当天按收盘价（尾盘竞价）一次性买入，中间不做任何买卖，现金分红拿在手里不再买入；可以选一个最晚卖出日期，或填一个目标价（收盘首次达到就卖）。一眼看清每个除权买点赚多少、年化多少、4 块多卖能多赚多少。</p>
+      <p class="hero-sub">两种用法：① 在分红除权当天按收盘价（尾盘竞价）一次性买入；② 直接填你想买入的价格，系统按真实历史日K自动找出哪天买到。中间不做买卖，现金分红拿在手里不再投；配真实K线图、买卖点和成本线，几月几号、每股成本、分红后成本一眼看清。</p>
     </section>
 
     <section class="card search-card">
       <div class="sec-head" style="margin-bottom:10px;">
         <div class="sec-num">＋</div>
-        <div><h2>选择股票</h2><p>输入名称、代码或拼音；全池 598 只 A 股都能按除权日买入回测</p></div>
+        <div><h2>选择股票</h2><p>输入名称、代码或拼音；全池 598 只 A 股都能回测（除权日买入 / 按指定价买入）</p></div>
       </div>
       <div class="search-row">
         <div class="search-box">
@@ -617,7 +646,7 @@ _HTML = r"""
       </div>
     </section>
 
-    <div class="card hist-empty-state" id="hold-empty">选择一只股票，按除权日收盘价买入、选好卖出日期或目标价，就会用真实历史行情自动计算。</div>
+    <div class="card hist-empty-state" id="hold-empty">选择一只股票，按除权日收盘价买入，或直接填你想买入的价格；系统会用真实历史行情自动找出买入日期并计算成本。</div>
 
     <div class="card hist-loading hidden" id="hold-loading">
       <div class="spin"></div>
@@ -638,23 +667,29 @@ _HTML = r"""
           </div>
         </div>
         <div class="action-band" id="hold-band"></div>
+        <div class="hold-cost-strip" id="hold-cost-strip"></div>
 
         <div class="params">
           <div class="params-head">
-            <b>傻瓜持有条件</b><span>除权日按当日收盘价买入（不复权价），中间不交易；现金分红不再投</span>
+            <b>傻瓜持有条件</b><span id="hold-cond-sub">按除权日收盘价买入（不复权真实价），中间不交易；现金分红不再投</span>
           </div>
           <div class="form-grid hold-form">
-            <div class="field"><label for="hold-ex">除权日买入（尾盘收盘价）</label><select id="hold-ex"></select></div>
+            <div class="field"><label for="hold-buy-mode">买入方式</label><select id="hold-buy-mode"><option value="ex">按除权日收盘价买入（傻瓜法）</option><option value="price">按我指定的价格买入</option></select></div>
+            <div class="field" id="hold-f-ex"><label for="hold-ex">除权日买入（尾盘收盘价）</label><select id="hold-ex"></select></div>
+            <div class="field hidden" id="hold-f-buyprice"><label for="hold-buy-price">我想在多少钱买入（元）</label><input id="hold-buy-price" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="例如 3.05"></div>
+            <div class="field hidden" id="hold-f-buystart"><label for="hold-buy-start">从哪天开始等这个价</label><input id="hold-buy-start" type="date"></div>
             <div class="field"><label for="hold-sell">最晚卖出日期（收盘价）</label><input id="hold-sell" type="date"></div>
             <div class="field"><label for="hold-target">目标价（选填，收盘首次≥就卖）</label><input id="hold-target" type="number" inputmode="decimal" min="0" step="0.01" placeholder="例如 4.25，留空按日期卖"></div>
             <div class="field"><label for="hold-capital">初始本金（万元）</label><input id="hold-capital" type="number" inputmode="decimal" min="1" step="10" value="365"></div>
           </div>
+          <div class="hist-mini-note hidden" id="hold-price-hint">按指定价格买入：从「起始日期」起逐日查真实不复权日K，首次触及你的价格就买入——若当天开盘价 ≤ 想买价，按更便宜的开盘价成交；否则当天最低价 ≤ 想买价，按想买价成交。</div>
           <div class="hist-presets" id="hold-presets">
             <span class="quick-label">快捷案例：</span>
             <button type="button" class="chip" data-holdpreset="gd2024">光大 · 2024除权买 → 2025-06卖</button>
             <button type="button" class="chip" data-holdpreset="gd2024_425">光大 · 2024除权买 → 4.25卖</button>
             <button type="button" class="chip" data-holdpreset="gd2020">光大 · 2020除权买 → 2025-06卖</button>
             <button type="button" class="chip" data-holdpreset="gd2022">光大 · 2022除权买 → 2025-06卖</button>
+            <button type="button" class="chip" data-holdpreset="gd_price305">光大 · 3.05元买 → 2025-06卖</button>
           </div>
           <div class="hist-mini-note" id="hold-note"></div>
         </div>
@@ -664,27 +699,60 @@ _HTML = r"""
         <div class="callout warn hidden" id="hold-warn"></div>
       </section>
 
-      <section class="card">
+      <section class="card" id="hold-ex-card">
         <div class="sec-head">
           <div class="sec-num">1</div>
-          <div><h2>哪个除权日买最赚？</h2><p>每个除权日按当日收盘价买入，按上面的卖出规则卖出；点一行切换看该买点的详情和走势</p></div>
+          <div><h2>哪个除权日买最赚？</h2><p>每个除权日按当日收盘价买入，按上面的卖出规则卖出；点一行切换看该买点的详情、K线和成本</p></div>
         </div>
         <div class="scroll-hint">左右滑动查看完整表格</div>
         <div class="tbl-wrap" id="hold-ex-table"></div>
         <div class="tbl-note" id="hold-ex-note"></div>
       </section>
 
-      <section class="card">
+      <section class="card" id="hold-chart-card">
         <div class="sec-head">
           <div class="sec-num">2</div>
-          <div><h2>选中买点的资产走势</h2><p>总资产 = 股票市值 + 已收现金分红（不再投）+ 剩余现金；虚线为本金</p></div>
+          <div><h2>K线图 · 买点与成本</h2><p>真实不复权日K（红涨绿跌），标出买入日、卖出日和分红后每股成本线；点一下或滑动K线，看当天几月几号、开高低收</p></div>
         </div>
-        <div class="chart-wrap" id="hold-chart"></div>
-        <div class="legend">
-          <span><i style="background:#2563eb"></i>总资产（万元）</span>
-          <span><i style="background:#94a3b8"></i>初始本金</span>
+        <div class="hold-chart-tabs" id="hold-chart-tabs">
+          <button type="button" class="hold-ctab on" data-ktab="kline">K线图</button>
+          <button type="button" class="hold-ctab" data-ktab="asset">资产走势</button>
         </div>
-        <div class="hist-chart-tip" id="hold-chart-tip"></div>
+        <div id="hold-kline-panel">
+          <div class="kline-toolbar">
+            <div class="kline-seg" id="hold-kline-range">
+              <button type="button" data-krange="holding" class="on">持有区间</button>
+              <button type="button" data-krange="y1">近1年</button>
+              <button type="button" data-krange="y3">近3年</button>
+              <button type="button" data-krange="all">全部</button>
+            </div>
+            <div class="kline-seg" id="hold-kline-gran">
+              <button type="button" data-kgran="day">日K</button>
+              <button type="button" data-kgran="week">周K</button>
+              <button type="button" data-kgran="month">月K</button>
+              <button type="button" data-kgran="quarter">季K</button>
+            </div>
+          </div>
+          <div class="kline-tip" id="hold-kline-tip">K线加载后，点或滑动K线查看当天日期、开盘、最高、最低、收盘。</div>
+          <div class="kline-legend">
+            <span><i style="background:#dc2626"></i>上涨</span>
+            <span><i style="background:#15803d"></i>下跌</span>
+            <span><i class="line" style="background:#f59e0b"></i>MA5</span>
+            <span><i class="line" style="background:#2563eb"></i>MA20</span>
+            <span><i class="cost"></i>分红后成本</span>
+            <span><i class="hold"></i>持有区间</span>
+          </div>
+          <div class="kline-box" id="hold-kline"></div>
+          <div class="hist-chart-tip" id="hold-kline-note"></div>
+        </div>
+        <div id="hold-asset-panel" class="hidden">
+          <div class="chart-wrap" id="hold-chart"></div>
+          <div class="legend">
+            <span><i style="background:#2563eb"></i>总资产（万元）</span>
+            <span><i style="background:#94a3b8"></i>初始本金</span>
+          </div>
+          <div class="hist-chart-tip" id="hold-chart-tip"></div>
+        </div>
       </section>
 
       <section class="card">
