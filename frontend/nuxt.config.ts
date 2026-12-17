@@ -13,7 +13,9 @@ export default defineNuxtConfig({
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'description', content: 'AlphaScope 股票调研工作台：规则化评分、选股、策略跟踪与研报索引。' },
       ],
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: `${baseURL}favicon.svg` }],
       title: 'AlphaScope · 股票调研',
     },
   },
@@ -36,7 +38,9 @@ export default defineNuxtConfig({
       '/api': { target: 'http://127.0.0.1:8000', changeOrigin: true },
     },
     prerender: {
-      crawlLinks: true,
+      // 页面路由已在下方显式列全；关闭 crawlLinks，避免 useClientJson 写入的 data/*.json
+      // preload 链接被爬虫误当成页面路由预渲染（曾导致 generate 报 5 个 404 并失败）。
+      crawlLinks: false,
       routes: [
         '/', '/horizons', '/screener', '/quant-center', '/paper-trading', '/strategies', '/validation',
         '/capital', '/ai-plan', '/report-index',

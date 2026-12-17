@@ -9,6 +9,7 @@ import { onMounted, ref } from 'vue'
  */
 const cache = new Map<string, Promise<unknown>>()
 let clientBase = ''
+const CLIENT_JSON_TIMEOUT_MS = 30000
 
 function buildUrl(file: string): string {
   let base = clientBase
@@ -31,15 +32,23 @@ export async function fetchClientJson<T>(file: string, opts: { cache?: boolean }
     const hit = cache.get(url)
     if (hit) return hit as Promise<T>
   }
-  const req = fetch(url, { headers: { accept: 'application/json' }, cache: useCache ? 'default' : 'no-store' })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), CLIENT_JSON_TIMEOUT_MS)
+  const req = fetch(url, {
+    headers: { accept: 'application/json' },
+    cache: useCache ? 'default' : 'no-store',
+    signal: controller.signal,
+  })
     .then((res) => {
       if (!res.ok) throw new Error(`数据请求失败（HTTP ${res.status}）`)
       return res.json() as Promise<T>
     })
     .catch((err) => {
       if (useCache) cache.delete(url)
+      if (err?.name === 'AbortError') throw new Error('数据请求超时，请检查网络后重试')
       throw err
     })
+    .finally(() => clearTimeout(timer))
   if (useCache) cache.set(url, req)
   return req
 }
@@ -51,6 +60,15 @@ export function useClientJson<T = unknown>(file: string, opts: { cache?: boolean
     clientBase = (runtimeConfig.app.baseURL as string) || '/'
   } catch {
     /* 忽略：由 buildUrl 兜底 */
+  }
+  // 预渲染阶段把大 JSON 的 preload 链接写进 HTML head，让浏览器在 JS 水合前就开始下载
+  try {
+    const url = buildUrl(file)
+    useHead({
+      link: [{ rel: 'preload', as: 'fetch', href: url, crossorigin: 'anonymous' }],
+    })
+  } catch {
+    /* 忽略：非组件上下文或 useHead 不可用时退回 onMounted 再请求 */
   }
   const data = ref<T | null>(null) as Ref<T | null>
   const error = ref<Error | null>(null)

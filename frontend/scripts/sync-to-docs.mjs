@@ -125,6 +125,11 @@ async function main() {
   if (existsSync(rootPayload)) {
     tasks.push({ src: rootPayload, dst: resolve(docsRoot, '_payload.json'), route: 'index', target: '_payload.json' })
   }
+  // 站点图标：从 Nuxt 产物复制到 docs 根目录
+  const favicon = resolve(outRoot, 'favicon.svg')
+  if (existsSync(favicon)) {
+    tasks.push({ src: favicon, dst: resolve(docsRoot, 'favicon.svg'), route: 'index', target: 'favicon.svg' })
+  }
 
   const assetSrc = resolve(outRoot, ASSET_DIR)
   if (existsSync(assetSrc)) {

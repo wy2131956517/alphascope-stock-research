@@ -189,6 +189,32 @@ class PortalOutputTests(unittest.TestCase):
         self.assertIn("<details", vue)
         self.assertEqual(vue.count("已迁移页面"), 0)
 
+    def test_ai_plan_page_has_no_placeholder_scripts(self) -> None:
+        from stock_research.reporting.ai_plan_site import render_ai_plan_page
+
+        with tempfile.TemporaryDirectory() as td:
+            docs = Path(td)
+            html = render_ai_plan_page({"meta": {"updated_at": "2026-12-17"}}, "2026-12-17", [], docs_dir=docs)
+            self.assertNotIn("__PRELUDE__", html)
+            self.assertNotIn("__APP_JS__", html)
+            self.assertNotIn("window.__BP_DATA=", html)
+            self.assertIn('src="assets/ai_plan_boot.js"', html)
+            self.assertIn('src="assets/ai_plan_app.js"', html)
+            self.assertIn('rel="icon"', html)
+            self.assertTrue((docs / "assets" / "ai_plan_boot.js").exists())
+            self.assertTrue((docs / "assets" / "ai_plan_app.js").exists())
+            self.assertTrue((docs / "assets" / "ai_plan_app.css").exists())
+        # 仓库内实际产物同样不能残留占位符
+        real = (ROOT / "docs" / "ai_plan.html").read_text(encoding="utf-8")
+        self.assertNotIn("__PRELUDE__", real)
+        self.assertNotIn("__APP_JS__", real)
+        self.assertNotIn("window.__BP_DATA=", real)
+        # Nuxt 页面与静态数据预加载：避免大 JSON 在 JS 水合后才开始下载
+        company = (ROOT / "docs" / "company_data.html").read_text(encoding="utf-8")
+        self.assertIn('rel="preload"', company)
+        self.assertIn("favicon.svg", company)
+        self.assertTrue((ROOT / "docs" / "favicon.svg").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

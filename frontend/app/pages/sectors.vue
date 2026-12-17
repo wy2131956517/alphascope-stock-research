@@ -41,7 +41,7 @@
             :key="s.id"
             type="button"
             class="sec-item"
-            :class="{ on: selectedId === s.id }"
+            :class="{ on: activeId === s.id }"
             @click="selectedId = s.id"
           >
             <span class="sec-dot" :style="{ background: s.color || '#2563eb' }" />
@@ -151,11 +151,12 @@ const filtered = computed(() => {
   })
   return list
 })
-watch(filtered, (list) => {
-  if (!list.some((s) => s.id === selectedId.value)) selectedId.value = list[0]?.id || ''
-}, { immediate: true })
-
-const selected = computed(() => sectors.value.find((s) => s.id === selectedId.value) || null)
+const activeId = computed(() => {
+  const list = filtered.value
+  if (selectedId.value && list.some((s) => s.id === selectedId.value)) return selectedId.value
+  return list[0]?.id || ''
+})
+const selected = computed(() => sectors.value.find((s) => s.id === activeId.value) || null)
 const topSector = computed(() => [...sectors.value].sort((a, b) => (b.avg_score ?? 0) - (a.avg_score ?? 0))[0] || null)
 const totalStocks = computed(() => sectors.value.reduce((acc, s) => acc + (s.count || 0), 0))
 const totalBuy = computed(() => sectors.value.reduce((acc, s) => acc + (s.buy_cnt || 0), 0))

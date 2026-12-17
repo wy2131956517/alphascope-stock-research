@@ -914,9 +914,6 @@ _HTML = r"""
 
   <div class="footer" id="foot"></div>
 </main>
-
-<script>__PRELUDE__</script>
-<script>__APP_JS__</script>
 """
 
 
@@ -960,7 +957,10 @@ def render_ai_plan_page(
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\" />\n"
         "<meta name=\"theme-color\" content=\"#123b66\" />\n"
         "<title>AI 建仓方案测算器 · 独立工具</title>\n"
+        "<link rel=\"icon\" type=\"image/svg+xml\" href=\"favicon.svg\" />\n"
         "<link rel=\"stylesheet\" href=\"assets/ai_plan_app.css\" />\n"
+        "<link rel=\"preload\" as=\"script\" href=\"assets/ai_plan_boot.js\" />\n"
+        "<link rel=\"preload\" as=\"script\" href=\"assets/ai_plan_app.js\" />\n"
         "</head>\n<body>\n" + _HTML + "\n"
         "<script src=\"assets/ai_plan_boot.js\"></script>\n"
         "<script src=\"assets/ai_plan_app.js\"></script>\n"
