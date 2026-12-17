@@ -1,0 +1,69 @@
+name: Company Data Auto Refresh
+
+on:
+  schedule:
+    # 北京时间每天 06:00 与 15:05：盘前补数据、收盘后刷新行情/研报
+    - cron: '0 22 * * *'
+    - cron: '5 7 * * *'
+  workflow_dispatch:
+    inputs:
+      modules:
+        description: '可选：逗号分隔模块名（market_snapshot,profile,research_reports,corporate_actions,concept_tags），留空刷新全部启用模块'
+        required: false
+        default: ''
+      force:
+        description: '忽略 TTL 强制重抓'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: company-data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install minimal dependencies
+        run: python -m pip install --upgrade pip && python -m pip install thsdk requests
+
+      - name: Refresh company data (incremental)
+        env:
+          THS_USERNAME: ${{ secrets.THS_USERNAME }}
+          THS_PASSWORD: ${{ secrets.THS_PASSWORD }}
+        run: |
+          ARGS="--max-minutes 40"
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          if [ -n "${{ github.event.inputs.modules }}" ]; then
+            ARGS="$ARGS --modules ${{ github.event.inputs.modules }}"
+          fi
+          echo "Running: python refresh_company_data.py $ARGS"
+          python refresh_company_data.py $ARGS
+
+      - name: Commit refreshed static data
+        run: |
+          git config user.name "alphascope-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data/companies docs/company_data.html
+          if git diff --cached --quiet; then
+            echo "No company data changes to commit."
+          else
+            git commit -m "chore(company-data): auto refresh"
+            git push
+          fi

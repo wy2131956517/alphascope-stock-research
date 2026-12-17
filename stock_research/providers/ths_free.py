@@ -39,20 +39,24 @@ def to_ths_code(code: str) -> str:
     """把 A 股代码转换为同花顺完整代码：沪市 USHA，深市 USZA。"""
     c = str(code or "").strip()
     low = c.lower()
-    if low.startswith(("usha", "usza")):
+    if low.startswith(("usha", "usza", "usta", "ustm")):
         return c.upper()
     digits = low.replace("sh", "").replace("sz", "").replace("bj", "").split(".")[0]
     if len(digits) != 6 or not digits.isdigit():
         return ""
     if low.startswith("sh") or digits.startswith(("6", "9", "5")):
         return "USHA" + digits
+    if digits.startswith("92"):
+        return "USTM" + digits
+    if digits.startswith(("4", "8")):
+        return "USTA" + digits
     return "USZA" + digits
 
 
 def to_plain_code(code: str) -> str:
     """从同花顺完整代码或普通代码中提取 6 位数字代码。"""
     s = str(code or "").strip().upper()
-    if s.startswith(("USHA", "USZA")):
+    if s.startswith(("USHA", "USZA", "USTA", "USTM")):
         s = s[4:]
     s = s.lower().replace("sh", "").replace("sz", "").replace("bj", "").split(".")[0]
     return s if len(s) == 6 and s.isdigit() else str(code or "").strip()

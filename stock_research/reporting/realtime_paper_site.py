@@ -1645,6 +1645,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '</div>',
         '<div class="rt-tools">'
         '<a href="paper.html">📊 回日频模拟盘看全部策略 →</a>'
+        '<a href="company_data.html">🏢 全市场 5500+ 公司资料库 →</a>'
         '<a href="ths_data.html">📰 同花顺研报 / 7×24 快讯（免费通道） →</a>'
         '</div>',
         '<div class="rt-sec" id="intraday">',

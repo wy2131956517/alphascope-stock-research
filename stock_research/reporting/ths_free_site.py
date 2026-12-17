@@ -131,7 +131,7 @@ td.r,th.r{{text-align:right;font-variant-numeric:tabular-nums;}}
 </head>
 <body>
 <div class="topbar">
-  <div><a href="realtime_paper.html">← 返回盘中实时模拟盘</a> · <a href="quant_center.html">量化中心</a> · <a href="index.html">门户首页</a></div>
+  <div><a href="realtime_paper.html">← 返回盘中实时模拟盘</a> · <a href="company_data.html">全市场公司资料库</a> · <a href="quant_center.html">量化中心</a> · <a href="index.html">门户首页</a></div>
   <div>页面生成 {_esc(generated_at)}</div>
 </div>
 <div class="wrap">
