@@ -16,6 +16,7 @@ from ..sectors.dual_listing import enrich_items
 from ..sectors.engine import summarize_sectors
 from ..sectors.taxonomy import classify_sector, sector_meta
 from .cloud_report_site import render_cloud_report_page
+from .live_stock import inject_live_stock_script, write_live_assets
 from .sector_site import build_sector_pages
 from .search_overlay import apply_search_overlay
 
@@ -803,6 +804,11 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         if old_f.name not in needed_files:
             old_f.unlink(missing_ok=True)
 
+    try:
+        write_live_assets(out_root, stocks)
+    except Exception as exc:
+        print(f"[live-stock] 实时浮窗资源生成失败: {exc}")
+
     for s in stocks:
         src = reports_dir / s["report_file"]
         if not src.exists():
@@ -827,6 +833,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             extra_html=_horizon_card_html(s),
         )
         injected = _rewrite_report_hrefs(injected, report_file_by_key)
+        injected = inject_live_stock_script(injected)
         (out_reports / s["report_file"]).write_text(injected, encoding="utf-8")
 
     sector_summary = summarize_sectors(stocks)
@@ -3855,7 +3862,7 @@ async function fetchLiveQuotes(manual = false) {{
   if (manual && statusEl) statusEl.textContent = '⏳ 正在拉取实盘最新报价...';
 
   const batches = [];
-  for (let i = 0; i < codes.length; i += 25) batches.push(codes.slice(i, i + 25));
+  for (let i = 0; i < codes.length; i += 60) batches.push(codes.slice(i, i + 60));
   await Promise.all(batches.map(loadQtBatch));
 
   let updatedCnt = 0;
@@ -3886,7 +3893,7 @@ async function fetchLiveQuotes(manual = false) {{
     renderAll();
     const nowStr = new Date().toTimeString().slice(0, 8);
     if (statusEl) {{
-      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 15s实盘同步(${{updatedCnt}}只) · ${{nowStr}}</span>（现价/涨跌/PE/空间/持仓盈亏）｜ <span class="muted">📅 日线基准：${{esc(LIVE_BASE_TIME)}}</span>`;
+      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 8s实盘同步(${{updatedCnt}}只) · ${{nowStr}}</span>（现价/涨跌/PE/空间/持仓盈亏）｜ <span class="muted">📅 日线基准：${{esc(LIVE_BASE_TIME)}}</span>`;
     }}
   }}
   const idxDefs = [['sh000001','上证'],['sz399001','深成'],['sz399006','创业板'],['hkHSI','恒生'],['usIXIC','纳指']];
@@ -3911,7 +3918,7 @@ function syncLiveTimer() {{
   if (liveAuto) {{
     liveTimer = setInterval(() => {{
       if (!document.hidden) fetchLiveQuotes(false);
-    }}, 15000);
+    }}, 8000);
   }}
 }}
 

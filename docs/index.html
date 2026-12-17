@@ -2621,7 +2621,7 @@ async function fetchLiveQuotes(manual = false) {
   if (manual && statusEl) statusEl.textContent = '⏳ 正在拉取实盘最新报价...';
 
   const batches = [];
-  for (let i = 0; i < codes.length; i += 25) batches.push(codes.slice(i, i + 25));
+  for (let i = 0; i < codes.length; i += 60) batches.push(codes.slice(i, i + 60));
   await Promise.all(batches.map(loadQtBatch));
 
   let updatedCnt = 0;
@@ -2652,7 +2652,7 @@ async function fetchLiveQuotes(manual = false) {
     renderAll();
     const nowStr = new Date().toTimeString().slice(0, 8);
     if (statusEl) {
-      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 15s实盘同步(${updatedCnt}只) · ${nowStr}</span>（现价/涨跌/PE/空间/持仓盈亏）｜ <span class="muted">📅 日线基准：${esc(LIVE_BASE_TIME)}</span>`;
+      statusEl.innerHTML = `<span style="color:var(--down);font-weight:700;">🟢 8s实盘同步(${updatedCnt}只) · ${nowStr}</span>（现价/涨跌/PE/空间/持仓盈亏）｜ <span class="muted">📅 日线基准：${esc(LIVE_BASE_TIME)}</span>`;
     }
   }
   const idxDefs = [['sh000001','上证'],['sz399001','深成'],['sz399006','创业板'],['hkHSI','恒生'],['usIXIC','纳指']];
@@ -2677,7 +2677,7 @@ function syncLiveTimer() {
   if (liveAuto) {
     liveTimer = setInterval(() => {
       if (!document.hidden) fetchLiveQuotes(false);
-    }, 15000);
+    }, 8000);
   }
 }
 
