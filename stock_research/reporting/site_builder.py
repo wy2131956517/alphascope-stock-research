@@ -17,6 +17,7 @@ from ..sectors.engine import summarize_sectors
 from ..sectors.taxonomy import classify_sector, sector_meta
 from .cloud_report_site import render_cloud_report_page
 from .live_stock import inject_live_stock_script, write_live_assets
+from .readability import inject_readability_scripts
 from .sector_site import build_sector_pages
 from .search_overlay import apply_search_overlay
 
@@ -1445,6 +1446,12 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     overlay_pages = apply_search_overlay(out_root, stocks)
     if overlay_pages:
         print(f"[search-overlay] 已注入 {overlay_pages} 个页面")
+    try:
+        readable_pages = inject_readability_scripts(out_root)
+        if readable_pages:
+            print(f"[readability] 已注入 {readable_pages} 个页面")
+    except Exception as exc:
+        print(f"[readability] 页面脚本注入失败: {exc}")
     return index_path
 
 
@@ -2142,12 +2149,12 @@ table.fin-table tbody td.center {{ text-align: center; }}
   {sector_panel}
   <!-- 面板 1：自选看盘主工作台 -->
   <div id="pp-stocks" class="ppanel active">
-    <!-- 1.5 全球主要指数实时温度条（随15秒行情同步） -->
+    <!-- 1.5 全球主要指数实时温度条（随8秒行情同步） -->
     <div id="idx-bar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0;padding:8px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:12px;box-shadow:var(--shadow);">
       <span class="muted" style="font-weight:700;">🌍 实时大盘：</span>
       <span id="idx-items" class="num" style="display:flex;gap:14px;flex-wrap:wrap;">加载中...</span>
       <div class="idx-tools">
-        <button id="live-toggle" class="icon-btn" type="button" title="每15秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
+        <button id="live-toggle" class="icon-btn" type="button" title="每8秒自动拉取腾讯实盘实时行情（A/港/美股，0 Token）">🟢 实时: 开</button>
         <button id="live-refresh" class="icon-btn" type="button" title="立即刷新最新实盘股价">🔄</button>
         <div class="seg" id="view-switch" title="切换列表或卡片视图（自动记忆）">
           <button class="seg-item active" data-view="table">📋 列表</button>
@@ -2186,7 +2193,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
       <div class="pulse-grid" id="rating-cards" style="display:none;margin-top:12px;margin-bottom:2px;"></div>
     </section>
 
-    <!-- 2.5 今日盘中买卖监控速报条（随15秒实时行情动态刷新） -->
+    <!-- 2.5 今日盘中买卖监控速报条（随8秒实时行情动态刷新） -->
     <div id="mon-strip" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12.5px;">
       <div id="mon-strip-text" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">正在计算今日买卖监控信号...</div>
       <button type="button" class="go-btn" onclick="document.querySelector('.ntab[data-ptab=&quot;monitor&quot;]').click()" style="border:none;cursor:pointer;font-family:inherit;">打开完整监控器 ›</button>
@@ -2262,7 +2269,7 @@ table.fin-table tbody td.center {{ text-align: center; }}
     <section id="table-view" class="table-card">
       <div class="table-meta">
         <span id="count-hint" class="num">共显示 {len(stocks)} 只 · 点击整行进入深度研报，点击列头 <strong>▾</strong> 按 Excel 筛选</span>
-        <span id="live-status" class="num">🟢 15s实盘：现价/涨跌/动态PE/空间/持仓盈亏 ｜ 📅 基准日线：{_esc(updated_at)}</span>
+        <span id="live-status" class="num">🟢 8s实盘：现价/涨跌/动态PE/空间/持仓盈亏 ｜ 📅 基准日线：{_esc(updated_at)}</span>
       </div>
       <div class="table-scroll">
         <table id="main-table" class="fin-table">
@@ -2274,15 +2281,18 @@ table.fin-table tbody td.center {{ text-align: center; }}
 
     <!-- 4B. 卡片视图 -->
     <section id="card-view" class="card-grid" style="display:none;"></section>
+
+    <!-- 4C. 分页条：每页 20 只，避免 644 行一次铺满页面 -->
+    <div id="list-pager" class="as-pager"></div>
   </div>
 
-  <!-- 面板 2：今日盘中买卖监控器（随 15s 实时行情动态重算） -->
+  <!-- 面板 2：今日盘中买卖监控器（随 8s 实时行情动态重算） -->
   <div id="pp-monitor" class="ppanel">
     <div class="panel" style="margin-top:16px;">
       <div class="mon-head">
         <div style="min-width:0;">
           <strong style="font-size:17px;">📡 今日买卖监控</strong>
-          <div class="muted mon-sub">每 15 秒随实盘价刷新：先处理持仓与止损，再看买点和观察池　｜　日线基准：{_esc(updated_at)}</div>
+          <div class="muted mon-sub">每 8 秒随实盘价刷新：先处理持仓与止损，再看买点和观察池　｜　日线基准：{_esc(updated_at)}</div>
         </div>
         <div class="mon-tools">
           <label class="muted mon-param" title="综合评分达到该分数才进入买入候选（默认 58）">买入评分≥<input id="mon-min-sc" type="number" value="58" min="30" max="90" class="score-inp num" style="width:46px;"></label>
@@ -2409,6 +2419,9 @@ let activeView = 'table';
 let activeDensity = 'clean';   // 'clean' = 9列精简决策（默认）, 'dense' = 16列同花顺全列
 let sortCol = 'overall_score';
 let sortDir = 'desc';
+let currentPage = 1;
+let pageSize = 20;
+let lastFilterKey = '';
 const colFilters = {{}};
 let openPopCol = null;
 const favSet = new Set((() => {{ try {{ return JSON.parse(localStorage.getItem('alphascope_favs') || '[]'); }} catch (e) {{ return []; }} }})());
@@ -2947,10 +2960,25 @@ function emptySearchBtn() {{
 
 function renderAll() {{
   const list = getFilteredSorted();
+  const fKey = JSON.stringify([
+    (document.getElementById('search-box') || {{}}).value || '',
+    (document.getElementById('score-min') || {{}}).value || '',
+    (document.getElementById('score-max') || {{}}).value || '',
+    activeMarket, activeABoard, activeRating, activeHorizon, activeHorizonGrade,
+    activeAHOnly, activeFavOnly, activeHoldOnly, activeView, activeDensity,
+    sortCol, sortDir, colFilters, favSet.size, Object.keys(holdingsMap).length
+  ]);
+  if (fKey !== lastFilterKey) {{ lastFilterKey = fKey; currentPage = 1; }}
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+  const pageStart = (currentPage - 1) * pageSize;
+  const pageList = list.slice(pageStart, pageStart + pageSize);
   const isDark = document.body.classList.contains('dark');
   const rStyles = isDark ? ratingDark : ratingLight;
   const modeHint = activeDensity === 'tech' ? '当前为「📈 技术看盘」：点击整行直达个股四联 K线 / MACD / KDJ 图表' : '点击整行进研报，点击列头 <strong>▾</strong> 按 Excel 筛选';
-  document.getElementById('count-hint').innerHTML = `共显示 <strong>${{list.length}}</strong> / ${{STOCKS.length}} 只 · ${{modeHint}}`;
+  document.getElementById('count-hint').innerHTML = `共显示 <strong>${{list.length}}</strong> / ${{STOCKS.length}} 只 · 第 <strong>${{total ? currentPage : 0}}</strong> / ${{total ? totalPages : 1}} 页 · ${{modeHint}}`;
 
   if (activeView === 'table') {{
     buildTableHead();
@@ -2959,7 +2987,7 @@ function renderAll() {{
     if (!list.length) {{
       tbody.innerHTML = `<tr><td colspan="${{colSpan}}" class="empty-box">暂无符合条件的标的，可点击上方「重置全部」恢复查看。${{emptySearchBtn()}}</td></tr>`;
     }} else if (activeDensity === 'clean') {{
-      tbody.innerHTML = list.map((s, idx) => {{
+      tbody.innerHTML = pageList.map((s, idx) => {{
         const chg = Number(s.change_pct || 0);
         const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
         const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
@@ -2974,7 +3002,7 @@ function renderAll() {{
         const profCls = profVal === null || profVal === undefined ? 'flat' : (profVal > 0 ? 'up' : (profVal < 0 ? 'down' : ''));
         const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()" title="直达个股研报内置『跨市场 A+H 对比』">A+H</a>` : '';
         const riskTags = buildRiskTags(s);
-        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (pageStart + idx + 1);
         const smMacd = shortMacd(s.macd_signal);
         const patHint = (s.top_pattern && s.top_pattern !== '常态震荡') ? ` · ${{s.top_pattern}}` : '';
         const isFav = favSet.has(s.key);
@@ -3022,7 +3050,7 @@ function renderAll() {{
       }}).join('');
     }} else if (activeDensity === 'tech') {{
       // 📈 技术看盘专业模式（K线形态 / MACD柱动能 / KDJ / RSI / 布林 / 量比 / OBV / ADX / 筹码支撑）
-      tbody.innerHTML = list.map((s, idx) => {{
+      tbody.innerHTML = pageList.map((s, idx) => {{
         const chg = Number(s.change_pct || 0);
         const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
         const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
@@ -3035,7 +3063,7 @@ function renderAll() {{
         const vr = Number(s.volume_ratio_5d ?? 1);
         const vrCls = vr >= 1.5 ? 'up' : (vr <= 0.7 ? 'muted' : '');
         const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
-        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (pageStart + idx + 1);
         const techHref = `${{s.report_href}}#technical`;
         const crossDays = s.macd_cross_days ? ` · ${{Math.abs(s.macd_cross_days)}}日` : '';
         const tdShort = (s.td_label && (s.td_label.includes('9') || s.td_label.includes('8') || s.td_label.includes('7'))) ? ` · ${{s.td_label.split('（')[0]}}` : '';
@@ -3083,7 +3111,7 @@ function renderAll() {{
       }}).join('');
     }} else {{
       // 同花顺全列模式（19 列紧凑盘面，含趋势 + MACD + K线形态）
-      tbody.innerHTML = list.map((s, idx) => {{
+      tbody.innerHTML = pageList.map((s, idx) => {{
         const chg = Number(s.change_pct || 0);
         const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
         const curPrefix = s.currency === 'HKD' ? 'HK$' : (s.currency === 'USD' ? '$' : '');
@@ -3097,7 +3125,7 @@ function renderAll() {{
         const trendCls = s.trend_status === '多头排列' ? 'up' : (s.trend_status === '空头排列' ? 'down' : 'muted');
         const ahTag = s.cross_href ? `<a class="ah-tag" href="${{esc(s.cross_href)}}" onclick="event.stopPropagation()">A+H</a>` : '';
         const riskTags = buildRiskTags(s);
-        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (idx + 1);
+        const rowNum = sortCol === 'watchlist_order' && s.watchlist_order < 999 ? s.watchlist_order : (pageStart + idx + 1);
 
         return `<tr onclick="window.location.href='${{esc(s.report_href)}}'">
           <td class="center num muted st-1">${{rowNum}}</td>
@@ -3125,7 +3153,7 @@ function renderAll() {{
   }} else {{
     // 卡片视图
     const cardEl = document.getElementById('card-view');
-    cardEl.innerHTML = list.map(s => {{
+    cardEl.innerHTML = pageList.map(s => {{
       const chg = Number(s.change_pct || 0);
       const chgCls = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
       const badgeCls = chg > 0 ? 'chg-badge chg-up' : (chg < 0 ? 'chg-badge chg-down' : 'chg-badge chg-flat');
@@ -3186,12 +3214,47 @@ function renderAll() {{
     }}).join('') || `<div class="empty-box" style="grid-column:1/-1;">暂无符合条件的标的，可点击上方「重置全部」恢复查看。${{emptySearchBtn()}}</div>`;
   }}
 
+  renderListPager(total, totalPages);
   renderActiveChips();
   renderMonitor();
   const fc = document.getElementById('fav-cnt');
   if (fc) fc.textContent = String(favSet.size);
   const hc = document.getElementById('hold-cnt');
   if (hc) hc.textContent = String(Object.keys(holdingsMap).length);
+}}
+
+function renderListPager(total, totalPages) {{
+  const el = document.getElementById('list-pager');
+  if (!el) return;
+  if (!total) {{ el.style.display = 'none'; el.innerHTML = ''; return; }}
+  el.style.display = 'flex';
+  let nums = [];
+  const push = n => nums.push(`<button type="button" class="as-pg-btn${{n === currentPage ? ' on' : ''}}" onclick="goListPage(${{n}})">${{n}}</button>`);
+  if (totalPages <= 7) {{
+    for (let n = 1; n <= totalPages; n++) push(n);
+  }} else {{
+    push(1);
+    let from = Math.max(2, currentPage - 1), to = Math.min(totalPages - 1, currentPage + 1);
+    if (from > 2) nums.push('<span class="as-pg-dots">…</span>');
+    for (let n = from; n <= to; n++) push(n);
+    if (to < totalPages - 1) nums.push('<span class="as-pg-dots">…</span>');
+    push(totalPages);
+  }}
+  const sizes = [20, 50, 100].map(n => `<option value="${{n}}"${{pageSize === n ? ' selected' : ''}}>${{n}}</option>`).join('');
+  el.innerHTML = `<span class="as-pg-info">共 <strong>${{total}}</strong> 只 · 第 <strong>${{currentPage}}</strong> / ${{totalPages}} 页 · 每页 <select onchange="setListPageSize(this.value)" aria-label="每页显示数量">${{sizes}}</select> 只</span><span class="as-pg-btns"><button type="button" class="as-pg-btn" onclick="goListPage(1)" ${{currentPage===1?'disabled':''}}>« 首页</button><button type="button" class="as-pg-btn" onclick="goListPage(${{currentPage-1}})" ${{currentPage===1?'disabled':''}}>‹ 上一页</button>${{nums.join('')}}<button type="button" class="as-pg-btn" onclick="goListPage(${{currentPage+1}})" ${{currentPage===totalPages?'disabled':''}}>下一页 ›</button><button type="button" class="as-pg-btn" onclick="goListPage(${{totalPages}})" ${{currentPage===totalPages?'disabled':''}}>末页 »</button></span>`;
+}}
+function goListPage(n) {{
+  if (!Number.isFinite(n) || n < 1) return;
+  currentPage = Math.round(n);
+  renderAll();
+  try {{
+    const anchor = document.getElementById('table-view') || document.getElementById('card-view');
+    if (anchor && anchor.getBoundingClientRect().top < 0) anchor.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+  }} catch (e) {{}}
+}}
+function setListPageSize(v) {{
+  const n = parseInt(v, 10);
+  if (n > 0) {{ pageSize = n; currentPage = 1; renderAll(); }}
 }}
 
 /* ================= Excel 列头筛选弹窗 ================= */
@@ -3686,7 +3749,7 @@ function renderMonitor() {{
   }});
 
   const monTime = document.getElementById('mon-time');
-  if (monTime) monTime.textContent = '15s实盘刷新：' + new Date().toTimeString().slice(0, 8);
+  if (monTime) monTime.textContent = '8s实盘刷新：' + new Date().toTimeString().slice(0, 8);
 
   const kpiEl = document.getElementById('mon-kpi');
   const boardsEl = document.getElementById('mon-boards');

@@ -445,6 +445,12 @@ def write_search_data_asset(
         "window.__AS_POOL=" + pool_json + ";window.__AS_DIR=" + dir_json + ";\n",
         encoding="utf-8",
     )
+    try:
+        from .readability import write_readability_asset
+
+        write_readability_asset(Path(out_root))
+    except Exception:
+        pass
     return asset
 
 
@@ -461,6 +467,7 @@ def render_search_overlay(
         prelude = (
             "<script>window.__AS_BASE=" + json.dumps(base) + ";</script>\n"
             + '<script src="' + base + 'assets/as_search_pool.js"></script>\n'
+            + '<script src="' + base + 'assets/readability.js" defer data-as-readability="1"></script>\n'
         )
     else:
         pool_json = json.dumps(list(pool), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
