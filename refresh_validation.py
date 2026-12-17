@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
-from stock_research.reporting.search_overlay import build_pool_search, render_search_overlay
+from stock_research.reporting.search_overlay import build_pool_search, render_search_overlay, write_search_data_asset
 from stock_research.reporting.validation_site import render_validation_page
 from stock_research.strategies.validation import (
     build_validation_snapshot,
@@ -43,6 +43,11 @@ def _manifest_summary(snap: dict) -> dict:
         "target_capital": ladder.get("target_capital"),
         "shortlist": [{"id": x.get("id"), "name": x.get("name"), "score": x.get("score")} for x in (snap.get("shortlist") or [])],
         "benchmark": {"code": (snap.get("benchmark") or {}).get("code"), "name": (snap.get("benchmark") or {}).get("name"), "stats": (snap.get("benchmark") or {}).get("stats")},
+        "future_leak": {
+            "ok": bool((snap.get("future_leak_audit") or {}).get("ok")),
+            "total_checks": (snap.get("future_leak_audit") or {}).get("total_checks"),
+            "failed_checks": (snap.get("future_leak_audit") or {}).get("failed_checks"),
+        },
     }
 
 
@@ -63,12 +68,31 @@ def main() -> int:
         snap = build_validation_snapshot(root, force=True)
         save_validation_snapshot(snap, root)
 
+    leak = snap.get("future_leak_audit") or {}
+    if leak and not leak.get("ok"):
+        print("[validation] 未来数据检查未通过，已阻止生成/上线页面：")
+        for f in leak.get("failed_strategies") or []:
+            print(f"  - {f.get('cutoff')} {f.get('id')} {f.get('name')} 差异字段={f.get('fields')}")
+        for c in leak.get("cutoffs") or []:
+            for d in c.get("diffs") or []:
+                print(f"    {c.get('cutoff')} {d.get('name')}: {d.get('detail')}")
+        return 2
+
+    if leak:
+        (root / "stock_research" / "data" / "future_leak_audit.json").write_text(
+            json.dumps(leak, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        (root / "docs" / "future_leak_audit.json").write_text(
+            json.dumps(leak, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
     page = render_validation_page(snap)
     docs = root / "docs"
     manifest = _load_json(docs / "manifest.json", {}) or {}
     stocks = manifest.get("stocks") or []
     if "<!--AS_SEARCH-->" in page:
         pool = build_pool_search(stocks)
+        write_search_data_asset(docs, pool)
         page = page.replace("<!--AS_SEARCH-->", render_search_overlay(pool, ""), 1)
     (docs / "validation.html").write_text(page, encoding="utf-8")
 

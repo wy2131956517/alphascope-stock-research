@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .sector_site import _CSS, _header
-from .search_overlay import build_pool_search, render_search_overlay
+from .search_overlay import build_pool_search, render_search_overlay, write_search_data_asset
 
 _RT_CSS = """
 .cp-wrap{width:100%;max-width:100%;min-width:0;overflow-x:hidden;box-sizing:border-box;}
@@ -1725,6 +1725,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         stocks = manifest.get("stocks") or []
         pool = build_pool_search(stocks)
+        write_search_data_asset(Path(root) / "docs", pool)
         overlay = render_search_overlay(pool, "")
         html_doc = html_doc.replace("<!--AS_SEARCH-->", overlay, 1)
     except Exception:

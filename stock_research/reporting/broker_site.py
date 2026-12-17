@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from .sector_site import _CSS, _header
-from .search_overlay import build_pool_search, render_search_overlay
+from .search_overlay import build_pool_search, render_search_overlay, write_search_data_asset
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -255,6 +255,7 @@ def render_broker_page(root: Path = ROOT) -> str:
         manifest = _load_json(Path(root) / "docs" / "manifest.json")
         stocks = manifest.get("stocks") or []
         pool = build_pool_search(stocks)
+        write_search_data_asset(Path(root) / "docs", pool)
         overlay = render_search_overlay(pool, "")
         html_doc = html_doc.replace("<!--AS_SEARCH-->", overlay, 1)
     except Exception:

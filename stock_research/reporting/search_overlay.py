@@ -429,16 +429,46 @@ def build_pool_search(stocks: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return items
 
 
-def render_search_overlay(pool: Sequence[Dict[str, Any]], base: str = "", directory: Sequence[Sequence[str]] | None = None) -> str:
-    """生成可注入页面的搜索浮层片段（CSS + HTML + JS）。base 为页面到站点根的前缀（"" 或 "../"）。"""
+def write_search_data_asset(
+    out_root: Path,
+    pool: Sequence[Dict[str, Any]],
+    directory: Sequence[Sequence[str]] | None = None,
+) -> Path:
+    """把全池搜索数据写到全站共享的静态 JS，避免每页内联约 130KB 重复数据。"""
     if directory is None:
         directory = _load_directory()
     pool_json = json.dumps(list(pool), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     dir_json = json.dumps([list(x) for x in directory], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    prelude = (
-        "<script>window.__AS_POOL=" + pool_json + ";window.__AS_BASE=" + json.dumps(base)
-        + ";window.__AS_DIR=" + dir_json + ";</script>\n"
+    asset = Path(out_root) / "assets" / "as_search_pool.js"
+    asset.parent.mkdir(parents=True, exist_ok=True)
+    asset.write_text(
+        "window.__AS_POOL=" + pool_json + ";window.__AS_DIR=" + dir_json + ";\n",
+        encoding="utf-8",
     )
+    return asset
+
+
+def render_search_overlay(
+    pool: Sequence[Dict[str, Any]],
+    base: str = "",
+    directory: Sequence[Sequence[str]] | None = None,
+    external_data: bool = True,
+) -> str:
+    """生成可注入页面的搜索浮层片段（CSS + HTML + JS）。base 为页面到站点根的前缀（"" 或 "../"）。"""
+    if directory is None:
+        directory = _load_directory()
+    if external_data:
+        prelude = (
+            "<script>window.__AS_BASE=" + json.dumps(base) + ";</script>\n"
+            + '<script src="' + base + 'assets/as_search_pool.js"></script>\n'
+        )
+    else:
+        pool_json = json.dumps(list(pool), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        dir_json = json.dumps([list(x) for x in directory], ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        prelude = (
+            "<script>window.__AS_POOL=" + pool_json + ";window.__AS_BASE=" + json.dumps(base)
+            + ";window.__AS_DIR=" + dir_json + ";</script>\n"
+        )
     return _CSS + _HTML + "\n" + prelude + _JS
 
 
@@ -446,6 +476,7 @@ def apply_search_overlay(out_root: Path, stocks: Sequence[Dict[str, Any]]) -> in
     """构建末尾把 `<!--AS_SEARCH-->` 占位符替换成搜索浮层，返回注入页数。"""
     pool = build_pool_search(stocks)
     directory = _load_directory()
+    write_search_data_asset(out_root, pool, directory)
     cache: Dict[str, str] = {}
     count = 0
     targets = sorted(out_root.glob("*.html"))
@@ -475,13 +506,14 @@ def patch_existing_search_overlay(out_root: Path, stocks: Sequence[Dict[str, Any
     import re
     pool = build_pool_search(stocks)
     directory = _load_directory()
+    write_search_data_asset(out_root, pool, directory)
     cache: Dict[str, str] = {}
     count = 0
     targets = sorted(out_root.glob("*.html"))
     sec_dir = out_root / "sectors"
     if sec_dir.is_dir():
         targets += sorted(sec_dir.glob("*.html"))
-    pat = re.compile(r"\n<style>\n\.gs-open-btn[\s\S]*?</script>\s*(?=</body>)")
+    pat = re.compile(r"\n<style>\n\.gs-open-btn[\s\S]*?renderDefault\(\);\s*\}\)\(\);\s*</script>")
     for path in targets:
         try:
             txt = path.read_text(encoding="utf-8")
