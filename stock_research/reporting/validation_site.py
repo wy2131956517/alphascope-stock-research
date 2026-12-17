@@ -189,7 +189,7 @@ def _render_hero(s: Dict[str, Any]) -> str:
     audit = s.get("data_audit") or {}
     ladder = s.get("funding_ladder") or {}
     stats = [
-        ("策略总数", f'{sm.get("total", 0)} 套', "32 套全量纳入验证"),
+        ("策略总数", f'{sm.get("total", 0)} 套', f'{sm.get("total", 0)} 套全量纳入验证'),
         ("通过", f'{sm.get("pass", 0)} 套', "全部门槛同时满足"),
         ("弱观察", f'{sm.get("weak_watch", 0)} 套', "成本后为正但有多项未过"),
         ("淘汰", f'{sm.get("drop", 0)} 套', "10年成本后仍跑不赢"),
@@ -202,15 +202,15 @@ def _render_hero(s: Dict[str, Any]) -> str:
     )
     alert = (
         f'<div class="vt-alert red"><b>结论：现在不能按 3000 万直接实盘。</b>'
-        f'32 套策略里 0 套通过全部门槛；当前资金放大阶段为 {ladder.get("current_stage", 0)}（{_esc(ladder.get("current_stage_name", ""))}），'
+        f'{sm.get("total", 0)} 套策略里 {sm.get("pass", 0)} 套通过全部门槛；当前资金放大阶段为 {ladder.get("current_stage", 0)}（{_esc(ladder.get("current_stage_name", ""))}），'
         f'可投金额 <b>{_money(ladder.get("current_capital", 0))}</b>。前向模拟仅 {sm.get("forward_days", 0)}/60 个交易日；'
-        f'同时股票池仍有幸存者偏差、财务类 16 套缺少 PIT 数据、做 T 缺少分钟线（已硬性关闭）。'
+        f'同时股票池仍有幸存者偏差、财务类策略缺少 PIT 数据、做 T 缺少分钟线（已硬性关闭）。'
         f' 详细规则见 <a class="vt-link" href="#ladder">资金放大阶梯</a> 与 <a class="vt-link" href="#capital">3000万压力测试</a>。</div>'
     )
     links = (
         '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;">'
         '<a class="vt-link" href="quant_center.html">← 返回量化模拟中心</a>'
-        '<a class="vt-link" href="paper.html">← 回 32 套模拟盘看前向表现</a>'
+        f'<a class="vt-link" href="paper.html">← 回 {sm.get("total", 0)} 套模拟盘看前向表现</a>'
         '<a class="vt-link" href="capital.html">看原 3000 万建仓方案</a>'
         '<a class="vt-link" href="strategies.html">策略规则库</a>'
         '</div>'
@@ -288,6 +288,7 @@ def _render_audit(s: Dict[str, Any]) -> str:
 
 
 def _render_scorecard(s: Dict[str, Any], rows: List[Dict[str, Any]]) -> str:
+    sm = s.get("summary") or {}
     # 可回测：按 验证分 降序，其次 2 倍成本超额降序
     testable = [r for r in rows if r.get("metrics")]
     testable.sort(key=lambda r: (-(r.get("score") or 0), -(r["metrics"].get("cost_excess") or -999)))
@@ -326,7 +327,7 @@ def _render_scorecard(s: Dict[str, Any], rows: List[Dict[str, Any]]) -> str:
   <div><b>结论：</b>{_esc(r.get("verdict_note") or "")}</div>
   <div><b>数据：</b>{_esc((r.get("data") or {}).get("label"))} · {_esc((r.get("data") or {}).get("note"))}</div>
   <div style="margin-top:6px;"><b>收益风险：</b>10年年化 {_pct(m.get("ann_ret"))}（基准 {_pct(m.get("bench_ann"))}，超额 {_pct(m.get("excess_ann"))}）· 年化波动 {_num(m.get("vol"), 1)}% · Sharpe {_num(m.get("sharpe"), 2)} · 最大回撤 {_pct(m.get("max_dd"))}</div>
-  <div><b>统计检验：</b>t={_num(m.get("t_stat"), 3)} · p原始={_esc(m.get("p_raw"))} · p校正（32套Bonferroni）={_esc(m.get("p_adj"))} · bootstrap 95% 超额区间 [{_pct(m.get("ci_low"))}, {_pct(m.get("ci_high"))}]</div>
+  <div><b>统计检验：</b>t={_num(m.get("t_stat"), 3)} · p原始={_esc(m.get("p_raw"))} · p校正（{sm.get("total", 0)}套Bonferroni）={_esc(m.get("p_adj"))} · bootstrap 95% 超额区间 [{_pct(m.get("ci_low"))}, {_pct(m.get("ci_high"))}]</div>
   <div><b>2倍成本压力：</b>年化 {_pct(m.get("cost_ann"))} · 超额 {_pct(m.get("cost_excess"))} · 最大回撤 {_pct(m.get("cost_max_dd"))}</div>
   <div><b>参数扰动：</b>{var_txt or "—"}（最差超额 {_pct(m.get("param_worst_excess"))}）</div>
   <div><b>延迟1日近似：</b>超额 {_pct(m.get("excess_lag"))} · <b>剔除最赚10%平仓交易：</b>剩余已实现盈亏 {_num(m.get("drop_top_remaining_pnl"), 0)} 元（Top10%占已实现盈利 {_num(m.get("top10_share_pct"), 0)}%）</div>
@@ -379,7 +380,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeVtModal
 </script>"""
     return f"""
 <section class="sec" id="scorecard">
-  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">逐策略评分卡（32 套全量）</h2><div class="sec-note">通过 0 · 候选观察 0 · 弱观察 4 · 淘汰 9 · 不可验证 19</div></div>
+  <div class="sec-head"><div class="sec-dot"></div><h2 class="sec-title">逐策略评分卡（{sm.get("total", 0)} 套全量）</h2><div class="sec-note">通过 {sm.get("pass", 0)} · 候选观察 {sm.get("watch", 0)} · 弱观察 {sm.get("weak_watch", 0)} · 淘汰 {sm.get("drop", 0)} · 不可验证 {sm.get("untestable", 0)}</div></div>
   <div class="vt-alert blue" style="margin-top:0;margin-bottom:12px;"><b>门槛定义：</b>通过 = 数据合规 + ≥5年样本 + 2倍成本后正收益且正超额 + 多重检验显著 + 剔除Top10%交易仍正 + 延迟1日仍正 + 参数扰动全部为正 + 容量达标 + 前向≥60日；缺一项都不能标「通过」。验证分满分 100 只是排序工具，不等于可投资。</div>
   <div class="vt-wrap">
     <table class="vt">
@@ -396,7 +397,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeVtModal
     <div class="card">
       <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">仅前向模拟、无 PIT 历史（{len(forward)} 套）</div>
       <div class="vt-cards">{_simple_cards(forward)}</div>
-      <div class="vt-muted" style="margin-top:9px;">这 16 套已纳入模拟盘各 100 万，但从 2026-12-16 才开始，不能把今日评分回填成历史收益。</div>
+      <div class="vt-muted" style="margin-top:9px;">这 {len(forward)} 套已纳入模拟盘各 100 万，但从 2026-12-16 才开始，不能把今日评分回填成历史收益。</div>
     </div>
   </div>
   {"".join(modals)}

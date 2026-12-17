@@ -23,7 +23,7 @@ CACHE_VERSION = "v5-long"
 VALIDATION_START = "2016-01-01"
 LONG_START = "2015-01-01"
 BENCH = pt.BENCHMARK_CODE
-N_TRIALS = 32
+N_TRIALS = len(pt.STRATEGIES)  # 多重检验校正按当前模拟盘全部策略数动态计算，避免新增策略后口径失真
 COST_STRESS_MULT = 2.0
 CAPITAL_TOTAL = 30_000_000.0
 SINGLE_STRATEGY_AUM = 30_000_000.0
@@ -987,7 +987,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
         "status": "blocked",
         "title": "三视角评分与财务安全度增量信息",
         "reason": "缺少按公告日对齐的历史财务面板与历史股票池；当前三视角/安全度评分为今日快照，回填历史会产生前视偏差。现有前向模拟盘创建于 2026-12-16，尚无足够前向交易日。",
-        "what_is_available": "已把 3 套三视角评分 + 3 套安全度方案纳入 32 套前向模拟盘（各 100 万），可按日观察其相对基准与纯价格策略的增量。",
+        "what_is_available": f"已把 3 套三视角评分 + 3 套安全度方案纳入 {len(pt.STRATEGIES)} 套前向模拟盘（各 100 万），可按日观察其相对基准与纯价格策略的增量。",
         "validation_design": [
             "数据：补齐按公告日可得的 ROE/PE/PB/分红/F 分数等 PIT 面板，每月末形成横截面。",
             "统计：计算三视角/安全度对下月收益的 Rank IC、ICIR、十分位多空；再在控制动量/低波后检验增量 IC。",
@@ -1037,7 +1037,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                 "n": 3,
                 "title": "逐策略验证评分卡与通过/观察/淘汰门槛",
                 "status": "done",
-                "done": f"32 套全部打分：通过 {pass_count}、候选观察 {watch_count}、弱观察 {weak_count}、淘汰 {drop_count}、不可验证 {untest_count}。",
+                "done": f"{len(all_rows)} 套全部打分：通过 {pass_count}、候选观察 {watch_count}、弱观察 {weak_count}、淘汰 {drop_count}、不可验证 {untest_count}。",
                 "gap": "前向仅 0 日（门槛 60 日），因此今天不可能有策略达到『通过』。",
             },
             {
@@ -1045,7 +1045,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                 "title": "精简为 3–5 套低相关策略并验证评分增量",
                 "status": "partial",
                 "done": f"已按相关性和验证分筛出 {len(shortlist)} 套观察候选；三视角/安全度的历史增量验证框架与控制变量设计已写入。",
-                "gap": "评分类 16 套缺少 PIT 历史，前向 0 日，无法证明三视角与财务安全度的增量信息；不凑数。",
+                "gap": "评分类策略缺少 PIT 历史，前向 0 日，无法证明三视角与财务安全度的增量信息；不凑数。",
             },
             {
                 "n": 5,

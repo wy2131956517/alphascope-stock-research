@@ -383,6 +383,26 @@ def _extract_html_title(html_text: str, fallback: str) -> str:
     return fallback
 
 
+def _report_trade_date(data: Dict[str, Any], fallback: str = "") -> str:
+    """从研报审计记录提取最新 K 线交易日；缺失时退回 generated_at 的日期部分。"""
+    for chk in ((data.get("data_audit") or {}).get("checks") or []):
+        m = re.search(r"最新至\s*(\d{4}-\d{2}-\d{2})", str(chk.get("detail") or ""))
+        if m:
+            return m.group(1)
+    m2 = re.match(r"(\d{4}-\d{2}-\d{2})", str(fallback or data.get("generated_at") or ""))
+    return m2.group(1) if m2 else ""
+
+
+def _rewrite_report_hrefs(html_text: str, report_file_by_key: Dict[str, str]) -> str:
+    """把研报正文里指向旧日期快照的链接改成对应标的最新版报告文件，避免删除旧报告后 404。"""
+    def _repl(m: re.Match[str]) -> str:
+        key = f"{m.group(2)}:{m.group(1)}"
+        latest = report_file_by_key.get(key)
+        return f'href="{_esc(latest)}"' if latest else m.group(0)
+
+    return re.sub(r'href="([A-Za-z0-9]+)_(A|HK|US)_\d{8}\.html"', _repl, html_text)
+
+
 def _dedupe_latest_stock_jsons(
     reports_dir: Path, cross_file_by_sym: Dict[str, str]
 ) -> Tuple[List[Dict[str, Any]], Dict[str, str], Dict[str, str], Dict[str, Any]]:
@@ -626,6 +646,7 @@ def _dedupe_latest_stock_jsons(
                 "cross_href": f"reports/{html_peer.name}#cross" if has_cross else "",
                 "summary": takeaways[0] if takeaways else data.get("executive_summary", ""),
                 "generated_at": data.get("generated_at", ""),
+                "trade_date": _report_trade_date(data, data.get("generated_at", "")),
                 "report_file": html_peer.name,
                 "report_href": f"reports/{html_peer.name}",
             }
@@ -683,8 +704,19 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 cross_file_by_sym[parts[1]] = c["file"]
 
     stocks, sibling_key_map, cross_file_by_key, market_snapshot = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
-    data_asof = max((str(s.get("generated_at") or "") for s in stocks), default="")
+    _trade_dates = [
+        str(s.get("trade_date") or "")
+        for s in stocks
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(s.get("trade_date") or ""))
+    ]
+    data_trade_date = max(_trade_dates) if _trade_dates else ""
+    data_asof = (
+        f"{data_trade_date} 收盘"
+        if data_trade_date
+        else max((str(s.get("generated_at") or "") for s in stocks), default="")
+    )
     stock_by_key = {s["key"]: s for s in stocks}
+    report_file_by_key = {s["key"]: s["report_file"] for s in stocks}
 
     # 股息率补丁：研报快照里 A 股股息率长期为空（只有港股有），用东财分红送配表重建后写回，
     # 否则「高股息」筛选、长期价值的股息项对 A 股永远无效
@@ -794,6 +826,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             has_cross_tab=has_cross,
             extra_html=_horizon_card_html(s),
         )
+        injected = _rewrite_report_hrefs(injected, report_file_by_key)
         (out_reports / s["report_file"]).write_text(injected, encoding="utf-8")
 
     sector_summary = summarize_sectors(stocks)
@@ -1182,7 +1215,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     except Exception as exc:  # 龙虎榜页失败不得阻断门户
         lhb_result = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
 
-    # 量化模拟盘：32 套可执行策略各 100 万虚拟资金；16 套历史回测 + 16 套仅前向 + 次日委托
+    # 量化模拟盘：全部可执行策略各 100 万虚拟资金；历史回测 + 仅前向 + 次日委托
     paper_result: Dict[str, Any] = {"ok": False, "reason": "未生成"}
     try:
         from ..strategies.paper_trading import build_paper_report, paper_manifest_summary, write_paper_snapshot
@@ -1208,7 +1241,8 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
 
         hist_dir = out_root / "history"
         hist_rows = [row_from_item(s) for s in stocks]
-        save_snapshot(hist_dir, hist_rows)
+        # 日期用真实行情交易日而非构建日：午间/盘前构建不会生成“假当天”快照
+        save_snapshot(hist_dir, hist_rows, date_str=data_trade_date or None)
         history_data = load_history(hist_dir)
         history_summary = build_history_summary(history_data)
         (out_root / "history.html").write_text(
@@ -1228,6 +1262,8 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
 
     manifest = {
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "data_trade_date": data_trade_date or None,
+        "data_asof": data_asof,
         "stock_count": len(stocks),
         "comparison_count": 0,
         "market_snapshot": market_snapshot,
@@ -1372,8 +1408,9 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     )
 
     index_path = out_root / "index.html"
-    # 「基准日线」用研报快照的真实生成时间（最晚一份研报的 generated_at），不再用构建时间冒充数据时间
-    data_asof = max((str(s.get("generated_at") or "") for s in stocks), default="") or manifest["generated_at"]
+    # 「基准日线」用研报里最新 K 线交易日（收盘口径），不再用构建时间或估值模型重算时间冒充数据时间
+    if not data_asof:
+        data_asof = manifest.get("data_asof") or manifest["generated_at"]
     index_path.write_text(
         _render_portal_index(stocks, comparisons, data_asof, market_snapshot),
         encoding="utf-8",

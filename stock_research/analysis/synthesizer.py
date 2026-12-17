@@ -766,15 +766,16 @@ class ResearchSynthesizer:
         price = float(bundle.quote.price)
         cur = bundle.ticker.currency
 
-        # 目标价设定：优先采用综合估值中枢 / 上沿 / 技术阻力
-        target_cons = val.fair_value_mid if (val.fair_value_mid and val.fair_value_mid > price * 1.03) else None
-        if target_cons is None:
-            if val.analyst_target_mean and val.analyst_target_mean > price * 1.03:
-                target_cons = round(val.analyst_target_mean, 2)
-            elif tech.resistance_levels:
-                target_cons = round(max(tech.resistance_levels[0], price * 1.10), 2)
-            else:
-                target_cons = round(price * 1.12, 2)
+        # 目标价设定：综合估值中枢存在时始终以它作为「保守目标」，
+        # 不再因为现价高于中枢就跳过它去改用可能严重偏高的机构目标价（会造成估值已高估但目标价/盈亏比仍很高的矛盾）
+        if val.fair_value_mid and val.fair_value_mid > 0:
+            target_cons = round(val.fair_value_mid, 2)
+        elif val.analyst_target_mean and val.analyst_target_mean > price * 1.03:
+            target_cons = round(val.analyst_target_mean, 2)
+        elif tech.resistance_levels:
+            target_cons = round(max(tech.resistance_levels[0], price * 1.10), 2)
+        else:
+            target_cons = round(price * 1.12, 2)
 
         target_opt = val.fair_value_high if (val.fair_value_high and val.fair_value_high > target_cons * 1.03) else round(target_cons * 1.15, 2)
         stop_loss = risk.stop_loss_price or round(price * 0.92, 2)

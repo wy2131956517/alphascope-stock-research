@@ -337,6 +337,8 @@ class DataAggregator:
                 "em_q": lambda: self.eastmoney.fetch_quote(ticker),
                 "em_k": lambda: self.eastmoney.fetch_kline(ticker, history_days),
                 "em_fin": lambda: self.eastmoney.fetch_financials_global(ticker, 8),
+                "tx_q": lambda: self.tencent.fetch_quote(ticker),
+                "tx_k": lambda: self.tencent.fetch_kline(ticker, history_days),
                 "bench": lambda: self._get_benchmark(ticker.market),
                 "fh": lambda: fetch_finnhub_news(self.cfg, ticker, 6),
                 # 港/美股的 PE/PB 三年历史分位（原来只有 A 股有，港美为空）
@@ -354,9 +356,19 @@ class DataAggregator:
         if val_hist:
             sources["valuation_history"] = f"百度股市通({val_hist.years}年/{val_hist.sample_days}日)"
 
-        # Yahoo 为港/美股深度基本面主源，东方财富 F10 / 腾讯作为国内高速高可用主备补充
+        # 港/美股行情：腾讯实时价为主（盘中更新最快），Yahoo 补全估值/财报/52周高低等深度字段；
+        # 腾讯缺失时再退回 Yahoo -> 东方财富，避免 Yahoo info 偶发延迟导致价格不新鲜。
         yf_q: Optional[QuoteData] = yf_res.get("quote")
-        if yf_q is not None:
+        tx_q: Optional[QuoteData] = res.get("tx_q")
+        if tx_q is not None:
+            quote = _merge_quote(tx_q, yf_q if yf_q is not None else em_q)
+            parts = ["腾讯财经(实时)"]
+            if yf_q is not None:
+                parts.append("Yahoo Finance")
+            elif em_q is not None:
+                parts.append("东方财富")
+            sources["quote"] = " + ".join(parts)
+        elif yf_q is not None:
             quote = _merge_quote(yf_q, em_q)
             sources["quote"] = "Yahoo Finance" + (" + 东方财富" if em_q else "")
         elif em_q is not None:
@@ -379,26 +391,27 @@ class DataAggregator:
                     ticker.industry = ind_cn
                     quote.industry = ind_cn
 
-        # K线优先 Yahoo -> 东方财富 -> 腾讯前复权（含美股 usfqkline 380日）
-        kline = yf_res.get("kline") or []
-        if len(kline) >= 30:
-            sources["kline"] = f"Yahoo Finance({len(kline)}日)"
-        elif len(em_k) >= 5:
-            kline = em_k
-            sources["kline"] = f"东方财富({len(kline)}日)"
+        # K线：Yahoo / 东方财富 / 腾讯三源按「最新交易日优先、历史更长其次」择优，
+        # 不再只看长度（Yahoo 美股日线常比腾讯/东财晚 1–2 个交易日，曾导致技术面停在旧日期）。
+        kline_candidates: List[tuple[List[Dict[str, Any]], str]] = []
+        for kline_src, kline_label in (
+            (yf_res.get("kline") or [], "Yahoo Finance"),
+            (em_k or [], "东方财富"),
+            (res.get("tx_k") or [], "腾讯财经"),
+        ):
+            if len(kline_src) >= 5:
+                kline_candidates.append((kline_src, kline_label))
+        usable = [c for c in kline_candidates if len(c[0]) >= 30] or kline_candidates
+        if usable:
+            _best_i, (kline, kline_label) = max(
+                enumerate(usable),
+                key=lambda iv: (str(iv[1][0][-1].get("date") or ""), len(iv[1][0]), -iv[0]),
+            )
+            sources["kline"] = f"{kline_label}({len(kline)}日)"
         else:
-            # 港美股 K 线整段缺失会让技术面/短期评分整块失效：先保留东财的零星数据，再补腾讯
-            if len(em_k) > len(kline):
-                kline = em_k
-            tc_k = self.tencent.fetch_kline(ticker, history_days)
-            if len(tc_k) >= len(kline):
-                kline = tc_k
-                sources["kline"] = f"腾讯财经({len(kline)}日)" if kline else "无"
-            elif kline:
-                sources["kline"] = f"部分K线({len(kline)}日)"
-            else:
-                sources["kline"] = "无"
-                warnings.append("港/美股 K 线全源为空（Yahoo/东财/腾讯均未取到），技术面与短期评分将不可用。")
+            kline = []
+            sources["kline"] = "无"
+            warnings.append("港/美股 K 线全源为空（Yahoo/东财/腾讯均未取到），技术面与短期评分将不可用。")
 
         financials = yf_res.get("financials") or []
         if financials:

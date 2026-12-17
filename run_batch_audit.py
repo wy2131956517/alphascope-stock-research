@@ -86,7 +86,13 @@ def _analyze_one_worker(payload: Tuple[Dict[str, Any], bool, Dict[str, Any]]) ->
             rep = synth.analyze(bundle)
 
             out_dir = cfg.output_dir
+            # 研报文件名日期用「最新K线交易日」而非跑批日期：盘中/周末补跑时不会把旧收盘数据错标成当天
             stamp = datetime.now().strftime("%Y%m%d")
+            for _bar in reversed(bundle.kline_records or []):
+                _d = str(_bar.get("date") or "")[:10]
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", _d):
+                    stamp = _d.replace("-", "")
+                    break
             safe_sym = rep.ticker.symbol.replace("/", "_").replace(".", "_")
             stem = f"{safe_sym}_{rep.ticker.market}_{stamp}"
 

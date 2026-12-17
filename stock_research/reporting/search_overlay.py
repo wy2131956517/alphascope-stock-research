@@ -291,6 +291,8 @@ _JS = r"""
     var v = normQ(input.value);
     cloudLink.href = BASE + 'cloud_report.html' + (v ? '?q=' + encodeURIComponent(v) : '');
   }
+  // 页面一加载就按当前目录层级（根目录/ sectors/ 子目录）修正静态 href，避免子目录下点进 404
+  updateCloudLink();
 
   function doQuery(raw){
     updateCloudLink();

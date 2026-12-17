@@ -9,7 +9,7 @@
 流程：
 1. 增量更新龙虎榜精英信号（stock_research/data/lhb_elite_signals.json）；
 2. 抓取 A 股池 + 龙虎榜信号扩展标的 + 沪深300ETF 前复权日线到 .cache/paper/kline.pkl；
-3. 重算 32 套策略（16 套可回测 + 16 套仅前向）前向模拟盘账户，写 paper_state.json 与 paper_snapshot.json；
+3. 重算全部策略（历史可回测 + 仅前向）前向模拟盘账户，写 paper_state.json 与 paper_snapshot.json；
 4. 渲染 docs/paper.html，注入全市场搜索浮层；
 5. 更新 docs/manifest.json 里的 paper_trading 摘要。
 
