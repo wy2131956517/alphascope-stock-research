@@ -153,7 +153,6 @@ def render_quant_center_page(root: Path = ROOT) -> str:
     pnl_cls = "green" if isinstance(rt_day_pnl, (int, float)) and rt_day_pnl >= 0 else "red"
 
     body: List[str] = [
-        f"<style>{_CSS}{_QUANT_CSS}</style>",
         _header("index.html", "返回首页", "量化模拟中心"),
         '<main class="qc-wrap">',
         '<section class="qc-hero" aria-label="量化模拟中心">',
