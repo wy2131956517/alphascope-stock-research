@@ -685,13 +685,15 @@ def _render_modal() -> str:
         '<div><div class="rt-book-title">卖盘（卖5 → 卖1）</div><table class="rt-book-table" id="rt-modal-asks"></table></div>'
         '<div><div class="rt-book-title">买盘（买1 → 买5）</div><table class="rt-book-table" id="rt-modal-bids"></table></div>'
         '</div>'
+        '<h4>同花顺分时 <span class="rt-sub" id="rt-modal-ths-src">同花顺公开分时接口 · 每 15 秒刷新</span></h4>'
+        '<div class="rt-ths-chart-wrap"><svg id="rt-modal-ths-chart" viewBox="0 0 680 190" preserveAspectRatio="xMidYMid meet"></svg></div>'
         '<h4>逐笔成交 <span class="rt-sub" id="rt-modal-ticks-time">东方财富公开分笔 · 最近 30 条</span></h4>'
         '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-ticks"></table></div>'
         '<h4>持仓该股票的模拟账户（实时估值）</h4>'
         '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-holders"></table></div>'
         '<h4>该股票操作记录</h4>'
         '<div class="rt-modal-list-wrap"><table class="rt-modal-list" id="rt-modal-orders"></table></div>'
-        '<div class="rt-footer-note">行情与五档盘口来自腾讯证券公开实时快照，逐笔成交来自东方财富公开分笔明细，均仅用于模拟盘观察，不构成投资建议。</div>'
+        '<div class="rt-footer-note">行情与五档盘口来自腾讯证券公开实时快照，同花顺分时来自同花顺公开分时接口，逐笔成交来自东方财富公开分笔明细，均仅用于模拟盘观察，不构成投资建议。</div>'
         "</div></div>"
     )
 
@@ -722,6 +724,12 @@ window.RT_BOOT = __BOOT_JSON__;
   var tickTime = "";
   var tickErr = "";
   var lastTickFetch = 0;
+  var thsSeq = 0;
+  var thsTc = null;
+  var thsData = null;
+  var thsErr = "";
+  var thsScript = null;
+  var lastThsFetch = 0;
 
   function pad2(n){ return String(n).padStart ? String(n).padStart(2,"0") : (n < 10 ? "0" + n : String(n)); }
   function fa(n){
@@ -874,6 +882,135 @@ window.RT_BOOT = __BOOT_JSON__;
     if(now - lastTickFetch < 2500) return;
     lastTickFetch = now;
     fetchTicks(modalTc);
+  }
+  function thsDigits(tc){
+    var s = String(tc || "").toLowerCase();
+    if(s.indexOf("sh") === 0 || s.indexOf("sz") === 0) return s.slice(2);
+    return "";
+  }
+  function renderThsChart(){
+    var svg = document.getElementById("rt-modal-ths-chart");
+    if(!svg) return;
+    svg.setAttribute("viewBox", "0 0 680 190");
+    function msg(txt){
+      svg.innerHTML = '<text x="340" y="98" text-anchor="middle" fill="#94a3b8" font-size="12.5">' + txt + '</text>';
+    }
+    if(thsErr){ msg(thsErr); return; }
+    if(!thsData || !thsData.rows || !thsData.rows.length){ msg("正在加载同花顺分时…"); return; }
+    var rows = thsData.rows;
+    var pre = Number(thsData.pre) || 0;
+    var W = 680, H = 190, padL = 52, padR = 14, padT = 12, padB = 26;
+    var vals = rows.map(function(r){ return Number(r.price) || 0; });
+    rows.forEach(function(r){ if(r.avg > 0) vals.push(Number(r.avg) || 0); });
+    if(pre > 0) vals.push(pre);
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    if(!(mx > mn)){ mx = mn + 0.01; }
+    var pad = (mx - mn) * 0.08;
+    mn -= pad; mx += pad;
+    var n = rows.length;
+    function X(i){ return n <= 1 ? padL : padL + (W - padL - padR) * i / (n - 1); }
+    function Y(v){ return padT + (H - padT - padB) * (1 - (v - mn) / (mx - mn)); }
+    var out = "";
+    for(var k=0;k<4;k++){
+      var v = mn + (mx - mn) * k / 3;
+      var y = Y(v);
+      out += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="#e2e8f0" stroke-width="1"/>';
+      out += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="#94a3b8">' + f2(v, v < 10 ? 3 : 2) + '</text>';
+    }
+    if(pre > 0){
+      var yp = Y(pre);
+      out += '<line x1="' + padL + '" y1="' + yp.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yp.toFixed(1) + '" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 4"/>';
+      out += '<text x="' + (W - padR - 2) + '" y="' + Math.max(yp - 4, 10).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#64748b">昨收 ' + f2(pre, pre < 10 ? 3 : 2) + '</text>';
+    }
+    // 时间分隔（上午 120 分钟 / 下午 120 分钟）
+    var xMid = X(Math.min(119, n - 1));
+    if(n > 10){
+      out += '<line x1="' + xMid.toFixed(1) + '" y1="' + padT + '" x2="' + xMid.toFixed(1) + '" y2="' + (H - padB) + '" stroke="#eef2f8" stroke-width="1"/>';
+    }
+    var pricePts = rows.map(function(r, i){ return [X(i), Y(Number(r.price) || 0)]; });
+    var avgPts = rows.map(function(r, i){ return [X(i), Y(Number(r.avg) || Number(r.price) || 0)]; });
+    function pathOf(pts){
+      if(!pts.length) return "";
+      var d = "M " + pts.map(function(c){ return c[0].toFixed(1) + " " + c[1].toFixed(1); }).join(" L ");
+      if(pts.length === 1) d += " L " + (pts[0][0] + 1).toFixed(1) + " " + pts[0][1].toFixed(1);
+      return d;
+    }
+    var last = rows[rows.length - 1];
+    var up = pre > 0 ? (Number(last.price) >= pre) : (Number(last.price) >= (Number(rows[0].price) || 0));
+    var lineColor = up ? "#b91c1c" : "#15803d";
+    var dPrice = pathOf(pricePts);
+    if(pricePts.length){
+      var first = pricePts[0], end = pricePts[pricePts.length - 1];
+      out += '<path d="' + dPrice + ' L ' + end[0].toFixed(1) + ' ' + (H - padB) + ' L ' + first[0].toFixed(1) + ' ' + (H - padB) + ' Z" fill="' + (up ? "rgba(185,28,28,.07)" : "rgba(21,128,61,.07)") + '" stroke="none"/>';
+      out += '<path d="' + dPrice + '" fill="none" stroke="' + lineColor + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>';
+      out += '<path d="' + pathOf(avgPts) + '" fill="none" stroke="#d97706" stroke-width="1.2" stroke-dasharray="3 2" stroke-linejoin="round"/>';
+      out += '<circle cx="' + end[0].toFixed(1) + '" cy="' + end[1].toFixed(1) + '" r="3" fill="' + lineColor + '" stroke="#fff" stroke-width="1.5"/>';
+    }
+    out += '<text x="' + padL + '" y="' + (H - 8) + '" font-size="9.5" fill="#94a3b8">09:30</text>';
+    out += '<text x="' + (W / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9.5" fill="#94a3b8">11:30 / 13:00</text>';
+    out += '<text x="' + (W - padR) + '" y="' + (H - 8) + '" text-anchor="end" font-size="9.5" fill="#94a3b8">15:00</text>';
+    var pct = pre > 0 ? ((Number(last.price) / pre - 1) * 100) : 0;
+    var legend = '<text x="' + padL + '" y="10" font-size="10" fill="' + lineColor + '" font-weight="700">价格 ' + f2(last.price, last.price < 10 ? 3 : 2) + '（' + fpct(pct) + '）</text>';
+    legend += '<text x="' + (padL + 150) + '" y="10" font-size="10" fill="#d97706" font-weight="700">均价 ' + f2(last.avg, last.avg < 10 ? 3 : 2) + '</text>';
+    if(thsData.date) legend += '<text x="' + (W - padR) + '" y="10" text-anchor="end" font-size="9.5" fill="#94a3b8">' + thsData.date + '</text>';
+    svg.innerHTML = legend + out;
+  }
+  function fetchThsChart(tc){
+    var digits = thsDigits(tc);
+    var srcEl = document.getElementById("rt-modal-ths-src");
+    if(!digits){
+      thsErr = "同花顺分时仅支持沪深 A 股";
+      thsData = null;
+      renderThsChart();
+      return;
+    }
+    var seq = ++thsSeq;
+    thsTc = tc;
+    var cbName = "quotebridge_v6_time_hs_" + digits + "_last";
+    window[cbName] = function(payload){
+      if(seq !== thsSeq || modalTc !== tc) return;
+      var raw = payload && payload["hs_" + digits];
+      if(!raw || !raw.data){
+        thsErr = "同花顺分时暂无数据";
+        thsData = null;
+        renderThsChart();
+        return;
+      }
+      var rows = [];
+      String(raw.data).split(";").forEach(function(seg){
+        var p = seg.split(",");
+        if(p.length < 4) return;
+        var px = Number(p[1]) || 0, av = Number(p[3]) || px;
+        if(px > 0) rows.push({t:p[0], price:px, avg:av});
+      });
+      thsData = {rows:rows, pre:Number(raw.pre) || 0, date:String(raw.date || ""), name:String(raw.name || "")};
+      thsErr = "";
+      renderThsChart();
+      if(srcEl) srcEl.textContent = "同花顺公开分时接口 · " + (raw.date || "") + " · 最近刷新 " + pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes()) + ":" + pad2(new Date().getSeconds());
+    };
+    if(thsScript){
+      try{ thsScript.remove(); }catch(e){}
+      thsScript = null;
+    }
+    var sc = document.createElement("script");
+    sc.async = true;
+    sc.charset = "utf-8";
+    sc.src = "https://d.10jqka.com.cn/v6/time/hs_" + encodeURIComponent(digits) + "/last.js?_=" + Date.now();
+    sc.onerror = function(){
+      if(seq !== thsSeq || modalTc !== tc) return;
+      thsErr = "同花顺分时数据暂不可用（网络或接口限制）";
+      thsData = null;
+      renderThsChart();
+    };
+    thsScript = sc;
+    document.head.appendChild(sc);
+  }
+  function maybeFetchThsChart(){
+    if(!modalTc) return;
+    var now = Date.now();
+    if(now - lastThsFetch < 15000) return;
+    lastThsFetch = now;
+    fetchThsChart(modalTc);
   }
   function fmtQtTime(s){
     s = String(s || "");
@@ -1069,8 +1206,16 @@ window.RT_BOOT = __BOOT_JSON__;
     tickErr = "";
     tickTime = "";
     lastTickFetch = 0;
+    thsSeq++;
+    thsTc = modalTc;
+    thsData = null;
+    thsErr = "";
+    lastThsFetch = 0;
+    setText("rt-modal-ths-src", "同花顺公开分时接口 · 加载中…");
+    renderThsChart();
     updateModalContent();
     maybeFetchTicks();
+    maybeFetchThsChart();
     var modal = document.getElementById("rt-modal");
     if(modal) modal.hidden = false;
     document.body.style.overflow = "hidden";
@@ -1080,6 +1225,11 @@ window.RT_BOOT = __BOOT_JSON__;
     tickRows = [];
     tickErr = "";
     tickTime = "";
+    thsSeq++;
+    thsData = null;
+    thsErr = "";
+    thsTc = null;
+    if(thsScript){ try{ thsScript.remove(); }catch(e){} thsScript = null; }
     modalCode = null; modalTc = null;
     var modal = document.getElementById("rt-modal");
     if(modal) modal.hidden = true;
@@ -1237,6 +1387,7 @@ window.RT_BOOT = __BOOT_JSON__;
     }
     if(modalCode) updateModalContent();
     maybeFetchTicks();
+    maybeFetchThsChart();
   }
   function updateStatus(okCount, failCount){
     var st = document.getElementById("rt-live-status");
@@ -1393,6 +1544,8 @@ body{overflow-x:hidden}
 .rt-book-table th{font-size:10.5px;color:#94a3b8;font-weight:600;padding:3px 6px;border-bottom:1px solid #e2e8f0;text-align:right;}
 .rt-book-table th:first-child,.rt-book-table td:first-child{text-align:left;}
 .rt-book-table td{padding:4px 6px;border-bottom:1px solid #f1f5f9;}
+.rt-ths-chart-wrap{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:4px 6px;margin:4px 0 4px;}
+.rt-ths-chart-wrap svg{width:100%;height:auto;display:block;min-height:150px;}
 """
 
 
@@ -1492,6 +1645,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         '</div>',
         '<div class="rt-tools">'
         '<a href="paper.html">📊 回日频模拟盘看全部策略 →</a>'
+        '<a href="ths_data.html">📰 同花顺研报 / 7×24 快讯（免费通道） →</a>'
         '</div>',
         '<div class="rt-sec" id="intraday">',
         "<h3>今日实时净值曲线 <span class=\"rt-live-dot\"></span><span style=\"font-size:11.5px;font-weight:600;color:#64748b;\" id=\"rt-live-status\">实时行情准备中…</span></h3>",
@@ -1531,7 +1685,7 @@ def render_realtime_page(state: Dict[str, Any], root: Path = Path(".")) -> str:
         "<h3>规则、数据与运行方式</h3>",
         '<div class="rt-grid2">',
         '<div class="rt-card"><h4>行情与刷新</h4><ul>'
-        '<li>行情来自腾讯证券公开实时快照与五档盘口，逐笔成交来自东方财富公开分笔成交明细；交易时段网页每 3 秒更新，休市自动降为 15 秒。</li>'
+        '<li>行情来自腾讯证券公开实时快照与五档盘口，逐笔成交来自东方财富公开分笔成交明细，同花顺分时来自同花顺公开分时接口；交易时段网页每 3 秒更新，休市自动降为 15 秒。同花顺研报与 7×24 快讯看 <a href="ths_data.html" style="color:#0f766e;font-weight:700;">同花顺免费数据页 →</a></li>'
         '<li>如果提示“实时行情未连接”，说明网络暂时访问不到行情接口；页面会保留最后快照，可点“立即刷新行情”。</li>'
         '<li>只做纸面成交：不连接券商、不发送真实委托、不需要资金账户。</li>'
         '</ul></div>',
