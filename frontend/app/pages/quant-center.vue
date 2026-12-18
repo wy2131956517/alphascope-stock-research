@@ -11,6 +11,7 @@
         </div>
         <div class="qc-hero-actions">
           <a class="qc-cta primary" :href="href('realtime-paper')">进入策略排行 →</a>
+          <a class="qc-cta" :href="href('portfolio-lab')">组合约束回测 · 寻优</a>
           <a class="qc-cta" :href="href('realtime-paper?tab=terminal')">单策略交易台</a>
           <a class="qc-cta" :href="href('paper-trading')">纸面交易与回测</a>
         </div>

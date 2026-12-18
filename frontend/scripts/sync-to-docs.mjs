@@ -30,6 +30,7 @@ const PAGE_MAP = [
   { route: 'index', target: 'index.html' },
   { route: 'horizons', target: 'horizons.html' },
   { route: 'quant-center', target: 'quant_center.html' },
+  { route: 'portfolio-lab', target: 'portfolio_lab.html' },
   { route: 'paper-trading', target: 'paper.html' },
   { route: 'screener', target: 'screener.html' },
   { route: 'capital', target: 'capital.html' },

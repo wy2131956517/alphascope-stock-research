@@ -46,6 +46,7 @@ const tools = [
   { group: '资金与建仓', label: 'AI 建仓测算', href: 'ai-plan', tag: '598 只', desc: 'AI 建仓方案列表与筛选' },
   { group: '资金与建仓', label: '建仓做 T 测算', href: 'stock-calc', tag: '计算器', desc: '输入资金与仓位上限，估算分批手数与做 T 收益' },
   { group: '量化与回测', label: '量化中心', href: 'quant-center', tag: '中心', desc: '实时权益、策略账户分组、历史验证与策略优选' },
+  { group: '量化与回测', label: '组合约束回测', href: 'portfolio-lab', tag: '寻优', desc: '任意股票池、总资金、单票上限，自动比较买入持有 / 分批 / 做T共50组参数' },
   { group: '模拟与交易', label: '量化交易台', href: 'realtime-paper', tag: '实时', desc: '腾讯实时行情 5 秒刷新、34 套策略账户实时盯市与账户管理' },
   { group: '量化与回测', label: '单股策略回测', href: 'stock-opt', tag: '走步回测', desc: '587 只股票的最优策略、样本外收益与可信度' },
   { group: '量化与回测', label: '因子有效性', href: 'optimizer', tag: '验证', desc: '因子 IC、规则网格回测与稳健性检验' },

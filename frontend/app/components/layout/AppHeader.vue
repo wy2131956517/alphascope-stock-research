@@ -41,6 +41,7 @@ const nav = [
   { href: 'horizons', label: '三视角', key: 'horizons' },
   { href: 'screener', label: '条件选股', key: 'screener' },
   { href: 'quant-center', label: '量化中心', key: 'quant' },
+  { href: 'portfolio-lab', label: '组合回测', key: 'portfolio-lab' },
   { href: 'realtime-paper', label: '交易台', key: 'realtime' },
   { href: 'paper-trading', label: '纸面交易', key: 'paper-trade' },
   { href: 'strategies', label: '策略榜单', key: 'strategies' },
@@ -58,6 +59,7 @@ const activeKey = computed(() => {
   const route = useRoute()
   if (route.path === '/horizons') return 'horizons'
   if (route.path === '/quant-center') return 'quant'
+  if (route.path === '/portfolio-lab') return 'portfolio-lab'
   if (route.path === '/realtime-paper') return 'realtime'
   if (route.path === '/paper-trading') return 'paper-trade'
   if (route.path === '/screener') return 'screener'

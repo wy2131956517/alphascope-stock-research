@@ -1,0 +1,966 @@
+// 组合约束回测前端引擎（与后端 stock_research/strategies/portfolio_lab.py 同一口径）。
+// 页面按需加载每只股票的紧凑 gzip 日线分片，浏览器内完成建仓/分批/做T与 50 组参数寻优。
+
+export type StrategyKind = 'buyhold' | 'dca' | 'grid_t'
+export type Objective = 'cagr' | 'sharpe' | 'calmar' | 'mdd'
+
+export interface UniverseItem {
+  symbol: string
+  name: string
+  market: string
+  sector: string
+  industry: string
+  price: number
+  rows: number
+  start: string
+  end: string
+}
+
+export interface PortfolioLabDefaults {
+  symbols: string[]
+  totalCapital: number
+  capPct: number
+  targetCagrPct: number
+  objective: Objective
+}
+
+export interface Metrics {
+  totalReturnPct: number
+  cagrPct: number
+  maxDrawdownPct: number
+  sharpe: number
+  calmar: number
+  annVolPct: number
+  finalEquity: number
+  roundTrips: number
+  trades: number
+  tPnl: number
+  start: string
+  end: string
+  days: number
+}
+
+export interface CandidateResult {
+  id: string
+  kind: StrategyKind
+  label: string
+  trendMa: number
+  coreRatio: number
+  gridK: number
+  minGapPct: number
+  tranches: number
+  full: Metrics
+  inSample?: Metrics
+  outSample?: Metrics
+}
+
+export interface TradeRow {
+  d: string
+  symbol: string
+  name: string
+  side: 'buy' | 'sell'
+  price: number
+  qty: number
+  amount: number
+  fee: number
+  reason: string
+  pnl?: number
+}
+
+export interface AllocationRow {
+  symbol: string
+  name: string
+  price: number
+  targetWeightPct: number
+  targetAmount: number
+  targetLots: number
+  firstBatchLots: number
+  ma20: number | null
+  ma60: number | null
+  ma200: number | null
+  atrPct: number
+  tSellRef: number
+  tBuyRef: number
+}
+
+export interface BacktestDates {
+  start: string
+  end: string
+  split: string
+}
+
+export interface BacktestResult {
+  config: {
+    symbols: string[]
+    totalCapital: number
+    capPct: number
+    targetCagrPct: number
+  }
+  dates: BacktestDates
+  best: CandidateResult
+  baseline?: CandidateResult
+  candidates: CandidateResult[]
+  equity: [string, number][]
+  baselineEquity?: [string, number][]
+  trades: TradeRow[]
+  allocation: AllocationRow[]
+  notes?: string[]
+}
+
+export interface PortfolioLabPayload {
+  schemaVersion: number
+  generatedAt: string
+  dataStart: string
+  dataEnd: string
+  historyFormat: string
+  historyDir: string
+  universeCount: number
+  historyBytes?: number
+  defaults: PortfolioLabDefaults
+  universe: UniverseItem[]
+  notes?: string[]
+  disclaimer: string
+}
+
+export interface BacktestParams {
+  symbols: string[]
+  totalCapital: number
+  capPct: number
+  targetCagrPct: number
+  objective: Objective
+  mode: 'auto' | StrategyKind
+  trendMa: number
+  coreRatio: number
+  gridK: number
+  minGapPct: number
+  tranches: number
+}
+
+export interface StrategySpec {
+  kind: StrategyKind
+  trendMa: number
+  coreRatio: number
+  gridK: number
+  minGapPct: number
+  tranches: number
+}
+
+export interface RawBars {
+  symbol: string
+  dates: string[]
+  open: number[]
+  high: number[]
+  low: number[]
+  close: number[]
+}
+
+interface StockSeries {
+  open: number[]
+  high: number[]
+  low: number[]
+  close: number[]
+  prevClose: number[]
+  atrPct: number[]
+  ma: Record<number, number[]>
+  origPos: number[]
+}
+
+interface PreparedMarket {
+  symbols: string[]
+  names: Record<string, string>
+  calendar: string[]
+  series: Record<string, StockSeries>
+  defaultStart: number
+  end: number
+}
+
+interface SimOutput {
+  spec: CandidateResult
+  metrics: Metrics
+  equity: [string, number][]
+  trades: TradeRow[]
+}
+
+const COMMISSION_RATE = 0.00025
+const TRANSFER_RATE = 0.00001
+const STAMP_RATE = 0.0005
+const SLIPPAGE = 0.0005
+const MIN_FEE = 5
+const LOT_SIZE = 100
+const WARMUP_BARS = 200
+const MIN_BARS = 260
+const GRID_MIN_SPACING_PCT = 0.6
+const GRID_MAX_SPACING_PCT = 6.0
+const TREND_OPTIONS = [0, 60, 120, 200]
+const CORE_OPTIONS = [0.5, 0.7, 0.85]
+const GRID_K_OPTIONS = [0.5, 0.7, 0.9, 1.2]
+
+const HISTORY_CACHE_LIMIT = 16
+const historyCache = new Map<string, RawBars>()
+
+export const PORTFOLIO_LAB_NOTES = [
+  '前复权日线，等价于现金分红自动再投资；未使用资金按现金处理、不计利息。',
+  '已计入佣金（万 2.5，最低 5 元）、过户费、卖出印花税（0.05%）与 0.05% 滑点。',
+  '单票权重 = min(单票上限, 1/标的数)，按整手成交；做T只使用卫星仓，不假设同日先高后低。',
+  '样本内/样本外按交易日 65% / 35% 切分，切分点重新以初始资金起算。',
+]
+
+// ---------------------------------------------------------------------------
+// 基础工具
+// ---------------------------------------------------------------------------
+
+function round2(x: number): number {
+  if (!Number.isFinite(x)) return 0
+  return Number(x.toFixed(2))
+}
+
+function roundPrice(x: number): number {
+  return Math.round((x + 1e-12) * 100) / 100
+}
+
+function buyFee(amount: number): number {
+  return Math.max(MIN_FEE, amount * (COMMISSION_RATE + TRANSFER_RATE))
+}
+
+function sellFee(amount: number): number {
+  return Math.max(MIN_FEE, amount * (COMMISSION_RATE + TRANSFER_RATE + STAMP_RATE))
+}
+
+function targetWeight(symbolCount: number, capPct: number): number {
+  if (symbolCount <= 0) return 0
+  return Math.max(0, Math.min(capPct / 100, 1 / symbolCount))
+}
+
+function maxLotsForBudget(budget: number, price: number): number {
+  if (budget <= 0 || price <= 0) return 0
+  let lots = Math.floor((budget + 1e-9) / (price * LOT_SIZE))
+  while (lots > 0) {
+    const amount = price * LOT_SIZE * lots
+    if (amount + buyFee(amount) <= budget + 1e-6) break
+    lots -= 1
+  }
+  return Math.max(0, lots)
+}
+
+function dateSpanYears(start: string, end: string): number {
+  const d0 = Date.parse(`${start}T00:00:00Z`)
+  const d1 = Date.parse(`${end}T00:00:00Z`)
+  return Math.max((d1 - d0) / 86400000 / 365.25, 1 / 365.25)
+}
+
+function dateIntToIso(n: number): string {
+  const s = String(n)
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+}
+
+function normalizeParams(p: BacktestParams): BacktestParams {
+  const symbols: string[] = []
+  for (const raw of p.symbols) {
+    const code = String(raw).trim()
+    if (code && !symbols.includes(code)) symbols.push(code)
+  }
+  return {
+    ...p,
+    symbols,
+    totalCapital: Number(p.totalCapital) || 0,
+    capPct: Math.max(0, Math.min(100, Number(p.capPct) || 0)),
+    targetCagrPct: Number(p.targetCagrPct) || 0,
+    coreRatio: Math.max(0, Math.min(1, Number(p.coreRatio) || 0)),
+    gridK: Math.max(0.2, Math.min(3, Number(p.gridK) || 0.8)),
+    minGapPct: Math.max(0, Math.min(5, Number(p.minGapPct) || 0.5)),
+    tranches: Math.max(2, Math.min(6, Math.round(Number(p.tranches) || 4))),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 历史分片按需加载
+// ---------------------------------------------------------------------------
+
+export function normalizeBase(base: string): string {
+  return base.endsWith('/') ? base : `${base}/`
+}
+
+export async function loadHistoryShard(symbol: string, baseUrl: string): Promise<RawBars> {
+  const base = normalizeBase(baseUrl)
+  const key = `${base}|${symbol}`
+  const cached = historyCache.get(key)
+  if (cached) return cached
+  const resp = await fetch(`${base}data/portfolio-lab-history/${encodeURIComponent(symbol)}.json.gz`)
+  if (!resp.ok) throw new Error(`加载 ${symbol} 历史行情失败（HTTP ${resp.status}）`)
+  const buf = await resp.arrayBuffer()
+  const u8 = new Uint8Array(buf)
+  let text: string
+  if (u8.length > 2 && u8[0] === 0x1f && u8[1] === 0x8b) {
+    const DS = (globalThis as unknown as { DecompressionStream?: new (format: string) => TransformStream<Uint8Array, Uint8Array> }).DecompressionStream
+    if (!DS) throw new Error('当前浏览器不支持 gzip 解压，请改用新版 Chrome / Edge / Safari')
+    const stream = new Blob([buf]).stream().pipeThrough(new DS('gzip'))
+    text = await new Response(stream).text()
+  } else {
+    text = new TextDecoder().decode(buf)
+  }
+  const shard = JSON.parse(text) as { s?: string; rows?: number[][] }
+  const rows = Array.isArray(shard.rows) ? shard.rows : []
+  if (!rows.length) throw new Error(`${symbol} 历史行情为空`)
+  const dates: string[] = []
+  const open: number[] = []
+  const high: number[] = []
+  const low: number[] = []
+  const close: number[] = []
+  for (const row of rows) {
+    dates.push(dateIntToIso(row[0]!))
+    open.push(row[1]!)
+    high.push(row[2]!)
+    low.push(row[3]!)
+    close.push(row[4]!)
+  }
+  const bars: RawBars = { symbol, dates, open, high, low, close }
+  if (historyCache.size >= HISTORY_CACHE_LIMIT) {
+    const firstKey = historyCache.keys().next().value
+    if (firstKey) historyCache.delete(firstKey)
+  }
+  historyCache.set(key, bars)
+  return bars
+}
+
+export async function loadHistories(
+  symbols: string[],
+  baseUrl: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Record<string, RawBars>> {
+  const out: Record<string, RawBars> = {}
+  let done = 0
+  const total = symbols.length
+  for (const sym of symbols) {
+    out[sym] = await loadHistoryShard(sym, baseUrl)
+    done += 1
+    onProgress?.(done, total)
+  }
+  return out
+}
+
+export function clearHistoryCache(): void {
+  historyCache.clear()
+}
+
+// ---------------------------------------------------------------------------
+// 行情对齐与指标（无未来函数：第 i 日开盘只使用 i-1 日及以前数据）
+// ---------------------------------------------------------------------------
+
+function buildSeries(bars: RawBars): {
+  dates: string[]
+  open: number[]
+  high: number[]
+  low: number[]
+  close: number[]
+  prevClose: number[]
+  atrPct: number[]
+  ma: Record<number, number[]>
+} {
+  const n = bars.dates.length
+  const { open, high, low, close } = bars
+  const prevClose = new Array<number>(n).fill(NaN)
+  for (let i = 1; i < n; i += 1) prevClose[i] = close[i - 1]!
+  const atrPct = new Array<number>(n).fill(NaN)
+  for (let i = 14; i < n; i += 1) {
+    let tr = 0
+    for (let j = i - 14; j < i; j += 1) tr += Math.max(0, high[j]! - low[j]!)
+    tr /= 14
+    const pd = prevClose[i]!
+    atrPct[i] = pd && !Number.isNaN(pd) ? (tr / pd) * 100 : NaN
+  }
+  const ma: Record<number, number[]> = {}
+  for (const m of TREND_OPTIONS) {
+    if (m <= 0) continue
+    const rolling = new Array<number>(n).fill(NaN)
+    let sum = 0
+    for (let i = 0; i < n; i += 1) {
+      sum += close[i]!
+      if (i >= m) sum -= close[i - m]!
+      if (i >= m - 1) rolling[i] = sum / m
+    }
+    // 第 i 日开盘执行只能用 i-1 日及以前的均线，整体右移一日
+    const shifted = new Array<number>(n).fill(NaN)
+    for (let i = 1; i < n; i += 1) shifted[i] = rolling[i - 1]!
+    ma[m] = shifted
+  }
+  return { dates: bars.dates, open, high, low, close, prevClose, atrPct, ma }
+}
+
+function prepareMarket(barsMap: Record<string, RawBars>, names: Record<string, string>, symbols: string[]): PreparedMarket {
+  if (!symbols.length) throw new Error('股票池为空')
+  for (const sym of symbols) {
+    if (!barsMap[sym] || barsMap[sym].dates.length < WARMUP_BARS + 5) {
+      throw new Error(`${sym} 历史日线不足 ${WARMUP_BARS + 5} 条`)
+    }
+  }
+  const raw: Record<string, ReturnType<typeof buildSeries>> = {}
+  for (const sym of symbols) raw[sym] = buildSeries(barsMap[sym]!)
+  const firstDates = raw[symbols[0]!]!.dates
+  const dateIndexes: Record<string, Map<string, number>> = {}
+  for (const sym of symbols) {
+    const m = new Map<string, number>()
+    raw[sym!]!.dates.forEach((d, i) => m.set(d, i))
+    dateIndexes[sym] = m
+  }
+  const calendar = firstDates.filter((d) => symbols.every((sym) => dateIndexes[sym]!.has(d)))
+  if (calendar.length < WARMUP_BARS + 20) {
+    throw new Error('所选标的的共同交易日期不足，无法完成 200 日均线预热')
+  }
+  const series: Record<string, StockSeries> = {}
+  let defaultStart = 0
+  for (const sym of symbols) {
+    const r = raw[sym]!
+    const idx = dateIndexes[sym]!
+    const origPos = calendar.map((d) => idx.get(d) as number)
+    const aligned: StockSeries = {
+      open: origPos.map((i) => r.open[i]!),
+      high: origPos.map((i) => r.high[i]!),
+      low: origPos.map((i) => r.low[i]!),
+      close: origPos.map((i) => r.close[i]!),
+      prevClose: origPos.map((i) => r.prevClose[i]!),
+      atrPct: origPos.map((i) => r.atrPct[i]!),
+      ma: {
+        60: origPos.map((i) => r.ma[60]![i]!),
+        120: origPos.map((i) => r.ma[120]![i]!),
+        200: origPos.map((i) => r.ma[200]![i]!),
+      },
+      origPos,
+    }
+    series[sym] = aligned
+    let firstValid = 0
+    for (let j = 0; j < origPos.length; j += 1) {
+      if ((origPos[j] ?? 0) < WARMUP_BARS) continue
+      if (Number.isNaN(aligned.prevClose[j]!) || Number.isNaN(aligned.atrPct[j]!)) continue
+      if ([60, 120, 200].some((m) => Number.isNaN(aligned.ma[m]![j]!))) continue
+      firstValid = j
+      break
+    }
+    defaultStart = Math.max(defaultStart, firstValid)
+  }
+  if (defaultStart >= calendar.length - 20) throw new Error('所选标的预热后剩余交易日不足 20 天')
+  return { symbols, names, calendar, series, defaultStart, end: calendar.length }
+}
+
+// ---------------------------------------------------------------------------
+// 策略描述与单策略模拟
+// ---------------------------------------------------------------------------
+
+export function specToCandidate(spec: StrategySpec): CandidateResult {
+  let id: string
+  let label: string
+  if (spec.kind === 'buyhold') {
+    id = 'buyhold'
+    label = '买入持有（等权上限仓位）'
+  } else if (spec.kind === 'dca') {
+    id = `dca${spec.tranches}`
+    label = `${spec.tranches} 个月分批买入（每 20 个交易日一批）`
+  } else {
+    id = `t-ma${spec.trendMa}-c${Math.round(spec.coreRatio * 100)}-k${spec.gridK.toFixed(1)}-g${spec.minGapPct.toFixed(1)}`
+    const ma = spec.trendMa ? `MA${spec.trendMa} 趋势过滤` : '无均线过滤'
+    label = `核心 ${Math.round(spec.coreRatio * 100)}% + 卫星做T · ATR系数 ${spec.gridK.toFixed(1)} · ${ma}`
+  }
+  const dummy: Metrics = {
+    totalReturnPct: 0, cagrPct: 0, maxDrawdownPct: 0, sharpe: 0, calmar: 0, annVolPct: 0,
+    finalEquity: 0, roundTrips: 0, trades: 0, tPnl: 0, start: '', end: '', days: 0,
+  }
+  return {
+    id,
+    kind: spec.kind,
+    label,
+    trendMa: spec.trendMa,
+    coreRatio: spec.coreRatio,
+    gridK: spec.gridK,
+    minGapPct: spec.minGapPct,
+    tranches: spec.tranches,
+    full: dummy,
+  }
+}
+
+export function candidateSpecs(): StrategySpec[] {
+  const specs: StrategySpec[] = [
+    { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 },
+    { kind: 'dca', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 4 },
+  ]
+  for (const ma of TREND_OPTIONS) {
+    for (const core of CORE_OPTIONS) {
+      for (const k of GRID_K_OPTIONS) {
+        specs.push({ kind: 'grid_t', trendMa: ma, coreRatio: core, gridK: k, minGapPct: 0.5, tranches: 1 })
+      }
+    }
+  }
+  return specs
+}
+
+export function objectiveSortKey(m: Metrics, objective: Objective): [number, number] {
+  if (objective === 'sharpe') return [m.sharpe, m.cagrPct]
+  if (objective === 'calmar') return [m.calmar, m.cagrPct]
+  if (objective === 'mdd') return [m.maxDrawdownPct, m.sharpe]
+  return [m.cagrPct, m.sharpe]
+}
+
+export function sortCandidates(candidates: CandidateResult[], objective: Objective): CandidateResult[] {
+  return [...candidates].sort((a, b) => {
+    const ka = objectiveSortKey(a.full, objective)
+    const kb = objectiveSortKey(b.full, objective)
+    if (kb[0] !== ka[0]) return kb[0] - ka[0]
+    return kb[1] - ka[1]
+  })
+}
+
+function trendOn(ser: StockSeries, pos: number, trendMa: number): boolean {
+  if (trendMa <= 0) return true
+  const ma = ser.ma[trendMa]
+  if (!ma) return true
+  const pc = ser.prevClose[pos]!
+  const mv = ma[pos]!
+  if (Number.isNaN(pc) || Number.isNaN(mv)) return false
+  return pc > mv
+}
+
+function computeMetrics(
+  equity: number[],
+  dates: string[],
+  totalCapital: number,
+  roundTrips: number,
+  trades: number,
+  tPnl: number,
+): Metrics {
+  const n = equity.length
+  if (!n) {
+    return {
+      totalReturnPct: 0, cagrPct: 0, maxDrawdownPct: 0, sharpe: 0, calmar: 0, annVolPct: 0,
+      finalEquity: totalCapital, roundTrips, trades, tPnl: round2(tPnl), start: '', end: '', days: 0,
+    }
+  }
+  const finalEq = equity[n - 1]!
+  const totalRet = totalCapital > 0 ? finalEq / totalCapital - 1 : 0
+  const years = dateSpanYears(dates[0]!, dates[n - 1]!)
+  const cagr = finalEq > 0 && totalCapital > 0 ? (finalEq / totalCapital) ** (1 / years) - 1 : -1
+  let peak = equity[0]!;
+  let mdd = 0
+  const rets: number[] = []
+  let prev: number | null = null
+  for (const v of equity) {
+    if (v > peak) peak = v
+    const dd = peak > 0 ? v / peak - 1 : 0
+    if (dd < mdd) mdd = dd
+    if (prev !== null && prev > 0) rets.push(v / prev - 1)
+    prev = v
+  }
+  let meanR = 0
+  let stdR = 0
+  if (rets.length > 1) {
+    meanR = rets.reduce((a, b) => a + b, 0) / rets.length
+    const variance = rets.reduce((a, b) => a + (b - meanR) ** 2, 0) / (rets.length - 1)
+    stdR = Math.sqrt(variance)
+  }
+  const annVol = stdR > 0 ? stdR * Math.sqrt(252) : 0
+  const sharpe = stdR > 1e-12 ? (meanR / stdR) * Math.sqrt(252) : 0
+  const calmar = mdd < -1e-12 ? cagr / Math.abs(mdd) : 0
+  return {
+    totalReturnPct: round2(totalRet * 100),
+    cagrPct: round2(cagr * 100),
+    maxDrawdownPct: round2(mdd * 100),
+    sharpe: round2(sharpe),
+    calmar: round2(calmar),
+    annVolPct: round2(annVol * 100),
+    finalEquity: round2(finalEq),
+    roundTrips,
+    trades,
+    tPnl: round2(tPnl),
+    start: dates[0]!,
+    end: dates[n - 1]!,
+    days: n,
+  }
+}
+
+function simulate(
+  market: PreparedMarket,
+  params: BacktestParams,
+  spec: StrategySpec,
+  startPos = market.defaultStart,
+  endPos = market.end,
+  collectTrades = true,
+): SimOutput {
+  const start = Math.max(0, startPos)
+  const end = Math.min(market.end, endPos)
+  if (end - start < 5) throw new Error('回测区间过短（不足 5 个交易日）')
+  const symbols = params.symbols
+  const n = symbols.length
+  const weight = targetWeight(n, params.capPct)
+  const targetAmount = params.totalCapital * weight
+  const tranches = spec.kind === 'dca' ? Math.max(2, Math.min(6, Math.round(spec.tranches || 4))) : 1
+
+  let cash = params.totalCapital
+  const shares: Record<string, number> = {}
+  const satLots: Record<string, number> = {}
+  const satHeld: Record<string, number> = {}
+  const lastSell: Record<string, number | null> = {}
+  const entered: Record<string, boolean> = {}
+  const dcaDone: Record<string, number> = {}
+  const dcaNext: Record<string, number> = {}
+  for (const s of symbols) {
+    shares[s] = 0
+    satLots[s] = 0
+    satHeld[s] = 0
+    lastSell[s] = null
+    entered[s] = false
+    dcaDone[s] = 0
+    dcaNext[s] = start
+  }
+
+  const trades: TradeRow[] = []
+  const equity: number[] = []
+  const dates: string[] = []
+  let roundTrips = 0
+  let tPnlTotal = 0
+  let tradesCount = 0
+
+  const logTrade = (day: string, sym: string, side: 'buy' | 'sell', price: number, qty: number, amount: number, fee: number, reason: string) => {
+    tradesCount += 1
+    if (!collectTrades) return
+    trades.push({
+      d: day, symbol: sym, name: market.names[sym] || sym, side,
+      price: round2(price), qty, amount: round2(amount), fee: round2(fee), reason,
+    })
+  }
+
+  const buyLots = (sym: string, pos: number, inputLots: number, reason: string): [number, number] => {
+    let lots = inputLots
+    if (lots <= 0) return [0, 0]
+    const day = market.calendar[pos]!
+    const px = roundPrice(market.series[sym]!.open[pos]! * (1 + SLIPPAGE))
+    let qty = lots * LOT_SIZE
+    let amount = px * qty
+    let fee = buyFee(amount)
+    let total = amount + fee
+    if (total > cash + 1e-6) {
+      while (lots > 0) {
+        qty = lots * LOT_SIZE
+        amount = px * qty
+        fee = buyFee(amount)
+        total = amount + fee
+        if (total <= cash + 1e-6) break
+        lots -= 1
+      }
+      if (lots <= 0) return [0, 0]
+    }
+    cash -= total
+    shares[sym] = (shares[sym] ?? 0) + qty
+    logTrade(day, sym, 'buy', px, qty, amount, fee, reason)
+    return [lots, total]
+  }
+
+  const sellLots = (sym: string, pos: number, price: number, lots: number, reason: string): number => {
+    const qty = lots * LOT_SIZE
+    const amount = price * qty
+    const fee = sellFee(amount)
+    cash += amount - fee
+    shares[sym] = (shares[sym] ?? 0) - qty
+    logTrade(market.calendar[pos]!, sym, 'sell', price, qty, amount, fee, reason)
+    return fee
+  }
+
+  for (let pos = start; pos < end; pos += 1) {
+    const day = market.calendar[pos]!
+    for (const sym of symbols) {
+      const ser = market.series[sym]!
+      if (spec.kind === 'buyhold') {
+        if (!entered[sym]) {
+          const px = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
+          const lots = maxLotsForBudget(targetAmount, px)
+          if (lots > 0) {
+            const [got] = buyLots(sym, pos, lots, '首次建仓（上限仓位）')
+            if (got > 0) entered[sym] = true
+          }
+        }
+      } else if (spec.kind === 'dca') {
+        if ((dcaDone[sym] ?? 0) < tranches && pos >= (dcaNext[sym] ?? start)) {
+          const budget = targetAmount / tranches
+          const px = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
+          const lots = maxLotsForBudget(budget, px)
+          const done = dcaDone[sym] ?? 0
+          if (lots > 0) buyLots(sym, pos, lots, `分批买入 ${done + 1}/${tranches}`)
+          dcaDone[sym] = done + 1
+          dcaNext[sym] = pos + 20
+        }
+      } else {
+        if (!entered[sym]) {
+          if (trendOn(ser, pos, spec.trendMa)) {
+            const pxEntry = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
+            const lots = maxLotsForBudget(targetAmount, pxEntry)
+            if (lots > 0) {
+              const [got] = buyLots(sym, pos, lots, '底仓建仓（策略目标仓位）')
+              if (got > 0) {
+                entered[sym] = true
+                let core = Math.floor(got * Math.max(0, Math.min(1, spec.coreRatio)) + 1e-9)
+                core = Math.min(got, Math.max(0, core))
+                satLots[sym] = got - core
+                satHeld[sym] = got - core
+              }
+            }
+          }
+          continue
+        }
+        if ((satLots[sym] ?? 0) <= 0 || !trendOn(ser, pos, spec.trendMa)) continue
+        const pc = ser.prevClose[pos]!
+        const atr = ser.atrPct[pos]!
+        if (Number.isNaN(pc) || Number.isNaN(atr) || pc <= 0) continue
+        const spacingPct = Math.min(GRID_MAX_SPACING_PCT, Math.max(GRID_MIN_SPACING_PCT, spec.gridK * atr))
+        const spacing = spacingPct / 100
+        const held = satHeld[sym] ?? 0
+        if (held > 0) {
+          const sellTrigger = pc * (1 + spacing)
+          if (ser.high[pos]! >= sellTrigger) {
+            const fill = roundPrice(Math.max(ser.open[pos]!, sellTrigger))
+            sellLots(sym, pos, fill, held, '做T卖出（卫星仓）')
+            satHeld[sym] = 0
+            lastSell[sym] = fill
+          }
+        } else if (lastSell[sym] !== null && lastSell[sym] !== undefined) {
+          const last = lastSell[sym] as number
+          const limitBuy = pc * (1 - spacing)
+          const gap = Math.max(spec.minGapPct / 100, spacing * 0.5)
+          const targetBuy = Math.min(limitBuy, last * (1 - gap))
+          if (ser.low[pos]! <= targetBuy) {
+            const fill = roundPrice(Math.min(ser.open[pos]!, targetBuy))
+            const lotsToBuy = satLots[sym] ?? 0
+            const qty = lotsToBuy * LOT_SIZE
+            const amount = fill * qty
+            const fee = buyFee(amount)
+            if (amount + fee <= cash + 1e-6) {
+              const beforeCash = cash
+              const [got] = buyLots(sym, pos, lotsToBuy, '做T买回（卫星仓）')
+              if (got > 0) {
+                const sellAmount = last * qty
+                const pnl = sellAmount - sellFee(sellAmount) - (beforeCash - cash)
+                satHeld[sym] = (satHeld[sym] ?? 0) + got
+                roundTrips += 1
+                tPnlTotal += pnl
+                const lastTrade = trades[trades.length - 1]
+                if (lastTrade) {
+                  lastTrade.pnl = round2(pnl)
+                  lastTrade.reason = `做T买回（第 ${roundTrips} 轮）`
+                }
+                lastSell[sym] = null
+              }
+            }
+          }
+        }
+      }
+    }
+    let eq = cash
+    for (const sym of symbols) eq += (shares[sym] ?? 0) * market.series[sym]!.close[pos]!
+    equity.push(eq)
+    dates.push(day)
+  }
+
+  const specCand = specToCandidate(spec)
+  return {
+    spec: specCand,
+    metrics: computeMetrics(equity, dates, params.totalCapital, roundTrips, tradesCount, tPnlTotal),
+    equity: dates.map((d, i) => [d, round2(equity[i] ?? 0)] as [string, number]),
+    trades,
+  }
+}
+
+function downsampleCurve(curve: [string, number][], limit = 180): [string, number][] {
+  if (curve.length <= limit) return curve.map(([d, v]) => [d, round2(v)])
+  const step = (curve.length - 1) / (limit - 1)
+  const seen = new Set<number>()
+  const out: [string, number][] = []
+  for (let i = 0; i < limit; i += 1) {
+    const idx = Math.round(i * step)
+    if (seen.has(idx)) continue
+    seen.add(idx)
+    const point = curve[idx]!
+    out.push([point[0], round2(point[1])])
+  }
+  return out
+}
+
+function latestAllocation(market: PreparedMarket, params: BacktestParams, spec: StrategySpec): AllocationRow[] {
+  const weight = targetWeight(params.symbols.length, params.capPct)
+  const targetAmount = params.totalCapital * weight
+  const end = market.end - 1
+  const rows: AllocationRow[] = []
+  for (const sym of params.symbols) {
+    const ser = market.series[sym]!
+    const close = ser.close[end] ?? 0
+    const ma20 = ser.close.slice(Math.max(0, end - 19), end + 1).reduce((a, b) => a + b, 0) / Math.min(20, end + 1)
+    const ma60 = ser.close.slice(Math.max(0, end - 59), end + 1).reduce((a, b) => a + b, 0) / Math.min(60, end + 1)
+    const ma200 = ser.close.slice(Math.max(0, end - 199), end + 1).reduce((a, b) => a + b, 0) / Math.min(200, end + 1)
+    const atr = ser.atrPct[end] ?? 2.0
+    const atrVal = Number.isNaN(atr) ? 2.0 : atr
+    const px = roundPrice(close)
+    const lots = maxLotsForBudget(targetAmount, px)
+    const firstLots = lots ? Math.max(1, Math.round(lots * 0.5)) : 0
+    const k = spec.kind === 'grid_t' ? spec.gridK : 0.8
+    const spacingPct = Math.min(GRID_MAX_SPACING_PCT, Math.max(GRID_MIN_SPACING_PCT, k * atrVal))
+    rows.push({
+      symbol: sym,
+      name: market.names[sym] || sym,
+      price: px,
+      targetWeightPct: round2(weight * 100),
+      targetAmount: round2(targetAmount),
+      targetLots: lots,
+      firstBatchLots: firstLots,
+      ma20: end >= 19 ? round2(ma20) : null,
+      ma60: end >= 59 ? round2(ma60) : null,
+      ma200: end >= 199 ? round2(ma200) : null,
+      atrPct: round2(atrVal),
+      tSellRef: roundPrice(px * (1 + spacingPct / 100)),
+      tBuyRef: roundPrice(px * (1 - spacingPct / 100)),
+    })
+  }
+  return rows
+}
+
+function splitPosition(market: PreparedMarket): number {
+  const totalDays = market.end - market.defaultStart
+  const split = market.defaultStart + Math.max(10, Math.floor(totalDays * 0.65))
+  return Math.min(split, market.end - 10)
+}
+
+function runOptimization(market: PreparedMarket, params: BacktestParams): BacktestResult {
+  const splitPos = splitPosition(market)
+  const candidates: CandidateResult[] = []
+  for (const spec of candidateSpecs()) {
+    const full = simulate(market, params, spec, market.defaultStart, market.end, false)
+    const ins = simulate(market, params, spec, market.defaultStart, splitPos, false)
+    const oos = simulate(market, params, spec, splitPos, market.end, false)
+    candidates.push({ ...full.spec, full: full.metrics, inSample: ins.metrics, outSample: oos.metrics })
+  }
+  const sorted = sortCandidates(candidates, params.objective)
+  const best = sorted[0]!
+  const bestSpec = candidateSpecs().find((s) => specToCandidate(s).id === best.id) as StrategySpec
+  const bestRun = simulate(market, params, bestSpec, market.defaultStart, market.end, true)
+  const baseline = candidates.find((c) => c.id === 'buyhold')
+  let baselineEquity: [string, number][]
+  if (best.id === 'buyhold') {
+    baselineEquity = downsampleCurve(bestRun.equity)
+  } else {
+    const baseSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+    baselineEquity = downsampleCurve(simulate(market, params, baseSpec, market.defaultStart, market.end, false).equity)
+  }
+  return {
+    config: {
+      symbols: params.symbols,
+      totalCapital: params.totalCapital,
+      capPct: params.capPct,
+      targetCagrPct: params.targetCagrPct,
+    },
+    dates: {
+      start: market.calendar[market.defaultStart]!,
+      end: market.calendar[market.end - 1]!,
+      split: market.calendar[splitPos]!,
+    },
+    best,
+    baseline,
+    candidates,
+    equity: downsampleCurve(bestRun.equity),
+    baselineEquity,
+    trades: bestRun.trades.slice(-120),
+    allocation: latestAllocation(market, params, bestSpec),
+    notes: [...PORTFOLIO_LAB_NOTES],
+  }
+}
+
+function runSingle(market: PreparedMarket, params: BacktestParams, spec: StrategySpec, includeBaseline: boolean): BacktestResult {
+  const splitPos = splitPosition(market)
+  const full = simulate(market, params, spec, market.defaultStart, market.end, true)
+  const ins = simulate(market, params, spec, market.defaultStart, splitPos, false)
+  const oos = simulate(market, params, spec, splitPos, market.end, false)
+  const cand: CandidateResult = { ...full.spec, full: full.metrics, inSample: ins.metrics, outSample: oos.metrics }
+  const result: BacktestResult = {
+    config: {
+      symbols: params.symbols,
+      totalCapital: params.totalCapital,
+      capPct: params.capPct,
+      targetCagrPct: params.targetCagrPct,
+    },
+    dates: {
+      start: market.calendar[market.defaultStart]!,
+      end: market.calendar[market.end - 1]!,
+      split: market.calendar[splitPos]!,
+    },
+    best: cand,
+    candidates: [cand],
+    equity: downsampleCurve(full.equity),
+    trades: full.trades.slice(-120),
+    allocation: latestAllocation(market, params, spec),
+    notes: [...PORTFOLIO_LAB_NOTES],
+  }
+  if (includeBaseline && spec.kind !== 'buyhold') {
+    const baseSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+    const bf = simulate(market, params, baseSpec, market.defaultStart, market.end, false)
+    const bi = simulate(market, params, baseSpec, market.defaultStart, splitPos, false)
+    const bo = simulate(market, params, baseSpec, splitPos, market.end, false)
+    result.baseline = { ...bf.spec, full: bf.metrics, inSample: bi.metrics, outSample: bo.metrics }
+    result.baselineEquity = downsampleCurve(bf.equity)
+  }
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// 对页面暴露的执行入口
+// ---------------------------------------------------------------------------
+
+function namesFromPayload(payload: PortfolioLabPayload): Record<string, string> {
+  const names: Record<string, string> = {}
+  for (const item of payload.universe || []) names[item.symbol] = item.name
+  return names
+}
+
+async function prepareForParams(
+  params: BacktestParams,
+  payload: PortfolioLabPayload,
+  baseUrl: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ market: PreparedMarket; params: BacktestParams }> {
+  const norm = normalizeParams(params)
+  if (!norm.symbols.length) throw new Error('请至少选择 1 只标的')
+  if (!(norm.totalCapital > 0)) throw new Error('总资金需大于 0')
+  const barsMap = await loadHistories(norm.symbols, baseUrl, onProgress)
+  const market = prepareMarket(barsMap, namesFromPayload(payload), norm.symbols)
+  return { market, params: norm }
+}
+
+export async function executeBacktest(
+  paramsInput: BacktestParams,
+  payload: PortfolioLabPayload,
+  baseUrl: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<BacktestResult> {
+  const { market, params } = await prepareForParams(paramsInput, payload, baseUrl, onProgress)
+  if (params.mode === 'auto') return runOptimization(market, params)
+  const spec: StrategySpec = {
+    kind: params.mode,
+    trendMa: params.mode === 'grid_t' ? params.trendMa : 0,
+    coreRatio: params.mode === 'grid_t' ? params.coreRatio : 1,
+    gridK: params.gridK,
+    minGapPct: params.minGapPct,
+    tranches: params.mode === 'dca' ? params.tranches : 1,
+  }
+  return runSingle(market, params, spec, params.mode !== 'buyhold')
+}
+
+export async function executeCandidate(
+  paramsInput: BacktestParams,
+  candidate: CandidateResult,
+  payload: PortfolioLabPayload,
+  baseUrl: string,
+): Promise<BacktestResult> {
+  const { market, params } = await prepareForParams(paramsInput, payload, baseUrl)
+  const spec: StrategySpec = {
+    kind: candidate.kind,
+    trendMa: candidate.trendMa,
+    coreRatio: candidate.coreRatio,
+    gridK: candidate.gridK,
+    minGapPct: candidate.minGapPct,
+    tranches: candidate.tranches,
+  }
+  const result = runSingle(market, params, spec, candidate.kind !== 'buyhold')
+  // 保留完整候选列表供页面排行表继续使用（由页面自行合并，这里只返回单策略明细）
+  return result
+}

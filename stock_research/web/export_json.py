@@ -310,6 +310,32 @@ def export_report_index(docs_dir: Optional[Path] = None) -> Path:
     return out
 
 
+def export_portfolio_lab(docs_dir: Optional[Path] = None) -> Path:
+    """组合约束回测：元数据 + 预设结果 + 按股票 gzip 历史分片。
+
+    本地行情库 `backtest/market_store/bars.parquet` 不入库；CI 上若缺失则保留已提交的
+    docs/data 导出文件，避免把线上可用数据清空。
+    """
+    from ..strategies.portfolio_lab import write_portfolio_lab_export
+
+    docs_dir = Path(docs_dir) if docs_dir else ROOT / "docs"
+    repo_root = docs_dir.parent if docs_dir.name == "docs" else ROOT
+    out = write_portfolio_lab_export(repo_root)
+    history_dir = docs_dir / "data" / "portfolio-lab-history"
+    frontend_data = ROOT / "frontend" / "public" / "data"
+    if docs_dir == ROOT / "docs" and (ROOT / "frontend").exists():
+        if out.exists():
+            dst = frontend_data / "portfolio-lab.json"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(out, dst)
+        if history_dir.exists():
+            dst_dir = frontend_data / "portfolio-lab-history"
+            if dst_dir.exists():
+                shutil.rmtree(dst_dir, ignore_errors=True)
+            shutil.copytree(history_dir, dst_dir)
+    return out
+
+
 _EXPORTERS: Dict[str, Callable[[Optional[Path]], Path]] = {
     "horizons": export_horizons,
     "quant-center": export_quant_center,
@@ -321,6 +347,7 @@ _EXPORTERS: Dict[str, Callable[[Optional[Path]], Path]] = {
     "strategies": export_strategies,
     "ai-plan": export_ai_plan,
     "report-index": export_report_index,
+    "portfolio-lab": export_portfolio_lab,
 }
 
 

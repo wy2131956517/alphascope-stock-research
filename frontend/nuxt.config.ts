@@ -42,7 +42,7 @@ export default defineNuxtConfig({
       // preload 链接被爬虫误当成页面路由预渲染（曾导致 generate 报 5 个 404 并失败）。
       crawlLinks: false,
       routes: [
-        '/', '/horizons', '/screener', '/quant-center', '/paper-trading', '/strategies', '/validation',
+        '/', '/horizons', '/screener', '/quant-center', '/portfolio-lab', '/paper-trading', '/strategies', '/validation',
         '/capital', '/ai-plan', '/report-index',
         '/stock-calc', '/stock-opt', '/valuation-map', '/sectors', '/lhb', '/history', '/optimizer', '/portfolio',
         '/realtime-paper', '/ths-data', '/company-data', '/broker', '/cloud-report', '/tools', '/build-plan',

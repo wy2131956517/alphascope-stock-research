@@ -31,7 +31,7 @@ async function main() {
   }
   console.log(`[sync-data] 已同步 ${copied.length} 个顶层 JSON 到 public/data：${copied.join(', ')}`)
   // 单股回测 / 建仓测算的按需明细分片（体积小，构建预览也需要）
-  for (const dirName of ['stock-calc-details', 'stock-opt-details']) {
+  for (const dirName of ['stock-calc-details', 'stock-opt-details', 'portfolio-lab-history']) {
     const dirSrc = resolve(srcDir, dirName)
     if (existsSync(dirSrc)) {
       await cp(dirSrc, resolve(dstDir, dirName), { recursive: true })

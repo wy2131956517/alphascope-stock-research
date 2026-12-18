@@ -1,0 +1,740 @@
+<template>
+  <main class="tool-wrap pl-wrap">
+    <section class="tool-hero">
+      <h1>组合约束回测 · 自动选策略</h1>
+      <p class="tool-lead">
+        输入任意股票池、总资金、单只上限和目标年化，自动比较「一次买入持有 / 4 个月分批 / 核心+卫星做T」共 50 组参数，输出最优参数、净值曲线、回撤、当前建仓手数与交易明细。
+        <span class="muted">覆盖 {{ payload?.universeCount || 0 }} 只 · 日线截至 {{ payload?.dataEnd || '—' }} · 前复权含分红再投</span>
+      </p>
+    </section>
+
+    <div v-if="metaLoading && !payload" class="tool-empty">正在加载组合回测索引…</div>
+    <div v-else-if="metaError && !payload" class="tool-error">
+      组合回测数据暂时不可用。
+      <button class="tool-btn sm" type="button" style="margin-left:8px" @click="refreshMeta">重试</button>
+    </div>
+
+    <template v-else-if="payload">
+      <section class="tool-card pl-config">
+        <div class="pl-card-head">
+          <h3>参数设置</h3>
+          <button class="tool-btn sm" type="button" :disabled="running" @click="resetAndRun">恢复示例：3000 万四标的</button>
+        </div>
+        <div class="pl-form-grid">
+          <label class="pl-field">总资金（万元）
+            <input v-model.number="form.capitalWan" class="tool-input" type="number" min="1" step="100" />
+          </label>
+          <label class="pl-field">单只上限（%）
+            <input v-model.number="form.capPct" class="tool-input" type="number" min="1" max="100" step="1" />
+          </label>
+          <label class="pl-field">目标年化（%）
+            <input v-model.number="form.targetCagr" class="tool-input" type="number" min="0" max="100" step="1" />
+          </label>
+          <label class="pl-field">优化目标
+            <select v-model="form.objective" class="tool-select">
+              <option value="cagr">年化收益最高</option>
+              <option value="sharpe">夏普比率最高</option>
+              <option value="calmar">卡玛比率最高</option>
+              <option value="mdd">最大回撤最小</option>
+            </select>
+          </label>
+          <label class="pl-field">策略模式
+            <select v-model="form.mode" class="tool-select">
+              <option value="auto">自动寻优（50 组参数）</option>
+              <option value="buyhold">买入持有（等权上限仓位）</option>
+              <option value="dca">4 个月分批买入持有</option>
+              <option value="grid_t">核心 + 卫星做T（自定义）</option>
+            </select>
+          </label>
+        </div>
+
+        <p class="pl-hint">
+          单只额度上限 <b>{{ fmtMoney(capAmount) }}</b> · 当前股票池 {{ symbols.length }} 只、每只目标权重 <b>{{ fmtNum(eachWeightPct, 2) }}%</b>、合计投入上限 <b>{{ fmtNum(plannedWeightPct, 2) }}%</b>，其余现金不计息。
+          分红按前复权日线等价再投；未选到本地有日线历史的标的无法回测。
+        </p>
+
+        <div v-if="form.mode === 'grid_t'" class="pl-form-grid pl-custom-grid">
+          <label class="pl-field">趋势过滤
+            <select v-model.number="form.trendMa" class="tool-select">
+              <option :value="0">不做均线过滤</option>
+              <option :value="60">收盘站上 MA60 才建仓/做T</option>
+              <option :value="120">收盘站上 MA120 才建仓/做T</option>
+              <option :value="200">收盘站上 MA200 才建仓/做T</option>
+            </select>
+          </label>
+          <label class="pl-field">核心仓位（%）
+            <select v-model.number="form.corePct" class="tool-select">
+              <option :value="50">50%（半仓做T）</option>
+              <option :value="70">70%</option>
+              <option :value="85">85%</option>
+            </select>
+          </label>
+          <label class="pl-field">ATR 步长系数
+            <select v-model.number="form.gridK" class="tool-select">
+              <option :value="0.5">0.5</option>
+              <option :value="0.7">0.7</option>
+              <option :value="0.8">0.8</option>
+              <option :value="0.9">0.9</option>
+              <option :value="1.2">1.2</option>
+            </select>
+          </label>
+          <label class="pl-field">最小价差（%）
+            <input v-model.number="form.minGapPct" class="tool-input" type="number" min="0" max="5" step="0.1" />
+          </label>
+        </div>
+
+        <div class="pl-pool">
+          <div class="pl-pool-head">
+            <b>当前股票池（{{ symbols.length }}/12）</b>
+            <button class="tool-btn sm" type="button" @click="togglePicker">{{ showPicker ? '收起标的搜索' : '+ 添加标的' }}</button>
+          </div>
+          <div class="pl-chips">
+            <span v-for="sym in symbols" :key="sym" class="pl-chip">
+              <b>{{ universeMap.get(sym)?.name || sym }}</b>
+              <span class="num">{{ sym }}</span>
+              <button type="button" :aria-label="`移除 ${sym}`" @click="removeSymbol(sym)">×</button>
+            </span>
+            <span v-if="!symbols.length" class="tool-sub">股票池为空，请点击「添加标的」</span>
+          </div>
+
+          <div v-if="showPicker" class="pl-picker">
+            <div class="tool-ctl" style="margin-bottom:4px">
+              <input v-model="symbolQuery" class="tool-input" style="max-width:none;flex:1;min-width:180px" type="search" placeholder="搜索代码 / 名称 / 行业 / 板块" />
+              <select v-model="sectorFilter" class="tool-select" style="max-width:150px">
+                <option value="">全部板块</option>
+                <option v-for="s in sectorOptions" :key="s" :value="s">{{ s }}</option>
+              </select>
+              <span class="tool-cnt">命中 {{ pickerFiltered.length }} 只</span>
+            </div>
+            <div class="pl-picker-list">
+              <button
+                v-for="item in pickerPaged"
+                :key="item.symbol"
+                type="button"
+                class="pl-pick-item"
+                :class="{ on: symbols.includes(item.symbol) }"
+                :disabled="symbols.includes(item.symbol) || symbols.length >= 12"
+                @click="addSymbol(item.symbol)"
+              >
+                <span class="pl-pick-main"><b>{{ item.name }}</b><small class="num">{{ item.symbol }} · {{ item.sector || '—' }}</small></span>
+                <span class="pl-pick-side num">{{ fmtPrice(item.price) }}<small>{{ symbols.includes(item.symbol) ? '已加入' : '加入' }}</small></span>
+              </button>
+              <div v-if="!pickerFiltered.length" class="tool-empty">没有匹配的标的</div>
+            </div>
+            <div v-if="pickerFiltered.length > PICKER_PAGE_SIZE" class="tool-pager">
+              <button class="tool-btn sm" type="button" :disabled="pickerPage <= 1" @click="pickerPage -= 1">上一页</button>
+              <span class="num">第 {{ pickerPage }} / {{ pickerTotalPages }} 页</span>
+              <button class="tool-btn sm" type="button" :disabled="pickerPage >= pickerTotalPages" @click="pickerPage += 1">下一页</button>
+            </div>
+            <p v-if="symbols.length >= 12" class="tool-sub" style="margin:6px 0 0">最多同时回测 12 只标的；请先移除部分标的再添加。</p>
+          </div>
+        </div>
+
+        <div class="pl-actions">
+          <button class="tool-btn primary pl-run-btn" type="button" :disabled="running || !symbols.length" @click="runBacktest()">
+            {{ running ? progressText : '运行回测 / 自动寻优' }}
+          </button>
+          <span v-if="runError" class="pl-error">{{ runError }}</span>
+          <span v-else class="tool-sub">仅按需下载所选标的的 gzip 历史分片（约 11KB/只），寻优在浏览器内完成。</span>
+        </div>
+      </section>
+
+      <div v-if="dirty && view" class="pl-stale">参数已修改，下方仍是上一次回测结果；点击「运行回测 / 自动寻优」刷新。</div>
+      <div v-if="!view && running" class="tool-card pl-loading">正在加载默认四标的历史行情并计算 50 组策略，首次计算约 1 秒…</div>
+
+      <template v-if="view">
+        <section class="pl-kpis">
+          <div class="pl-kpi">
+            <div class="k">当前策略 <span class="tool-tag brand">{{ isAutoMode ? '自动寻优' : '单策略测试' }}</span></div>
+            <div class="v v-sm">{{ view.best.label }}</div>
+            <div class="n">{{ view.dates.start }} → {{ view.dates.end }} · 初始资金 {{ fmtMoney(view.config.totalCapital) }}</div>
+          </div>
+          <div class="pl-kpi">
+            <div class="k">年化收益</div>
+            <div class="v num" :class="pctClass(view.best.full.cagrPct)">{{ fmtPctSigned(view.best.full.cagrPct) }}</div>
+            <div class="n">总收益 <b class="num" :class="pctClass(view.best.full.totalReturnPct)">{{ fmtPctSigned(view.best.full.totalReturnPct) }}</b> · 期末权益 <b class="num">{{ fmtMoney(view.best.full.finalEquity) }}</b></div>
+          </div>
+          <div class="pl-kpi">
+            <div class="k">最大回撤</div>
+            <div class="v num" :class="pctClass(view.best.full.maxDrawdownPct)">{{ fmtPct(view.best.full.maxDrawdownPct) }}</div>
+            <div class="n">年化波动 <b class="num">{{ fmtNum(view.best.full.annVolPct, 2) }}%</b> · 卡玛 <b class="num">{{ fmtNum(view.best.full.calmar, 2) }}</b></div>
+          </div>
+          <div class="pl-kpi">
+            <div class="k">风险调整与交易</div>
+            <div class="v num">夏普 {{ fmtNum(view.best.full.sharpe, 2) }}</div>
+            <div class="n">做T回合 <b class="num">{{ view.best.full.roundTrips }}</b> 轮 · 交易 <b class="num">{{ view.best.full.trades }}</b> 笔 · 做T已实现 <b class="num" :class="pctClass(view.best.full.tPnl)">{{ fmtMoneySigned(view.best.full.tPnl) }}</b></div>
+          </div>
+        </section>
+
+        <p class="pl-warn" :class="{ ok: targetReached }">
+          <template v-if="view.config.targetCagrPct > 0">
+            目标年化 {{ fmtNum(view.config.targetCagrPct, 0) }}%：
+            <b v-if="targetReached">全样本年化 {{ fmtPct(view.best.full.cagrPct) }}，历史区间达标</b>
+            <b v-else>全样本年化 {{ fmtPct(view.best.full.cagrPct) }}，距目标还差 {{ fmtNum(targetGap, 2) }} 个百分点</b>
+            <template v-if="view.best.outSample"> · 样本内 {{ fmtPct(view.best.inSample?.cagrPct ?? 0) }} / 样本外 {{ fmtPct(view.best.outSample.cagrPct) }}（分界 {{ view.dates.split }}）</template>。
+          </template>
+          历史回测最大回撤 {{ fmtPct(view.best.full.maxDrawdownPct) }}，<b>无法保证持有期间不亏损</b>，也不构成未来收益承诺。
+        </p>
+
+        <section class="tool-card">
+          <div class="pl-card-head">
+            <h3>净值曲线 <span class="tool-sub">{{ view.best.label }}</span></h3>
+            <div class="pl-legend">
+              <span><i class="pl-dot best" />当前策略</span>
+              <span v-if="showBaselineLegend"><i class="pl-dot base" />买入持有基准</span>
+            </div>
+          </div>
+          <div v-if="chart" class="pl-chart-box">
+            <svg class="pl-chart" :viewBox="`0 0 ${chart.W} ${chart.H}`" role="img" aria-label="策略净值曲线">
+              <defs>
+                <linearGradient id="plArea" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--brand)" stop-opacity="0.18" />
+                  <stop offset="100%" stop-color="var(--brand)" stop-opacity="0.01" />
+                </linearGradient>
+              </defs>
+              <g v-for="g in chart.grid" :key="g.label">
+                <line :x1="chart.padL" :x2="chart.W - chart.padR" :y1="g.y" :y2="g.y" stroke="var(--line-soft)" stroke-width="1" />
+                <text :x="chart.padL - 6" :y="g.y + 3" text-anchor="end" class="pl-axis">{{ g.label }}</text>
+              </g>
+              <path v-if="chart.areaPath" :d="chart.areaPath" fill="url(#plArea)" />
+              <path v-if="chart.basePath" :d="chart.basePath" class="pl-base-line" />
+              <path :d="chart.bestPath" class="pl-best-line" />
+              <text v-for="t in chart.xTicks" :key="t.label" :x="t.x" :y="chart.H - 8" :text-anchor="t.anchor" class="pl-axis">{{ t.label }}</text>
+            </svg>
+          </div>
+          <p class="tool-sub" style="margin-top:6px">纵轴为组合权益（万元）；折线为按日盯市净值抽样展示，初始资金 {{ fmtMoney(view.config.totalCapital) }}。</p>
+
+          <details v-if="view.candidates.length > 1" class="pl-fold" :open="true">
+            <summary>候选策略排行 <span class="tool-sub">{{ view.candidates.length }} 组参数 · 按「{{ objectiveLabel }}」排序 · 点击查看净值与明细</span></summary>
+            <div v-if="dirty" class="tool-sub" style="margin:4px 0">参数已修改，请重新运行后再切换候选策略。</div>
+            <div class="pl-table-scroll" style="max-height:420px">
+              <table class="pl-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>策略</th><th class="r">年化</th><th class="r">最大回撤</th><th class="r">夏普</th><th class="r">卡玛</th>
+                    <th class="r">样本内</th><th class="r">样本外</th><th class="r">做T回合</th><th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(c, i) in rankRows" :key="c.id" :class="{ on: c.id === view.best.id }">
+                    <td class="num">{{ i + 1 }}</td>
+                    <td>
+                      <b>{{ c.label }}</b>
+                      <div class="tool-sub">一次买入持有 / 分批 / 做T · {{ c.id }}</div>
+                    </td>
+                    <td class="r num" :class="pctClass(c.full.cagrPct)">{{ fmtPctSigned(c.full.cagrPct) }}</td>
+                    <td class="r num" :class="pctClass(c.full.maxDrawdownPct)">{{ fmtPct(c.full.maxDrawdownPct) }}</td>
+                    <td class="r num">{{ fmtNum(c.full.sharpe, 2) }}</td>
+                    <td class="r num">{{ fmtNum(c.full.calmar, 2) }}</td>
+                    <td class="r num">{{ fmtPctSigned(c.inSample?.cagrPct ?? 0) }}</td>
+                    <td class="r num">{{ fmtPctSigned(c.outSample?.cagrPct ?? 0) }}</td>
+                    <td class="r num">{{ c.full.roundTrips }}</td>
+                    <td>
+                      <button class="tool-btn sm" type="button" :disabled="running || loadingCandidateId !== '' || dirty || c.id === view.best.id" @click="selectCandidate(c)">
+                        {{ loadingCandidateId === c.id ? '计算中…' : (c.id === view.best.id ? '当前' : '查看') }}
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-if="sortedCandidates.length > 6" class="tool-pager">
+              <button class="tool-btn sm" type="button" @click="showAllRank = !showAllRank">{{ showAllRank ? '收起，只看前 6 名' : `展开全部 ${sortedCandidates.length} 组` }}</button>
+              <span class="tool-sub">自动寻优 = 2 种基准 + 4 均线 × 3 核心仓位 × 4 ATR 系数</span>
+            </div>
+          </details>
+        </section>
+
+        <section class="tool-card">
+          <div class="pl-card-head">
+            <h3>当前建仓参考 <span class="tool-sub">按 {{ payload.dataEnd || '最新' }} 收盘价与整手估算 · 非交易指令</span></h3>
+            <span class="tool-tag">前复权含分红再投</span>
+          </div>
+          <div class="pl-table-scroll">
+            <table class="pl-table pl-alloc-table">
+              <thead>
+                <tr>
+                  <th>标的</th><th class="r">最新价</th><th class="r">目标权重 / 金额</th><th class="r">满仓手数</th><th class="r">首批手数</th>
+                  <th class="r">MA20 / 60 / 200</th><th class="r">ATR%</th><th class="r">做T参考（卖 / 买）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in view.allocation" :key="row.symbol">
+                  <td><b>{{ row.name }}</b><div class="tool-sub num">{{ row.symbol }}</div></td>
+                  <td class="r num">{{ fmtPrice(row.price) }}</td>
+                  <td class="r num">{{ fmtNum(row.targetWeightPct, 2) }}%<div class="tool-sub">{{ fmtMoney(row.targetAmount) }}</div></td>
+                  <td class="r num">{{ row.targetLots.toLocaleString('zh-CN') }}</td>
+                  <td class="r num">{{ row.firstBatchLots.toLocaleString('zh-CN') }}<div class="tool-sub">约 50%</div></td>
+                  <td class="r num pl-ma">{{ fmtPrice(row.ma20) }} / {{ fmtPrice(row.ma60) }} / {{ fmtPrice(row.ma200) }}</td>
+                  <td class="r num">{{ fmtNum(row.atrPct, 2) }}%</td>
+                  <td class="r num"><span class="pl-up">{{ fmtPrice(row.tSellRef) }}</span> / <span class="pl-down">{{ fmtPrice(row.tBuyRef) }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tool-sub" style="margin-top:7px">
+            单只额度 = min(总资金 × 单票上限, 总资金 ÷ 标的数)，按整手向下取整并预留手续费。做T参考价 = 最新价 × (1 ± ATR% × 系数)，其中买入持有 / 分批策略按系数 0.8 显示参考价，实际是否做T以策略回测结果为准。
+          </p>
+        </section>
+
+        <details class="tool-card pl-fold pl-trades" :open="Boolean(view.best.full.roundTrips > 0)">
+          <summary>交易明细 <span class="tool-sub">最近 {{ view.trades.length }} 笔 · 共 {{ view.best.full.trades }} 笔</span></summary>
+          <div v-if="view.trades.length" class="pl-table-scroll" style="max-height:360px">
+            <table class="pl-table">
+              <thead>
+                <tr><th>日期</th><th>标的</th><th>方向</th><th class="r">价格</th><th class="r">数量</th><th class="r">金额</th><th class="r">费用</th><th>原因 / 做T盈亏</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="(t, i) in [...view.trades].reverse()" :key="`${t.d}-${t.symbol}-${t.side}-${i}`">
+                  <td class="num">{{ t.d }}</td>
+                  <td><b>{{ t.name }}</b><div class="tool-sub num">{{ t.symbol }}</div></td>
+                  <td><span class="pl-side" :class="t.side === 'buy' ? 'buy' : 'sell'">{{ t.side === 'buy' ? '买入' : '卖出' }}</span></td>
+                  <td class="r num">{{ fmtPrice(t.price) }}</td>
+                  <td class="r num">{{ fmtLots(t.qty) }}</td>
+                  <td class="r num">{{ fmtMoney(t.amount) }}</td>
+                  <td class="r num">{{ fmtFee(t.fee) }}</td>
+                  <td>{{ t.reason }}<span v-if="t.pnl !== undefined" class="num" :class="pctClass(t.pnl)"> · 本轮 {{ fmtSignedYuan(t.pnl) }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="tool-sub">该策略在当前区间没有触发交易。</div>
+          <p class="tool-sub" style="margin-top:7px">明细倒序显示（最新在上），只保留最近 120 笔；买入按开盘价加 0.05% 滑点成交，做T按前收盘价 ± ATR 步长挂价并用日线高低点判断触达。</p>
+        </details>
+
+        <details class="tool-card pl-fold">
+          <summary>口径、费用与限制说明</summary>
+          <ul class="pl-notes">
+            <li v-for="(n, i) in (view.notes || payload.notes || [])" :key="i">{{ n }}</li>
+            <li>股票池、资金和参数只在本机浏览器计算，不上传服务器；历史行情分片按需下载并缓存最近 16 只。</li>
+            <li>回测无法识别停牌、涨跌停无法成交、盘中流动性不足等极端情况；实盘前请用模拟盘验证，不构成投资建议。</li>
+          </ul>
+        </details>
+      </template>
+
+      <p class="tool-foot">{{ payload.disclaimer || '历史回测只用于比较算法与参数，不构成投资建议。' }}</p>
+    </template>
+  </main>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import {
+  candidateSpecs,
+  executeBacktest,
+  executeCandidate,
+  normalizeBase,
+  sortCandidates,
+  type AllocationRow,
+  type BacktestParams,
+  type BacktestResult,
+  type CandidateResult,
+  type Objective,
+  type PortfolioLabPayload,
+  type UniverseItem,
+} from '~/utils/portfolioLab'
+
+useHead({ title: '组合约束回测 · AlphaScope' })
+
+const PICKER_PAGE_SIZE = 30
+const MAX_SYMBOLS = 12
+
+const { data: payload, error: metaError, loading: metaLoading, refresh: refreshMeta } = usePortalData<PortfolioLabPayload>('portfolio-lab')
+const runtimeBase = (useRuntimeConfig().app.baseURL as string) || '/'
+const base = normalizeBase(runtimeBase)
+
+const universeMap = computed(() => {
+  const map = new Map<string, UniverseItem>()
+  for (const item of payload.value?.universe || []) map.set(item.symbol, item)
+  return map
+})
+const sectorOptions = computed(() => {
+  const set = new Set<string>()
+  for (const item of payload.value?.universe || []) if (item.sector) set.add(item.sector)
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+})
+
+const form = reactive({
+  capitalWan: 3000,
+  capPct: 20,
+  targetCagr: 10,
+  objective: 'cagr' as Objective,
+  mode: 'auto' as BacktestParams['mode'],
+  trendMa: 0,
+  corePct: 70,
+  gridK: 0.8,
+  minGapPct: 0.5,
+})
+const symbols = ref<string[]>([])
+const showPicker = ref(false)
+const symbolQuery = ref('')
+const sectorFilter = ref('')
+const pickerPage = ref(1)
+
+const pickerFiltered = computed(() => {
+  const kw = symbolQuery.value.trim().toLowerCase()
+  return (payload.value?.universe || []).filter((item) => {
+    if (sectorFilter.value && item.sector !== sectorFilter.value) return false
+    if (kw && !`${item.symbol} ${item.name} ${item.sector} ${item.industry}`.toLowerCase().includes(kw)) return false
+    return true
+  })
+})
+const pickerTotalPages = computed(() => Math.max(1, Math.ceil(pickerFiltered.value.length / PICKER_PAGE_SIZE)))
+const pickerPaged = computed(() => {
+  const p = Math.min(pickerPage.value, pickerTotalPages.value)
+  return pickerFiltered.value.slice((p - 1) * PICKER_PAGE_SIZE, p * PICKER_PAGE_SIZE)
+})
+watch([symbolQuery, sectorFilter], () => { pickerPage.value = 1 })
+watch(pickerTotalPages, (n) => { if (pickerPage.value > n) pickerPage.value = n })
+
+const capAmount = computed(() => Math.max(0, Number(form.capitalWan) || 0) * 10000 * Math.max(0, Math.min(100, Number(form.capPct) || 0)) / 100)
+const eachWeightPct = computed(() => {
+  const n = symbols.value.length
+  if (!n) return 0
+  return Math.min(Math.max(0, Math.min(100, Number(form.capPct) || 0)), 100 / n)
+})
+const plannedWeightPct = computed(() => eachWeightPct.value * symbols.value.length)
+
+function buildParams(): BacktestParams {
+  return {
+    symbols: [...symbols.value],
+    totalCapital: Math.max(0, Number(form.capitalWan) || 0) * 10000,
+    capPct: Math.max(0, Math.min(100, Number(form.capPct) || 0)),
+    targetCagrPct: Math.max(0, Number(form.targetCagr) || 0),
+    objective: form.objective,
+    mode: form.mode,
+    trendMa: Number(form.trendMa) || 0,
+    coreRatio: (Number(form.corePct) || 70) / 100,
+    gridK: Number(form.gridK) || 0.8,
+    minGapPct: Number(form.minGapPct) || 0,
+    tranches: 4,
+  }
+}
+
+const running = ref(false)
+const progressText = ref('加载历史行情…')
+const runError = ref('')
+const view = ref<BacktestResult | null>(null)
+const optimization = ref<BacktestResult | null>(null)
+const lastRunKey = ref('')
+const lastObjective = ref<Objective>('cagr')
+const loadingCandidateId = ref('')
+const showAllRank = ref(false)
+let clientReady = false
+
+const dirty = computed(() => Boolean(lastRunKey.value) && JSON.stringify(buildParams()) !== lastRunKey.value)
+const isAutoMode = computed(() => (optimization.value?.candidates.length || 0) > 1)
+const sortedCandidates = computed(() => {
+  const list = optimization.value?.candidates || view.value?.candidates || []
+  return sortCandidates(list, lastObjective.value)
+})
+const rankRows = computed(() => (showAllRank.value ? sortedCandidates.value : sortedCandidates.value.slice(0, 6)))
+const objectiveLabel = computed(() => ({
+  cagr: '年化收益最高',
+  sharpe: '夏普比率最高',
+  calmar: '卡玛比率最高',
+  mdd: '最大回撤最小',
+} as Record<Objective, string>)[lastObjective.value])
+const showBaselineLegend = computed(() => Boolean(view.value?.baselineEquity?.length) && view.value?.best.kind !== 'buyhold')
+const targetReached = computed(() => Boolean(view.value && view.value.best.full.cagrPct >= view.value.config.targetCagrPct))
+const targetGap = computed(() => (view.value ? Math.max(0, view.value.config.targetCagrPct - view.value.best.full.cagrPct) : 0))
+
+function setDefaults() {
+  const p = payload.value
+  if (!p) return
+  const d = p.defaults
+  const pool = p.universe.map((x) => x.symbol)
+  const defaultSyms = (d.symbols || []).filter((s) => universeMap.value.has(s))
+  symbols.value = defaultSyms.length ? defaultSyms : pool.slice(0, 4)
+  form.capitalWan = Number(d.totalCapital || 30_000_000) / 10000
+  form.capPct = Number(d.capPct ?? 20)
+  form.targetCagr = Number(d.targetCagrPct ?? 10)
+  form.objective = (d.objective || 'cagr') as Objective
+  form.mode = 'auto'
+  form.trendMa = 0
+  form.corePct = 70
+  form.gridK = 0.8
+  form.minGapPct = 0.5
+  showAllRank.value = false
+  showPicker.value = false
+  symbolQuery.value = ''
+  sectorFilter.value = ''
+  pickerPage.value = 1
+  runError.value = ''
+  lastRunKey.value = ''
+  view.value = null
+  optimization.value = null
+}
+
+function togglePicker() {
+  showPicker.value = !showPicker.value
+  if (showPicker.value) symbolQuery.value = ''
+}
+function addSymbol(sym: string) {
+  if (symbols.value.includes(sym) || symbols.value.length >= MAX_SYMBOLS) return
+  symbols.value = [...symbols.value, sym]
+  runError.value = ''
+}
+function removeSymbol(sym: string) {
+  symbols.value = symbols.value.filter((s) => s !== sym)
+  runError.value = ''
+}
+
+async function runBacktest() {
+  if (!payload.value || running.value) return
+  const params = buildParams()
+  if (!params.symbols.length) { runError.value = '请至少选择 1 只标的'; return }
+  if (!(params.totalCapital > 0)) { runError.value = '总资金需大于 0'; return }
+  if (!(params.capPct > 0)) { runError.value = '单只上限需大于 0'; return }
+  running.value = true
+  runError.value = ''
+  progressText.value = `加载历史行情 0/${params.symbols.length}…`
+  try {
+    const result = await executeBacktest(params, payload.value, base, (done, total) => {
+      progressText.value = done < total ? `加载历史行情 ${done}/${total}…` : '计算 50 组策略…'
+    })
+    optimization.value = result
+    view.value = result
+    lastObjective.value = params.objective
+    lastRunKey.value = JSON.stringify(params)
+    showAllRank.value = false
+  } catch (err) {
+    runError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    running.value = false
+  }
+}
+
+async function resetAndRun() {
+  if (!payload.value || running.value) return
+  setDefaults()
+  await runBacktest()
+}
+
+async function selectCandidate(c: CandidateResult) {
+  if (!payload.value || running.value || loadingCandidateId.value || dirty.value) return
+  if (view.value?.best.id === c.id) return
+  loadingCandidateId.value = c.id
+  runError.value = ''
+  try {
+    const res = await executeCandidate(buildParams(), c, payload.value, base)
+    if (optimization.value) {
+      res.candidates = optimization.value.candidates
+      res.baseline = optimization.value.baseline
+      res.baselineEquity = optimization.value.baselineEquity
+    }
+    view.value = res
+  } catch (err) {
+    runError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    loadingCandidateId.value = ''
+  }
+}
+
+onMounted(() => {
+  watch(payload, (p) => {
+    if (!p || clientReady) return
+    clientReady = true
+    setDefaults()
+    if (p.universe.length) void runBacktest()
+  }, { immediate: true })
+})
+
+// ---------------- 展示辅助 ----------------
+function fmtNum(v: number | null | undefined, d = 2): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—'
+  return v.toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d })
+}
+function fmtPct(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—'
+  return `${fmtNum(v, 2)}%`
+}
+function fmtPctSigned(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—'
+  return `${v > 0 ? '+' : ''}${fmtNum(v, 2)}%`
+}
+function fmtPrice(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—'
+  return v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+function fmtMoney(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—'
+  const wan = v / 10000
+  return `${wan.toLocaleString('zh-CN', { minimumFractionDigits: Math.abs(wan) >= 100 ? 0 : 1, maximumFractionDigits: 1 })} 万`
+}
+function fmtMoneySigned(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '—'
+  if (v === 0) return '0 万'
+  return `${v > 0 ? '+' : '-'}${fmtMoney(Math.abs(v))}`
+}
+function fmtSignedYuan(v: number): string {
+  const sign = v > 0 ? '+' : v < 0 ? '-' : ''
+  return `${sign}${Math.abs(v).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} 元`
+}
+function fmtFee(v: number): string {
+  return `${v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 元`
+}
+function fmtLots(qty: number): string {
+  if (!Number.isFinite(qty)) return '—'
+  return `${(qty / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 手`
+}
+function pctClass(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v) || v === 0) return 'flat'
+  return v > 0 ? 'pl-up' : 'pl-down'
+}
+
+const chart = computed(() => {
+  const v = view.value
+  if (!v || v.equity.length < 2) return null
+  const W = 800
+  const H = 240
+  const padL = 56
+  const padR = 14
+  const padT = 16
+  const padB = 28
+  const baseMap = new Map<number, number>()
+  for (const [d, val] of v.baselineEquity || []) baseMap.set(Date.parse(`${d}T00:00:00Z`), val)
+  const points = v.equity.map(([d, val]) => ({
+    d,
+    best: val,
+    base: baseMap.get(Date.parse(`${d}T00:00:00Z`)) ?? null,
+  }))
+  let min = Infinity
+  let max = -Infinity
+  for (const p of points) {
+    min = Math.min(min, p.best, p.base ?? Infinity)
+    max = Math.max(max, p.best, p.base ?? -Infinity)
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return null
+  if (min === max) { min -= 1; max += 1 }
+  const padVal = (max - min) * 0.08
+  min -= padVal
+  max += padVal
+  const x = (i: number) => padL + (i / (points.length - 1)) * (W - padL - padR)
+  const y = (val: number) => padT + (1 - (val - min) / (max - min)) * (H - padT - padB)
+  const pathOf = (key: 'best' | 'base') => {
+    let started = false
+    let d = ''
+    points.forEach((p, i) => {
+      const val = p[key]
+      if (val === null) return
+      d += `${started ? 'L' : 'M'}${x(i).toFixed(1)},${y(val).toFixed(1)}`
+      started = true
+    })
+    return d
+  }
+  const bestPath = pathOf('best')
+  const basePath = showBaselineLegend.value ? pathOf('base') : ''
+  const areaPath = bestPath ? `${bestPath}L${x(points.length - 1).toFixed(1)},${(H - padB).toFixed(1)}L${x(0).toFixed(1)},${(H - padB).toFixed(1)}Z` : ''
+  const grid = [0, 1, 2, 3].map((i) => {
+    const val = max - (i / 3) * (max - min)
+    return { y: y(val), label: `${(val / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}万` }
+  })
+  const mid = Math.floor((points.length - 1) / 2)
+  const first = points[0]!
+  const middle = points[mid]!
+  const last = points[points.length - 1]!
+  const xTicks = [
+    { x: x(0), label: first.d.slice(0, 7), anchor: 'start' },
+    { x: x(mid), label: middle.d.slice(0, 7), anchor: 'middle' },
+    { x: x(points.length - 1), label: last.d.slice(0, 7), anchor: 'end' },
+  ]
+  return { W, H, padL, padR, padB, padT, grid, xTicks, bestPath, basePath, areaPath }
+})
+</script>
+
+<style scoped>
+.pl-wrap { max-width: 1180px; }
+.pl-up { color: var(--up) !important; }
+.pl-down { color: var(--down) !important; }
+.flat { color: var(--muted); }
+.pl-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.pl-card-head h3 { margin: 0; }
+.pl-config h3 { margin: 0; }
+.pl-form-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 10px; }
+.pl-custom-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.pl-field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--muted); min-width: 0; }
+.pl-field .tool-input, .pl-field .tool-select { width: 100%; max-width: none; min-width: 0; flex: none; box-sizing: border-box; }
+.pl-hint { margin: 9px 0 6px; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
+.pl-hint b { color: var(--ink-2); }
+.pl-pool { margin-top: 8px; padding-top: 9px; border-top: 1px dashed var(--line); }
+.pl-pool-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.pl-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.pl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-size: 11.5px; color: var(--ink-2); }
+.pl-chip span { color: var(--muted-2); font-size: 10.5px; }
+.pl-chip button { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 1px; }
+.pl-chip button:hover { color: var(--down); }
+.pl-picker { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--surface-2); }
+.pl-picker .tool-input { min-width: 0; flex: 1 1 180px; max-width: none; }
+.pl-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; max-height: 260px; overflow-y: auto; padding-right: 2px; }
+.pl-pick-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line-soft); background: var(--surface); color: var(--ink-2); cursor: pointer; font-family: inherit; min-width: 0; }
+.pl-pick-item:hover:not(:disabled) { border-color: var(--brand); }
+.pl-pick-item:disabled { opacity: .55; cursor: default; }
+.pl-pick-item.on { opacity: 1; border-color: var(--brand); background: var(--brand-soft); }
+.pl-pick-main { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.pl-pick-main b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-pick-main small { font-size: 10px; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-pick-side { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.pl-pick-side small { font-size: 9.5px; color: var(--brand); font-weight: 700; }
+.pl-actions { display: flex; align-items: center; gap: 9px 12px; flex-wrap: wrap; margin-top: 10px; }
+.pl-run-btn { min-width: 150px; }
+.pl-error { color: var(--down); font-size: 12px; font-weight: 700; }
+.pl-stale { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid #d97706; color: var(--ink-2); font-size: 12px; font-weight: 700; }
+.pl-loading { margin-top: 11px; color: var(--muted); font-size: 12.5px; }
+.pl-kpis { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; gap: 10px; margin-top: 11px; }
+.pl-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); min-width: 0; }
+.pl-kpi .k { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 11px; font-weight: 700; color: var(--muted); }
+.pl-kpi .v { margin-top: 4px; font-size: 20px; font-weight: 800; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
+.pl-kpi .v-sm { font-size: 14px; line-height: 1.5; }
+.pl-kpi .n { margin-top: 3px; font-size: 11px; line-height: 1.55; color: var(--muted-2); }
+.pl-kpi .n b { color: var(--ink-2); }
+.pl-warn { margin: 9px 0 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); border-left: 3px solid #d97706; background: var(--surface); color: var(--ink-2); font-size: 11.5px; line-height: 1.65; }
+.pl-warn.ok { border-left-color: var(--down); }
+.pl-warn b { color: var(--ink); }
+.pl-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.pl-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.pl-dot { display: inline-block; width: 16px; height: 2px; border-radius: 2px; }
+.pl-dot.best { background: var(--brand); }
+.pl-dot.base { background: #94a3b8; border-top: 1px dashed #94a3b8; }
+.pl-chart-box { width: 100%; overflow: hidden; }
+.pl-chart { display: block; width: 100%; height: auto; max-height: 300px; }
+.pl-axis { font-size: 10px; fill: var(--muted-2); font-variant-numeric: tabular-nums; }
+.pl-best-line { fill: none; stroke: var(--brand); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.pl-base-line { fill: none; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.pl-fold { margin-top: 9px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: var(--surface-2); }
+.pl-fold > summary { cursor: pointer; font-size: 12px; font-weight: 800; color: var(--ink-2); line-height: 1.5; }
+.pl-fold > summary .tool-sub { font-weight: 500; margin-left: 4px; }
+.pl-fold[open] > summary { margin-bottom: 8px; }
+.pl-table-scroll { overflow-x: auto; overflow-y: auto; max-width: 100%; }
+.pl-table { width: 100%; border-collapse: collapse; font-size: 11.5px; min-width: 760px; }
+.pl-table th { background: var(--surface); color: var(--muted); font-weight: 700; text-align: left; padding: 6px 7px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.pl-table td { padding: 6px 7px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; color: var(--ink-2); }
+.pl-table tr:last-child td { border-bottom: none; }
+.pl-table tr.on td { background: var(--brand-soft); }
+.pl-table .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-table td b { color: var(--ink); }
+.pl-alloc-table { min-width: 900px; }
+.pl-ma { font-size: 11px; }
+.pl-notes { margin: 6px 0 0; padding-left: 18px; font-size: 11.5px; line-height: 1.75; color: var(--muted); }
+.pl-side { display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+.pl-side.buy { background: rgba(220, 38, 38, .15); color: var(--up); }
+.pl-side.sell { background: rgba(22, 163, 74, .15); color: var(--down); }
+@media (max-width: 980px) {
+  .pl-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pl-custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-picker-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .pl-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-custom-grid { grid-template-columns: 1fr 1fr; }
+  .pl-kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pl-kpi .v { font-size: 17px; }
+  .pl-kpi .v-sm { font-size: 13px; }
+  .pl-picker-list { grid-template-columns: 1fr; max-height: 300px; }
+  .pl-chart { min-height: 180px; }
+}
+@media (max-width: 430px) {
+  .pl-kpis { grid-template-columns: 1fr; }
+}
+</style>
