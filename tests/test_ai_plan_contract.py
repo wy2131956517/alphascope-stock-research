@@ -26,7 +26,14 @@ from stock_research.schemas.ai_plan import AiPlanPayload  # noqa: E402
 from stock_research.services.ai_plan import AiPlanService  # noqa: E402
 
 
-@unittest.skipUnless((ROOT / "docs" / "manifest.json").exists(), "缺少 docs/manifest.json")
+_LONG_KLINE_DIR = ROOT / ".cache" / "long_kline"
+_HAS_LONG_KLINE = _LONG_KLINE_DIR.is_dir() and any(_LONG_KLINE_DIR.glob("A_*.json"))
+
+
+@unittest.skipUnless(
+    (ROOT / "docs" / "manifest.json").exists() and _HAS_LONG_KLINE,
+    "缺少 docs/manifest.json 或本地长历史缓存 .cache/long_kline（干净 CI 环境跳过真实快照用例）",
+)
 class TestAiPlanContract(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
