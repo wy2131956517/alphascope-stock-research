@@ -5,83 +5,127 @@
         <div class="qc-hero-copy">
           <h1>量化中心</h1>
           <p class="qc-lead">
-            实时权益、{{ accountCount || '多套' }} 套策略账户、历史验证与策略优选集中在这里；所有指标由模拟盘快照与研报规则计算，不构成收益预测。
+            {{ accountCount || '多套' }} 套策略账户各自独立核算、不合并总收益；先按近一年回测夏普比率与最大回撤判断算法是否合理，再用模拟盘逐套验证。
             <span class="muted">数据截止 {{ payload.data_asof || '—' }} · 汇总生成于 {{ payload.generated_at || '—' }}</span>
           </p>
         </div>
         <div class="qc-hero-actions">
-          <a class="qc-cta primary" :href="href('realtime-paper?tab=accounts')">进入实时交易台 →</a>
+          <a class="qc-cta primary" :href="href('realtime-paper')">进入策略排行 →</a>
+          <a class="qc-cta" :href="href('realtime-paper?tab=terminal')">单策略交易台</a>
           <a class="qc-cta" :href="href('paper-trading')">纸面交易与回测</a>
         </div>
       </section>
 
-      <!-- 顶部 KPI -->
+      <!-- 顶部 KPI：策略维度，不展示跨策略合计收益 -->
       <div class="qc-kpis">
         <div class="qc-kpi">
-          <div class="k">模拟盘权益 <span class="qc-pill">快照</span></div>
-          <div class="v num">{{ rtTotals.equity != null ? fmtMoney(rtTotals.equity) : '—' }}</div>
-          <div class="n">
-            更新 {{ rt?.updated_at || qc.realtime_updated_at || '—' }} ·
-            {{ snapshotStale ? `快照日 ${sessionDate || '—'}（非今日）` : `交易日 ${sessionDate || '—'}` }}
-          </div>
+          <div class="k">策略账户</div>
+          <div class="v num">{{ accountCount || '—' }} 套</div>
+          <div class="n">有历史回测 {{ backtestCount }} 套 · 仅前向 {{ Math.max(0, accountCount - backtestCount) }} 套 · 交易日 {{ sessionDate || '—' }}</div>
         </div>
         <div class="qc-kpi">
-          <div class="k">今日盈亏</div>
-          <div class="v num" :class="clsOf(rtTotals.dayPnl)">
-            {{ fmtSignedMoney(rtTotals.dayPnl) }}
-            <small>{{ fmtPct(rtTotals.dayPct) }}</small>
-          </div>
-          <div class="n">{{ accountCount }} 套账户 · 今日委托 {{ rtTotals.ordersToday }} · 成交 {{ rtTotals.tradesToday }}</div>
+          <div class="k">算法参考 · 回测夏普第一</div>
+          <template v-if="topAlgo">
+            <div class="v v-sm">{{ topAlgo.name }}</div>
+            <div class="n">
+              夏普 <b class="num">{{ fmtNum(topAlgo.sharpe) }}</b> ·
+              年化 <b class="num" :class="clsOf(topAlgo.annRet)">{{ fmtPct(topAlgo.annRet) }}</b> ·
+              最大回撤 <b class="num" :class="clsOf(topAlgo.maxDd)">{{ fmtPct(topAlgo.maxDd) }}</b>
+            </div>
+          </template>
+          <template v-else>
+            <div class="v v-sm">—</div>
+            <div class="n">暂无历史回测数据</div>
+          </template>
         </div>
         <div class="qc-kpi">
-          <div class="k">验证通过</div>
+          <div class="k">快照今日领跑 <span class="qc-pill">仅当日参考</span></div>
+          <template v-if="topDay">
+            <div class="v v-sm">
+              <span class="qc-kpi-dot" :style="{ background: topDay.color }" />{{ topDay.name }}
+              <small class="num" :class="clsOf(topDay.dayPct)">{{ fmtPct(topDay.dayPct) }}</small>
+            </div>
+            <div class="n">今日盈亏 <b class="num" :class="clsOf(topDay.dayPnl)">{{ fmtSignedMoney(topDay.dayPnl) }}</b> · 仅反映当日，不代表算法优劣</div>
+          </template>
+          <template v-else>
+            <div class="v v-sm">—</div>
+            <div class="n">暂无策略账户</div>
+          </template>
+        </div>
+        <div class="qc-kpi">
+          <div class="k">验证与实盘闸门</div>
           <div class="v num">{{ qc.validation_pass ?? '—' }}/{{ qc.validation_total ?? '—' }}</div>
-          <div class="n">前向交易日 {{ qc.forward_days ?? '—' }}/{{ qc.forward_days_needed ?? '—' }} · 实盘闸门</div>
-        </div>
-        <div class="qc-kpi">
-          <div class="k">当前阶段</div>
-          <div class="v v-sm">{{ validation?.current_stage_name || '—' }}</div>
-          <div class="n">目标资金 {{ validation?.target_capital != null ? fmtBig(validation.target_capital) : '—' }} · 当前资金 {{ validation?.current_capital != null ? fmtBig(validation.current_capital) : '—' }}</div>
+          <div class="n">{{ validation?.current_stage_name || '—' }} · 前向交易日 {{ qc.forward_days ?? '—' }}/{{ qc.forward_days_needed ?? '—' }}</div>
         </div>
       </div>
 
-      <!-- 实时交易台摘要 -->
+      <!-- 实时交易台摘要：按策略独立展示，不做分组或跨策略合计 -->
       <section class="qc-card">
         <div class="qc-card-head">
-          <h4>实时交易台摘要 <span class="tool-sub">快照每 30 秒刷新；进入交易台看 5 秒实时行情</span></h4>
-          <a class="qc-link" :href="href('realtime-paper')">查看实时行情与盘口 →</a>
+          <h4>策略排行摘要 <span class="tool-sub">每套策略独立核算、不合并收益；按回测夏普排序 · 快照每 30 秒刷新，实时行情进交易台看</span></h4>
+          <a class="qc-link" :href="href('realtime-paper')">查看完整排行与实时行情 →</a>
         </div>
         <div class="qc-live-grid">
           <div>
-            <div class="qc-sub-title">策略分组（{{ groupRows.length }} 组 · {{ accountCount }} 套）</div>
+            <div class="qc-sub-title">算法参考榜（近一年回测 · 夏普前 {{ strategyRankRows.length }} 套）</div>
             <div class="qc-scroll">
-              <table class="qc-t qc-group-table">
-                <thead><tr><th>分组</th><th style="text-align:right">账户数</th><th style="text-align:right">权益</th><th style="text-align:right">今日盈亏</th><th style="text-align:right">今日</th></tr></thead>
-                <tbody>
-                  <tr v-for="g in groupRows" :key="g.name">
-                    <td class="qc-nm">{{ g.name }}</td>
-                    <td class="r num">{{ g.count }}</td>
-                    <td class="r num">{{ fmtBig(g.equity) }}</td>
-                    <td class="r num" :class="clsOf(g.dayPnl)">{{ fmtSignedBig(g.dayPnl) }}</td>
-                    <td class="r num" :class="clsOf(g.dayPct)">{{ fmtPct(g.dayPct) }}</td>
+              <table class="qc-t qc-rank-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>策略</th>
+                    <th style="text-align:right">夏普</th><th style="text-align:right">年化</th>
+                    <th style="text-align:right">最大回撤</th><th style="text-align:right">胜率</th>
+                    <th style="text-align:right">今日（快照）</th><th style="text-align:right">模拟累计（快照）</th>
                   </tr>
-                  <tr v-if="!groupRows.length"><td colspan="5" class="qc-empty">暂无策略账户</td></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, idx) in strategyRankRows" :key="r.id" class="qc-click" @click="goAccount(r.id)">
+                    <td class="num">{{ idx + 1 }}</td>
+                    <td>
+                      <div class="qc-nm"><span class="qc-dot" :style="{ background: r.color }" />{{ r.name }}</div>
+                      <div class="qc-sub">{{ r.group }}</div>
+                    </td>
+                    <td class="r num"><b>{{ fmtNum(r.sharpe) }}</b></td>
+                    <td class="r num" :class="clsOf(r.annRet)">{{ fmtPct(r.annRet) }}</td>
+                    <td class="r num" :class="clsOf(r.maxDd)">{{ fmtPct(r.maxDd) }}</td>
+                    <td class="r num">{{ fmtPct(r.winRate, 1, false) }}</td>
+                    <td class="r num" :class="clsOf(r.dayPct)">{{ fmtPct(r.dayPct) }}</td>
+                    <td class="r num" :class="clsOf(r.totalPct)">{{ fmtPct(r.totalPct) }}</td>
+                  </tr>
+                  <tr v-if="!strategyRankRows.length"><td colspan="8" class="qc-empty">暂无带历史回测的策略</td></tr>
                 </tbody>
               </table>
             </div>
+            <p class="qc-note">无历史回测的 {{ Math.max(0, accountCount - backtestCount) }} 套策略仅展示前向模拟与当日表现，不参与回测夏普排行。</p>
           </div>
           <div>
-            <div class="qc-sub-title">账户今日表现</div>
+            <div class="qc-sub-title">今日表现（仅当日验证，不代表算法优劣）</div>
             <div class="qc-account-mini">
-              <button v-for="a in topAccounts" :key="a.id" type="button" class="qc-account-row" @click="goAccount(a.id)">
+              <button v-for="a in topDayAccounts" :key="a.id" type="button" class="qc-account-row" @click="goAccount(a.id)">
                 <span class="qc-dot" :style="{ background: a.color }" />
                 <span class="qc-account-name">{{ a.name }}<small>{{ a.group || '—' }}</small></span>
-                <span class="num" :class="clsOf(a.dayPct)">{{ fmtPct(a.dayPct) }}</span>
+                <span class="qc-account-nums">
+                  <b class="num" :class="clsOf(a.dayPct)">{{ fmtPct(a.dayPct) }}</b>
+                  <small class="num" :class="clsOf(a.dayPnl)">{{ fmtSignedMoney(a.dayPnl, 0) }}</small>
+                </span>
               </button>
-              <div v-if="!topAccounts.length" class="qc-empty">暂无账户净值</div>
+              <div v-if="!topDayAccounts.length" class="qc-empty">暂无账户净值</div>
             </div>
+            <template v-if="bottomDayAccounts.length">
+              <div class="qc-sub-title" style="margin-top:8px">今日落后</div>
+              <div class="qc-account-mini">
+                <button v-for="a in bottomDayAccounts" :key="a.id" type="button" class="qc-account-row" @click="goAccount(a.id)">
+                  <span class="qc-dot" :style="{ background: a.color }" />
+                  <span class="qc-account-name">{{ a.name }}<small>{{ a.group || '—' }}</small></span>
+                  <span class="qc-account-nums">
+                    <b class="num" :class="clsOf(a.dayPct)">{{ fmtPct(a.dayPct) }}</b>
+                    <small class="num" :class="clsOf(a.dayPnl)">{{ fmtSignedMoney(a.dayPnl, 0) }}</small>
+                  </span>
+                </button>
+              </div>
+            </template>
             <div class="qc-quick-links">
-              <a :href="href('realtime-paper?tab=holdings')">实时持仓与盘口</a>
+              <a :href="href('realtime-paper?tab=holdings')">持仓与盘口</a>
               <a :href="href('realtime-paper?tab=orders')">今日委托</a>
               <a :href="href('realtime-paper?tab=trades')">成交明细</a>
             </div>
@@ -197,8 +241,7 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import type { QuantCenterPayload } from '~/types/portal'
 import type { RealtimePaperPayload } from '~/types/realtime'
-import { useMarketClock } from '~/composables/useLiveQuotes'
-import { clsOf, fmtBig, fmtInt, fmtMoney, fmtNum, fmtPct, fmtSignedBig, fmtSignedMoney } from '~/utils/quant'
+import { clsOf, fmtInt, fmtNum, fmtPct, fmtSignedMoney } from '~/utils/quant'
 
 useHead({ title: '量化中心 · AlphaScope' })
 
@@ -208,7 +251,6 @@ const href = (p: string) => `${baseUrl}${p.replace(/^\/+/, '')}`
 
 const { data: payload } = usePortalData<QuantCenterPayload>('quant-center')
 const { data: rt, reload: reloadRt } = useClientJson<RealtimePaperPayload>('realtime-paper.json', { cache: false })
-const { clock } = useMarketClock()
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => { timer = setInterval(() => { void reloadRt() }, 30000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
@@ -221,72 +263,72 @@ const strat = computed(() => payload.value?.strategies || null)
 const opt = computed(() => payload.value?.stock_opt || null)
 
 const sessionDate = computed(() => rt.value?.session_date || '')
-const snapshotStale = computed(() => Boolean(sessionDate.value && sessionDate.value !== clock.value.date))
 
-interface AccountSnap { id: string; name: string; color: string; group: string; equity: number; baseline: number; dayPnl: number; dayPct: number }
-const accountSnaps = computed<AccountSnap[]>(() => {
+interface StrategySnap {
+  id: string
+  name: string
+  color: string
+  group: string
+  dayPnl: number
+  dayPct: number
+  totalPct: number
+  btAvailable: boolean
+  sharpe: number | null
+  annRet: number | null
+  maxDd: number | null
+  winRate: number | null
+}
+function numOrNull(v: unknown): number | null {
+  const n = Number(v)
+  return v != null && Number.isFinite(n) ? n : null
+}
+const strategySnaps = computed<StrategySnap[]>(() => {
   const accounts = rt.value?.accounts || {}
   return Object.entries(accounts).map(([id, a]: [string, any]) => {
     const mv = Object.values(a.positions || {}).reduce((s: number, p: any) => s + Number(p.shares || 0) * Number(p.price || p.cost_price || 0), 0)
-    const equity = Number(a.equity || Number(a.cash || 0) + mv)
-    const baseline = Number(a.day_start_equity || a.equity || a.initial || 1000000)
+    const cash = Number(a.cash || 0)
+    const initial = Number(a.initial || 1000000)
+    const equity = Number(a.equity || cash + mv)
+    const baseline = Number(a.day_start_equity || a.equity || initial)
     const dayPnl = equity - baseline
+    const bt = a.backtest || {}
     return {
       id,
       name: a.name || id,
       color: a.color || '#2563eb',
       group: a.group || '其他策略',
-      equity,
-      baseline,
       dayPnl,
       dayPct: baseline > 0 ? (dayPnl / baseline) * 100 : 0,
+      totalPct: initial > 0 ? ((equity - initial) / initial) * 100 : 0,
+      btAvailable: Boolean(bt.available),
+      sharpe: bt.available ? numOrNull(bt.sharpe) : null,
+      annRet: bt.available ? numOrNull(bt.ann_ret) : null,
+      maxDd: bt.available ? numOrNull(bt.max_dd) : null,
+      winRate: bt.available ? numOrNull(bt.win_rate) : null,
     }
   })
 })
-const accountCount = computed(() => accountSnaps.value.length)
-const rtTotals = computed(() => {
-  const list = accountSnaps.value
-  const equity = list.reduce((s, a) => s + a.equity, 0)
-  const baseline = list.reduce((s, a) => s + a.baseline, 0)
-  const dayPnl = equity - baseline
-  const day = rt.value?.day || {}
-  const orders = (rt.value?.orders || []).filter((o) => !sessionDate.value || o.date === sessionDate.value)
-  const trades = (rt.value?.trades || []).filter((t) => !sessionDate.value || t.date === sessionDate.value)
-  return {
-    equity: equity || rt.value?.totals?.equity || null,
-    dayPnl: list.length ? dayPnl : (rt.value?.totals?.day_pnl ?? null),
-    dayPct: baseline > 0 ? (dayPnl / baseline) * 100 : null,
-    ordersToday: orders.length || rt.value?.totals?.orders_today || 0,
-    tradesToday: trades.length || rt.value?.totals?.trades_today || 0,
-    day,
-  }
+const accountCount = computed(() => strategySnaps.value.length)
+const backtestCount = computed(() => strategySnaps.value.filter((s) => s.btAvailable).length)
+const topAlgo = computed<StrategySnap | null>(() => {
+  const list = strategySnaps.value
+    .filter((s) => s.btAvailable && s.sharpe != null)
+    .slice()
+    .sort((a, b) => (b.sharpe ?? -999) - (a.sharpe ?? -999) || (b.annRet ?? -999) - (a.annRet ?? -999))
+  return list[0] || null
 })
-const groupRows = computed(() => {
-  const map = new Map<string, { name: string; count: number; equity: number; baseline: number; dayPnl: number }>()
-  for (const a of accountSnaps.value) {
-    let g = map.get(a.group)
-    if (!g) {
-      g = { name: a.group, count: 0, equity: 0, baseline: 0, dayPnl: 0 }
-      map.set(a.group, g)
-    }
-    g.count++
-    g.equity += a.equity
-    g.baseline += a.baseline
-    g.dayPnl += a.dayPnl
-  }
-  return Array.from(map.values())
-    .map((g) => ({ ...g, dayPct: g.baseline > 0 ? (g.dayPnl / g.baseline) * 100 : 0 }))
-    .sort((a, b) => b.equity - a.equity)
-})
-const topAccounts = computed(() => {
-  const sorted = accountSnaps.value.slice().sort((a, b) => b.dayPct - a.dayPct)
-  const top = sorted.slice(0, 3)
-  const bottom = sorted.slice(-2).filter((a) => !top.some((t) => t.id === a.id))
-  return [...top, ...bottom]
-})
+const strategyRankRows = computed<StrategySnap[]>(() => strategySnaps.value
+  .filter((s) => s.btAvailable && s.sharpe != null)
+  .slice()
+  .sort((a, b) => (b.sharpe ?? -999) - (a.sharpe ?? -999) || (b.annRet ?? -999) - (a.annRet ?? -999))
+  .slice(0, 8))
+const daySorted = computed(() => strategySnaps.value.slice().sort((a, b) => b.dayPct - a.dayPct || b.dayPnl - a.dayPnl))
+const topDayAccounts = computed(() => daySorted.value.slice(0, 3))
+const bottomDayAccounts = computed(() => daySorted.value.slice(-2).filter((a) => !topDayAccounts.value.some((t) => t.id === a.id)))
+const topDay = computed<StrategySnap | null>(() => daySorted.value[0] || null)
 
 function goAccount(id: string) {
-  window.location.href = href(`realtime-paper?tab=accounts&account=${encodeURIComponent(id)}`)
+  window.location.href = href(`realtime-paper?tab=terminal&account=${encodeURIComponent(id)}`)
 }
 
 const summaryRows = computed(() => {
@@ -306,6 +348,19 @@ const summaryRows = computed(() => {
 
 <style scoped>
 .qc-wrap { max-width: 1240px; margin: 0 auto; padding: 22px 22px 60px; }
+.qc-wrap .up { color: var(--up) !important; }
+.qc-wrap .down { color: var(--down) !important; }
+.qc-wrap .flat { color: var(--muted) !important; }
+.qc-kpi-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+.qc-click { cursor: pointer; }
+.qc-click:hover { background: var(--surface-2); }
+.qc-rank-table { min-width: 560px; font-size: 11.5px; }
+.qc-rank-table th, .qc-rank-table td { padding: 6px 7px; }
+.qc-rank-table .qc-sub { font-size: 10px; }
+.qc-note { margin: 7px 0 0; font-size: 11px; line-height: 1.6; color: var(--muted-2); }
+.qc-account-nums { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.qc-account-nums b { font-size: 12px; font-weight: 800; }
+.qc-account-nums small { font-size: 10px; font-weight: 700; }
 .qc-hero-card { display: flex; justify-content: space-between; gap: 14px; align-items: flex-end; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
 .qc-hero-copy { min-width: 260px; flex: 1; }
 .qc-hero-card h1 { margin: 0 0 5px; font-size: 24px; font-weight: 800; letter-spacing: -.4px; }

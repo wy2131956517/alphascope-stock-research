@@ -149,6 +149,10 @@ const bidRows = computed(() => (q.value?.bids || []).slice())
 .sd-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
 .sd-holder-name { font-size: 12px; font-weight: 700; }
 .sd-holder-num { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sd-panel .up { color: var(--up) !important; }
+.sd-panel .down { color: var(--down) !important; }
+.sd-grid .up { color: var(--up) !important; }
+.sd-grid .down { color: var(--down) !important; }
 .flat { color: var(--muted); }
 @media (max-width: 520px) {
   .sd-grid { grid-template-columns: 1fr; }

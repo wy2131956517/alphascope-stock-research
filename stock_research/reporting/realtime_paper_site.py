@@ -343,8 +343,72 @@ def _chart_inner(points: List[Dict[str, Any]], baseline: float) -> str:
     return "".join(parts)
 
 
+def _downsample_curve(points: List[Dict[str, Any]], max_points: int = 140) -> List[List[Any]]:
+    """把回测净值曲线压缩为 [[date, nav], ...]，保留首尾点。"""
+    clean = []
+    for p in points or []:
+        if not isinstance(p, dict) or not p.get("date"):
+            continue
+        try:
+            nav = float(p.get("nav"))
+        except (TypeError, ValueError):
+            continue
+        if nav > 0:
+            clean.append([str(p["date"]), round(nav, 4)])
+    if len(clean) <= max_points:
+        return clean
+    step = (len(clean) - 1) / (max_points - 1)
+    out = [clean[int(round(i * step))] for i in range(max_points)]
+    out[0] = clean[0]
+    out[-1] = clean[-1]
+    return out
+
+
+def _load_paper_backtest() -> Dict[str, Any]:
+    """读取纸面交易快照里的近一年回测指标与净值，供每个策略单独对比算法。"""
+    snap_path = Path(__file__).resolve().parents[2] / "stock_research" / "data" / "paper_snapshot.json"
+    try:
+        snap = json.loads(snap_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {"by_sid": {}, "benchmark": {}, "asof": "", "window": {}}
+    by_sid: Dict[str, Any] = {}
+    for s in snap.get("strategies") or []:
+        sid = str(s.get("id") or "")
+        if not sid:
+            continue
+        hist = s.get("history") if isinstance(s.get("history"), dict) else {}
+        metrics = hist.get("metrics") if isinstance(hist.get("metrics"), dict) else {}
+        available = bool(hist.get("available") and metrics)
+        item: Dict[str, Any] = {"available": available}
+        if available:
+            keys = ("total_ret", "ann_ret", "max_dd", "vol", "sharpe", "days", "trades", "win_rate", "profit_factor", "avg_pnl_pct", "avg_hold")
+            for k in keys:
+                v = metrics.get(k)
+                item[k] = float(v) if isinstance(v, (int, float)) else None
+            item["curve"] = _downsample_curve(hist.get("equity") or [])
+        else:
+            item["curve"] = []
+        by_sid[sid] = item
+    bench = snap.get("benchmark") if isinstance(snap.get("benchmark"), dict) else {}
+    bm_metrics = bench.get("metrics") if isinstance(bench.get("metrics"), dict) else {}
+    benchmark = {
+        "code": bench.get("code") or "510300",
+        "name": bench.get("name") or "沪深300ETF",
+        "metrics": {k: bm_metrics.get(k) for k in ("total_ret", "ann_ret", "max_dd", "vol", "sharpe", "days") if bm_metrics.get(k) is not None},
+        "curve": _downsample_curve(bench.get("curve") or []),
+    }
+    return {
+        "by_sid": by_sid,
+        "benchmark": benchmark,
+        "asof": snap.get("asof") or "",
+        "window": snap.get("window") or {},
+    }
+
+
 def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dict[str, Any]:
     """生成实时交易台首屏数据契约（与 /api/v1 同源，网页端再用实时行情覆盖价格）。"""
+    backtest = _load_paper_backtest()
+    backtest_by_sid = backtest.get("by_sid") or {}
     now_day = state.get("session_date") or ""
     orders_all = state.get("orders") or []
     trades_all = state.get("trades") or []
@@ -414,6 +478,7 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
             "trades_today": trades_today_by_sid.get(sid, 0),
             "history": hist,
             "positions": pos_payload,
+            "backtest": backtest_by_sid.get(sid) or {"available": False, "curve": []},
         }
 
     orders_payload: List[Dict[str, Any]] = []
@@ -490,6 +555,9 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
         "bench": state.get("benchmark") or {},
         "config": state.get("config") or {},
         "daily_history": (state.get("daily_history") or [])[-250:],
+        "backtest_asof": backtest.get("asof") or "",
+        "backtest_window": backtest.get("window") or {},
+        "benchmark_backtest": backtest.get("benchmark") or {},
         "last_quote_time": state.get("last_quote_time") or "",
         "last_cycle_at": state.get("last_cycle_at") or "",
         "last_error": state.get("last_error") or "",

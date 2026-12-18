@@ -147,6 +147,32 @@ class TestRealtimePaperContract(unittest.TestCase):
         self.assertEqual(len(payload["aggregate"]), 1)
         self.assertEqual(payload["aggregate"][0]["tencent_code"], "sh600519")
 
+    def test_boot_payload_exposes_per_strategy_backtest_and_benchmark(self) -> None:
+        state = new_state(datetime(2026, 12, 18, 10, 0, tzinfo=CN_TZ))
+        payload = _boot_payload(state, _aggregate_positions(state))
+        # 有历史回测的策略：带独立指标与净值曲线，不与其它策略合并
+        with_bt = [a for a in payload["accounts"].values() if a["backtest"].get("available")]
+        self.assertGreater(len(with_bt), 0)
+        for acc in with_bt:
+            bt = acc["backtest"]
+            for key in ("total_ret", "ann_ret", "max_dd", "sharpe", "win_rate", "curve"):
+                self.assertIn(key, bt)
+            self.assertGreater(len(bt["curve"]), 10)
+            self.assertEqual(len(bt["curve"][0]), 2)
+            self.assertRegex(bt["curve"][0][0], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertGreater(bt["curve"][0][1], 0)
+        # 无历史回测的策略明确标记 unavailable 且曲线为空
+        no_bt = [a for a in payload["accounts"].values() if not a["backtest"].get("available")]
+        self.assertGreater(len(no_bt), 0)
+        for acc in no_bt:
+            self.assertEqual(acc["backtest"]["curve"], [])
+        # 基准与窗口信息供前端做超额对比
+        self.assertIn("benchmark_backtest", payload)
+        self.assertIn("metrics", payload["benchmark_backtest"])
+        self.assertIn("curve", payload["benchmark_backtest"])
+        self.assertIn("start", payload.get("backtest_window") or {})
+        self.assertTrue(payload.get("backtest_asof"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -46,6 +46,22 @@ export interface AccountHistoryPoint {
   positions: number
 }
 
+export interface BacktestData {
+  available: boolean
+  total_ret?: number
+  ann_ret?: number
+  max_dd?: number
+  vol?: number
+  sharpe?: number
+  days?: number
+  trades?: number
+  win_rate?: number
+  profit_factor?: number
+  avg_pnl_pct?: number
+  avg_hold?: number
+  curve?: [string, number][]
+}
+
 export interface RealtimeAccount {
   name: string
   horizon_label: string
@@ -73,6 +89,7 @@ export interface RealtimeAccount {
   trades_today?: number
   history?: AccountHistoryPoint[]
   positions: Record<string, RealtimePosition>
+  backtest?: BacktestData
 }
 
 export interface RealtimeOrder {
@@ -182,6 +199,14 @@ export interface RealtimePaperPayload {
   }
   config?: Record<string, number>
   daily_history?: { date: string; day_start_equity: number; close_equity: number; day_ret_pct: number }[]
+  backtest_asof?: string
+  backtest_window?: { start?: string; end?: string; trading_days?: number }
+  benchmark_backtest?: {
+    code?: string
+    name?: string
+    metrics?: { total_ret?: number; ann_ret?: number; max_dd?: number; vol?: number; sharpe?: number; days?: number }
+    curve?: [string, number][]
+  }
   last_quote_time?: string
   last_cycle_at?: string
   last_error?: string
