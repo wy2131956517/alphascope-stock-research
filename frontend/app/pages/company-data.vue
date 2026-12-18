@@ -8,7 +8,7 @@
       </p>
     </section>
 
-    <p v-if="loading && !rows.length" class="tool-empty">正在加载公司索引（约 0.5MB）…</p>
+    <p v-if="loading && !rows.length" class="tool-empty">正在加载公司索引（精简版约 0.38MB，行情按页按需加载）…</p>
     <div v-else-if="error && !rows.length" class="tool-error">
       公司索引暂时不可用。
       <button class="tool-btn sm" type="button" style="margin-left:8px" @click="reload">重试</button>
@@ -152,18 +152,39 @@ import { computed, ref, watch } from 'vue'
 useHead({ title: '公司资料库 · AlphaScope' })
 
 interface CompanyRow { code: string; name: string; market: string; board: string; industry: string; pinyin: string; price?: number; pct?: number; mcap?: number; pe?: number; reports: number; shard: number; status?: number }
-interface IndexPayload { generated_at?: string; shard_size?: number; count?: number; module_shards?: Record<string, string>; fields?: string[]; items?: any[][] }
+interface IndexPayload { generated_at?: string; shard_size?: number; count?: number; module_shards?: Record<string, string>; fields?: string[]; quote_fields?: string[]; quotes_path?: string; items?: any[][] }
 
 const PAGE_SIZE = 40
 const { data: idx, error, loading, reload } = useClientJson<IndexPayload>('companies/index.json')
 const meta = computed(() => idx.value || null)
+// 现价/涨跌/市值/PE 按分片懒加载：只拉当前页涉及的 1~2 个分片（每个约 3KB）
+const quotesByShard = ref<Record<number, any[][]>>({})
+const quotePromises = new Map<number, Promise<void>>()
+function ensureQuotes(shard: number) {
+  if (quotesByShard.value[shard] || quotePromises.has(shard)) return
+  const dir = idx.value?.quotes_path || 'quotes'
+  const file = `companies/${dir}/shard_${String(shard).padStart(4, '0')}.json`
+  const p = fetchClientJson<any[]>(file, { cache: true })
+    .then((rows) => {
+      quotesByShard.value = { ...quotesByShard.value, [shard]: Array.isArray(rows) ? rows : [] }
+    })
+    .catch(() => {
+      quotePromises.delete(shard)
+    })
+  quotePromises.set(shard, p)
+}
 const rows = computed<CompanyRow[]>(() => {
   const p = idx.value
   if (!p?.items) return []
-  const f = p.fields || ['code', 'name', 'market', 'board', 'industry', 'pinyin', 'price', 'pct', 'mcap', 'pe', 'reports', 'shard', 'status']
-  return p.items.map((arr) => {
+  const f = p.fields || ['code', 'name', 'market', 'board', 'industry', 'pinyin', 'reports', 'shard', 'status']
+  const qf = p.quote_fields || ['price', 'pct', 'mcap', 'pe']
+  const shardSize = p.shard_size || 100
+  return p.items.map((arr, i) => {
     const o: any = {}
-    f.forEach((k, i) => { o[k] = arr[i] })
+    f.forEach((k, j) => { o[k] = arr[j] })
+    const shard = o.shard ?? 0
+    const q = quotesByShard.value[shard]?.[i % shardSize]
+    if (Array.isArray(q)) qf.forEach((k, j) => { o[k] = q[j] })
     return o as CompanyRow
   })
 })
@@ -191,6 +212,17 @@ const filtered = computed(() => {
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE)))
 watch(totalPages, (n) => { if (page.value > n) page.value = n })
 const paged = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
+watch(
+  () => Array.from(new Set(paged.value.map((r) => r.shard))).sort((a, b) => a - b).join(','),
+  (key) => {
+    if (!key) return
+    for (const part of key.split(',')) {
+      const n = Number(part)
+      if (Number.isFinite(n)) ensureQuotes(n)
+    }
+  },
+  { immediate: true },
+)
 
 const activeCode = ref('')
 const detailLoading = ref(false)

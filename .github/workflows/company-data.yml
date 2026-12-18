@@ -39,7 +39,9 @@ jobs:
           python-version: '3.12'
 
       - name: Install minimal dependencies
-        run: python -m pip install --upgrade pip && python -m pip install thsdk requests
+        # 公司资料管线会导入 providers 包（依赖 PyYAML / numpy / pandas / yfinance）；
+        # thsdk 在 PyPI 最新版为 2.0.3，需与 requirements.txt 约束一致。
+        run: python -m pip install --upgrade pip && python -m pip install "thsdk>=2.0.3,<3" requests PyYAML numpy pandas yfinance
 
       - name: Refresh company data (incremental)
         env:

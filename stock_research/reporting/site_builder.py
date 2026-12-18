@@ -1059,10 +1059,10 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     try:
         from ..strategies.capital_plan import build_all_stock_plans
         from .stock_calc_site import _payload as _stock_calc_payload
-        from ..web.export_tools import slim_stock_calc, write_tool_json
+        from ..web.export_tools import slim_stock_calc, write_stock_calc_payload
 
         stock_calc_report = build_all_stock_plans(stocks, reports_dir, cfg.root_dir)
-        write_tool_json(out_root, "stock-calc", slim_stock_calc(_stock_calc_payload(stock_calc_report)))
+        write_stock_calc_payload(out_root, slim_stock_calc(_stock_calc_payload(stock_calc_report)), mirror=False)
         stock_calc_result = {
             "ok": bool(stock_calc_report.get("ok")),
             "count": stock_calc_report.get("count"),
@@ -1121,10 +1121,10 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
     try:
         from ..strategies.per_stock_opt import optimize_all
         from .stock_opt_site import _payload as _stock_opt_payload
-        from ..web.export_tools import slim_stock_opt, write_tool_json
+        from ..web.export_tools import slim_stock_opt, write_stock_opt_payload
 
         stock_opt_report = optimize_all(stocks, cfg.root_dir, use_cache=True, jobs=1)
-        write_tool_json(out_root, "stock-opt", slim_stock_opt(_stock_opt_payload(stock_opt_report)))
+        write_stock_opt_payload(out_root, slim_stock_opt(_stock_opt_payload(stock_opt_report)), mirror=False)
         results = stock_opt_report.get("results") or []
         stock_opt_result = {
             "ok": bool(stock_opt_report.get("ok")),

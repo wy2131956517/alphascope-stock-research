@@ -125,10 +125,12 @@ async function main() {
   if (existsSync(rootPayload)) {
     tasks.push({ src: rootPayload, dst: resolve(docsRoot, '_payload.json'), route: 'index', target: '_payload.json' })
   }
-  // 站点图标：从 Nuxt 产物复制到 docs 根目录
-  const favicon = resolve(outRoot, 'favicon.svg')
-  if (existsSync(favicon)) {
-    tasks.push({ src: favicon, dst: resolve(docsRoot, 'favicon.svg'), route: 'index', target: 'favicon.svg' })
+  // 站点根文件：图标、robots、站点地图与 404 页
+  for (const name of ['favicon.svg', 'robots.txt', 'sitemap.xml', '404.html']) {
+    const src = resolve(outRoot, name)
+    if (existsSync(src)) {
+      tasks.push({ src, dst: resolve(docsRoot, name), route: 'index', target: name })
+    }
   }
 
   const assetSrc = resolve(outRoot, ASSET_DIR)

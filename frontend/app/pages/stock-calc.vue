@@ -4,11 +4,11 @@
       <h1>单股建仓与做T测算器</h1>
       <p class="tool-lead">
         输入总资金与单股上限，按研报给定区间把一只股票拆成 4 批买入，并用 ATR 步长计算做T的买卖价与单次收益。默认资金参数与 3000 万资金方案一致，可临时调整做测算。
-        <span class="muted">覆盖 {{ data?.count || 0 }} 只标的 · 数据来自研报快照</span>
+        <span class="muted">覆盖 {{ data?.count || 0 }} 只标的 · 数据来自研报快照 · 更新于 {{ data?.generated_at || '—' }}</span>
       </p>
     </section>
 
-    <p v-if="loading && !data" class="tool-empty">正在加载建仓计划数据…</p>
+    <p v-if="loading && !data" class="tool-empty">正在加载建仓计划索引（约 0.36MB，明细按需加载）…</p>
     <div v-else-if="error && !data" class="tool-error">
       建仓计划数据暂时不可用。
       <button class="tool-btn sm" type="button" style="margin-left:8px" @click="reload">重试</button>
@@ -72,6 +72,13 @@
             </div>
           </div>
 
+          <div v-if="detailError" class="tool-error">
+            详细建仓计划加载失败：{{ detailError }}
+            <button class="tool-btn sm" type="button" style="margin-left:8px" @click="retryDetail">重试</button>
+          </div>
+          <div v-else-if="!detailReady" class="tool-empty">正在加载 {{ plan.name }} 的分批建仓与做T明细…</div>
+
+          <template v-else>
           <div class="tool-card">
             <h3>分批建仓计划 <span class="tool-sub">每批金额上限按单股额度权重拆分</span></h3>
             <div class="tool-scroll">
@@ -111,6 +118,7 @@
             </div>
             <p class="tool-sub" style="margin-top:8px">做T纪律：只对底仓做T，不在下跌趋势里补成重仓；T 单当天未成交不追价。该表为规则化测算，不保证收益。</p>
           </div>
+          </template>
         </section>
       </div>
 
@@ -165,9 +173,10 @@ interface Plan {
   pe_ttm?: number; pb?: number; dividend_yield_pct?: number; trend_status?: string
   zone_low?: number; zone_high?: number; stop_loss?: number; stop_loss_pct?: number; target_price?: number; target_upside_pct?: number
   ma20?: number; ma60?: number; atr14?: number; atr_pct?: number
+  shard?: number
   batches?: Batch[]; t?: { anchor?: number; step?: number; step_pct?: number; buy_price?: number; sell_price?: number; amount?: number; net?: number; lots?: number }
 }
-interface Payload { assumptions?: Record<string, any>; count: number; plans: Plan[] }
+interface Payload { assumptions?: Record<string, any>; count: number; generated_at?: string; detail_shard_size?: number; plans: Plan[] }
 
 const { data, error, loading, reload } = useClientJson<Payload>('stock-calc.json')
 const runtimeConfig = useRuntimeConfig()
@@ -222,7 +231,59 @@ function resetParams() {
   tFrac.value = 10
 }
 
-const plan = computed<Plan | null>(() => plans.value.find((p) => p.symbol === selectedSymbol.value) || null)
+const details = ref<Record<string, Plan>>({})
+const detailError = ref('')
+const shardCache = new Map<number, Promise<Plan[]>>()
+
+function shardFile(shard: number) {
+  return `stock-calc-details/shard_${String(shard).padStart(3, '0')}.json`
+}
+async function ensureDetail(symbol: string) {
+  if (!symbol) return
+  const basePlan = plans.value.find((p) => p.symbol === symbol)
+  if (!basePlan) return
+  if (details.value[symbol]) {
+    detailError.value = ''
+    return
+  }
+  const shard = basePlan.shard ?? 0
+  detailError.value = ''
+  let p = shardCache.get(shard)
+  if (!p) {
+    p = fetchClientJson<Plan[]>(shardFile(shard), { cache: true })
+    shardCache.set(shard, p)
+    p.catch(() => { shardCache.delete(shard) })
+  }
+  try {
+    const rows = await p
+    const merged = { ...details.value }
+    for (const row of rows || []) {
+      if (row?.symbol) merged[row.symbol] = row
+    }
+    details.value = merged
+  } catch (e) {
+    if (selectedSymbol.value === symbol) {
+      detailError.value = e instanceof Error ? e.message : String(e)
+    }
+  }
+}
+function retryDetail() {
+  const basePlan = plans.value.find((p) => p.symbol === selectedSymbol.value)
+  if (!basePlan) return
+  shardCache.delete(basePlan.shard ?? 0)
+  ensureDetail(selectedSymbol.value)
+}
+watch(selectedSymbol, (sym) => {
+  if (sym) ensureDetail(sym)
+})
+const basePlan = computed<Plan | null>(() => plans.value.find((p) => p.symbol === selectedSymbol.value) || null)
+const plan = computed<Plan | null>(() => {
+  const b = basePlan.value
+  if (!b) return null
+  const full = details.value[b.symbol]
+  return full ? { ...b, ...full } : b
+})
+const detailReady = computed(() => Boolean(selectedSymbol.value && details.value[selectedSymbol.value]))
 const cur = computed(() => plan.value?.currency || 'CNY')
 const fx = computed(() => plan.value?.fx_to_cny || 1)
 const allocLocal = computed(() => ((capitalWan.value || 0) * 10000 * (maxWeight.value || 0) / 100) / fx.value)

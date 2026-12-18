@@ -21,6 +21,41 @@ def _write_json(path: Path, obj: Any, *, compact: bool = True) -> None:
     os.replace(tmp, path)
 
 
+_QUOTE_FIELDS = ["price", "pct", "mcap", "pe"]
+
+
+def split_index_payload(index_obj: Dict[str, Any], shard_size: int = 100):
+    """把全市场索引拆成「核心索引 + 市值/估值分片」。
+
+    核心索引只保留搜索、筛选、排序与分页需要的字段（约省一半传输量）；
+    价格、涨跌幅、市值、市盈率按原分片顺序写到 quotes/shard_XXXX.json，
+    前端只对当前页涉及的 1~2 个分片按需加载。
+    """
+    fields = list(index_obj.get("fields") or [])
+    core_fields = [f for f in fields if f not in _QUOTE_FIELDS]
+    core_idx = [fields.index(f) for f in core_fields]
+    quote_idx = [fields.index(f) for f in _QUOTE_FIELDS if f in fields]
+    shard_i = fields.index("shard") if "shard" in fields else -1
+    core_items: List[List[Any]] = []
+    quotes: Dict[int, List[List[Any]]] = {}
+    for row in index_obj.get("items") or []:
+        core_items.append([row[i] if i < len(row) else None for i in core_idx])
+        if shard_i >= 0:
+            shard = int(row[shard_i] or 0)
+        else:
+            shard = 0
+        quotes.setdefault(shard, []).append([row[i] if i < len(row) else None for i in quote_idx])
+    core = {k: v for k, v in index_obj.items() if k not in ("fields", "items")}
+    core["shard_size"] = int(shard_size)
+    core["fields"] = core_fields
+    core["quote_fields"] = [f for f in _QUOTE_FIELDS if f in fields]
+    core["quotes_path"] = "quotes"
+    core["items"] = core_items
+    max_shard = max(quotes.keys()) if quotes else -1
+    quote_shards = [quotes.get(i, []) for i in range(max_shard + 1)]
+    return core, quote_shards
+
+
 def export_all(
     store,
     config: Dict[str, Any],
@@ -230,7 +265,22 @@ def export_all(
         "fields": ["code", "name", "market", "board", "industry", "pinyin", "price", "pct", "mcap", "pe", "reports", "shard", "status"],
         "items": index_items,
     }
-    _write_json(data_root / "index.json", index_obj, compact=True)
+    core_index, quote_shards = split_index_payload(index_obj, shard_size)
+    _write_json(data_root / "index.json", core_index, compact=True)
+    quotes_dir = data_root / "quotes"
+    quotes_dir.mkdir(parents=True, exist_ok=True)
+    for qi, rows in enumerate(quote_shards):
+        _write_json(quotes_dir / f"shard_{qi:04d}.json", rows, compact=True)
+    for old_quote in quotes_dir.glob("shard_*.json"):
+        try:
+            qi = int(old_quote.stem.split("_")[1])
+        except Exception:
+            continue
+        if qi >= len(quote_shards):
+            try:
+                old_quote.unlink()
+            except Exception:
+                pass
 
     quality = {
         "generated_at": now_text,

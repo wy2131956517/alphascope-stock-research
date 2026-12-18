@@ -189,6 +189,59 @@ class PortalOutputTests(unittest.TestCase):
         self.assertIn("<details", vue)
         self.assertEqual(vue.count("已迁移页面"), 0)
 
+    def test_large_tool_data_are_sharded_for_lazy_loading(self) -> None:
+        """列表首屏只加载索引，单股明细与公司行情按分片懒加载。"""
+        data = ROOT / "docs" / "data"
+
+        calc = json.loads((data / "stock-calc.json").read_text(encoding="utf-8"))
+        self.assertGreater(calc.get("detail_shard_count", 0), 0)
+        self.assertTrue(calc["plans"])
+        self.assertNotIn("batches", calc["plans"][0], "建仓索引不应携带分批明细")
+        calc_symbols = {p["symbol"] for p in calc["plans"]}
+        full_calc = []
+        for i in range(calc["detail_shard_count"]):
+            shard = json.loads((data / "stock-calc-details" / f"shard_{i:03d}.json").read_text(encoding="utf-8"))
+            full_calc.extend(shard)
+        self.assertEqual({p["symbol"] for p in full_calc}, calc_symbols)
+        self.assertTrue(all("batches" in p and "t" in p for p in full_calc))
+
+        opt = json.loads((data / "stock-opt.json").read_text(encoding="utf-8"))
+        self.assertGreater(opt.get("detail_shard_count", 0), 0)
+        self.assertTrue(opt["items"])
+        self.assertNotIn("verdict", opt["items"][0], "回测索引不应携带长结论")
+        opt_symbols = {p["symbol"] for p in opt["items"]}
+        full_opt = []
+        for i in range(opt["detail_shard_count"]):
+            shard = json.loads((data / "stock-opt-details" / f"shard_{i:03d}.json").read_text(encoding="utf-8"))
+            full_opt.extend(shard)
+        self.assertEqual({p["symbol"] for p in full_opt}, opt_symbols)
+        self.assertTrue(all("verdict" in p and "data" in p for p in full_opt))
+
+        idx = json.loads((data / "companies" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(idx.get("quote_fields"), ["price", "pct", "mcap", "pe"])
+        self.assertNotIn("price", idx["fields"], "公司核心索引不应内联行情列")
+        self.assertGreater(len(idx["items"]), 1000)
+        qdir = data / "companies" / "quotes"
+        quote_files = sorted(qdir.glob("shard_*.json"))
+        self.assertGreater(len(quote_files), 0)
+        total_quotes = 0
+        for f in quote_files:
+            rows = json.loads(f.read_text(encoding="utf-8"))
+            self.assertTrue(all(len(r) == 4 for r in rows))
+            total_quotes += len(rows)
+        self.assertEqual(total_quotes, len(idx["items"]))
+
+    def test_site_essentials_and_ci_exist(self) -> None:
+        self.assertTrue((ROOT / ".github" / "workflows" / "ci.yml").exists())
+        self.assertTrue((ROOT / "frontend" / "public" / "robots.txt").exists())
+        self.assertTrue((ROOT / "frontend" / "public" / "sitemap.xml").exists())
+        sync = (ROOT / "frontend" / "scripts" / "sync-data.mjs").read_text(encoding="utf-8")
+        self.assertIn("stock-calc-details", sync)
+        self.assertIn("stock-opt-details", sync)
+        sync_docs = (ROOT / "frontend" / "scripts" / "sync-to-docs.mjs").read_text(encoding="utf-8")
+        self.assertIn("robots.txt", sync_docs)
+        self.assertIn("404.html", sync_docs)
+
     def test_ai_plan_page_has_no_placeholder_scripts(self) -> None:
         from stock_research.reporting.ai_plan_site import render_ai_plan_page
 

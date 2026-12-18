@@ -13,11 +13,15 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
+CN_TZ = ZoneInfo("Asia/Shanghai")
 
 
 def _write(path: Path, payload: Any) -> None:
@@ -41,6 +45,177 @@ def write_tool_json(docs_dir: Path, name: str, payload: Any, mirror: bool = True
     _write(out, payload)
     if mirror and (ROOT / "frontend").exists():
         fe = ROOT / "frontend" / "public" / "data" / f"{name}.json"
+        fe.parent.mkdir(parents=True, exist_ok=True)
+        fe.write_bytes(out.read_bytes())
+    return out
+
+
+def _mirror_rel(rel_path: str, src: Path) -> None:
+    if not (ROOT / "frontend").exists() or not src.exists():
+        return
+    dst = ROOT / "frontend" / "public" / "data" / rel_path
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+
+
+def _write_shard_dir(
+    docs_dir: Path,
+    dir_name: str,
+    shards: List[Any],
+    keep: int,
+    mirror: bool = True,
+) -> None:
+    """写分片到 docs/data/<dir_name>/shard_XXX.json，并清理多余旧分片。"""
+    base = Path(docs_dir) / "data" / dir_name
+    base.mkdir(parents=True, exist_ok=True)
+    for i, rows in enumerate(shards):
+        _write(base / f"shard_{i:03d}.json", rows)
+        if mirror:
+            _mirror_rel(f"{dir_name}/shard_{i:03d}.json", base / f"shard_{i:03d}.json")
+    for old in base.glob("shard_*.json"):
+        try:
+            idx = int(old.stem.split("_")[1])
+        except Exception:
+            continue
+        if idx >= keep:
+            try:
+                old.unlink()
+            except Exception:
+                pass
+            if mirror:
+                fe = ROOT / "frontend" / "public" / "data" / dir_name / old.name
+                if fe.exists():
+                    try:
+                        fe.unlink()
+                    except Exception:
+                        pass
+
+
+def _now_text(payload: Dict[str, Any]) -> str:
+    return str(payload.get("generated_at") or datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+# 列表页首屏只加载索引（搜索、筛选、排序、分页所需字段），
+# 单只股票的完整计算明细放进按 64 条一组的分片，点选时再取，降低首屏 JSON 体积。
+STOCK_CALC_DETAIL_SHARD_SIZE = 64
+_STOCK_CALC_INDEX_KEYS = (
+    "symbol", "name", "market", "currency", "lot_size", "lot_unit", "fx_to_cny",
+    "price_nd", "cost_rate", "sector_name", "report_href", "rating", "overall_score",
+    "price", "change_pct", "pe_ttm", "pb", "dividend_yield_pct", "trend_status",
+    "zone_low", "zone_high", "stop_loss", "stop_loss_pct", "target_price",
+    "target_upside_pct", "ma20", "ma60", "atr14", "atr_pct",
+)
+
+
+def split_stock_calc(payload: Dict[str, Any], shard_size: int = STOCK_CALC_DETAIL_SHARD_SIZE) -> Tuple[Dict[str, Any], List[List[Dict[str, Any]]]]:
+    plans = [p for p in (payload.get("plans") or []) if isinstance(p, dict)]
+    index_plans: List[Dict[str, Any]] = []
+    shards: List[List[Dict[str, Any]]] = []
+    for i, p in enumerate(plans):
+        shard = i // shard_size
+        idx: Dict[str, Any] = {k: p.get(k) for k in _STOCK_CALC_INDEX_KEYS if p.get(k) is not None}
+        idx["symbol"] = p.get("symbol")
+        idx["name"] = p.get("name")
+        idx["shard"] = shard
+        index_plans.append(idx)
+        if i % shard_size == 0:
+            shards.append([])
+        shards[-1].append(p)
+    index = {
+        k: v for k, v in payload.items() if k != "plans"
+    }
+    index.update(
+        {
+            "generated_at": _now_text(payload),
+            "count": len(plans),
+            "detail_shard_size": shard_size,
+            "detail_shard_count": len(shards),
+            "plans": index_plans,
+        }
+    )
+    return index, shards
+
+
+def write_stock_calc_payload(docs_dir: Path, payload: Dict[str, Any], mirror: bool = True) -> Path:
+    index, shards = split_stock_calc(payload)
+    _write_shard_dir(Path(docs_dir), "stock-calc-details", shards, len(shards), mirror=mirror)
+    out = Path(docs_dir) / "data" / "stock-calc.json"
+    _write(out, index)
+    if mirror and (ROOT / "frontend").exists():
+        fe = ROOT / "frontend" / "public" / "data" / "stock-calc.json"
+        fe.parent.mkdir(parents=True, exist_ok=True)
+        fe.write_bytes(out.read_bytes())
+    return out
+
+STOCK_OPT_DETAIL_SHARD_SIZE = 64
+_STOCK_OPT_INDEX_KEYS = (
+    "symbol", "name", "sector_name", "report_href", "rating",
+    "overall_score", "latest_price", "latest_date",
+)
+
+
+def split_stock_opt(payload: Dict[str, Any], shard_size: int = STOCK_OPT_DETAIL_SHARD_SIZE) -> Tuple[Dict[str, Any], List[List[Dict[str, Any]]]]:
+    items = [it for it in (payload.get("items") or []) if isinstance(it, dict)]
+    index_items: List[Dict[str, Any]] = []
+    shards: List[List[Dict[str, Any]]] = []
+    for i, it in enumerate(items):
+        shard = i // shard_size
+        trust = it.get("trust") or {}
+        best = it.get("best") or {}
+        best_oos = best.get("oos") or {}
+        best_cur = best.get("current") or {}
+        bh_oos = (it.get("buy_hold") or {}).get("oos") or {}
+        idx: Dict[str, Any] = {k: it.get(k) for k in _STOCK_OPT_INDEX_KEYS if it.get(k) is not None}
+        idx.update(
+            {
+                "symbol": it.get("symbol"),
+                "name": it.get("name"),
+                "trust": {
+                    k: trust.get(k)
+                    for k in ("tier", "label")
+                    if trust.get(k) is not None
+                },
+                "best": {
+                    "label": best.get("label") or best.get("name"),
+                    "oos": {
+                        k: best_oos.get(k)
+                        for k in ("ann_pct", "max_drawdown_pct")
+                        if best_oos.get(k) is not None
+                    },
+                    "current": {
+                        k: best_cur.get(k)
+                        for k in ("action", "position_weight_pct")
+                        if best_cur.get(k) is not None
+                    },
+                },
+                "buy_hold": {"oos": {"ann_pct": bh_oos.get("ann_pct")}},
+                "shard": shard,
+            }
+        )
+        index_items.append(idx)
+        if i % shard_size == 0:
+            shards.append([])
+        shards[-1].append(it)
+    index = {k: v for k, v in payload.items() if k != "items"}
+    index.update(
+        {
+            "generated_at": _now_text(payload),
+            "count": len(items),
+            "detail_shard_size": shard_size,
+            "detail_shard_count": len(shards),
+            "items": index_items,
+        }
+    )
+    return index, shards
+
+
+def write_stock_opt_payload(docs_dir: Path, payload: Dict[str, Any], mirror: bool = True) -> Path:
+    index, shards = split_stock_opt(payload)
+    _write_shard_dir(Path(docs_dir), "stock-opt-details", shards, len(shards), mirror=mirror)
+    out = Path(docs_dir) / "data" / "stock-opt.json"
+    _write(out, index)
+    if mirror and (ROOT / "frontend").exists():
+        fe = ROOT / "frontend" / "public" / "data" / "stock-opt.json"
         fe.parent.mkdir(parents=True, exist_ok=True)
         fe.write_bytes(out.read_bytes())
     return out
@@ -98,7 +273,7 @@ def export_stock_calc(docs_dir: Optional[Path] = None) -> Path:
 
     reports_dir = ROOT / "reports" if (ROOT / "reports").exists() else docs_dir / "reports"
     report = build_all_stock_plans(manifest.get("stocks") or [], reports_dir, ROOT)
-    return _write_and_mirror(docs_dir, "stock-calc", slim_stock_calc(_payload(report)))
+    return write_stock_calc_payload(docs_dir, slim_stock_calc(_payload(report)))
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +368,7 @@ def export_stock_opt(docs_dir: Optional[Path] = None) -> Path:
     from ..reporting.stock_opt_site import _payload
 
     report = optimize_all(manifest.get("stocks") or [], ROOT, use_cache=True, jobs=1)
-    return _write_and_mirror(docs_dir, "stock-opt", slim_stock_opt(_payload(report)))
+    return write_stock_opt_payload(docs_dir, slim_stock_opt(_payload(report)))
 
 
 # ---------------------------------------------------------------------------

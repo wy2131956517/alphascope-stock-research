@@ -4,11 +4,11 @@
       <h1>单股策略回测</h1>
       <p class="tool-lead">
         对每只有足够历史的 A 股，用 10 套固定规则做走步样本外回测：前 500 日训练、后 250 日检验，取「样本外年化 − 0.5×最大回撤」最高的策略作为该股当前最优规则。所有结果含 0.14% 双边成本与 1.5% 现金收益。
-        <span class="muted">目标波动 {{ data?.assumptions?.target_vol_pct ?? 20 }}% · 覆盖 {{ data?.summary?.count ?? 0 }} 只</span>
+        <span class="muted">目标波动 {{ data?.assumptions?.target_vol_pct ?? 20 }}% · 覆盖 {{ data?.summary?.count ?? 0 }} 只 · 更新于 {{ data?.generated_at || '—' }}</span>
       </p>
     </section>
 
-    <p v-if="loading && !data" class="tool-empty">正在加载单股回测数据（约 0.9MB）…</p>
+    <p v-if="loading && !data" class="tool-empty">正在加载单股回测索引（约 0.3MB，明细按需加载）…</p>
     <div v-else-if="error && !data" class="tool-error">
       单股回测数据暂时不可用。
       <button class="tool-btn sm" type="button" style="margin-left:8px" @click="reload">重试</button>
@@ -64,11 +64,18 @@
                 <div class="tool-sub">{{ selected.latest_date }}</div>
               </div>
             </div>
-            <div class="tool-note" style="margin-top:10px">
+            <div v-if="selected.verdict?.text" class="tool-note" style="margin-top:10px">
               <b>{{ selected.verdict?.level === 'good' ? '结论：' : '提示：' }}</b>{{ selected.verdict?.text }}
             </div>
           </div>
 
+          <div v-if="detailError" class="tool-error">
+            详细回测数据加载失败：{{ detailError }}
+            <button class="tool-btn sm" type="button" style="margin-left:8px" @click="retryDetail">重试</button>
+          </div>
+          <div v-else-if="!detailReady" class="tool-empty">正在加载 {{ selected.name }} 的详细回测明细…</div>
+
+          <template v-else>
           <div class="tool-card">
             <h3>最优策略：{{ selected.best?.label }} <span class="tool-sub">按风险调整后得分选出</span></h3>
             <div class="so-metrics">
@@ -133,6 +140,7 @@
               <li v-for="(r, i) in selected.trust?.reasons || []" :key="i">{{ r }}</li>
             </ul>
           </div>
+          </template>
         </section>
       </div>
 
@@ -200,12 +208,13 @@ useHead({ title: '单股策略回测 · AlphaScope' })
 interface Strategy { name?: string; label?: string; oos?: Record<string, number>; score?: number; current?: { action?: string; position_weight_pct?: number; text?: string } }
 interface Item {
   symbol: string; name: string; sector_name?: string; report_href?: string; rating?: string; overall_score?: number; latest_price?: number; latest_date?: string
+  shard?: number
   data?: Record<string, any>
   trust?: { tier?: string; label?: string; reasons?: string[] }
   verdict?: { level?: string; text?: string }
   best?: Strategy; best_return?: Strategy; buy_hold?: Strategy
 }
-interface Payload { summary?: Record<string, any>; assumptions?: Record<string, any>; aggregate?: Array<Record<string, any>>; skipped?: any[]; count: number; items: Item[] }
+interface Payload { summary?: Record<string, any>; assumptions?: Record<string, any>; aggregate?: Array<Record<string, any>>; skipped?: any[]; count: number; generated_at?: string; detail_shard_size?: number; items: Item[] }
 
 const PAGE_SIZE = 30
 const { data, error, loading, reload } = useClientJson<Payload>('stock-opt.json')
@@ -246,7 +255,63 @@ watch(items, (list) => {
     selectedSymbol.value = [...list].sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0))[0]?.symbol || ''
   }
 }, { immediate: true })
-const selected = computed(() => items.value.find((it) => it.symbol === selectedSymbol.value) || null)
+const details = ref<Record<string, Item>>({})
+const detailLoading = ref(false)
+const detailError = ref('')
+const shardCache = new Map<number, Promise<Item[]>>()
+
+function shardFile(shard: number) {
+  return `stock-opt-details/shard_${String(shard).padStart(3, '0')}.json`
+}
+async function ensureDetail(symbol: string) {
+  if (!symbol) return
+  const baseItem = items.value.find((it) => it.symbol === symbol)
+  if (!baseItem) return
+  if (details.value[symbol]) {
+    detailError.value = ''
+    detailLoading.value = false
+    return
+  }
+  const shard = baseItem.shard ?? 0
+  detailLoading.value = true
+  detailError.value = ''
+  let p = shardCache.get(shard)
+  if (!p) {
+    p = fetchClientJson<Item[]>(shardFile(shard), { cache: true })
+    shardCache.set(shard, p)
+    p.catch(() => { shardCache.delete(shard) })
+  }
+  try {
+    const rows = await p
+    const merged = { ...details.value }
+    for (const row of rows || []) {
+      if (row?.symbol) merged[row.symbol] = row
+    }
+    details.value = merged
+  } catch (e) {
+    if (selectedSymbol.value === symbol) {
+      detailError.value = e instanceof Error ? e.message : String(e)
+    }
+  } finally {
+    if (selectedSymbol.value === symbol) detailLoading.value = false
+  }
+}
+function retryDetail() {
+  const baseItem = items.value.find((it) => it.symbol === selectedSymbol.value)
+  if (!baseItem) return
+  shardCache.delete(baseItem.shard ?? 0)
+  ensureDetail(selectedSymbol.value)
+}
+watch(selectedSymbol, (sym) => {
+  if (sym) ensureDetail(sym)
+})
+const selected = computed(() => {
+  const baseItem = items.value.find((it) => it.symbol === selectedSymbol.value) || null
+  if (!baseItem) return null
+  const full = details.value[baseItem.symbol]
+  return full ? { ...baseItem, ...full } : baseItem
+})
+const detailReady = computed(() => Boolean(selectedSymbol.value && details.value[selectedSymbol.value]))
 
 const pagedAll = computed(() => filtered.value)
 const page = ref(1)
