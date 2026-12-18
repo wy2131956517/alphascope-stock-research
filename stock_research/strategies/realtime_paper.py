@@ -265,28 +265,43 @@ def _load_json(path: Path, default: Any = None) -> Any:
 # ---------------------------------------------------------------------------
 
 
+_ACCOUNT_META_KEYS = (
+    "name",
+    "horizon_label",
+    "horizon",
+    "group",
+    "kind",
+    "color",
+    "rule",
+    "tag",
+    "bias_note",
+    "regime_rule",
+    "stop_rule",
+    "rebalance_days",
+    "stop_loss",
+)
+
+
 def _strategy_meta() -> List[Dict[str, Any]]:
-    return [
-        {
-            "id": s["id"],
-            "name": s.get("name") or s["id"],
-            "horizon_label": s.get("horizon_label") or "",
-            "color": s.get("color") or "#2563eb",
-            "rule": s.get("rule") or "",
-            "tag": s.get("tag") or "",
-        }
-        for s in STRATEGIES
-    ]
+    out: List[Dict[str, Any]] = []
+    for s in STRATEGIES:
+        item: Dict[str, Any] = {"id": s["id"], "name": s.get("name") or s["id"]}
+        for k in _ACCOUNT_META_KEYS:
+            if k == "name":
+                continue
+            if k in ("rebalance_days", "stop_loss"):
+                item[k] = s.get(k)
+            else:
+                item[k] = s.get(k) or ""
+        item["color"] = item.get("color") or "#2563eb"
+        out.append(item)
+    return out
 
 
 def _new_account(meta: Dict[str, Any]) -> Dict[str, Any]:
-    return {
+    acc: Dict[str, Any] = {
         "id": meta["id"],
         "name": meta["name"],
-        "horizon_label": meta.get("horizon_label") or "",
-        "color": meta.get("color") or "#2563eb",
-        "rule": meta.get("rule") or "",
-        "tag": meta.get("tag") or "",
         "initial": INITIAL_CAPITAL,
         "cash": INITIAL_CAPITAL,
         "positions": {},
@@ -298,7 +313,14 @@ def _new_account(meta: Dict[str, Any]) -> Dict[str, Any]:
         "day_ret_pct": 0.0,
         "total_ret_pct": 0.0,
         "last_equity": INITIAL_CAPITAL,
+        "equity_history": [],
     }
+    for k in _ACCOUNT_META_KEYS:
+        if k == "name":
+            continue
+        acc[k] = meta.get(k) if k in ("rebalance_days", "stop_loss") else (meta.get(k) or "")
+    acc["color"] = acc.get("color") or "#2563eb"
+    return acc
 
 
 def new_state(now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -369,9 +391,15 @@ def load_state(root: Path = ROOT) -> Dict[str, Any]:
             state["accounts"][sid] = _new_account(meta)
         else:
             acc = state["accounts"][sid]
-            for k in ("name", "horizon_label", "color", "rule", "tag"):
-                if meta.get(k):
-                    acc[k] = meta[k]
+            for k in _ACCOUNT_META_KEYS:
+                val = meta.get(k)
+                if k in ("rebalance_days", "stop_loss"):
+                    if val is not None:
+                        acc[k] = val
+                elif val:
+                    acc[k] = val
+                else:
+                    acc.setdefault(k, "")
             acc.setdefault("positions", {})
             acc.setdefault("processed_signal_dates", [])
             acc.setdefault("initial", INITIAL_CAPITAL)
@@ -380,6 +408,21 @@ def load_state(root: Path = ROOT) -> Dict[str, Any]:
             acc.setdefault("market_value", 0.0)
             acc.setdefault("day_start_equity", acc.get("equity", INITIAL_CAPITAL))
             acc.setdefault("last_equity", acc.get("equity", INITIAL_CAPITAL))
+            hist = acc.get("equity_history")
+            if not isinstance(hist, list):
+                hist = []
+            if not hist and state.get("session_date"):
+                # 旧状态首次升级时，以当前快照作为历史曲线的起点，不虚构更早净值
+                hist.append(
+                    {
+                        "date": state.get("session_date"),
+                        "equity": _r(acc.get("equity"), 2),
+                        "cash": _r(acc.get("cash"), 2),
+                        "market_value": _r(acc.get("market_value"), 2),
+                        "positions": len(acc.get("positions") or {}),
+                    }
+                )
+            acc["equity_history"] = hist[-250:]
     return state
 
 
@@ -533,7 +576,31 @@ def _daily_history_append(
         hist.sort(key=lambda x: str(x.get("date") or ""))
 
 
+def _record_account_history(state: Dict[str, Any], date: str) -> None:
+    """把各策略账户当日收盘净值写入账户级历史曲线（按日期幂等覆盖）。"""
+    if not date:
+        return
+    for acc in (state.get("accounts") or {}).values():
+        hist = acc.setdefault("equity_history", [])
+        equity = _r(acc.get("equity"), 2)
+        rec = {
+            "date": date,
+            "equity": equity,
+            "cash": _r(acc.get("cash"), 2),
+            "market_value": _r(acc.get("market_value"), 2),
+            "positions": sum(1 for p in (acc.get("positions") or {}).values() if int(p.get("shares") or 0) > 0),
+        }
+        existing = next((x for x in hist if isinstance(x, dict) and str(x.get("date") or "") == date), None)
+        if existing is not None:
+            existing.update(rec)
+        else:
+            hist.append(rec)
+            hist.sort(key=lambda x: str(x.get("date") or ""))
+        del hist[:-250]
+
+
 def _close_day_record(state: Dict[str, Any], date: str, close_eq: float, intraday: List[Dict[str, Any]]) -> None:
+    _record_account_history(state, date)
     day_start = _f((state.get("day") or {}).get("day_start_equity")) or _total_equity(state)
     if not day_start:
         day_start = close_eq

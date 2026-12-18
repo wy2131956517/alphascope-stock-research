@@ -344,6 +344,21 @@ def _chart_inner(points: List[Dict[str, Any]], baseline: float) -> str:
 
 
 def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """生成实时交易台首屏数据契约（与 /api/v1 同源，网页端再用实时行情覆盖价格）。"""
+    now_day = state.get("session_date") or ""
+    orders_all = state.get("orders") or []
+    trades_all = state.get("trades") or []
+    orders_today_by_sid: Dict[str, int] = {}
+    trades_today_by_sid: Dict[str, int] = {}
+    for o in orders_all:
+        if o.get("date") == now_day:
+            sid = str(o.get("strategy_id") or "")
+            orders_today_by_sid[sid] = orders_today_by_sid.get(sid, 0) + 1
+    for t in trades_all:
+        if t.get("date") == now_day:
+            sid = str(t.get("strategy_id") or "")
+            trades_today_by_sid[sid] = trades_today_by_sid.get(sid, 0) + 1
+
     accounts_payload: Dict[str, Any] = {}
     for sid, acc in (state.get("accounts") or {}).items():
         pos_payload: Dict[str, Any] = {}
@@ -356,24 +371,59 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
                 "cost_price": float(pos.get("cost_price") or 0),
                 "price": float(pos.get("last_price") or pos.get("cost_price") or 0),
                 "prev_close": float(pos.get("prev_close") or pos.get("last_price") or pos.get("cost_price") or 0),
+                "entry_date": pos.get("entry_date") or "",
+                "signal_date": pos.get("signal_date") or "",
             }
+        hist = []
+        for h in (acc.get("equity_history") or [])[-250:]:
+            if not isinstance(h, dict) or not h.get("date"):
+                continue
+            hist.append(
+                {
+                    "date": str(h.get("date")),
+                    "equity": float(h.get("equity") or 0),
+                    "cash": float(h.get("cash") or 0),
+                    "market_value": float(h.get("market_value") or 0),
+                    "positions": int(h.get("positions") or 0),
+                }
+            )
         accounts_payload[sid] = {
             "name": acc.get("name") or sid,
             "horizon_label": acc.get("horizon_label") or "",
+            "horizon": acc.get("horizon") or "",
+            "group": acc.get("group") or "其他策略",
+            "kind": acc.get("kind") or "",
             "color": acc.get("color") or "#2563eb",
             "tag": acc.get("tag") or "",
             "rule": acc.get("rule") or "",
+            "stop_rule": acc.get("stop_rule") or "",
+            "regime_rule": acc.get("regime_rule") or "",
+            "bias_note": acc.get("bias_note") or "",
+            "rebalance_days": acc.get("rebalance_days"),
+            "stop_loss": acc.get("stop_loss"),
             "cash": float(acc.get("cash") or 0),
             "initial": float(acc.get("initial") or 1_000_000),
+            "equity": float(acc.get("equity") or 0),
+            "market_value": float(acc.get("market_value") or 0),
             "day_start_equity": float(acc.get("day_start_equity") or acc.get("equity") or 1_000_000),
+            "day_pnl": float(acc.get("day_pnl") or 0),
+            "day_ret_pct": float(acc.get("day_ret_pct") or 0),
+            "total_ret_pct": float(acc.get("total_ret_pct") or 0),
+            "last_signal_date": (acc.get("processed_signal_dates") or [""])[-1] if acc.get("processed_signal_dates") else "",
+            "orders_today": orders_today_by_sid.get(sid, 0),
+            "trades_today": trades_today_by_sid.get(sid, 0),
+            "history": hist,
             "positions": pos_payload,
         }
+
     orders_payload: List[Dict[str, Any]] = []
-    for o in state.get("orders") or []:
+    for o in orders_all[-800:]:
         orders_payload.append(
             {
+                "order_id": o.get("order_id") or "",
                 "date": o.get("date") or "",
                 "time": o.get("time") or "",
+                "signal_date": o.get("signal_date") or "",
                 "sid": o.get("strategy_id") or "",
                 "sname": o.get("strategy_name") or o.get("strategy_id") or "",
                 "side": o.get("side") or "",
@@ -382,18 +432,44 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
                 "status": o.get("status") or "",
                 "fill_price": o.get("fill_price"),
                 "fill_shares": o.get("fill_shares"),
+                "order_shares": o.get("order_shares"),
                 "amount": o.get("amount"),
-                "fee": o.get("fee"),
                 "order_amount": o.get("order_amount"),
+                "fee": o.get("fee"),
+                "price_hint": o.get("price_hint"),
                 "reason": o.get("reason") or "",
                 "skip_reason": o.get("skip_reason") or "",
+                "price_basis": o.get("price_basis") or "",
                 "pnl": o.get("pnl"),
                 "pnl_pct": o.get("pnl_pct"),
+            }
+        )
+    trades_payload: List[Dict[str, Any]] = []
+    for t in trades_all[-800:]:
+        trades_payload.append(
+            {
+                "trade_id": t.get("trade_id") or "",
+                "date": t.get("date") or "",
+                "time": t.get("time") or "",
+                "signal_date": t.get("signal_date") or "",
+                "sid": t.get("strategy_id") or "",
+                "sname": t.get("strategy_name") or t.get("strategy_id") or "",
+                "side": t.get("side") or "",
+                "code": t.get("code") or "",
+                "name": t.get("name") or t.get("code") or "",
+                "price": t.get("price"),
+                "shares": t.get("shares"),
+                "amount": t.get("amount"),
+                "fee": t.get("fee"),
+                "pnl": t.get("pnl"),
+                "pnl_pct": t.get("pnl_pct"),
+                "reason": t.get("reason") or "",
             }
         )
     day = state.get("day") or {}
     totals = state.get("totals") or {}
     return {
+        "schema_version": 2,
         "initial": float(totals.get("initial") or sum(float(a[1].get("initial") or 0) for a in (state.get("accounts") or {}).items())),
         "session_date": state.get("session_date") or "",
         "market_status": state.get("market_status") or "",
@@ -402,6 +478,7 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
             "day_start_equity": float(day.get("day_start_equity") or totals.get("day_start_equity") or 0),
             "intraday": day.get("intraday") or [],
             "closed": bool(day.get("closed")),
+            "executed_at": day.get("executed_at") or "",
             "high": float(day.get("high") or 0),
             "low": float(day.get("low") or 0),
         },
@@ -409,11 +486,15 @@ def _boot_payload(state: Dict[str, Any], aggregate: List[Dict[str, Any]]) -> Dic
         "accounts": accounts_payload,
         "aggregate": aggregate,
         "orders": orders_payload,
+        "trades": trades_payload,
         "bench": state.get("benchmark") or {},
+        "config": state.get("config") or {},
+        "daily_history": (state.get("daily_history") or [])[-250:],
         "last_quote_time": state.get("last_quote_time") or "",
+        "last_cycle_at": state.get("last_cycle_at") or "",
+        "last_error": state.get("last_error") or "",
         "updated_at": state.get("updated_at") or "",
     }
-
 
 def _kpi(label: str, value: str, note: str, vid: str, color: str, value_class: str = "") -> str:
     return (

@@ -2,9 +2,16 @@
   <main class="pt-wrap">
     <template v-if="payload">
       <p class="pt-lead">
-        纸面交易跟踪各策略的历史回测与实盘权益；历史指标为样本外规则化结果，不构成收益承诺。
+        纸面交易跟踪各策略的历史回测与前向模拟概况；历史指标为样本外规则化结果，不构成收益承诺。
         <span class="muted">截至 {{ payload.asof || '—' }} · 生成于 {{ payload.generated_at || '—' }}</span>
       </p>
+      <div class="pt-live-banner">
+        <div>
+          <b>想看实时变化？</b>
+          <span>量化交易台已接入浏览器直连行情，交易时段每 5 秒刷新 {{ strategies.length }} 套策略账户权益、持仓与盘口。</span>
+        </div>
+        <a class="tool-btn primary sm" :href="realtimeHref">进入量化交易台 →</a>
+      </div>
 
       <div v-if="payload.degraded" class="pt-warn">
         <b>部分数据降级：</b>本次汇总存在缺失或不可用模块，下列指标请结合标注谨慎解读。
@@ -50,6 +57,19 @@
       <!-- 策略表 -->
       <section class="pt-card">
         <h4>策略明细（{{ strategies.length }} 条）</h4>
+        <div class="tool-ctl">
+          <input v-model="q" class="tool-input" type="search" placeholder="搜索策略名、标签或分组" />
+          <select v-model="group" class="tool-select">
+            <option value="">全部分组</option>
+            <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>
+          </select>
+          <select v-model="kind" class="tool-select">
+            <option value="">全部类型</option>
+            <option value="history">有历史回测</option>
+            <option value="forward">仅前向</option>
+          </select>
+          <span class="tool-cnt">命中 <b>{{ filtered.length }}</b> / {{ strategies.length }} 条</span>
+        </div>
         <div class="pt-scroll">
           <table class="pt-t">
             <thead>
@@ -61,7 +81,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(s, i) in strategies" :key="s.id || s.name || i">
+              <tr v-for="(s, i) in paged" :key="s.id || s.name || i">
                 <td>
                   <div class="pt-nm">{{ s.name }}</div>
                   <div class="pt-sub">{{ s.tag || '—' }}</div>
@@ -78,9 +98,15 @@
                 <td class="r num">{{ fmtInt(s.live?.positions) }}</td>
                 <td class="r num">{{ fmtInt(s.live?.pending_orders) }}</td>
               </tr>
-              <tr v-if="!strategies.length"><td colspan="12" class="pt-empty">暂无策略数据</td></tr>
+              <tr v-if="!paged.length"><td colspan="12" class="pt-empty">没有符合条件的策略</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="tool-pager">
+          <button class="tool-btn sm" type="button" :disabled="page <= 1" @click="page -= 1">上一页</button>
+          <span class="num">第 {{ page }} / {{ pages }} 页</span>
+          <button class="tool-btn sm" type="button" :disabled="page >= pages" @click="page += 1">下一页</button>
+          <span>每页 {{ PAGE_SIZE }} 条</span>
         </div>
         <p class="pt-note muted">「仅前向」策略缺少历史回测窗口，历史指标列以「—」占位；实盘权益与挂单为当前快照。</p>
       </section>
@@ -92,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { PaperTradingPayload } from '~/types/portal'
 
 useHead({ title: '纸面交易 · AlphaScope' })
@@ -104,6 +130,39 @@ const window = computed(() => payload.value?.window || null)
 const benchmark = computed(() => payload.value?.benchmark || null)
 const strategies = computed(() => payload.value?.strategies || [])
 
+const PAGE_SIZE = 15
+const runtimeBase = useRuntimeConfig().app.baseURL || '/'
+const rtBase = runtimeBase.endsWith('/') ? runtimeBase : `${runtimeBase}/`
+const realtimeHref = `${rtBase}realtime-paper`
+
+const q = ref('')
+const group = ref('')
+const kind = ref('')
+const page = ref(1)
+const groups = computed(() => {
+  const out: string[] = []
+  for (const s of strategies.value) {
+    const g = (s as any).group || '未分组'
+    if (!out.includes(g)) out.push(g)
+  }
+  return out
+})
+const filtered = computed(() => {
+  const kw = q.value.trim().toLowerCase()
+  return strategies.value.filter((s: any) => {
+    const g = s.group || '未分组'
+    if (group.value && g !== group.value) return false
+    if (kind.value === 'history' && !s.history_available) return false
+    if (kind.value === 'forward' && !s.forward_only) return false
+    if (kw && !`${s.name || ''} ${s.id || ''} ${s.tag || ''} ${g} ${s.horizon || ''}`.toLowerCase().includes(kw)) return false
+    return true
+  })
+})
+const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE)))
+watch([q, group, kind], () => { page.value = 1 })
+watch(pages, (n) => { if (page.value > n) page.value = n })
+const paged = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
+
 const fmtPct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(2)}%`)
 const fmtNum = (v: number | null | undefined) => (v == null ? '—' : v.toFixed(2))
 const fmtInt = (v: number | null | undefined) => (v == null ? '—' : String(v))
@@ -114,6 +173,10 @@ const fmtMoney = (v: number | null | undefined) =>
 <style scoped>
 .pt-wrap { max-width: 1240px; margin: 0 auto; padding: 26px 22px 60px; }
 .pt-lead { font-size: 13.5px; line-height: 1.75; color: var(--muted); max-width: 1000px; }
+.pt-live-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 2px; padding: 11px 14px; border-radius: 12px; background: var(--brand-soft); border: 1px solid var(--brand); font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+.pt-live-banner div { display: flex; flex-direction: column; gap: 2px; }
+.pt-live-banner b { color: var(--ink); }
+.pt-live-banner span { color: var(--muted); font-size: 12px; }
 .pt-warn { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 16px; font-size: 12.5px; line-height: 1.75; color: #78350f; margin: 14px 0 4px; }
 .pt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 18px 0 6px; }
 .pt-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); }

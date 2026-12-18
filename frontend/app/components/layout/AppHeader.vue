@@ -41,6 +41,7 @@ const nav = [
   { href: 'horizons', label: '三视角', key: 'horizons' },
   { href: 'screener', label: '条件选股', key: 'screener' },
   { href: 'quant-center', label: '量化中心', key: 'quant' },
+  { href: 'realtime-paper', label: '交易台', key: 'realtime' },
   { href: 'paper-trading', label: '纸面交易', key: 'paper-trade' },
   { href: 'strategies', label: '策略榜单', key: 'strategies' },
   { href: 'validation', label: '历史验证', key: 'validation' },
@@ -57,6 +58,7 @@ const activeKey = computed(() => {
   const route = useRoute()
   if (route.path === '/horizons') return 'horizons'
   if (route.path === '/quant-center') return 'quant'
+  if (route.path === '/realtime-paper') return 'realtime'
   if (route.path === '/paper-trading') return 'paper-trade'
   if (route.path === '/screener') return 'screener'
   if (route.path === '/strategies') return 'strategies'
@@ -68,7 +70,7 @@ const activeKey = computed(() => {
   if (route.path === '/sectors') return 'sectors'
   if (route.path === '/tools') return 'tools'
   if (route.path === '/stock-opt' || route.path === '/optimizer' || route.path === '/portfolio' || route.path === '/history') return 'tools'
-  if (route.path === '/lhb' || route.path === '/realtime-paper' || route.path === '/cloud-report' || route.path === '/broker') return 'tools'
+  if (route.path === '/lhb' || route.path === '/cloud-report' || route.path === '/broker') return 'tools'
   if (route.path === '/ths-data' || route.path === '/company-data' || route.path === '/valuation-map') return 'tools'
   return ''
 })

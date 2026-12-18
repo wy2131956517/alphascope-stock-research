@@ -22,7 +22,7 @@ const titles: Record<string, string> = {
   '/ai-plan': 'AI建仓测算',
   '/report-index': '研报库',
   '/paper': '量化模拟盘',
-  '/realtime-paper': '盘中模拟实盘',
+  '/realtime-paper': '量化交易台',
   '/stock-opt': '单股策略回测',
   '/stock-calc': '单股建仓与做T',
   '/sectors': '板块研究',
