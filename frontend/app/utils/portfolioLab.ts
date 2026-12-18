@@ -362,9 +362,14 @@ function buildSeries(bars: RawBars): {
   for (let i = 1; i < n; i += 1) prevClose[i] = close[i - 1]!
   const atrPct = new Array<number>(n).fill(NaN)
   for (let i = 14; i < n; i += 1) {
-    let tr = 0
-    for (let j = i - 14; j < i; j += 1) tr += Math.max(0, high[j]! - low[j]!)
-    tr /= 14
+    let trSum = 0
+    for (let j = i - 14; j < i; j += 1) {
+      const pc = prevClose[j]!
+      const overnightHigh = Number.isFinite(pc) ? Math.abs(high[j]! - pc) : 0
+      const overnightLow = Number.isFinite(pc) ? Math.abs(low[j]! - pc) : 0
+      trSum += Math.max(high[j]! - low[j]!, overnightHigh, overnightLow)
+    }
+    const tr = trSum / 14
     const pd = prevClose[i]!
     atrPct[i] = pd && !Number.isNaN(pd) ? (tr / pd) * 100 : NaN
   }
@@ -860,7 +865,7 @@ function runOptimization(market: PreparedMarket, params: BacktestParams): Backte
     candidates,
     equity: downsampleCurve(bestRun.equity),
     baselineEquity,
-    trades: bestRun.trades.slice(-120),
+    trades: bestRun.trades,
     allocation: latestAllocation(market, params, bestSpec),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
@@ -887,7 +892,7 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
     best: cand,
     candidates: [cand],
     equity: downsampleCurve(full.equity),
-    trades: full.trades.slice(-120),
+    trades: full.trades,
     allocation: latestAllocation(market, params, spec),
     notes: [...PORTFOLIO_LAB_NOTES],
   }

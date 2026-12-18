@@ -166,6 +166,19 @@
           </div>
         </section>
 
+        <section v-if="strategyGuide" class="tool-card pl-guide">
+          <div class="pl-card-head">
+            <h3>这套策略每次怎么买卖</h3>
+            <span class="tool-tag">{{ strategyGuide.title }}</span>
+          </div>
+          <ol class="pl-guide-list">
+            <li v-for="(step, i) in strategyGuide.steps" :key="i">{{ step }}</li>
+          </ol>
+          <p class="tool-sub">
+            日线只能判断当天最高价/最低价是否触达，不能还原盘中先后顺序；回测按可成交假设处理，并计入佣金、印花税、过户费和滑点。
+          </p>
+        </section>
+
         <p class="pl-warn" :class="{ ok: targetReached }">
           <template v-if="view.config.targetCagrPct > 0">
             目标年化 {{ fmtNum(view.config.targetCagrPct, 0) }}%：
@@ -277,15 +290,35 @@
           </p>
         </section>
 
-        <details class="tool-card pl-fold pl-trades" :open="Boolean(view.best.full.roundTrips > 0)">
-          <summary>交易明细 <span class="tool-sub">最近 {{ view.trades.length }} 笔 · 共 {{ view.best.full.trades }} 笔</span></summary>
-          <div v-if="view.trades.length" class="pl-table-scroll" style="max-height:360px">
+        <details class="tool-card pl-fold pl-trades" open>
+          <summary>
+            交易明细
+            <span class="tool-sub">共 {{ view.trades.length }} 笔 · 买入 {{ tradeCounts.buy }} / 卖出 {{ tradeCounts.sell }}</span>
+          </summary>
+
+          <div class="pl-trade-tools">
+            <select v-model="tradeSymbol" class="tool-select" aria-label="按股票筛选">
+              <option value="all">全部股票</option>
+              <option v-for="item in tradeSymbolOptions" :key="item.symbol" :value="item.symbol">
+                {{ item.name }}（{{ item.symbol }}）
+              </option>
+            </select>
+            <select v-model="tradeSide" class="tool-select" aria-label="按方向筛选">
+              <option value="all">全部方向</option>
+              <option value="buy">只看买入</option>
+              <option value="sell">只看卖出</option>
+            </select>
+            <button type="button" class="tool-btn pl-export-btn" @click="exportTradesCsv">导出筛选结果 CSV</button>
+            <span class="tool-sub pl-trade-count">当前显示 {{ filteredTrades.length }} 笔，每页 {{ TRADE_PAGE_SIZE }} 笔</span>
+          </div>
+
+          <div v-if="pagedTrades.length" class="pl-table-scroll" style="max-height:420px">
             <table class="pl-table">
               <thead>
-                <tr><th>日期</th><th>标的</th><th>方向</th><th class="r">价格</th><th class="r">数量</th><th class="r">金额</th><th class="r">费用</th><th>原因 / 做T盈亏</th></tr>
+                <tr><th>日期</th><th>标的</th><th>方向</th><th class="r">成交价</th><th class="r">数量</th><th class="r">成交金额</th><th class="r">费用</th><th>触发原因 / 本轮做T盈亏</th></tr>
               </thead>
               <tbody>
-                <tr v-for="(t, i) in [...view.trades].reverse()" :key="`${t.d}-${t.symbol}-${t.side}-${i}`">
+                <tr v-for="(t, i) in pagedTrades" :key="`${t.d}-${t.symbol}-${t.side}-${i}`">
                   <td class="num">{{ t.d }}</td>
                   <td><b>{{ t.name }}</b><div class="tool-sub num">{{ t.symbol }}</div></td>
                   <td><span class="pl-side" :class="t.side === 'buy' ? 'buy' : 'sell'">{{ t.side === 'buy' ? '买入' : '卖出' }}</span></td>
@@ -298,8 +331,16 @@
               </tbody>
             </table>
           </div>
-          <div v-else class="tool-sub">该策略在当前区间没有触发交易。</div>
-          <p class="tool-sub" style="margin-top:7px">明细倒序显示（最新在上），只保留最近 120 笔；买入按开盘价加 0.05% 滑点成交，做T按前收盘价 ± ATR 步长挂价并用日线高低点判断触达。</p>
+          <div v-else class="tool-sub">当前筛选条件下没有交易记录。</div>
+
+          <div v-if="tradePageCount > 1" class="pl-pager">
+            <button type="button" class="tool-btn" :disabled="tradePage <= 1" @click="tradePage -= 1">上一页</button>
+            <span class="tool-sub">第 {{ tradePage }} / {{ tradePageCount }} 页</span>
+            <button type="button" class="tool-btn" :disabled="tradePage >= tradePageCount" @click="tradePage += 1">下一页</button>
+          </div>
+          <p class="tool-sub" style="margin-top:7px">
+            最新交易排在最前；买入按开盘价加 0.05% 滑点、卖出按开盘价减 0.05% 滑点估算。做T卖出后不会在同一天自动买回，需等后续交易日触及买回条件。
+          </p>
         </details>
 
         <details class="tool-card pl-fold">
@@ -438,6 +479,127 @@ const objectiveLabel = computed(() => ({
 const showBaselineLegend = computed(() => Boolean(view.value?.baselineEquity?.length) && view.value?.best.kind !== 'buyhold')
 const targetReached = computed(() => Boolean(view.value && view.value.best.full.cagrPct >= view.value.config.targetCagrPct))
 const targetGap = computed(() => (view.value ? Math.max(0, view.value.config.targetCagrPct - view.value.best.full.cagrPct) : 0))
+
+const strategyGuide = computed(() => {
+  const candidate = view.value?.best
+  if (!candidate) return null
+
+  if (candidate.kind === 'buyhold') {
+    return {
+      title: '买入持有',
+      steps: [
+        '满足回测起始条件后，在下一交易日开盘附近按目标权重一次性买入。',
+        '买入后不再做波段、不加仓、不做T，持有到回测结束。',
+        '分红按前复权价格处理，等价于分红再投入；收益主要来自股价上涨和分红再投。',
+      ],
+    }
+  }
+
+  if (candidate.kind === 'dca') {
+    return {
+      title: `${candidate.tranches} 批定投`,
+      steps: [
+        `把单只标的的目标资金分成 ${candidate.tranches} 份，每隔约 20 个交易日买入一批。`,
+        '每批都按当时开盘价加滑点成交，避免一次性买在单日高点。',
+        '定投期间不做T；最后一批买入后持有到回测结束。',
+      ],
+    }
+  }
+
+  const corePct = Math.round(candidate.coreRatio * 100)
+  const satellitePct = 100 - corePct
+  const trendRule = candidate.trendMa > 0
+    ? `趋势过滤使用前一交易日收盘价和 MA${candidate.trendMa}：只有收盘价站在均线上方，才允许首次建仓和做T；不满足时不新买、不做T，但已有仓位继续持有，不会因为跌破均线而自动清仓。`
+    : '当前没有均线过滤，建仓后只要存在卫星仓，就按波动格子监控买卖机会。'
+  return {
+    title: `核心 ${corePct}% + 卫星 ${satellitePct}% 做T`,
+    steps: [
+      `首次买入的股票按整手拆成两部分：约 ${corePct}% 作为核心仓长期持有，约 ${satellitePct}% 作为卫星仓用于高抛低吸；因为 A 股按 100 股整手成交，实际比例会有少量取整误差。`,
+      trendRule,
+      `波动步长 = ATR14% × ${candidate.gridK.toFixed(1)}，并限制在 0.6%～6% 之间；这里的 ATR 使用最近 14 个交易日的真实波幅，会把隔夜跳空计入。`,
+      `卫星仓先卖：以前收盘价 ×（1 + 步长）作为触发价，当天最高价触及后，按 max(开盘价, 触发价) 估算卖出；只卖卫星仓，核心仓不动。`,
+      `卖出后等待买回：买回价取“前收盘价 ×（1 − 步长）”和“上次卖价 ×（1 − 至少 ${candidate.minGapPct.toFixed(1)}% 回落间隔）”中的较低值；当天最低价触及后，按 min(开盘价, 买回价) 估算买回相同数量。`,
+      '若卖出后没有跌到买回价，就继续持有现金等待，不强制当天回补；买回完成后，系统扣除双边费用并把这一轮差价记为“本轮做T盈亏”。',
+    ],
+  }
+})
+
+const TRADE_PAGE_SIZE = 20
+const tradeSymbol = ref('all')
+const tradeSide = ref<'all' | 'buy' | 'sell'>('all')
+const tradePage = ref(1)
+
+const tradeSymbolOptions = computed(() => {
+  const map = new Map<string, string>()
+  for (const trade of view.value?.trades || []) {
+    if (!map.has(trade.symbol)) map.set(trade.symbol, trade.name)
+  }
+  return Array.from(map.entries()).map(([symbol, name]) => ({ symbol, name }))
+})
+
+const filteredTrades = computed(() => {
+  const symbol = tradeSymbol.value
+  const side = tradeSide.value
+  return (view.value?.trades || [])
+    .filter((trade) => symbol === 'all' || trade.symbol === symbol)
+    .filter((trade) => side === 'all' || trade.side === side)
+    .reverse()
+})
+
+const tradeCounts = computed(() => {
+  const trades = view.value?.trades || []
+  return {
+    buy: trades.filter((t) => t.side === 'buy').length,
+    sell: trades.filter((t) => t.side === 'sell').length,
+  }
+})
+
+const tradePageCount = computed(() => Math.max(1, Math.ceil(filteredTrades.value.length / TRADE_PAGE_SIZE)))
+const pagedTrades = computed(() => {
+  const start = (tradePage.value - 1) * TRADE_PAGE_SIZE
+  return filteredTrades.value.slice(start, start + TRADE_PAGE_SIZE)
+})
+
+watch(view, () => {
+  tradeSymbol.value = 'all'
+  tradeSide.value = 'all'
+  tradePage.value = 1
+})
+watch([tradeSymbol, tradeSide], () => { tradePage.value = 1 })
+watch(tradePageCount, (count) => {
+  if (tradePage.value > count) tradePage.value = count
+})
+
+function exportTradesCsv() {
+  const rows = filteredTrades.value
+  if (!rows.length) return
+  const escapeCell = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`
+  const header = ['日期', '代码', '名称', '方向', '价格', '数量(股)', '金额', '费用', '触发原因', '本轮盈亏']
+  const lines = [header.map(escapeCell).join(',')]
+  for (const t of rows) {
+    lines.push([
+      t.d,
+      t.symbol,
+      t.name,
+      t.side === 'buy' ? '买入' : '卖出',
+      t.price,
+      t.qty,
+      t.amount,
+      t.fee,
+      t.reason,
+      t.pnl ?? '',
+    ].map(escapeCell).join(','))
+  }
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `交易明细_${view.value?.dates.end || 'export'}.csv`
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
 
 function setDefaults() {
   const p = payload.value
@@ -715,6 +877,15 @@ const chart = computed(() => {
 .pl-table td b { color: var(--ink); }
 .pl-alloc-table { min-width: 900px; }
 .pl-ma { font-size: 11px; }
+.pl-guide { margin-top: 11px; border-left: 3px solid var(--brand); }
+.pl-guide-list { margin: 7px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 12px; line-height: 1.7; color: var(--ink-2); }
+.pl-guide-list li::marker { color: var(--brand); font-weight: 800; }
+.pl-trade-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 9px; }
+.pl-trade-tools .tool-select { width: auto; min-width: 132px; max-width: 220px; }
+.pl-export-btn { white-space: nowrap; }
+.pl-trade-count { margin-left: auto; }
+.pl-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 9px; }
+.pl-pager .tool-btn { min-width: 76px; padding: 5px 10px; }
 .pl-notes { margin: 6px 0 0; padding-left: 18px; font-size: 11.5px; line-height: 1.75; color: var(--muted); }
 .pl-side { display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
 .pl-side.buy { background: rgba(220, 38, 38, .15); color: var(--up); }

@@ -258,7 +258,12 @@ def prepare_market_from_frames(frames: Dict[str, Any], names: Optional[Dict[str,
         prev_close = [float("nan")] + closes[:-1]
         atr_pct = [float("nan")] * n
         for i in range(14, n):
-            tr = sum(max(0.0, highs[j] - lows[j]) for j in range(i - 14, i)) / 14.0
+            tr_sum = 0.0
+            for j in range(i - 14, i):
+                overnight_high = abs(highs[j] - prev_close[j]) if not math.isnan(prev_close[j]) else 0.0
+                overnight_low = abs(lows[j] - prev_close[j]) if not math.isnan(prev_close[j]) else 0.0
+                tr_sum += max(highs[j] - lows[j], overnight_high, overnight_low)
+            tr = tr_sum / 14.0
             pd = prev_close[i]
             atr_pct[i] = (tr / pd * 100.0) if pd and not math.isnan(pd) else float("nan")
         ma: Dict[int, List[float]] = {}
