@@ -56,6 +56,7 @@ const PAGE_MAP = [
   { route: 'cloud-report', target: 'cloud_report.html' },
   { route: 'build-plan', target: 'build_plan.html' },
   { route: 'tools', target: 'tools.html' },
+  { route: 'ai-services', target: 'ai-services.html' },
 ]
 
 // Nuxt 静态资源目录整体同步到 docs/_nuxt

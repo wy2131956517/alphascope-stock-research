@@ -36,6 +36,7 @@ const titles: Record<string, string> = {
   '/broker': '券商接入准备',
   '/cloud-report': '云端完整研报',
   '/tools': '全部工具',
+  '/ai-services': '本地 AI 服务',
   '/build-plan': '建仓规划',
 }
 const subtitle = computed(() => titles[route.path] || '')

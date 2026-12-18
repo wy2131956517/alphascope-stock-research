@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from .ai_plan import router as ai_plan_router
 from .capital import router as capital_router
 from .horizons import router as horizons_router
+from .local_services import router as local_services_router
 from .paper import router as paper_router
 from .quant import router as quant_center_router
 from .reports import alias_router as report_index_alias_router
@@ -16,6 +17,7 @@ from .validation import router as validation_router
 
 api_router = APIRouter()
 api_router.include_router(system_router)
+api_router.include_router(local_services_router)
 api_router.include_router(horizons_router)
 api_router.include_router(quant_center_router)
 api_router.include_router(paper_router)

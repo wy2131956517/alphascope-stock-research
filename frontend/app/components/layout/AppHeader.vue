@@ -71,6 +71,7 @@ const activeKey = computed(() => {
   if (route.path === '/stock-calc') return 'stock-calc'
   if (route.path === '/sectors') return 'sectors'
   if (route.path === '/tools') return 'tools'
+  if (route.path === '/ai-services') return 'tools'
   if (route.path === '/stock-opt' || route.path === '/optimizer' || route.path === '/portfolio' || route.path === '/history') return 'tools'
   if (route.path === '/lhb' || route.path === '/cloud-report' || route.path === '/broker') return 'tools'
   if (route.path === '/ths-data' || route.path === '/company-data' || route.path === '/valuation-map') return 'tools'
