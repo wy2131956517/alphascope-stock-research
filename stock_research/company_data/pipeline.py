@@ -18,6 +18,7 @@ from .config import ROOT, load_config
 from .exporter import export_all
 from .registry import ModuleSpec, get_module_specs
 from .store import CompanyStore, DEFAULT_DB_PATH
+from .tencent_snapshot import fetch_tencent_market_snapshots
 
 
 def _select_modules(
@@ -54,6 +55,7 @@ def _run_batch_module(
     spec: ModuleSpec,
     now: float,
     force: bool,
+    verbose: bool = True,
 ) -> Tuple[int, Optional[str]]:
     meta_key = f"batch_last_run:{spec.name}"
     last = float(store.meta_get(meta_key, 0) or 0)
@@ -66,13 +68,44 @@ def _run_batch_module(
     ):
         return 0, None
     inst = spec.cls(spec.params)
+    batch_error = ""
     try:
         data_map = inst.fetch_all()
     except Exception as exc:
-        return 0, str(exc)
-    if not isinstance(data_map, dict) or not data_map:
-        return 0, "批量接口返回空数据"
+        data_map = {}
+        batch_error = str(exc)
+
+    if not isinstance(data_map, dict):
+        data_map = {}
+        if not batch_error:
+            batch_error = "批量接口返回数据类型错误"
+
     existing_codes = {c["code"] for c in store.get_companies()}
+
+    # 同花顺免费会话在非交易时段或限频时可能登录失败。行情是全市场页面的核心字段，
+    # 失败时切换到已验证可用的腾讯批量快照，并保留公司库里的行业/同花顺代码。
+    if spec.name == "market_snapshot" and not data_map and existing_codes:
+        try:
+            company_meta = {c["code"]: c for c in store.get_companies()}
+            fallback_map = fetch_tencent_market_snapshots(existing_codes)
+            for code, row in fallback_map.items():
+                meta = company_meta.get(code) or {}
+                row["ths_code"] = str(meta.get("ths_code") or "")
+                row["industry"] = str(meta.get("industry") or "")
+            if fallback_map:
+                data_map = fallback_map
+                batch_error = ""
+                if verbose:
+                    print(
+                        f"[批量] {spec.name} 主源不可用，已切换腾讯备用源：{len(data_map)} 家",
+                        flush=True,
+                    )
+        except Exception as exc:  # noqa: BLE001
+            batch_error = f"{batch_error}; 腾讯备用源失败：{type(exc).__name__}: {exc}"
+
+    if not data_map:
+        return 0, batch_error or "批量接口返回空数据"
+
     restrict = spec.name != "market_snapshot" and bool(existing_codes)
     fill_missing = bool(getattr(inst, "fill_missing", False))
     empty_value = getattr(inst, "empty_value", None)
@@ -188,7 +221,7 @@ def run_sync(
         t0 = time.time()
         if verbose:
             print(f"[批量] {spec.name} 开始…", flush=True)
-        saved, err = _run_batch_module(store, spec, time.time(), force)
+        saved, err = _run_batch_module(store, spec, time.time(), force, verbose)
         if err:
             summary["batch"][spec.name] = {"ok": False, "error": err}
             if verbose:
