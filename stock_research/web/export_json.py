@@ -287,10 +287,33 @@ def _slim_ai_plan_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _ai_plan_count(payload: Dict[str, Any]) -> int:
+    block = payload.get("ai_plan")
+    if not isinstance(block, dict):
+        return 0
+    plans = block.get("plans")
+    return len(plans) if isinstance(plans, list) else 0
+
+
 def export_ai_plan(docs_dir: Optional[Path] = None) -> Path:
     docs_dir = Path(docs_dir) if docs_dir else ROOT / "docs"
-    payload = _slim_ai_plan_payload(build_ai_plan_payload(docs_dir))
     out = docs_dir / "data" / "ai-plan.json"
+    payload = _slim_ai_plan_payload(build_ai_plan_payload(docs_dir))
+    new_count = _ai_plan_count(payload)
+
+    # GitHub Actions 不提交本机 reports/ 研报原文，CI 全量导出可能得到 0 个方案。
+    # 此时保留仓库中最后一份有效静态数据，避免自动任务把线上页面清空。
+    if new_count == 0 and out.exists():
+        try:
+            old_payload = json.loads(out.read_text(encoding="utf-8"))
+            old_count = _ai_plan_count(old_payload)
+        except Exception:
+            old_count = 0
+        if old_count > 0:
+            print(f"[ai-plan] 新导出方案为 0，保留已有 {old_count} 个方案：{out}")
+            _mirror_to_frontend("data/ai-plan.json")
+            return out
+
     _write_json(out, payload)
     _mirror_to_frontend("data/ai-plan.json")
     return out

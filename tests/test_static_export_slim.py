@@ -6,9 +6,12 @@
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -17,6 +20,7 @@ if str(ROOT) not in sys.path:
 from stock_research.web.export_json import (  # noqa: E402
     _slim_ai_plan_payload,
     _slim_screener_payload,
+    export_ai_plan,
 )
 
 
@@ -75,6 +79,27 @@ class TestStaticExportSlim(unittest.TestCase):
         self.assertEqual(row["stats"], {"cagr5": 12.3})
         self.assertNotIn("hist", row)
         self.assertEqual(slim["ai_plan"]["meta"], {"updated_at": "2026-12-17"})
+
+    def test_empty_export_does_not_overwrite_existing_plans(self) -> None:
+        old_payload = {
+            "schema_version": 1,
+            "ai_plan": {"meta": {"count": 1}, "plans": [{"s": "600519", "n": "贵州茅台"}]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            docs_dir = Path(tmp)
+            out = docs_dir / "data" / "ai-plan.json"
+            out.parent.mkdir(parents=True)
+            out.write_text(json.dumps(old_payload, ensure_ascii=False), encoding="utf-8")
+
+            empty_payload = {"ai_plan": {"meta": {"count": 0}, "plans": []}}
+            with (
+                patch("stock_research.web.export_json.build_ai_plan_payload", return_value=empty_payload),
+                patch("stock_research.web.export_json._mirror_to_frontend"),
+            ):
+                result = export_ai_plan(docs_dir)
+
+            self.assertEqual(result, out)
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), old_payload)
 
 
 if __name__ == "__main__":
