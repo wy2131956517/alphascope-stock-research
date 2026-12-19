@@ -385,14 +385,33 @@ def _extract_html_title(html_text: str, fallback: str) -> str:
     return fallback
 
 
-def _report_trade_date(data: Dict[str, Any], fallback: str = "") -> str:
-    """从研报审计记录提取最新 K 线交易日；缺失时退回 generated_at 的日期部分。"""
+def _report_kline_trade_date(data: Dict[str, Any]) -> str:
+    """从研报审计记录提取最新 K 线交易日；提取不到时返回空字符串。"""
     for chk in ((data.get("data_audit") or {}).get("checks") or []):
         m = re.search(r"最新至\s*(\d{4}-\d{2}-\d{2})", str(chk.get("detail") or ""))
         if m:
             return m.group(1)
+    return ""
+
+
+def _report_trade_date(data: Dict[str, Any], fallback: str = "") -> str:
+    """优先使用 K 线交易日；旧研报缺少审计记录时才退回生成日期。"""
+    kline_date = _report_kline_trade_date(data)
+    if kline_date:
+        return kline_date
     m2 = re.match(r"(\d{4}-\d{2}-\d{2})", str(fallback or data.get("generated_at") or ""))
     return m2.group(1) if m2 else ""
+
+
+def _market_data_trade_date(stocks: List[Dict[str, Any]]) -> str:
+    """从多只股票中取可信的最新 K 线交易日。"""
+    dates = [
+        str(s.get("trade_date") or "")
+        for s in stocks
+        if s.get("trade_date_source") == "kline_audit"
+        and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(s.get("trade_date") or ""))
+    ]
+    return max(dates) if dates else ""
 
 
 def _rewrite_report_hrefs(html_text: str, report_file_by_key: Dict[str, str]) -> str:
@@ -649,6 +668,9 @@ def _dedupe_latest_stock_jsons(
                 "summary": takeaways[0] if takeaways else data.get("executive_summary", ""),
                 "generated_at": data.get("generated_at", ""),
                 "trade_date": _report_trade_date(data, data.get("generated_at", "")),
+                "trade_date_source": (
+                    "kline_audit" if _report_kline_trade_date(data) else "generated_at_fallback"
+                ),
                 "report_file": html_peer.name,
                 "report_href": f"reports/{html_peer.name}",
             }
@@ -706,12 +728,9 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 cross_file_by_sym[parts[1]] = c["file"]
 
     stocks, sibling_key_map, cross_file_by_key, market_snapshot = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
-    _trade_dates = [
-        str(s.get("trade_date") or "")
-        for s in stocks
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(s.get("trade_date") or ""))
-    ]
-    data_trade_date = max(_trade_dates) if _trade_dates else ""
+    # 全局数据日期只采信 K 线审计日期。缺少 K 线的个股可能在周末生成报告，
+    # 若用 generated_at 兜底取最大值，会把非交易日误标成“收盘”。
+    data_trade_date = _market_data_trade_date(stocks)
     data_asof = (
         f"{data_trade_date} 收盘"
         if data_trade_date
