@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>东鹏饮料 (605499) 深度投研报告 · AlphaScope</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-alt: #f9fafb;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --line: #e5e9f0;
+  --line-soft: #f1f5f9;
+  --brand: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --green: #047857;
+  --green-soft: #ecfdf5;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --red: #be123c;
+  --red-soft: #fff1f2;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  line-height: 1.68;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+.num { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 72px; }
+
+/* 顶部克制浅色机构页头 */
+.header-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--brand);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 26px 30px 22px;
+  margin-bottom: 18px;
+}
+.head-row {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap;
+}
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 6px;
+}
+.chip {
+  display: inline-flex; align-items: center; padding: 2px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: #f1f5f9; color: var(--ink-2);
+}
+.chip-ok { background: var(--green-soft); color: var(--green); }
+.chip-warn { background: var(--amber-soft); color: var(--amber); }
+.chip-bad { background: var(--red-soft); color: var(--red); }
+.chip-blue { background: var(--brand-soft); color: var(--brand); }
+.stock-h1 {
+  margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink);
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+}
+.stock-code { font-size: 16px; font-weight: 600; color: var(--muted); }
+.price-strip {
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 12px;
+}
+.price-big { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.price-cur { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 3px; }
+.chg-pill { font-size: 14px; font-weight: 700; padding: 3px 10px; border-radius: 8px; }
+.chg-red { background: #fef2f2; color: #dc2626; }
+.chg-green { background: #ecfdf5; color: #059669; }
+.meta-inline { font-size: 13.5px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+.meta-inline strong { color: var(--ink-2); font-weight: 600; }
+
+/* 右侧环形评分仪 */
+.score-panel {
+  display: flex; align-items: center; gap: 16px;
+  background: var(--surface-alt); border: 1px solid var(--line);
+  border-radius: 14px; padding: 14px 20px; min-width: 245px;
+}
+.ring-wrap { position: relative; width: 68px; height: 68px; flex: none; }
+.ring-wrap svg { transform: rotate(-90deg); width: 68px; height: 68px; }
+.ring-num {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 800; line-height: 1;
+}
+.ring-num small { font-size: 10px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.rating-label { font-size: 12px; color: var(--muted); }
+.rating-big { font-size: 21px; font-weight: 800; line-height: 1.25; }
+.rating-act { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+
+.head-foot {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  font-size: 12.5px; color: var(--muted);
+}
+
+/* 吸顶分段导航 Tab 栏 */
+.tab-bar-wrap {
+  position: sticky; top: 44px; z-index: 90;
+  background: rgba(246, 247, 249, 0.92); backdrop-filter: blur(10px);
+  padding: 10px 0 14px; margin-bottom: 10px;
+}
+.tab-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 6px; box-shadow: var(--shadow);
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+}
+.tab-group { display: flex; gap: 4px; flex: 1; min-width: max-content; }
+.tab-btn {
+  border: none; background: transparent; color: var(--muted);
+  font-size: 13.5px; font-weight: 600; padding: 9px 15px; border-radius: 10px;
+  cursor: pointer; white-space: nowrap; transition: all .15s ease;
+  font-family: inherit;
+}
+.tab-btn:hover { background: var(--surface-alt); color: var(--ink); }
+.tab-btn.active {
+  background: var(--ink); color: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+.btn-expand {
+  border: 1px solid var(--line); background: var(--surface-alt); color: var(--ink-2);
+  font-size: 12.5px; font-weight: 600; padding: 7px 12px; border-radius: 9px;
+  cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.btn-expand:hover { border-color: #cbd5e1; background: #fff; }
+.tab-panel { display: none; animation: fadeIn .18s ease; }
+.tab-panel.active { display: block; }
+body.show-all .tab-panel { display: block !important; }
+body.show-all .panel-divider { display: flex !important; }
+.panel-divider {
+  display: none; align-items: center; gap: 10px; margin: 28px 0 14px;
+  font-size: 13px; font-weight: 700; color: var(--brand); letter-spacing: 0.06em;
+}
+.panel-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* 通用卡片与排版 */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 22px 26px;
+  margin-bottom: 18px;
+}
+.sec-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.sec-title {
+  margin: 0; font-size: 17px; font-weight: 700; color: var(--ink);
+  display: flex; align-items: center; gap: 9px;
+}
+.sec-dot { width: 4px; height: 17px; border-radius: 3px; background: var(--brand); flex: none; }
+.sec-sub { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+
+/* 速读三句话 */
+.quick-box {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border-left: 4px solid var(--brand);
+}
+.quick-list { margin: 0; padding-left: 20px; }
+.quick-list li { margin: 9px 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; }
+
+/* 栅格系统 */
+.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+@media (max-width: 960px) {
+  .grid-5 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 18px 14px 56px; }
+  .header-card, .card { padding: 18px 16px; }
+  .stock-h1 { font-size: 24px; }
+  .price-big { font-size: 26px; }
+  .grid-5, .grid-3 { grid-template-columns: 1fr; }
+}
+
+.kpi-tile {
+  background: var(--surface-alt); border: 1px solid var(--line);
+  border-radius: 12px; padding: 14px 16px;
+}
+.kpi-k { font-size: 12px; color: var(--muted); font-weight: 600; }
+.kpi-v { font-size: 18.5px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+.kpi-s { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+/* 纪律检查卡 */
+.chk-card {
+  border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.chk-pass { background: #f3fbf7; border-color: #bbf7d0; }
+.chk-warn { background: #fffcf0; border-color: #fde68a; }
+.chk-fail { background: #fff5f6; border-color: #fecdd3; }
+.chk-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 13.5px; }
+.chk-val { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.chk-desc { font-size: 12.5px; color: var(--ink-2); }
+
+/* 多空与证伪双栏 */
+.pane-bull { background: #f3fbf7; border: 1px solid #bbf7d0; border-radius: 12px; padding: 18px 20px; }
+.pane-bear { background: #fff5f6; border: 1px solid #fecdd3; border-radius: 12px; padding: 18px 20px; }
+.pane-track { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px 20px; }
+.pane-bull h3 { margin: 0 0 10px; font-size: 15px; color: var(--green); }
+.pane-bear h3 { margin: 0 0 10px; font-size: 15px; color: var(--red); }
+.pane-track h3 { margin: 0 0 10px; font-size: 15px; color: var(--brand); }
+.clean-ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); }
+.clean-ul li { margin: 7px 0; }
+
+/* 提示条 */
+.callout {
+  margin-top: 14px; border-radius: 11px; padding: 13px 16px; font-size: 13.5px; line-height: 1.7;
+}
+.callout-blue { background: #f3f7fd; border: 1px solid #cfe0fa; color: #1e3a8a; }
+.callout-warn { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+.callout-green { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+
+/* 大师卡片 */
+.master-card {
+  border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface-alt);
+}
+.master-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.master-name { font-weight: 700; font-size: 14.5px; color: var(--ink); }
+.master-style { font-size: 12px; color: var(--muted); }
+.bar-track { height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 10px 0; }
+.bar-fill { height: 100%; border-radius: 99px; }
+.master-sum { font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+.master-reasons { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+.master-reasons li { margin: 3px 0; }
+
+/* 表格 */
+.table-wrap { overflow-x: auto; }
+table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.data-table th {
+  text-align: left; background: #f8fafc; color: var(--muted); font-weight: 600;
+  font-size: 12.5px; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+table.data-table td {
+  padding: 10px 12px; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); vertical-align: middle;
+}
+table.data-table tr:last-child td { border-bottom: none; }
+table.data-table tbody tr:hover td { background: #fafcff; }
+tr.row-critical td { background: #fff1f2 !important; color: var(--ink); font-weight: 700; }
+tr.row-critical td:first-child::after { content: " ← 临界"; color: var(--red); font-size: 11.5px; font-weight: 800; }
+
+/* 结构性变量卡片 */
+.struct-item {
+  background: var(--surface-alt); border: 1px solid var(--line); border-radius: 12px; padding: 15px 17px;
+}
+.struct-title { font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 5px; }
+.struct-desc { font-size: 13px; color: var(--ink-2); margin: 0; line-height: 1.65; }
+
+/* 资讯流 */
+.feed-list { list-style: none; padding: 0; margin: 0; }
+.feed-list li {
+  display: flex; align-items: baseline; gap: 10px; padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft); font-size: 13.5px;
+}
+.feed-list li:last-child { border-bottom: none; }
+.feed-list a { color: var(--brand); text-decoration: none; }
+.feed-list a:hover { text-decoration: underline; }
+
+.chart-box { width: 100%; height: 350px; }
+.chart-tall { width: 100%; height: 620px; }
+
+.footer {
+  margin-top: 26px; padding: 18px 22px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; font-size: 12.5px; color: var(--muted); line-height: 1.85;
+}
+@media print {
+  body { background: #fff; }
+  .tab-bar-wrap { display: none !important; }
+  .tab-panel { display: block !important; }
+  .panel-divider { display: flex !important; }
+  .card, .header-card { box-shadow: none; break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div id="alphascope-portal-nav" style="position:sticky;top:0;z-index:999;min-height:44px;background:rgba(255,255,255,0.94);backdrop-filter:blur(10px);border-bottom:1px solid #e5e9f0;padding:6px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">
+  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+    <a href="../index.html" style="color:#0f172a;text-decoration:none;font-weight:700;font-size:13px;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;background:#f1f5f9;white-space:nowrap;">← 返回自选股列表</a>
+    <span style="color:#64748b;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">东鹏饮料 (605499 · A股 · 食品饮料·饮料乳品)</span>
+  </div>
+  
+</div>
+<div id="alphascope-horizon-card" style="max-width:1240px;margin:12px auto 0;padding:0 16px;"><div style="background:#f8fafc;border:1px solid #e6eaf2;border-radius:14px;padding:10px 12px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><b style="font-size:12.5px;color:#0f172a;">三视角多周期评分</b><a href="../horizons.html" style="font-size:11.5px;color:#2563eb;text-decoration:none;font-weight:700;">三视角说明与排行 ›</a></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;"><div style="border:1px solid #e6eaf2;border-radius:10px;padding:9px 11px;background:#fff;min-width:0;"><div style="font-size:11.5px;font-weight:800;color:#dc2626;letter-spacing:.2px;">短期博弈 <span style="color:#94a3b8;font-weight:600;">· 3–15 交易日</span></div><div style="display:flex;align-items:baseline;gap:6px;margin:4px 0 2px;"><span style="font-size:19px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">66.9</span><span style="font-size:11px;font-weight:800;background:#dbeafe;color:#1d4ed8;padding:1px 6px;border-radius:5px;">B</span><span style="font-size:11.5px;color:#475569;font-weight:700;">等回踩 · 不追高</span></div><div style="font-size:11.5px;color:#475569;line-height:1.55;">均线多头排列；MACD 零轴上方多头；注意：5日量比 0.55，缩量。</div><div style="font-size:11.5px;color:#0f172a;line-height:1.55;margin-top:2px;">纪律位：等回踩 116.42 缩量企稳再动，止损 114.67，目标 123.52</div></div><div style="border:1px solid #e6eaf2;border-radius:10px;padding:9px 11px;background:#fff;min-width:0;"><div style="font-size:11.5px;font-weight:800;color:#2563eb;letter-spacing:.2px;">中期波段 <span style="color:#94a3b8;font-weight:600;">· 1–6 个月</span></div><div style="display:flex;align-items:baseline;gap:6px;margin:4px 0 2px;"><span style="font-size:19px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">79.7</span><span style="font-size:11px;font-weight:800;background:#fee2e2;color:#b91c1c;padding:1px 6px;border-radius:5px;">A</span><span style="font-size:11.5px;color:#475569;font-weight:700;">顺势持有 · 回踩加仓</span></div><div style="font-size:11.5px;color:#475569;line-height:1.55;">均线多头排列；ADX 26 趋势延续；注意：风险等级：中高风险。</div><div style="font-size:11.5px;color:#0f172a;line-height:1.55;margin-top:2px;">纪律位：回踩 114.71 ~ 117.05 分批介入，止损 112.35，目标 114.99</div></div><div style="border:1px solid #e6eaf2;border-radius:10px;padding:9px 11px;background:#fff;min-width:0;"><div style="font-size:11.5px;font-weight:800;color:#059669;letter-spacing:.2px;">长期价值 <span style="color:#94a3b8;font-weight:600;">· 1–3 年</span></div><div style="display:flex;align-items:baseline;gap:6px;margin:4px 0 2px;"><span style="font-size:19px;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;">84.7</span><span style="font-size:11px;font-weight:800;background:#fee2e2;color:#b91c1c;padding:1px 6px;border-radius:5px;">A</span><span style="font-size:11.5px;color:#475569;font-weight:700;">长期配置区</span></div><div style="font-size:11.5px;color:#475569;line-height:1.55;">估值判定：明显低估；ROE 35.0% 属于优等生。</div><div style="font-size:11.5px;color:#0f172a;line-height:1.55;margin-top:2px;">纪律位：现价接近合理中枢 114.99，可小仓位分批，跌到 102.45 附近再加</div></div></div></div></div>
+<div class="wrap">
+
+  <!-- 1. 克制通透的机构级页头 -->
+  <header class="header-card">
+    <div class="head-row">
+      <div style="flex:1;min-width:260px;">
+        <div class="eyebrow">
+          <span class="chip chip-blue">A股 · 食品饮料·饮料乳品</span>
+          <span class="chip">风险：中高风险</span>
+          <span class="chip chip-ok">✓ 数据自检 5/5</span>
+        </div>
+        <h1 class="stock-h1">
+          东鹏饮料
+          <span class="stock-code num">605499</span>
+        </h1>
+        <div class="price-strip">
+          <span class="price-big num">117.64<span class="price-cur">CNY</span></span>
+          <span class="chg-pill num chg-red">+0.14% (+0.17)</span>
+          <div class="meta-inline num">
+            <span>总市值 <strong>863.71亿 CNY</strong></span>
+            <span>PE-TTM <strong>18.00x</strong></span>
+            <span>PB <strong>4.65x</strong></span>
+            <span>股息率 <strong>4.18%</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="score-panel">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 68 68">
+            <circle cx="34" cy="34" r="28" fill="none" stroke="#e2e8f0" stroke-width="5.5"></circle>
+            <circle cx="34" cy="34" r="28" fill="none" stroke="#059669" stroke-width="5.5"
+              stroke-linecap="round" stroke-dasharray="175.9" stroke-dashoffset="30.8"></circle>
+          </svg>
+          <div class="ring-num num" style="color:#047857;">82<small>/100</small></div>
+        </div>
+        <div>
+          <div class="rating-label">综合投资评级</div>
+          <div class="rating-big" style="color:#047857;">强烈推荐</div>
+          <div class="rating-act">分批建仓</div>
+        </div>
+      </div>
+    </div>
+    <div class="head-foot">
+      <span>生成时间：2026-12-19 18:13:30 ｜ 质量等级：<strong>A+</strong> ｜ 趋势：<strong>多头排列</strong> ｜ 估值：<strong>明显低估</strong></span>
+      <span>分栏阅读：点击下方标签切换视角，按需展开全部内容</span>
+    </div>
+  </header>
+
+  <!-- 2. 吸顶五分栏工作台导航 -->
+  <div class="tab-bar-wrap">
+    <div class="tab-bar">
+      <div class="tab-group" role="tablist">
+        <button class="tab-btn active" data-tab="overview">📋 核心结论与计划</button>
+        <button class="tab-btn" data-tab="valuation">💰 估值与情景测算</button>
+        <button class="tab-btn" data-tab="technical">📈 技术趋势与筹码</button>
+        <button class="tab-btn" data-tab="fundamental">🏛️ 基本面与大师</button>
+        <button class="tab-btn" data-tab="risk">🛡️ 风险体检与资讯</button>
+      </div>
+      <button id="btn-toggle-all" class="btn-expand" type="button">展开全文</button>
+    </div>
+  </div>
+
+  <!-- ================= TAB 1: 核心结论与计划 ================= -->
+  <section id="panel-overview" class="tab-panel active">
+    
+        <div class="card quick-box">
+          <div class="sec-head">
+            <h2 class="sec-title"><span class="sec-dot"></span>速读 · 三句话核心结论</h2>
+            <span class="sec-sub">10 秒把握估值口径、核心驱动与临界风险</span>
+          </div>
+          <ol class="quick-list"><li>估值与评级定位：东鹏饮料当前综合评分 82.5/100（强烈推荐），PE-TTM 18.0x、股息率 4.18%，估值判定为「明显低估」（较估值中枢空间 -2.3%）。</li><li>基本面与财务质地：质量评级 A+（ROE 35.0%，营收同比 +10.4%、净利同比 +10.2%），Piotroski 财务排雷 9/9。</li><li>交易节奏与风控边界：技术面呈「多头排列」（BIAS20 +1.9%）；若未来盈利下修超过 20%，即使股价下跌 20% 也不会变得更便宜，须同时紧盯业绩兑现与止损纪律。</li></ol>
+        </div>
+    
+
+    
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>双轨制买入建议：中长期投资 vs 短线交易（含市场情绪与板块轮动）</h2>
+        <span class="sec-sub">投资看基本面与估值赔率，短线看K线、情绪与资金轮动</span>
+      </div>
+      <div class="grid-2">
+        <div style="border:1px solid #bfdbfe;background:#f8fbff;border-radius:12px;padding:16px 18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <strong style="font-size:15.5px;color:#1e3a8a;">🏛️ 中长期投资建议（中长期 (6-18个月)）</strong>
+            <span class="chip chip-ok">强烈推荐 · 分批建仓</span>
+          </div>
+          <p style="margin:0 0 10px;font-size:13.5px;color:#334155;"><strong>核心逻辑：</strong>基本面质量 A+ 级（ROE 35.0%），当前估值「明显低估」（估值空间 -2.3%）。</p>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;background:#fff;padding:10px 12px;border-radius:9px;border:1px solid #e2e8f0;">
+            <div><div style="font-size:11.5px;color:var(--muted);">中长线理想买区</div><div class="num" style="font-weight:800;color:var(--green);">114.71 ~ 117.05 CNY</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">建议仓位 / 盈亏比</div><div class="num" style="font-weight:800;">7.0% ~ 10.8% <span class="muted" style="font-weight:600;font-size:11.5px;">(0.00:1)</span></div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">目标价（保守/乐观）</div><div class="num" style="font-weight:700;">114.99 / 128.79 CNY</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">风控止损/调仓线</div><div class="num" style="font-weight:700;color:var(--red);">112.35 CNY <span class="muted" style="font-size:11px;">(-4.5%)</span></div></div>
+          </div>
+          <ul class="clean-ul" style="font-size:13px;"><li>分批建仓纪律：优先在 114.71 ~ 117.05 CNY 支撑/回踩带分 2~3 笔介入，避免单日情绪化满仓追高。</li><li>风控止损纪律：若收盘有效跌破 112.35 CNY（较现价 -4.5%）或核心业绩逻辑证伪，果断执行减仓止损。</li><li>止盈与动态跟踪：接近保守目标位 114.99 CNY 可分批兑现部分利润，结合下期财报增速与估值分位动态上移止盈线。</li></ul>
+        </div>
+
+        <div style="border:1px solid #fde68a;background:#fffdf5;border-radius:12px;padding:16px 18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <strong style="font-size:15.5px;color:#92400e;">⚡ 短线交易建议（3~15 个交易日）</strong>
+            <span class="chip chip-ok">右侧趋势低吸（顺势做多）</span>
+          </div>
+          <div style="font-size:13px;color:#334155;display:flex;flex-direction:column;gap:5px;margin-bottom:10px;">
+            <div><strong>• K线与技术：</strong>日K「缩量冲高十字星」，多头排列（技术分 89.0），MACD「零轴上方多头区」，KDJ-J=4.4，RSI=52.6（近1年「KDJ极度超卖(J&lt;10)」实测10日胜率 62%）。</div>
+            <div><strong>• 大盘与资金情绪：</strong>大盘情绪「情绪偏冷」（全市场上涨家数占比 30.3%，两市成交 13466 亿）；个股资金情绪：5日两融 +0.82亿 / 东财人气第844名。</div>
+            <div><strong>• 板块轮动定位：</strong>所属行业「食品饮料·饮料乳品」；当前A股主线资金净流入前3板块：公用事业(+1.1%)、电力(+1.1%)、火力发电(+1.5%)，注意高低切换节奏。</div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;background:#fff;padding:10px 12px;border-radius:9px;border:1px solid #fde68a;">
+            <div><div style="font-size:11.5px;color:var(--muted);">短线仓位</div><div class="num" style="font-weight:800;">10% ~ 15%</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">短线止损位</div><div class="num" style="font-weight:800;color:var(--red);">114.67 CNY</div></div>
+            <div><div style="font-size:11.5px;color:var(--muted);">短线止盈目标</div><div class="num" style="font-weight:800;color:var(--green);">123.52 CNY</div></div>
+          </div>
+          <div class="callout callout-warn" style="margin:0 0 10px;font-size:13px;"><strong>入场触发条件：</strong>多头趋势与资金共振，可在回踩 120.65 ~ 117.64 CNY（MA5/MA10附近）不破时低吸，或放量突破 123.52 跟随。</div>
+          <ul class="clean-ul" style="font-size:13px;"><li>短线入场前先看大盘情绪与板块是否同步承接，逆大盘硬抄底仓位不超过 5%。</li><li>短线严格止损位 114.67 CNY：收盘跌破即无条件止损，绝不把短线套单硬熬成“被动长线”。</li><li>短线目标止盈位 123.52 CNY：到达压力位或遇到放量长上影/红柱转缩时果断落袋。</li></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>交易纪律红绿灯检查清单</h2>
+        <span class="sec-sub">开仓前逐项核查</span>
+      </div>
+      <div class="grid-3"><div class="chk-card chk-pass">
+          <div class="chk-top"><span>均线趋势排列</span><span>✓</span></div>
+          <div class="chk-val num">多头排列</div>
+          <div class="chk-desc">MA5 &gt; MA10 &gt; MA20 标准多头，顺势而为。</div>
+        </div><div class="chk-card chk-pass">
+          <div class="chk-top"><span>乖离率防追高</span><span>✓</span></div>
+          <div class="chk-val num">BIAS20 +1.9%</div>
+          <div class="chk-desc">股价贴近或低于均线成本区，无短期追高风险。</div>
+        </div><div class="chk-card chk-pass">
+          <div class="chk-top"><span>估值安全边际</span><span>✓</span></div>
+          <div class="chk-val num">明显低估 (-2.3%)</div>
+          <div class="chk-desc">估值具备向上修复空间与保护垫。</div>
+        </div><div class="chk-card chk-pass">
+          <div class="chk-top"><span>财务排雷审计</span><span>✓</span></div>
+          <div class="chk-val num">质量 A+ / F-Score 9/9</div>
+          <div class="chk-desc">未检测到重大财务风险，盈利与现金流匹配良好。</div>
+        </div><div class="chk-card chk-warn">
+          <div class="chk-top"><span>大师委员会共识</span><span>⚠️</span></div>
+          <div class="chk-val num">3多 / 1中 / 1空</div>
+          <div class="chk-desc">流派观点存在一定分歧（如成长与深度价值视角差异）。</div>
+        </div><div class="chk-card chk-fail">
+          <div class="chk-top"><span>潜在盈亏比</span><span>❌</span></div>
+          <div class="chk-val num">0.00 : 1</div>
+          <div class="chk-desc">现价追入风险收益比不佳，耐心等待更优价格区间。</div>
+        </div></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>多空对抗辩论（Bull vs. Bear）</h2>
+        <span class="sec-sub">等权呈现正反论据，消除确认偏误</span>
+      </div>
+      <div class="grid-2">
+        <div class="pane-bull">
+          <h3>🟢 看多核心论据</h3>
+          <ul class="clean-ul"><li>极高净资产收益率 ROE=35.0%，具备顶级资本回报与护城河特征。</li><li>净利率高达 22.3%，盈利转化效率突出。</li><li>营收稳健增长（同比 +10.4%）。</li><li>PE-TTM 处于近 3 年 9.5% 极低分位，历史估值极具性价比。</li><li>PEG=0.56 ≤ 1.0，成长性与估值匹配度优秀（林奇 GARP 甜蜜区）。</li><li>股息率约 4.18%，具备红利防御垫。</li></ul>
+        </div>
+        <div class="pane-bear">
+          <h3>🔴 看空风险与压力点</h3>
+          <ul class="clean-ul"><li>股价位于250日年线（143.62）下方，长期仍处筑底/修复区间。</li><li>近一年最大回撤达 -52.0%，历史极端回撤幅度较大。</li><li>【本杰明·格雷厄姆视角】市盈率/市净率溢价较高，不符合格雷厄姆保守安全边际原则。</li></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>结论失效红线与后续跟踪清单</h2>
+        <span class="sec-sub">触发红线应果断重估，而非盲目加仓</span>
+      </div>
+      <div class="grid-2">
+        <div class="pane-bear">
+          <h3>🚨 结论失效条件（证伪红线）</h3>
+          <ul class="clean-ul"><li>股价收盘连续有效跌破风控止损线 112.35 CNY（技术破位）。</li><li>核心资本回报恶化：年化 ROE 跌破 22.8% 或连续两季净利润同比转负超过 -15%。</li><li>盈利现金含金量恶化：经营现金流/净利润（净现比）持续跌破 0.7x 或出现大额资产/商誉减值。</li><li>股东回报承诺下调：年度派息率或回购力度显著低于历史中枢。</li></ul>
+        </div>
+        <div class="pane-track">
+          <h3>🔭 高频跟踪清单</h3>
+          <ul class="clean-ul"><li>下期季报/年报：重点核验营收增速、扣非净利润增速与毛利率变化趋势。</li><li>现金流与资本开支：跟踪自由现金流（FCF）覆盖分红/回购的能力与资产减值项。</li><li>机构一致预期修正：观察卖方对未来 1-2 年 EPS 预测是否出现连续上修或下调。</li><li>量价节奏与估值锚：关注 MA20 生命线得失、主力资金流向及估值分位变化。</li><li>若为 A+H / 港美两地上市标的，同步跟踪跨市场溢价率与汇率波动。</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: 估值与情景测算 ================= -->
+  <div class="panel-divider">💰 估值与情景测算</div>
+  <section id="panel-valuation" class="tab-panel">
+    
+    <div class="grid-2">
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>多模型估值足球场</h2>
+          <span class="sec-sub">结论：明显低估</span>
+        </div>
+        <div id="chart-valuation" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>核心估值模型与乘数</h2>
+          <span class="sec-sub num">现价 117.64 CNY</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>估值模型 / 指标</th><th>测算结果</th><th>较现价对比</th></tr></thead>
+            <tbody>
+              <tr><td><strong>DCF 现金流折现</strong></td><td class='num'>102.45 CNY</td><td class='num'>-12.9%</td></tr><tr><td><strong>相对 PE 合理估值</strong></td><td class='num'>210.08 CNY</td><td class='num'>+78.6%</td></tr><tr><td><strong>格雷厄姆数</strong></td><td class='num'>62.16 CNY</td><td class='num'>-47.2%</td></tr><tr><td><strong>机构一致目标价</strong></td><td class='num'>127.52 CNY</td><td class='num'>+8.4%</td></tr>
+              <tr><td>PE-TTM / 远期PE</td><td class="num">18.00x / 16.96x</td><td class="num">历史分位 9.5%</td></tr>
+              <tr><td>PB / PS / PEG</td><td class="num">4.65x / 3.82x / 0.56</td><td class="num">股息率 4.18%</td></tr>
+              <tr><td><strong>综合合理估值区间</strong></td><td class="num"><strong>102.45 ~ 128.79</strong></td><td class="num">中枢 114.99 (-2.3%)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    
+        <div class="card">
+          <div class="sec-head">
+            <h2 class="sec-title"><span class="sec-dot"></span>盈利情景敏感性测算（含“再跌 20% 临界点”）</h2>
+            <span class="sec-sub">区分「真便宜」与「盈利下修陷阱」</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>情景假设</th><th>预期净利润</th><th>估算分红</th><th>现价 PE</th><th>现价股息率</th><th>股价再跌 20% 后 PE</th></tr></thead>
+              <tbody><tr>
+              <td>乐观情景（盈利 +15%）</td>
+              <td class="num">≈55 亿</td>
+              <td class="num">42 亿</td>
+              <td class="num">15.7x</td>
+              <td class="num">4.81%</td>
+              <td class="num">12.6x</td>
+            </tr><tr>
+              <td>基准情景（盈利持平）</td>
+              <td class="num">≈48 亿</td>
+              <td class="num">36 亿</td>
+              <td class="num">18.0x</td>
+              <td class="num">4.18%</td>
+              <td class="num">14.4x</td>
+            </tr><tr class="row-critical">
+              <td>越跌越贵临界（盈利 −20%）</td>
+              <td class="num">≈38 亿</td>
+              <td class="num">29 亿</td>
+              <td class="num">22.5x</td>
+              <td class="num">3.34%</td>
+              <td class="num">18.0x</td>
+            </tr><tr>
+              <td>偏弱情景（盈利 −30%）</td>
+              <td class="num">≈34 亿</td>
+              <td class="num">25 亿</td>
+              <td class="num">25.7x</td>
+              <td class="num">2.93%</td>
+              <td class="num">20.6x</td>
+            </tr><tr>
+              <td>深度承压（盈利 −40%）</td>
+              <td class="num">≈29 亿</td>
+              <td class="num">22 亿</td>
+              <td class="num">30.0x</td>
+              <td class="num">2.51%</td>
+              <td class="num">24.0x</td>
+            </tr></tbody>
+            </table>
+          </div>
+          <div class="callout callout-warn">核心洞察：只看「再跌 20% 后 PE」一列——盈利持平时跌 20% 估值降至 14.4x（真便宜）；但一旦盈利同步下修超过 20%（临界行），即便股价再跌 20%，PE 仍回到今天的 18.0x 甚至更高，构成「越跌越贵」的价值陷阱。</div>
+        </div>
+    
+    
+  </section>
+
+  <!-- ================= TAB 3: 技术趋势与筹码 ================= -->
+  <div class="panel-divider">📈 技术趋势与筹码</div>
+  <section id="panel-technical" class="tab-panel">
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>四联交互看盘图（日K + 均线系统 + 布林带 / 成交量 / MACD / KDJ &amp; RSI）</h2>
+        <span class="sec-sub num">趋势：多头排列 ｜ 零轴上方多头区 ｜ 空头向下调整 ｜ BIAS20 +1.9%</span>
+      </div>
+      <div id="chart-kline" class="chart-tall"></div>
+    </div>
+
+    
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>全维度技术参数矩阵（K线 / 均线 / MACD / KDJ / RSI / BOLL / ADX / OBV）</h2>
+        <span class="sec-sub">技术面综合得分：<strong>89.0</strong>（看多 · 多头排列）</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr>
+              <td><strong>最新单根 K 线</strong></td>
+              <td><strong>缩量冲高十字星</strong></td>
+              <td><strong>5 日量比 / 20日VWAP</strong></td>
+              <td class="num">0.55x / 116.42 CNY</td>
+            </tr>
+            <tr>
+              <td><strong>短中期均线 (MA5 / 10 / 20)</strong></td>
+              <td class="num">121.33 / 121.26 / 115.39</td>
+              <td><strong>长周期均线 (MA60 / 120 / 250)</strong></td>
+              <td class="num">112.25 / 116.41 / 143.62</td>
+            </tr>
+            <tr>
+              <td><strong>乖离率 (BIAS 5 / 10 / 20)</strong></td>
+              <td class="num">-3.04% / -2.99% / <strong>+1.95%</strong></td>
+              <td><strong>区间涨跌 (5D / 20D / 60D / 1Y)</strong></td>
+              <td class="num">-6.5% / +3.6% / +9.1% / -39.7%</td>
+            </tr>
+            <tr>
+              <td><strong>MACD 状态与金叉周期</strong></td>
+              <td><span class="chip chip-ok">零轴上方多头区</span> <span class="num" style="color:var(--muted);font-size:12px;">(金叉第 10 日)</span></td>
+              <td><strong>DIF / DEA / 柱动能</strong></td>
+              <td class="num">2.587 / 2.364 / 0.447（红柱缩短(动能衰减)）</td>
+            </tr>
+            <tr>
+              <td><strong>KDJ (9,3,3) 状态</strong></td>
+              <td><span class="chip chip-bad">空头向下调整</span> <span class="num">K=44.0 D=63.9 J=4.4</span></td>
+              <td><strong>RSI(14) / CCI(14) / WR(14)</strong></td>
+              <td class="num"><span class="chip chip-ok">52.6</span> (中性健康区) ｜ CCI 6.2 ｜ WR 50.3</td>
+            </tr>
+            <tr>
+              <td><strong>布林带 (上 / 中 / 下轨)</strong></td>
+              <td class="num">128.58 / 115.39 / 102.20</td>
+              <td><strong>布林位置 %B / 带宽状态</strong></td>
+              <td class="num">58.5% ｜ 带宽 22.9%（布林中轨平衡区）</td>
+            </tr>
+            <tr>
+              <td><strong>DMI / ADX(14) 趋势强度</strong></td>
+              <td class="num">ADX 25.6（+DI 27.1 / -DI 17.7 · 强多头趋势）</td>
+              <td><strong>OBV 能量潮 / ATR(14) 波幅</strong></td>
+              <td class="num">OBV多头向上(量价齐升) ｜ ATR 4.22 (3.59%)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>多周期 K 线走势深度拆解（短线 / 波段 / 长线 / 量价配合）</h2>
+        <span class="sec-sub">不止看单根K线，而是看清趋势结构与高低点重心</span>
+      </div>
+      <div class="grid-3" style="margin-bottom:12px;">
+        <div class="struct-item">
+          <div class="struct-title">⏱️ 短期走势（5~20日）· 短线多头推进</div>
+          <p class="struct-desc">近5日收 2 阳 3 阴（5日涨跌 -6.5%），20日波段箱体 105.84 ~ 129.60（当前位于箱体 50% 分位）。结构上呈「高点抬高、低点抬高（标准上升波段）」，现价压在 MA5(121.33) 下方，短线仍需消化抛压。</p>
+        </div>
+        <div class="struct-item">
+          <div class="struct-title">📈 中期走势（20~60日）· 中期多头通道</div>
+          <p class="struct-desc">近20日涨跌 +3.6% / 近60日 +9.1%，20日生命线（115.39）正处于「向上拐头」状态。当前股价站稳 MA20 且位于 60日决策线（112.25）上方，布林通道处于「布林中轨平衡区」（通道位置 58%）。</p>
+        </div>
+        <div class="struct-item">
+          <div class="struct-title">🧭 长期走势（年线/52周）· 年线下方（长线筑底/磨底）</div>
+          <p class="struct-desc">现价低于 MA250 年线（143.62）约 -18.1%，处于近一年波动区间（99.33 ~ 216.55）的 16% 水位（距52周高点 -45.7% / 距低点 +18.4%）。长线仍需时间与成交量消化上方套牢盘。</p>
+        </div>
+      </div>
+      <div class="callout callout-blue" style="margin:0;"><strong>量价配合诊断：</strong>健康量价（近10日阳线均量是阴线的 1.36 倍，上涨放量、回调缩量惜售；今日量比 0.55x，OBV多头向上(量价齐升)）。</div>
+    </div>
+    
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>本股历史技术信号回测校验（去重前瞻实测）</h2>
+        <span class="sec-sub">近 380 个交易日实盘回测：<strong>「KDJ极度超卖(J&lt;10)」</strong> 10 日胜率 <strong>62.1%</strong>（均值 +1.79%，触发 29 次）</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>技术触发信号</th><th>近1年触发次数</th><th>5日上涨胜率</th><th>5日均值收益</th><th>10日胜率 / 过热回撤率</th><th>10日均值收益</th></tr></thead>
+          <tbody><tr>
+              <td><strong>均线多头回踩MA20</strong></td>
+              <td class="num">27 次</td>
+              <td class="num">37.0%</td>
+              <td class="num">-1.88%</td>
+              <td class="num">40.7%</td>
+              <td class="num">-2.53%</td>
+            </tr><tr>
+              <td><strong>KDJ极度超卖(J&lt;10)</strong></td>
+              <td class="num">29 次</td>
+              <td class="num">55.2%</td>
+              <td class="num">+0.83%</td>
+              <td class="num">62.1%</td>
+              <td class="num">+1.79%</td>
+            </tr><tr>
+              <td><strong>MACD金叉买点</strong></td>
+              <td class="num">15 次</td>
+              <td class="num">43.8%</td>
+              <td class="num">-1.97%</td>
+              <td class="num">26.7%</td>
+              <td class="num">-3.21%</td>
+            </tr><tr>
+              <td><strong>短线过热追高(BIAS20≥14/RSI≥75)</strong></td>
+              <td class="num">0 次</td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+              <td class="num">回撤风险 —</td>
+              <td class="num">—</td>
+            </tr></tbody>
+        </table>
+      </div>
+    </div>
+    
+    <details class="card" style="padding:0;">
+      <summary style="cursor:pointer;padding:16px 22px;font-weight:800;font-size:15px;">🎓 小白实战看图教学（点击展开 · 结合当前股票实盘数据 4 步学会看图）</summary>
+      <div style="padding:0 22px 18px;">
+      <div class="grid-2"><div class="struct-item" style="background:#f8fafc;">
+              <div class="struct-title" style="color:var(--accent);">第 1 课 · 看懂 K 线与成交量</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:6px;">今日 K 线为「缩量冲高十字星」，形态捕捉：「常规震荡 K 线」</div>
+              <p class="struct-desc" style="margin-bottom:8px;"><strong>怎么看：</strong>K 线实体看多空胜负（阳线买方赢、阴线卖方赢），上下影线看盘中试探遇阻或探底承接。量比 0.55（≥1.5 算放量，≤0.7 算缩量）。今天属于「缩量」，如果是下跌通常说明恐慌盘没怎么割肉、抛压有限，反而容易砸出阶段低点；同时当前 OBV多头向上(量价齐升)。</p>
+              <div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:7px;padding:7px 10px;"><strong>💡 实战口诀：</strong>口诀：上涨要放量才稳，回调要缩量才安全；无量反弹难走远，缩量急跌易出买点。</div>
+            </div><div class="struct-item" style="background:#f8fafc;">
+              <div class="struct-title" style="color:var(--accent);">第 2 课 · 用均线系统找方向</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:6px;">均线多头排列（短中长期成本线依次向上托举）｜20日乖离率 +1.9%</div>
+              <p class="struct-desc" style="margin-bottom:8px;"><strong>怎么看：</strong>新手盯住三条线就够了：MA5/10（短线强弱）、MA20=115.39（波段生命线）、MA250=143.62（年线牛熊分界）。当前现价 117.64，偏离 MA20 达 +1.9%（超过 +15% 绝对不追高）。</p>
+              <div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:7px;padding:7px 10px;"><strong>💡 实战口诀：</strong>顺势做多思路：只要股价回踩不破 20 日生命线（115.39），每次缩量回调反而是比较舒服的低吸上车点。</div>
+            </div><div class="struct-item" style="background:#f8fafc;">
+              <div class="struct-title" style="color:var(--accent);">第 3 课 · MACD 看大势，KDJ 找拐点</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:6px;">MACD「零轴上方多头区」· 红柱缩短(动能衰减) ｜ KDJ「空头向下调整」</div>
+              <p class="struct-desc" style="margin-bottom:8px;"><strong>怎么看：</strong>MACD 管波段趋势：零轴上方金叉最强，零轴下方金叉多为超跌反弹；红柱放大=多头加速，红柱缩短=涨不动了要歇一歇。KDJ/RSI 管短线温度：J&lt;0 或 RSI&lt;35 是超跌区，J&gt;100 或 RSI&gt;70 是过热区。</p>
+              <div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:7px;padding:7px 10px;"><strong>💡 实战口诀：</strong>KDJ 的 J 值已降至 4.4（一般 J&lt;0 或 RSI&lt;35 代表短线跌过头了），就像弹簧压到底容易弹一下，但要等一根阳线确认企稳再动手。</div>
+            </div><div class="struct-item" style="background:#f8fafc;">
+              <div class="struct-title" style="color:var(--accent);">第 4 课 · 布林带、筹码与止损铁律</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:6px;">布林通道「布林中轨平衡区」｜支撑 116.42 / 阻力 121.26</div>
+              <p class="struct-desc" style="margin-bottom:8px;"><strong>怎么看：</strong>布林带收口到极致代表快变盘选方向；突破上轨代表极强但也容易回踩。当前市场平均获利盘约 55.3%、主力筹码密集峰在 117.59。</p>
+              <div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:7px;padding:7px 10px;"><strong>💡 实战口诀：</strong>当前市场平均获利盘约 55.3%、主力筹码密集峰在 117.59，筹码换手比较健康。记住铁律：买前先设好第一支撑位 116.42 下方的止损，跌破认错，永远不让短线亏损拖成深套。</div>
+            </div></div>
+      </div>
+    </details>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>CYQ 筹码/成交量分布</h2>
+          <span class="sec-sub num">获利盘 55.3% ｜ 平均成本 117.78 ｜ 筹码峰(POC) 117.59 ｜ 90%集中度 13.3%</span>
+        </div>
+        <div id="chart-chip" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>形态识别、神奇九转与关键位</h2>
+          <span class="sec-sub">自动信号扫描</span>
+        </div>
+        <div class="callout callout-blue" style="margin-top:0;margin-bottom:14px;">
+          <strong>神奇九转 (TD9)：</strong>九转中性区间<br>
+          <strong>120 日斐波那契：</strong><span class="num">120日高 142.93 / 低 99.33 ｜ 38.2%=126.27 ｜ 50%=121.13 ｜ 61.8%=115.99</span><br>
+          <strong>支撑 / 阻力位：</strong><span class="num">支撑 116.42, 112.25, 102.20 ｜ 阻力 121.26, 128.58, 143.62</span>
+        </div>
+        <ul style="list-style:none;padding:0;margin:0;"><li style="padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:13.5px;">
+          <span class="chip chip-warn" style="margin-right:8px;">中性</span>
+          <strong>常态震荡运行</strong>：近期未触发极端背离、九转或突破形态，按均线与估值纪律执行。
+        </li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 4: 基本面与大师评审 ================= -->
+  <div class="panel-divider">🏛️ 基本面与大师评审</div>
+  <section id="panel-fundamental" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>五维量化能力雷达图</h2>
+          <span class="sec-sub num">综合分 82.5</span>
+        </div>
+        <div id="chart-radar" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>投资大师委员会投票得分</h2>
+          <span class="sec-sub">5 大经典流派并行打分</span>
+        </div>
+        <div id="chart-masters" class="chart-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>五大投资大师逐一评审</h2>
+        <span class="sec-sub">巴菲特 / 格雷厄姆 / 彼得·林奇 / 欧奈尔 / 皮奥特罗基</span>
+      </div>
+      <div class="grid-3"><div class="master-card">
+          <div class="master-head">
+            <div>
+              <div class="master-name">沃伦·巴菲特</div>
+              <div class="master-style">护城河与质量复利</div>
+            </div>
+            <span class="chip chip-ok">看多 · 78分</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:78%;background:#059669;"></div></div>
+          <p class="master-sum">具备护城河与现金流壁垒且估值合理，符合长期复利持有标准。</p>
+          <ul class="master-reasons"><li>ROE 高达 35.0%（远超 15% 护城河门槛）</li><li>毛利率 47.5%，拥有显著定价权</li></ul>
+        </div><div class="master-card">
+          <div class="master-head">
+            <div>
+              <div class="master-name">本杰明·格雷厄姆</div>
+              <div class="master-style">深度价值与安全边际</div>
+            </div>
+            <span class="chip chip-bad">看空 · 36分</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:36%;background:#dc2626;"></div></div>
+          <p class="master-sum">市盈率/市净率溢价较高，不符合格雷厄姆保守安全边际原则。</p>
+          <ul class="master-reasons"><li>现价高于格雷厄姆数（62.16），不属经典烟蒂/深度低估</li><li>股息率 4.18%，提供稳定现金分红保护</li></ul>
+        </div><div class="master-card">
+          <div class="master-head">
+            <div>
+              <div class="master-name">彼得·林奇</div>
+              <div class="master-style">GARP 合理价格成长</div>
+            </div>
+            <span class="chip chip-ok">看多 · 81分</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:81%;background:#059669;"></div></div>
+          <p class="master-sum">归类为稳定增长型 (Stalwart)，成长增速与估值性价比协调，具备 GARP 配置价值。</p>
+          <ul class="master-reasons"><li>林奇分类归属「稳定增长型 (Stalwart)」（营收同比 +10.4%，净利同比 +10.2%）</li><li>PEG=0.56 ≤ 1.0，成长与估值高度匹配</li><li>资产负债率可控，成长扩张未依赖激进举债</li></ul>
+        </div><div class="master-card">
+          <div class="master-head">
+            <div>
+              <div class="master-name">威廉·欧奈尔</div>
+              <div class="master-style">CAN SLIM 趋势动量</div>
+            </div>
+            <span class="chip chip-warn">中性 · 56分</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:56%;background:#d97706;"></div></div>
+          <p class="master-sum">趋势尚在构筑或震荡换手期，等待放量突破关键阻力确认。</p>
+          <ul class="master-reasons"><li>均线呈标准多头排列，符合顺势趋势加速形态</li><li>较52周高点回撤 45.7%，上方套牢阻力较重</li></ul>
+        </div><div class="master-card">
+          <div class="master-head">
+            <div>
+              <div class="master-name">皮奥特罗基量化</div>
+              <div class="master-style">F-Score 财务质量因子</div>
+            </div>
+            <span class="chip chip-ok">看多 · 96分</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:96%;background:#059669;"></div></div>
+          <p class="master-sum">财务基本面健康度高且未触发明显财务雷区，量化质量因子突出。</p>
+          <ul class="master-reasons"><li>Piotroski F-Score 得分 9/9（财务改善率 100%）</li><li>PE 处于历史 9.5% 低分位，量化估值均值回归胜率高</li><li>自由现金流收益率 4.7%，现金回报扎实</li></ul>
+        </div></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>多期财务业绩趋势与盈利能力</h2>
+        <span class="sec-sub">质量等级：A+ ｜ ROE 35.04% ｜ 毛利率 47.47%</span>
+      </div>
+      <div id="chart-financials" class="chart-box"></div>
+      <div class="table-wrap" style="margin-top:16px;">
+        <table class="data-table">
+          <thead><tr><th>报告期</th><th>营业收入</th><th>营收同比</th><th>归母净利润</th><th>净利同比</th><th>ROE</th><th>毛利率</th><th>净利率</th><th>资产负债率</th></tr></thead>
+          <tbody><tr>
+          <td><strong>2026三季报</strong></td>
+          <td class="num">185.96亿</td>
+          <td class="num">+10.4%</td>
+          <td class="num">41.45亿</td>
+          <td class="num">+10.2%</td>
+          <td class="num">27.9%</td>
+          <td class="num">47.5%</td>
+          <td class="num">22.3%</td>
+          <td class="num">47.2%</td>
+        </tr><tr>
+          <td><strong>2026中报</strong></td>
+          <td class="num">124.43亿</td>
+          <td class="num">+15.9%</td>
+          <td class="num">28.67亿</td>
+          <td class="num">+20.7%</td>
+          <td class="num">19.0%</td>
+          <td class="num">48.4%</td>
+          <td class="num">23.0%</td>
+          <td class="num">45.5%</td>
+        </tr><tr>
+          <td><strong>2026一季报</strong></td>
+          <td class="num">58.88亿</td>
+          <td class="num">+21.5%</td>
+          <td class="num">12.57亿</td>
+          <td class="num">+28.3%</td>
+          <td class="num">8.4%</td>
+          <td class="num">46.9%</td>
+          <td class="num">21.3%</td>
+          <td class="num">44.5%</td>
+        </tr><tr>
+          <td><strong>2025年报</strong></td>
+          <td class="num">208.75亿</td>
+          <td class="num">+31.8%</td>
+          <td class="num">44.15亿</td>
+          <td class="num">+32.7%</td>
+          <td class="num">51.6%</td>
+          <td class="num">44.9%</td>
+          <td class="num">21.1%</td>
+          <td class="num">64.7%</td>
+        </tr><tr>
+          <td><strong>2025三季报</strong></td>
+          <td class="num">168.44亿</td>
+          <td class="num">+34.1%</td>
+          <td class="num">37.61亿</td>
+          <td class="num">+38.9%</td>
+          <td class="num">43.4%</td>
+          <td class="num">45.2%</td>
+          <td class="num">22.3%</td>
+          <td class="num">63.2%</td>
+        </tr><tr>
+          <td><strong>2025中报</strong></td>
+          <td class="num">107.37亿</td>
+          <td class="num">+36.4%</td>
+          <td class="num">23.75亿</td>
+          <td class="num">+37.2%</td>
+          <td class="num">28.2%</td>
+          <td class="num">45.1%</td>
+          <td class="num">22.1%</td>
+          <td class="num">61.9%</td>
+        </tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>三重财务排雷审计</h2>
+        <span class="sec-sub">Piotroski 9/9 ｜ Altman Z'' 9.72 ｜ Beneish TATA -6.58%</span>
+      </div>
+      <div class="grid-3" style="margin-bottom:14px;">
+        <div class="kpi-tile">
+          <div class="kpi-k">Piotroski F-Score</div>
+          <div class="kpi-v num">9 / 9</div>
+          <div class="kpi-s">9 项财务改善与质量核查</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-k">Altman Z''-Score 信用区</div>
+          <div class="kpi-v num">9.72</div>
+          <div class="kpi-s">安全区 (Safe Zone)</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-k">应计盈余质量 (Beneish TATA)</div>
+          <div class="kpi-v num">-6.58%</div>
+          <div class="kpi-s">现金流大幅领先利润（高含金量）</div>
+        </div>
+      </div>
+      <ul class="clean-ul" style="columns:2;column-gap:28px;"><li>✓ 资产回报率 ROA &gt; 0 (17.87%)</li><li>✓ 经营性现金流为正</li><li>✓ ROA 同比改善 (17.79% → 17.87%)</li><li>✓ 盈利现金含金量 OCF/净利润 ≥ 1.0 (1.40x)</li><li>✓ 资产负债率下降/稳定 (66.1% → 64.7%)</li><li>✓ 流动比率同比提升 (0.86 → 0.92)</li><li>✓ 毛利率维持或扩大 (44.8% → 44.9%)</li><li>✓ 总资产周转率改善 (0.70 → 0.78)</li><li>✓ 资本回报质量 ROE ≥ 12% (51.6%)</li></ul>
+    </div>
+  </section>
+
+  <!-- ================= TAB 5: 风险体检与资讯 ================= -->
+  <div class="panel-divider">🛡️ 风险体检与资讯</div>
+  <section id="panel-risk" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>近 1 年净值对比（vs 沪深300）</h2>
+          <span class="sec-sub num">超额 Alpha -27.3% ｜ 相关系数 0.17</span>
+        </div>
+        <div id="chart-equity" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <div class="sec-head">
+          <h2 class="sec-title"><span class="sec-dot"></span>月度收益率热力图（QuantStats）</h2>
+          <span class="sec-sub num">Sortino -1.91 ｜ Calmar -0.77</span>
+        </div>
+        <div id="chart-monthly" class="chart-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="sec-dot"></span>风险与资金量化体检表</h2>
+        <span class="sec-sub">风险等级：中高风险</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr><td><strong>近 1 年年化波动率</strong></td><td class="num">40.6%</td><td><strong>近 1 年最大回撤</strong></td><td class="num">-52.0%</td></tr>
+            <tr><td><strong>夏普 / 索提诺 / 卡玛</strong></td><td class="num">-1.08 / -1.91 / -0.77</td><td><strong>日度 VaR(95%) / Beta</strong></td><td class="num">-3.87% / 0.19</td></tr>
+            <tr><td><strong>1 年收益 vs 沪深300</strong></td><td class="num">-40.3% vs -13.0%</td><td><strong>超额 Alpha / 日胜率</strong></td><td class="num">-27.3% / 44.2%</td></tr>
+            <tr><td><strong>净现比 / FCF Yield</strong></td><td class="num">0.85x / 4.72%</td><td><strong>5 日 / 20 日主力资金</strong></td><td class="num">— / —</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    
+        <div class="card">
+          <div class="sec-head">
+            <h2 class="sec-title"><span class="sec-dot"></span>市场情绪、杠杆资金与事件排雷（v4.0）</h2>
+            <span class="sec-sub">资金与情绪分：<strong>81.5</strong>（偏多）</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <tbody>
+                <tr><td><strong>A股大盘温度</strong></td><td class="num">情绪偏冷（涨 1607/跌 3459，赚钱效应 30.3%，成交 13466 亿）</td><td><strong>东财实时人气</strong></td><td class="num">全市场第 844 / 5583 名</td></tr>
+                <tr><td><strong>两融余额 / 占比</strong></td><td class="num">7.55 亿（占流通盘 0.95%）</td><td><strong>两融近5日 / 10日净买</strong></td><td class="num">5日 +0.82 亿 / 10日 +1.06 亿</td></tr>
+                <tr><td><strong>大股东股权质押</strong></td><td><span class="chip chip-ok">安全 0.05%</span></td><td><strong>未来90日限售解禁</strong></td><td class="num">未来90日无重大限售解禁</td></tr>
+                <tr><td><strong>近180日股东增减持</strong></td><td colspan="3" class="num">近180日无大股东增减持记录 ｜ 近期含回购/注销公告</td></tr>
+              </tbody>
+            </table>
+          </div>
+          
+          <ul class="clean-ul" style="margin-top:12px;"><li>两融杠杆资金积极加仓：融资余额 7.55 亿（占流通市值 0.95%），近5日净买 +0.82 亿 / 近10日 +1.06 亿。</li><li>近期公司公告涉及股份回购/注销，对股价与每股收益形成正向催化。</li><li>近半年 10 篇券商研报中 10 篇给予买入/增持评级，机构覆盖积极。</li><li>国际机构一致评级为「buy」（覆盖分析师 15 位）。</li><li>近期抓取资讯/公告 8 条（偏多 1 / 中性 7 / 偏空 0）。</li><li>A股大盘温度：情绪偏冷（全市场上涨 1607 家 / 下跌 3459 家，赚钱效应 30.3%，两市成交约 13466 亿）。</li></ul>
+        </div>
+    
+        <div class="card">
+          <div class="sec-head">
+            <h2 class="sec-title"><span class="sec-dot"></span>近期券商研报与盈利预测</h2>
+            <span class="sec-sub">近 180 天机构覆盖</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>日期</th><th>机构</th><th>评级</th><th>明年预测EPS</th><th>明年预测PE</th><th>研报标题</th></tr></thead>
+              <tbody><tr>
+              <td class="num">2026-11-06</td>
+              <td><strong>华龙证券</strong></td>
+              <td><span class="chip chip-ok">买入</span></td>
+              <td class="num">6.98</td>
+              <td class="num">16.2x</td>
+              <td>2026年三季报业绩点评报告：能量饮料短期增速承压，茶饮料表现亮眼</td>
+            </tr><tr>
+              <td class="num">2026-11-03</td>
+              <td><strong>开源证券</strong></td>
+              <td><span class="chip chip-ok">增持</span></td>
+              <td class="num">7.05</td>
+              <td class="num">15.3x</td>
+              <td>公司信息更新报告：收入阶段性承压，新品类接棒成长</td>
+            </tr><tr>
+              <td class="num">2026-11-02</td>
+              <td><strong>国信证券</strong></td>
+              <td><span class="chip chip-ok">增持</span></td>
+              <td class="num">5.99</td>
+              <td class="num">18.0x</td>
+              <td>经营短期承压，重视股东回报</td>
+            </tr><tr>
+              <td class="num">2026-11-01</td>
+              <td><strong>万联证券</strong></td>
+              <td><span class="chip chip-ok">增持</span></td>
+              <td class="num">7.67</td>
+              <td class="num">14.1x</td>
+              <td>点评报告：2026Q3核心单品承压，茶饮料接棒电解质实现高增</td>
+            </tr><tr>
+              <td class="num">2026-10-30</td>
+              <td><strong>东吴证券</strong></td>
+              <td><span class="chip chip-ok">买入</span></td>
+              <td class="num">7.10</td>
+              <td class="num">14.4x</td>
+              <td>2026年三季报点评：大势承压致降速明显，盈利亦受扰动</td>
+            </tr><tr>
+              <td class="num">2026-10-30</td>
+              <td><strong>国金证券</strong></td>
+              <td><span class="chip chip-ok">买入</span></td>
+              <td class="num">7.32</td>
+              <td class="num">13.9x</td>
+              <td>雨水天气持续扰动，业绩略有承压</td>
+            </tr><tr>
+              <td class="num">2026-08-19</td>
+              <td><strong>中银证券</strong></td>
+              <td><span class="chip chip-ok">买入</span></td>
+              <td class="num">7.70</td>
+              <td class="num">15.9x</td>
+              <td>平台化布局打开中期成长空间，分红回购并举强化股东回报</td>
+            </tr><tr>
+              <td class="num">2026-08-10</td>
+              <td><strong>太平洋</strong></td>
+              <td><span class="chip chip-ok">买入</span></td>
+              <td class="num">8.25</td>
+              <td class="num">14.9x</td>
+              <td>东鹏饮料：核心基本盘稳固，多品类破局，高分红夯实长期价值</td>
+            </tr></tbody>
+            </table>
+          </div>
+        </div>
+    
+        <div class="card">
+          <div class="sec-head">
+            <h2 class="sec-title"><span class="sec-dot"></span>最新公司公告与市场资讯</h2>
+            <span class="sec-sub">自动情感标注</span>
+          </div>
+          <ul class="feed-list"><li><span class="chip ">中性</span><span class="num" style="color:var(--muted);min-width:86px;font-size:12.5px;">2026-12-19</span><span style="color:var(--muted);font-size:12px;">[公司公告]</span><span><a href="https://data.eastmoney.com/notices/detail/605499/AN202612181832875505.html" target="_blank" rel="noopener">东鹏饮料:H股公告-须予披露交易认购理财产品</a></span></li><li><span class="chip ">中性</span><span class="num" style="color:var(--muted);min-width:86px;font-size:12.5px;">2026-12-11</span><span style="color:var(--muted);font-size:12px;">[公司公告]</span><span><a href="https://data.eastmoney.com/notices/detail/605499/AN202612101832586424.html" target="_blank" rel="noopener">东鹏饮料:东鹏饮料(集团)股份有限公司关于使用部分闲置自有资金进行现金管理的进展公告</a></span></li><li><span class="chip ">中性</span><span class="num" style="color:var(--muted);min-width:86px;font-size:12.5px;">2026-12-10</span><span style="color:var(--muted);font-size:12px;">[公司公告]</span><span><a href="https://data.eastmoney.com/notices/detail/605499/AN202612091832527170.html" target="_blank" rel="noopener">东鹏饮料:东鹏饮料(集团)股份有限公司关于2026年第三季度业绩说明会情况的公告</a></span></li><li><span class="chip ">中性</span><span class="num" style="color:var(--muted);min-width:86px;font-size:12.5px;">2026-12-04</span><span style="color:var(--muted);font-size:12px;">[公司公告]</span><span><a href="https://data.eastmoney.com/notices/detail/605499/AN202612031832343386.html" target="_blank" rel="noopener">东鹏饮料:H股公告-截至二零二六年十一月三十日止之股份发行人的证券变动月报表</a></span></li><li><span class="chip chip-ok">利好</span><span class="num" style="color:var(--muted);min-width:86px;font-size:12.5px;">2026-12-02</span><span style="color:var(--muted);font-size:12px;">[公司公告]</span><span><a href="https://data.eastmoney.com/notices/detail/605499/AN202612011832260439.html" target="_blank" rel="noopener">东鹏饮料:东鹏饮料(集团)股份有限公司关于以集中竞价交易方式回购A股股份的进展公告</a></span></li></ul>
+        </div>
+  </section>
+
+  <footer class="footer">
+    <strong>数据来源：</strong>quote: 腾讯财经(备用) + Yahoo补充 ｜ kline: 腾讯财经(380日) ｜ financials: 东方财富F10(12期) ｜ broker_reports: 东方财富券商研报(10篇) ｜ valuation_history: 百度股市通(兜底)(3年/1097日) ｜ sentiment_events: 东财情绪/事件(3项)<br>
+    <strong>数据自检审计（Dexter 范式）：</strong>✓ 行情与K线长度(共 380 个交易日，最新至 2026-12-18) ｜ ✓ 多期财报完整度(已拉取 12 期财报（最新：2026三季报）) ｜ ✓ 估值模型交叉验算(4/4 套模型有效（DCF 现金流折现, 相对 PE 合理估值, 格雷厄姆数, 机构一致目标价）) ｜ ✓ 财务排雷审计深度(Piotroski 9/9 ｜ Altman Z: 安全区 (Safe Zone)) ｜ ✓ 基准Alpha与筹码分布(基准 沪深300（Alpha -27.3%）｜ CYQ筹码已计算)<br>
+    <strong>免责声明：</strong>本报告由 AlphaScope 通用投研系统基于公开市场数据与确定性量化模型自动生成，仅供投资研究与学习参考，不构成任何具体证券买卖要约或收益承诺。市场有风险，决策请独立判断。
+  </footer>
+</div>
+
+<script>
+const D = {"currency": "CNY", "stock_name": "东鹏饮料", "price": 117.64, "stop_loss": 112.35, "target_cons": 114.99, "kline": {"dates": ["2026-05-28", "2026-05-29", "2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12", "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31", "2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06", "2026-08-07", "2026-08-10", "2026-08-11", "2026-08-12", "2026-08-13", "2026-08-14", "2026-08-17", "2026-08-18", "2026-08-19", "2026-08-20", "2026-08-21", "2026-08-24", "2026-08-25", "2026-08-26", "2026-08-27", "2026-08-28", "2026-08-31", "2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04", "2026-09-07", "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-08", "2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"], "open": [134.83, 137.28, 139.6, 147.03, 145.38, 140.03, 136.83, 129.02, 132.12, 130.03, 128.85, 128.21, 128.87, 124.83, 121.81, 122.58, 116.91, 116.01, 112.03, 110.53, 109.21, 109.0, 119.85, 120.46, 124.92, 120.91, 122.29, 123.53, 121.3, 124.03, 118.47, 117.03, 118.02, 115.05, 123.03, 127.03, 121.28, 123.03, 126.37, 127.04, 123.8, 123.56, 124.45, 134.03, 137.56, 127.18, 130.75, 126.68, 123.03, 119.51, 117.93, 118.92, 126.03, 122.53, 124.03, 122.53, 119.03, 119.87, 119.99, 119.53, 119.08, 117.13, 118.03, 119.68, 117.53, 116.81, 117.86, 116.97, 120.03, 117.03, 115.95, 117.53, 118.05, 116.8, 113.53, 109.04, 109.52, 110.02, 108.68, 108.17, 108.0, 108.63, 110.14, 112.48, 111.47, 111.17, 110.6, 110.18, 111.22, 113.2, 114.0, 114.21, 111.79, 110.98, 113.9, 114.25, 112.6, 105.7, 99.99, 101.0, 103.5, 102.0, 103.08, 103.0, 99.9, 107.0, 109.66, 113.41, 111.93, 114.21, 114.5, 111.79, 111.41, 109.02, 110.0, 110.01, 115.0, 116.93, 115.4, 115.97, 112.58, 111.5, 110.06, 110.13, 108.84, 108.62, 108.01, 106.66, 107.13, 109.1, 110.98, 118.78, 119.42, 118.76, 122.8, 123.5, 125.97, 123.0, 119.98, 117.47], "high": [142.53, 143.53, 150.03, 151.93, 145.42, 140.91, 139.99, 133.88, 132.38, 132.37, 131.91, 131.8, 129.33, 125.07, 123.03, 122.58, 117.92, 118.15, 114.98, 112.52, 110.49, 119.02, 121.27, 127.7, 129.68, 128.39, 126.93, 125.04, 127.03, 124.83, 121.33, 119.45, 119.23, 124.7, 127.82, 129.61, 124.88, 130.68, 128.41, 127.43, 125.8, 126.33, 133.65, 142.03, 142.93, 133.03, 131.83, 126.68, 123.03, 120.12, 120.23, 130.0, 126.95, 126.49, 126.93, 123.29, 120.75, 121.25, 121.42, 120.43, 119.43, 119.03, 121.53, 119.88, 117.75, 118.2, 118.29, 121.51, 120.53, 117.79, 119.27, 119.18, 118.83, 116.8, 113.68, 110.17, 110.53, 110.37, 108.97, 108.91, 109.63, 110.91, 112.57, 113.48, 111.81, 111.59, 110.87, 112.52, 113.3, 115.94, 116.3, 114.5, 113.35, 114.25, 116.81, 115.88, 113.5, 106.5, 101.99, 104.88, 105.49, 105.83, 104.7, 103.49, 108.5, 112.98, 113.6, 114.94, 115.7, 115.6, 114.6, 112.66, 111.88, 111.4, 111.66, 115.58, 118.43, 117.27, 118.3, 117.25, 113.0, 111.96, 111.77, 111.14, 109.02, 109.32, 109.0, 108.77, 110.02, 110.99, 120.4, 120.0, 120.4, 124.19, 126.0, 129.6, 127.24, 124.09, 120.6, 118.99], "low": [134.33, 134.58, 139.04, 145.58, 139.53, 135.81, 131.31, 128.65, 128.78, 128.63, 127.23, 126.24, 125.13, 121.33, 120.53, 117.45, 112.83, 112.61, 110.14, 108.73, 107.33, 105.83, 116.77, 119.25, 120.93, 120.49, 121.02, 121.06, 119.61, 118.03, 115.26, 114.24, 114.16, 114.28, 122.48, 120.25, 120.04, 122.04, 123.69, 123.03, 122.48, 121.36, 124.03, 133.19, 133.38, 127.14, 126.33, 121.7, 117.53, 117.03, 117.23, 118.91, 122.64, 122.03, 122.89, 119.61, 118.16, 118.69, 119.03, 117.91, 116.08, 116.57, 117.36, 117.83, 116.23, 116.81, 116.53, 116.74, 117.06, 115.84, 115.72, 115.84, 117.04, 113.91, 110.38, 108.53, 108.53, 108.56, 107.47, 106.59, 107.99, 108.6, 109.25, 110.69, 110.49, 109.68, 109.82, 109.22, 110.56, 112.64, 113.5, 111.78, 111.6, 110.61, 113.0, 112.51, 105.8, 99.33, 99.35, 100.5, 102.45, 100.11, 102.41, 101.38, 99.79, 106.8, 109.66, 111.26, 111.8, 113.17, 110.7, 110.11, 108.82, 108.83, 109.2, 108.83, 113.43, 114.1, 114.18, 111.2, 109.32, 109.28, 108.62, 106.66, 106.86, 106.12, 107.13, 105.84, 106.41, 107.83, 110.2, 116.84, 117.9, 118.11, 121.41, 123.4, 122.8, 119.72, 117.15, 116.92], "close": [138.04, 139.47, 149.33, 146.63, 140.99, 136.46, 131.42, 133.26, 130.23, 128.91, 130.15, 128.87, 125.29, 121.81, 122.42, 117.63, 117.66, 113.18, 111.08, 109.76, 107.93, 119.02, 120.46, 125.56, 121.11, 123.38, 124.93, 121.48, 124.84, 118.47, 118.54, 117.63, 116.21, 124.48, 126.68, 121.46, 123.6, 127.83, 127.83, 125.2, 122.85, 125.41, 132.19, 139.59, 135.23, 132.93, 126.67, 123.48, 119.57, 117.92, 119.83, 127.86, 123.4, 124.93, 123.0, 119.96, 120.5, 119.6, 119.78, 120.1, 117.06, 118.02, 120.73, 118.33, 117.41, 117.84, 117.01, 119.76, 117.15, 115.95, 117.44, 119.01, 117.23, 114.28, 110.46, 109.8, 109.66, 108.56, 108.58, 107.87, 108.57, 110.21, 112.48, 111.48, 110.83, 111.12, 110.19, 112.25, 113.04, 114.11, 114.56, 111.98, 111.95, 113.95, 114.25, 113.04, 106.89, 100.65, 101.4, 104.48, 104.36, 103.21, 103.42, 102.07, 108.0, 110.4, 113.41, 112.0, 115.5, 115.0, 111.89, 112.06, 109.43, 110.41, 110.22, 115.5, 117.0, 115.01, 117.39, 113.55, 112.6, 110.6, 110.89, 108.59, 108.67, 109.24, 107.37, 107.48, 108.78, 110.98, 117.98, 119.98, 119.1, 123.06, 125.85, 127.38, 123.5, 120.64, 117.47, 117.64], "volume": [84907.0, 89810.0, 115902.0, 89533.0, 73225.0, 55033.0, 82079.0, 61641.0, 51449.0, 41570.0, 42471.0, 66893.0, 80917.0, 93387.0, 70882.0, 78864.0, 112309.0, 82488.0, 67614.0, 82711.0, 60451.0, 117994.0, 131198.0, 102160.0, 74172.0, 88017.0, 69029.0, 42580.0, 77041.0, 75307.0, 71013.0, 68371.0, 65244.0, 100313.0, 92994.0, 80697.0, 69788.0, 105936.0, 62937.0, 53607.0, 38393.0, 42033.0, 99288.0, 143731.0, 155007.0, 161610.0, 116766.0, 120892.0, 168355.0, 105663.0, 94807.0, 182834.0, 107588.0, 83029.0, 87857.0, 79810.0, 57021.0, 64066.0, 75108.0, 58566.0, 57551.0, 42766.0, 65656.0, 51918.0, 51009.0, 37857.0, 31818.0, 80355.0, 54511.0, 49127.0, 55988.0, 39944.0, 34088.0, 66982.0, 52292.0, 33828.0, 25386.0, 24537.0, 26816.0, 33408.0, 29755.0, 31307.0, 40384.0, 35206.0, 20710.0, 20711.0, 15945.0, 29388.0, 28587.0, 39787.0, 28332.0, 28588.0, 19612.0, 46546.0, 54301.0, 44552.0, 100942.0, 98091.0, 46920.0, 59509.0, 58457.0, 86679.0, 41637.0, 30903.0, 114216.0, 76682.0, 65710.0, 51292.0, 72486.0, 41619.0, 44871.0, 38304.0, 34619.0, 38172.0, 25578.0, 53346.0, 70880.0, 32913.0, 56463.0, 55586.0, 45469.0, 45808.0, 38093.0, 38929.0, 53683.0, 50999.0, 38918.0, 43778.0, 48589.0, 54881.0, 112171.0, 83396.0, 42883.0, 83503.0, 94907.0, 73565.0, 67692.0, 69239.0, 58975.0, 40314.0], "ma5": [139.3, 138.872, 140.324, 141.92, 142.892, 142.576, 140.966, 137.752, 134.472, 132.056, 130.794, 130.284, 128.69, 127.006, 125.708, 123.204, 120.962, 118.54, 116.394, 113.862, 111.922, 112.194, 113.65, 116.546, 118.816, 121.906, 123.088, 123.292, 123.148, 122.62, 121.652, 120.192, 119.138, 119.066, 120.708, 121.292, 122.486, 124.81, 125.48, 125.184, 125.462, 125.824, 126.696, 129.048, 131.054, 133.07, 133.322, 131.58, 127.576, 124.114, 121.494, 121.732, 121.716, 122.788, 123.804, 123.83, 122.358, 121.598, 120.568, 119.988, 119.408, 118.912, 119.138, 118.848, 118.31, 118.466, 118.264, 118.07, 117.834, 117.542, 117.462, 117.862, 117.356, 116.782, 115.684, 114.156, 112.286, 110.552, 109.412, 108.894, 108.648, 108.758, 109.542, 110.122, 110.714, 111.224, 111.22, 111.174, 111.486, 112.142, 112.83, 113.188, 113.128, 113.31, 113.338, 113.034, 112.016, 109.756, 107.246, 105.292, 103.556, 102.82, 103.374, 103.508, 104.212, 105.42, 107.46, 109.176, 111.862, 113.262, 113.56, 113.29, 112.776, 111.758, 110.802, 111.524, 112.512, 113.628, 115.024, 115.69, 115.11, 113.83, 113.006, 111.246, 110.27, 109.598, 108.952, 108.27, 108.308, 108.77, 110.518, 113.04, 115.364, 118.22, 121.194, 123.074, 123.778, 124.086, 122.968, 121.326], "ma10": [140.691, 140.813, 141.823, 142.222, 141.718, 140.938, 139.919, 139.038, 138.196, 137.474, 136.685, 135.625, 133.221, 130.739, 128.882, 126.999, 125.623, 123.615, 121.7, 119.785, 117.563, 116.578, 116.095, 116.47, 116.339, 116.914, 117.641, 118.471, 119.847, 120.718, 121.779, 121.64, 121.215, 121.107, 121.664, 121.472, 121.339, 121.974, 122.273, 122.946, 123.377, 124.155, 125.753, 127.264, 128.119, 129.266, 129.573, 129.138, 128.312, 127.584, 127.282, 127.527, 126.648, 125.182, 123.959, 122.662, 122.045, 121.657, 121.678, 121.896, 121.619, 120.635, 120.368, 119.708, 119.149, 118.937, 118.588, 118.604, 118.341, 117.926, 117.964, 118.063, 117.713, 117.308, 116.613, 115.809, 115.074, 113.954, 113.097, 112.289, 111.402, 110.522, 110.047, 109.767, 109.804, 109.936, 109.989, 110.358, 110.804, 111.428, 112.027, 112.204, 112.151, 112.398, 112.74, 112.932, 112.602, 111.442, 110.278, 109.315, 108.295, 107.418, 106.565, 105.377, 104.752, 104.488, 105.14, 106.275, 107.685, 108.737, 109.49, 110.375, 110.976, 111.81, 112.032, 112.542, 112.901, 113.202, 113.391, 113.246, 113.317, 113.171, 113.317, 113.135, 112.98, 112.354, 111.391, 110.638, 109.777, 109.52, 110.058, 110.996, 111.817, 113.264, 114.982, 116.796, 118.409, 119.725, 120.594, 121.26], "ma20": [144.423, 144.081, 143.779, 143.515, 143.092, 142.412, 141.536, 140.838, 140.105, 139.378, 138.688, 138.219, 137.522, 136.481, 135.3, 133.969, 132.771, 131.327, 129.948, 128.63, 127.124, 126.102, 124.658, 123.605, 122.611, 121.956, 121.632, 121.043, 120.773, 120.252, 119.671, 119.109, 118.655, 118.788, 119.002, 119.193, 119.49, 120.222, 121.06, 121.832, 122.578, 122.897, 123.484, 124.186, 124.891, 125.369, 125.456, 125.556, 125.293, 125.265, 125.33, 125.841, 126.2, 126.223, 126.039, 125.964, 125.809, 125.398, 124.995, 124.74, 124.45, 124.081, 123.508, 122.445, 121.554, 120.8, 120.316, 120.131, 120.009, 119.911, 119.791, 119.349, 119.04, 118.508, 117.881, 117.373, 116.831, 116.279, 115.719, 115.108, 114.683, 114.293, 113.88, 113.537, 113.209, 112.872, 112.532, 112.156, 111.951, 111.859, 111.715, 111.363, 111.099, 111.083, 111.272, 111.434, 111.295, 110.9, 110.541, 110.372, 110.161, 109.811, 109.358, 108.888, 108.746, 108.71, 108.871, 108.859, 108.982, 109.026, 108.892, 108.896, 108.771, 108.593, 108.392, 108.515, 109.02, 109.739, 110.538, 110.992, 111.404, 111.773, 112.146, 112.472, 112.506, 112.448, 112.146, 111.92, 111.584, 111.383, 111.688, 112.084, 112.567, 113.199, 113.981, 114.575, 114.9, 115.181, 115.186, 115.39], "ma60": [155.951, 155.315, 154.873, 154.444, 153.872, 153.215, 152.463, 151.701, 150.907, 150.232, 149.57, 148.736, 147.861, 146.969, 146.142, 145.26, 144.489, 143.579, 142.577, 141.684, 140.679, 139.822, 139.279, 138.756, 138.204, 137.748, 137.373, 136.834, 136.412, 135.902, 135.473, 135.063, 134.601, 134.266, 133.898, 133.392, 132.952, 132.582, 132.177, 131.781, 131.375, 131.027, 130.64, 130.435, 130.198, 129.912, 129.541, 129.146, 128.724, 128.298, 127.896, 127.723, 127.459, 127.164, 126.78, 126.375, 126.023, 125.649, 125.334, 125.067, 124.718, 124.36, 123.883, 123.412, 123.019, 122.708, 122.468, 122.243, 122.025, 121.809, 121.597, 121.433, 121.299, 121.173, 120.974, 120.843, 120.71, 120.633, 120.591, 120.56, 120.571, 120.424, 120.291, 120.056, 119.885, 119.68, 119.435, 119.281, 119.084, 119.012, 118.945, 118.851, 118.78, 118.604, 118.397, 118.257, 117.978, 117.525, 117.085, 116.74, 116.431, 116.062, 115.582, 114.957, 114.503, 114.127, 113.906, 113.715, 113.647, 113.599, 113.466, 113.203, 112.97, 112.728, 112.515, 112.441, 112.382, 112.306, 112.266, 112.157, 112.082, 111.959, 111.795, 111.632, 111.487, 111.343, 111.183, 110.978, 110.839, 110.756, 110.765, 110.781, 110.812, 110.959, 111.215, 111.508, 111.739, 111.94, 112.088, 112.251], "ma250": [null, null, null, null, null, null, null, null, null, 197.86, 197.423, 196.98, 196.498, 196.019, 195.524, 194.994, 194.47, 193.919, 193.355, 192.823, 192.275, 191.809, 191.32, 190.861, 190.384, 189.933, 189.47, 188.984, 188.53, 188.058, 187.593, 187.101, 186.639, 186.216, 185.798, 185.355, 184.95, 184.548, 184.192, 183.828, 183.425, 183.047, 182.706, 182.371, 182.019, 181.663, 181.293, 180.918, 180.528, 180.104, 179.717, 179.374, 179.006, 178.667, 178.31, 177.908, 177.48, 177.068, 176.653, 176.244, 175.839, 175.441, 175.054, 174.659, 174.282, 173.903, 173.486, 173.075, 172.64, 172.203, 171.762, 171.323, 170.889, 170.445, 169.956, 169.445, 168.954, 168.49, 168.032, 167.576, 167.106, 166.649, 166.205, 165.748, 165.304, 164.877, 164.437, 163.992, 163.554, 163.109, 162.701, 162.293, 161.872, 161.467, 161.065, 160.643, 160.155, 159.65, 159.116, 158.641, 158.183, 157.718, 157.234, 156.73, 156.261, 155.796, 155.34, 154.882, 154.438, 154.034, 153.621, 153.208, 152.804, 152.404, 152.03, 151.691, 151.348, 150.993, 150.63, 150.251, 149.866, 149.469, 149.093, 148.717, 148.367, 148.034, 147.686, 147.347, 147.001, 146.671, 146.368, 146.069, 145.769, 145.47, 145.165, 144.875, 144.569, 144.252, 143.934, 143.624], "boll_upper": [154.613, 154.461, 153.073, 152.111, 151.28, 150.419, 150.331, 149.943, 150.148, 150.455, 150.273, 150.61, 151.178, 151.592, 150.95, 150.888, 150.77, 150.763, 151.037, 151.328, 151.149, 149.65, 145.608, 141.846, 138.928, 136.93, 136.012, 134.342, 133.494, 132.411, 130.915, 129.508, 128.705, 129.083, 129.778, 130.002, 130.448, 131.361, 131.817, 131.315, 129.441, 129.658, 131.306, 134.807, 136.485, 137.475, 137.574, 137.569, 137.599, 137.638, 137.567, 137.568, 137.096, 137.105, 137.013, 137.089, 137.157, 137.03, 136.829, 136.773, 136.945, 136.889, 135.804, 132.326, 129.629, 127.002, 126.083, 125.704, 125.738, 125.854, 125.837, 124.055, 123.426, 122.446, 122.702, 123.288, 123.481, 123.744, 123.738, 123.573, 123.576, 123.255, 122.34, 121.791, 121.336, 120.745, 120.239, 119.071, 118.474, 118.194, 117.633, 116.192, 115.08, 115.01, 115.432, 115.605, 115.878, 117.429, 118.284, 118.499, 118.693, 118.892, 118.776, 118.787, 118.609, 118.542, 118.908, 118.879, 119.274, 119.419, 119.053, 119.062, 118.838, 118.399, 117.868, 118.304, 119.477, 119.737, 120.284, 120.388, 120.284, 119.791, 119.159, 117.952, 117.877, 117.939, 118.062, 118.194, 117.77, 117.359, 118.353, 119.713, 120.698, 122.507, 124.746, 126.892, 127.815, 128.349, 128.356, 128.581], "boll_lower": [134.234, 133.701, 134.486, 134.92, 134.904, 134.405, 132.741, 131.732, 130.061, 128.301, 127.103, 125.828, 123.866, 121.369, 119.65, 117.049, 114.772, 111.89, 108.859, 105.931, 103.099, 102.553, 103.708, 105.363, 106.293, 106.983, 107.252, 107.744, 108.053, 108.092, 108.427, 108.71, 108.605, 108.494, 108.225, 108.384, 108.532, 109.084, 110.303, 112.349, 115.715, 116.137, 115.662, 113.564, 113.298, 113.263, 113.338, 113.543, 112.986, 112.892, 113.092, 114.114, 115.305, 115.341, 115.065, 114.839, 114.461, 113.765, 113.161, 112.707, 111.956, 111.273, 111.212, 112.564, 113.479, 114.597, 114.55, 114.557, 114.281, 113.968, 113.746, 114.643, 114.655, 114.57, 113.06, 111.458, 110.181, 108.814, 107.7, 106.642, 105.79, 105.33, 105.42, 105.284, 105.081, 105.0, 104.824, 105.241, 105.427, 105.523, 105.796, 106.534, 107.118, 107.155, 107.112, 107.263, 106.713, 104.371, 102.798, 102.244, 101.629, 100.73, 99.94, 98.988, 98.883, 98.878, 98.834, 98.838, 98.689, 98.633, 98.732, 98.731, 98.703, 98.788, 98.916, 98.726, 98.564, 99.74, 100.792, 101.595, 102.523, 103.755, 105.134, 106.993, 107.135, 106.957, 106.23, 105.646, 105.398, 105.407, 105.022, 104.454, 104.436, 103.892, 103.216, 102.258, 101.985, 102.014, 102.015, 102.199], "macd_dif": [-3.9844, -3.8452, -2.9056, -2.3518, -2.3411, -2.6673, -3.2946, -3.6017, -4.043, -4.4479, -4.6156, -4.7965, -5.1691, -5.6797, -5.9664, -6.5052, -6.8507, -7.4008, -7.9149, -8.3328, -8.7113, -8.0238, -7.2789, -6.2055, -5.6488, -4.9671, -4.2528, -3.92, -3.3465, -3.3671, -3.3394, -3.3522, -3.4373, -2.805, -2.1023, -1.9441, -1.6273, -1.0231, -0.5381, -0.3618, -0.407, -0.2335, 0.4459, 1.5634, 2.0733, 2.2658, 1.8913, 1.3219, 0.5489, -0.1947, -0.6227, -0.3103, -0.4179, -0.3753, -0.4916, -0.8197, -1.0243, -1.2447, -1.3888, -1.4604, -1.7424, -1.8668, -1.7269, -1.789, -1.8907, -1.9145, -1.9776, -1.7851, -1.8221, -1.9261, -1.8667, -1.6737, -1.6454, -1.8398, -2.2759, -2.6443, -2.9139, -3.1797, -3.3501, -3.5021, -3.5254, -3.3727, -3.0335, -2.813, -2.66, -2.4867, -2.3967, -2.1346, -1.8419, -1.5063, -1.1902, -1.1348, -1.0809, -0.8668, -0.6653, -0.5963, -1.026, -1.8488, -2.4126, -2.5811, -2.6932, -2.8422, -2.9097, -3.0371, -2.6293, -2.0884, -1.4007, -0.9584, -0.3217, 0.1408, 0.2536, 0.3525, 0.2163, 0.1852, 0.1436, 0.5306, 0.9474, 1.1044, 1.4047, 1.3176, 1.1586, 0.8613, 0.6416, 0.2788, -0.0023, -0.177, -0.4611, -0.6696, -0.7217, -0.5787, 0.0983, 0.7871, 1.2477, 1.9101, 2.63, 3.286, 3.4531, 3.3164, 2.9187, 2.5874], "macd_dea": [-3.8743, -3.8685, -3.6759, -3.4111, -3.1971, -3.0911, -3.1318, -3.2258, -3.3892, -3.601, -3.8039, -4.0024, -4.2357, -4.5245, -4.8129, -5.1514, -5.4912, -5.8731, -6.2815, -6.6918, -7.0957, -7.2813, -7.2808, -7.0657, -6.7824, -6.4193, -5.986, -5.5728, -5.1275, -4.7755, -4.4882, -4.261, -4.0963, -3.838, -3.4909, -3.1815, -2.8707, -2.5012, -2.1086, -1.7592, -1.4888, -1.2377, -0.901, -0.4081, 0.0882, 0.5237, 0.7972, 0.9022, 0.8315, 0.6263, 0.3765, 0.2391, 0.1077, 0.0111, -0.0894, -0.2355, -0.3932, -0.5635, -0.7286, -0.875, -1.0484, -1.2121, -1.3151, -1.4099, -1.506, -1.5877, -1.6657, -1.6896, -1.7161, -1.7581, -1.7798, -1.7586, -1.736, -1.7567, -1.8606, -2.0173, -2.1966, -2.3932, -2.5846, -2.7681, -2.9196, -3.0102, -3.0149, -2.9745, -2.9116, -2.8266, -2.7406, -2.6194, -2.4639, -2.2724, -2.056, -1.8717, -1.7136, -1.5442, -1.3684, -1.214, -1.1764, -1.3109, -1.5312, -1.7412, -1.9316, -2.1137, -2.2729, -2.4258, -2.4665, -2.3909, -2.1928, -1.9459, -1.6211, -1.2687, -0.9643, -0.7009, -0.5175, -0.3769, -0.2728, -0.1121, 0.0998, 0.3007, 0.5215, 0.6807, 0.7763, 0.7933, 0.763, 0.6661, 0.5324, 0.3905, 0.2202, 0.0422, -0.1105, -0.2042, -0.1437, 0.0425, 0.2835, 0.6088, 1.0131, 1.4677, 1.8647, 2.1551, 2.3078, 2.3637], "macd_hist": [-0.2202, 0.0467, 1.5406, 2.1185, 1.7121, 0.8477, -0.3255, -0.7518, -1.3075, -1.6939, -1.6234, -1.5881, -1.8667, -2.3104, -2.307, -2.7076, -2.719, -3.0552, -3.2668, -3.2821, -3.2312, -1.485, 0.0038, 1.7205, 2.2672, 2.9043, 3.4663, 3.3057, 3.5622, 2.8167, 2.2977, 1.8177, 1.318, 2.066, 2.7772, 2.4748, 2.4867, 2.9561, 3.1409, 2.7948, 2.1636, 2.0084, 2.6937, 3.943, 3.9703, 3.4841, 2.1882, 0.8395, -0.5653, -1.6419, -1.9983, -1.0989, -1.0512, -0.7728, -0.8044, -1.1684, -1.2621, -1.3623, -1.3205, -1.1709, -1.3879, -1.3094, -0.8236, -0.7583, -0.7693, -0.6536, -0.6237, -0.191, -0.212, -0.336, -0.1738, 0.1697, 0.1811, -0.1662, -0.8307, -1.2539, -1.4346, -1.5729, -1.531, -1.468, -1.2117, -0.725, -0.0373, 0.323, 0.5032, 0.6799, 0.6878, 0.9696, 1.244, 1.5323, 1.7315, 1.4738, 1.2653, 1.3548, 1.4063, 1.2354, 0.3007, -1.0759, -1.7627, -1.6797, -1.5233, -1.4569, -1.2736, -1.2228, -0.3257, 0.6049, 1.5843, 1.9751, 2.5987, 2.8191, 2.4356, 2.1069, 1.4675, 1.1243, 0.8329, 1.2855, 1.6953, 1.6074, 1.7664, 1.2738, 0.7646, 0.136, -0.2426, -0.7747, -1.0695, -1.1352, -1.3626, -1.4237, -1.2222, -0.7491, 0.4839, 1.4893, 1.9283, 2.6026, 3.2338, 3.6367, 3.1766, 2.3227, 1.2218, 0.4474], "kdj_k": [24.7, 26.74, 47.82, 55.18, 49.4, 36.97, 24.82, 23.15, 17.69, 12.2, 12.07, 11.46, 7.9, 6.09, 7.29, 5.23, 11.72, 8.78, 7.29, 6.35, 5.14, 26.28, 45.87, 60.65, 61.79, 65.72, 70.51, 68.88, 72.49, 65.99, 51.58, 41.7, 32.2, 45.64, 60.98, 56.4, 57.97, 66.23, 71.74, 70.1, 64.27, 65.47, 73.4, 78.57, 74.5, 67.55, 53.24, 38.77, 28.52, 20.16, 17.04, 25.3, 25.07, 33.17, 35.56, 31.24, 29.74, 26.43, 24.28, 22.22, 17.82, 17.84, 26.18, 27.86, 26.7, 28.57, 24.73, 39.0, 32.54, 22.34, 24.76, 35.45, 32.33, 23.17, 15.69, 13.72, 12.29, 8.28, 8.66, 9.16, 11.5, 19.48, 40.68, 50.78, 54.37, 58.16, 56.19, 64.84, 73.89, 74.28, 74.66, 62.77, 54.7, 58.74, 61.25, 57.61, 41.71, 30.32, 24.16, 25.93, 26.88, 25.32, 24.68, 21.97, 35.04, 50.39, 66.49, 71.19, 80.37, 85.45, 82.32, 80.58, 73.92, 62.8, 48.65, 64.8, 71.57, 69.19, 75.85, 66.97, 57.76, 44.65, 37.48, 30.45, 25.99, 25.87, 20.67, 18.57, 26.07, 45.37, 58.04, 71.07, 77.73, 83.1, 88.49, 89.21, 84.04, 75.64, 62.92, 44.04], "kdj_d": [30.24, 29.08, 35.32, 41.94, 44.43, 41.94, 36.23, 31.87, 27.15, 22.16, 18.8, 16.35, 13.54, 11.05, 9.8, 8.28, 9.42, 9.21, 8.57, 7.83, 6.93, 13.38, 24.21, 36.36, 44.84, 51.8, 58.04, 61.65, 65.26, 65.51, 60.86, 54.48, 47.05, 46.58, 51.38, 53.06, 54.69, 58.54, 62.94, 65.32, 64.97, 65.14, 67.89, 71.45, 72.47, 70.83, 64.96, 56.23, 47.0, 38.05, 31.05, 29.13, 27.78, 29.57, 31.57, 31.46, 30.89, 29.4, 27.69, 25.87, 23.19, 21.4, 23.0, 24.62, 25.31, 26.4, 25.84, 30.23, 31.0, 28.11, 27.0, 29.81, 30.65, 28.16, 24.0, 20.57, 17.81, 14.64, 12.64, 11.48, 11.49, 14.15, 23.0, 32.26, 39.63, 45.8, 49.27, 54.46, 60.94, 65.38, 68.48, 66.57, 62.62, 61.32, 61.3, 60.07, 53.95, 46.07, 38.77, 34.49, 31.95, 29.74, 28.05, 26.03, 29.03, 36.15, 46.26, 54.57, 63.17, 70.6, 74.5, 76.53, 75.66, 71.37, 63.8, 64.13, 66.61, 67.47, 70.26, 69.17, 65.36, 58.46, 51.47, 44.46, 38.31, 34.16, 29.66, 25.96, 26.0, 32.46, 40.99, 51.01, 59.92, 67.65, 74.59, 79.47, 80.99, 79.21, 73.78, 63.86], "kdj_j": [13.61, 22.08, 72.82, 81.65, 59.34, 27.02, 2.0, 5.7, -1.21, -7.74, -1.38, 1.67, -3.36, -3.85, 2.28, -0.87, 16.31, 7.91, 4.73, 3.39, 1.56, 52.07, 89.19, 109.24, 95.7, 93.57, 95.46, 83.34, 86.94, 66.96, 33.0, 16.16, 2.51, 43.77, 80.18, 63.1, 64.52, 81.61, 89.33, 79.65, 62.86, 66.13, 84.42, 92.81, 78.56, 60.98, 29.78, 3.84, -8.42, -15.62, -10.96, 17.64, 19.64, 40.36, 43.54, 30.79, 27.45, 20.5, 17.45, 14.93, 7.09, 10.71, 32.55, 34.33, 29.49, 32.91, 22.51, 56.53, 35.63, 10.79, 20.29, 46.72, 35.67, 13.2, -0.94, 0.01, 1.23, -4.42, 0.69, 4.52, 11.52, 30.15, 76.05, 87.82, 83.84, 82.87, 70.04, 85.61, 99.8, 92.08, 87.03, 55.16, 38.87, 53.56, 61.15, 52.69, 17.22, -1.18, -5.05, 8.81, 16.73, 16.47, 17.93, 13.86, 47.06, 78.88, 106.93, 104.42, 114.78, 115.15, 97.94, 88.69, 70.44, 45.65, 18.35, 66.13, 81.49, 72.62, 87.02, 62.59, 42.55, 17.04, 9.51, 2.44, 1.37, 9.28, 2.67, 3.78, 26.2, 71.21, 92.16, 111.17, 113.36, 114.02, 116.27, 108.7, 90.14, 68.51, 41.2, 4.38], "rsi14": [38.44, 40.98, 54.83, 51.28, 44.76, 40.33, 36.05, 38.61, 36.05, 34.96, 36.89, 35.71, 32.59, 29.85, 30.94, 27.34, 27.39, 24.32, 23.02, 22.21, 21.11, 40.42, 42.4, 48.85, 44.2, 46.97, 48.84, 45.04, 49.19, 42.61, 42.7, 41.78, 40.31, 51.08, 53.49, 47.52, 49.98, 54.53, 54.53, 51.17, 48.31, 51.49, 58.73, 64.89, 59.28, 56.5, 49.68, 46.59, 43.06, 41.63, 43.95, 52.52, 48.12, 49.68, 47.73, 44.76, 45.41, 44.47, 44.72, 45.18, 41.59, 43.13, 47.34, 44.22, 43.05, 43.8, 42.63, 47.61, 43.73, 42.03, 44.89, 47.81, 44.91, 40.51, 35.65, 34.87, 34.7, 33.3, 33.35, 32.38, 34.41, 39.05, 44.86, 42.92, 41.66, 42.47, 40.52, 46.39, 48.49, 51.27, 52.44, 45.7, 45.62, 51.25, 52.05, 48.58, 35.6, 27.55, 29.61, 37.47, 37.3, 35.58, 36.16, 34.05, 48.32, 52.77, 57.69, 54.81, 60.13, 59.06, 52.77, 53.06, 48.07, 49.96, 49.58, 58.86, 61.06, 56.74, 60.35, 52.7, 50.98, 47.46, 48.02, 44.02, 44.19, 45.49, 42.03, 42.31, 45.63, 50.8, 62.88, 65.49, 63.38, 68.32, 71.27, 72.76, 63.71, 57.98, 52.36, 52.63]}, "pillars": {"labels": ["基本面质量", "估值性价比", "技术面趋势", "财务安全度", "资金与催化"], "values": [96.0, 80.0, 89.0, 88.0, 81.5]}, "masters": {"names": ["沃伦·巴菲特", "本杰明·格雷厄姆", "彼得·林奇", "威廉·欧奈尔", "皮奥特罗基量化"], "scores": [78.0, 36.0, 81.0, 56.0, 96.0], "signals": ["看多", "看空", "看多", "中性", "看多"]}, "valuation": {"current": 117.64, "fair_low": 102.45, "fair_mid": 114.99, "fair_high": 128.79, "models": {"DCF 现金流折现": 102.45, "相对 PE 合理估值": 210.08, "格雷厄姆数": 62.16, "机构一致目标价": 127.52}}, "financials": {"periods": ["2025中报", "2025三季报", "2025年报", "2026一季报", "2026中报", "2026三季报"], "revenue_yi": [107.37, 168.44, 208.75, 58.88, 124.43, 185.96], "profit_yi": [23.75, 37.61, 44.15, 12.57, 28.67, 41.45], "roe": [28.18, 43.35, 51.61, 8.42, 19.03, 27.92], "gross_margin": [45.15, 45.17, 44.91, 46.89, 48.36, 47.47]}, "val_history": null, "chip": {"avg_cost": 117.78, "poc_price": 117.59, "winner_ratio_pct": 55.3, "concentration_90_pct": 13.3, "cost_90_low": 104.44, "cost_90_high": 136.59, "price_bins": [100.06, 101.52, 102.98, 104.44, 105.91, 107.37, 108.83, 110.29, 111.75, 113.21, 114.67, 116.13, 117.59, 119.06, 120.52, 121.98, 123.44, 124.9, 126.36, 127.82, 129.28, 130.74, 132.2, 133.67, 135.13, 136.59, 138.05, 139.51, 140.97, 142.43, 143.89, 145.36, 146.82, 148.28, 149.74, 151.2], "weights_pct": [0.96, 1.66, 1.99, 1.91, 1.71, 3.83, 6.4, 6.5, 5.77, 5.8, 4.69, 5.23, 8.82, 8.04, 6.56, 4.18, 5.34, 4.76, 3.9, 2.14, 1.52, 0.89, 0.8, 0.9, 0.59, 0.65, 0.74, 0.81, 0.67, 0.62, 0.41, 0.4, 0.33, 0.25, 0.19, 0.04]}, "equity_curve": {"dates": ["2025-12-05", "2025-12-09", "2025-12-11", "2025-12-15", "2025-12-17", "2025-12-19", "2025-12-23", "2025-12-25", "2025-12-29", "2025-12-31", "2026-01-06", "2026-01-08", "2026-01-12", "2026-01-14", "2026-01-16", "2026-01-20", "2026-01-22", "2026-01-26", "2026-01-28", "2026-01-30", "2026-02-03", "2026-02-05", "2026-02-09", "2026-02-11", "2026-02-13", "2026-02-25", "2026-02-27", "2026-03-03", "2026-03-05", "2026-03-09", "2026-03-11", "2026-03-13", "2026-03-17", "2026-03-19", "2026-03-23", "2026-03-25", "2026-03-27", "2026-03-31", "2026-04-02", "2026-04-07", "2026-04-09", "2026-04-13", "2026-04-15", "2026-04-17", "2026-04-21", "2026-04-23", "2026-04-27", "2026-04-29", "2026-05-06", "2026-05-08", "2026-05-12", "2026-05-14", "2026-05-18", "2026-05-20", "2026-05-22", "2026-05-26", "2026-05-28", "2026-06-01", "2026-06-03", "2026-06-05", "2026-06-09", "2026-06-11", "2026-06-15", "2026-06-17", "2026-06-22", "2026-06-24", "2026-06-26", "2026-06-30", "2026-07-02", "2026-07-06", "2026-07-08", "2026-07-10", "2026-07-14", "2026-07-16", "2026-07-20", "2026-07-22", "2026-07-24", "2026-07-28", "2026-07-30", "2026-08-03", "2026-08-05", "2026-08-07", "2026-08-11", "2026-08-13", "2026-08-17", "2026-08-19", "2026-08-21", "2026-08-25", "2026-08-27", "2026-08-31", "2026-09-02", "2026-09-04", "2026-09-08", "2026-09-10", "2026-09-14", "2026-09-16", "2026-09-18", "2026-09-22", "2026-09-24", "2026-09-29", "2026-10-08", "2026-10-12", "2026-10-14", "2026-10-16", "2026-10-20", "2026-10-22", "2026-10-26", "2026-10-28", "2026-10-30", "2026-11-03", "2026-11-05", "2026-11-09", "2026-11-11", "2026-11-13", "2026-11-17", "2026-11-19", "2026-11-23", "2026-11-25", "2026-11-27", "2026-12-01", "2026-12-03", "2026-12-07", "2026-12-09", "2026-12-11", "2026-12-15", "2026-12-17", "2026-12-18"], "stock_norm": [100.0, 98.32, 98.97, 101.43, 102.83, 103.95, 104.05, 103.74, 102.15, 101.9, 106.04, 106.38, 104.6, 100.84, 101.69, 97.99, 97.52, 95.42, 96.87, 95.17, 96.66, 104.68, 104.48, 102.6, 100.89, 99.21, 91.82, 89.25, 88.99, 89.58, 90.24, 86.21, 90.23, 87.29, 83.19, 86.88, 85.35, 77.65, 78.28, 74.83, 76.22, 73.23, 73.06, 75.52, 76.11, 77.23, 74.71, 78.85, 75.85, 75.59, 73.53, 73.06, 70.66, 74.11, 71.87, 70.36, 70.06, 75.78, 71.55, 66.7, 66.09, 66.05, 63.58, 62.13, 59.71, 56.37, 54.77, 61.13, 61.46, 63.4, 63.36, 60.16, 58.98, 64.29, 62.73, 64.87, 62.35, 67.09, 68.63, 64.28, 60.68, 60.81, 62.63, 62.42, 61.15, 60.79, 59.41, 61.27, 59.59, 59.38, 59.45, 59.6, 59.49, 56.06, 55.65, 55.1, 55.1, 57.08, 56.25, 55.92, 57.37, 58.14, 56.81, 57.98, 54.25, 51.46, 52.96, 52.49, 54.81, 57.56, 58.62, 56.78, 55.54, 55.94, 59.38, 59.58, 57.14, 56.28, 55.15, 54.49, 55.21, 59.87, 60.44, 63.87, 62.68, 59.62, 59.7], "bench_norm": [100.0, 100.3, 99.29, 99.29, 99.9, 99.64, 100.79, 101.27, 101.2, 100.99, 104.5, 103.34, 104.48, 103.43, 103.21, 102.93, 103.04, 102.67, 102.91, 102.66, 101.65, 101.87, 102.93, 102.82, 101.65, 103.3, 102.75, 101.56, 101.38, 100.67, 102.62, 101.85, 101.15, 99.97, 96.37, 98.97, 98.21, 97.07, 97.7, 96.86, 99.6, 101.34, 102.2, 103.14, 104.0, 104.4, 104.07, 104.93, 106.38, 106.27, 107.93, 107.2, 105.43, 105.81, 105.68, 107.92, 107.19, 105.67, 107.73, 105.07, 104.74, 103.01, 106.7, 107.57, 110.36, 107.82, 106.19, 108.61, 104.97, 105.62, 103.73, 104.28, 104.62, 102.48, 100.3, 102.89, 101.41, 99.67, 99.24, 99.1, 101.61, 102.4, 101.73, 101.73, 103.41, 100.09, 100.75, 99.29, 101.0, 100.88, 99.2, 99.2, 99.44, 99.21, 97.72, 97.73, 98.32, 99.13, 96.83, 94.78, 94.02, 93.53, 92.0, 90.97, 90.57, 88.04, 89.51, 89.08, 86.93, 87.44, 89.72, 88.47, 88.9, 87.61, 86.74, 86.92, 86.34, 85.03, 88.63, 89.04, 88.56, 87.12, 87.16, 87.03, 87.06, 87.09, 87.05]}, "benchmark_name": "沪深300", "monthly_returns": [{"year": 2025, "month": 6, "ret_pct": -1.91}, {"year": 2025, "month": 7, "ret_pct": -10.73}, {"year": 2025, "month": 8, "ret_pct": 11.06}, {"year": 2025, "month": 9, "ret_pct": -1.7}, {"year": 2025, "month": 10, "ret_pct": -8.0}, {"year": 2025, "month": 11, "ret_pct": -5.97}, {"year": 2025, "month": 12, "ret_pct": 1.45}, {"year": 2026, "month": 1, "ret_pct": -6.61}, {"year": 2026, "month": 2, "ret_pct": -3.52}, {"year": 2026, "month": 3, "ret_pct": -15.43}, {"year": 2026, "month": 4, "ret_pct": -0.72}, {"year": 2026, "month": 5, "ret_pct": -8.19}, {"year": 2026, "month": 6, "ret_pct": -13.63}, {"year": 2026, "month": 7, "ret_pct": 10.35}, {"year": 2026, "month": 8, "ret_pct": -11.98}, {"year": 2026, "month": 9, "ret_pct": -4.07}, {"year": 2026, "month": 10, "ret_pct": -3.79}, {"year": 2026, "month": 11, "ret_pct": 1.15}, {"year": 2026, "month": 12, "ret_pct": 7.69}]};
+const cfg = {responsive: true, displaylogo: false, modeBarButtonsToRemove: ['lasso2d', 'select2d']};
+const fontCfg = {family: 'PingFang SC, Microsoft YaHei, sans-serif', size: 12};
+const rendered = {};
+
+function renderTabCharts(tabName) {
+  if (typeof Plotly === 'undefined') return;
+
+  if (tabName === 'valuation' && !rendered.valuation) {
+    rendered.valuation = true;
+    const vEntries = Object.entries(D.valuation.models || {});
+    if (vEntries.length > 0 && document.getElementById('chart-valuation')) {
+      const labels = vEntries.map(e => e[0]);
+      const vals = vEntries.map(e => e[1]);
+      if (D.valuation.fair_mid) { labels.push('综合估值中枢'); vals.push(D.valuation.fair_mid); }
+      Plotly.newPlot('chart-valuation', [{
+        type: 'bar', orientation: 'h', y: labels, x: vals,
+        text: vals.map(v => `${v.toFixed(2)} ${D.currency}`), textposition: 'outside',
+        marker: {color: labels.map(l => l === '综合估值中枢' ? '#1d4ed8' : '#93c5fd')}
+      }], {
+        shapes: [{type:'line', x0:D.valuation.current, x1:D.valuation.current, y0:-0.5, y1:labels.length-0.5, line:{color:'#be123c', width:2.2, dash:'dash'}}],
+        annotations: [{x:D.valuation.current, y:labels.length-0.55, text:`现价 ${D.valuation.current.toFixed(2)}`, showarrow:true, arrowhead:2, ax:36, ay:-16, font:{color:'#be123c', size:12}}],
+        xaxis: {title: `每股价值 (${D.currency})`, range: [0, Math.max(...vals, D.valuation.current) * 1.28]},
+        margin: {t: 26, b: 42, l: 112, r: 24}, paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: fontCfg
+      }, cfg);
+    }
+    if (D.val_history && document.getElementById('chart-val-hist')) {
+      const vh = D.val_history;
+      Plotly.newPlot('chart-val-hist', [
+        {type:'scatter', mode:'lines', x:vh.dates, y:vh.pe, name:'PE-TTM', line:{color:'#1d4ed8', width:2}, fill:'tozeroy', fillcolor:'rgba(29,78,216,0.07)'},
+        {type:'scatter', mode:'lines', x:vh.dates, y:vh.pb, name:'PB-MRQ', yaxis:'y2', line:{color:'#7c3aed', width:1.7, dash:'dot'}}
+      ], {
+        yaxis: {title:'PE-TTM (倍)'}, yaxis2: {title:'PB-MRQ (倍)', overlaying:'y', side:'right'},
+        shapes: vh.pe_median ? [{type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:vh.pe_median, y1:vh.pe_median, line:{color:'#d97706', width:1.4, dash:'dash'}}] : [],
+        legend: {orientation:'h', y:1.12}, margin: {t:34, b:36, l:52, r:52},
+        paper_bgcolor:'transparent', plot_bgcolor:'transparent', font: fontCfg
+      }, cfg);
+    }
+  }
+
+  if (tabName === 'technical' && !rendered.technical) {
+    rendered.technical = true;
+    if (D.kline && D.kline.dates && D.kline.dates.length > 0 && document.getElementById('chart-kline')) {
+      const k = D.kline;
+      const shapes = [], ann = [];
+      if (D.stop_loss) {
+        shapes.push({type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:D.stop_loss, y1:D.stop_loss, line:{color:'#be123c', width:1.3, dash:'dash'}});
+        ann.push({xref:'paper', x:0.01, yref:'y', y:D.stop_loss, text:`止损 ${D.stop_loss}`, showarrow:false, font:{size:11, color:'#be123c'}, yshift:10, bgcolor:'rgba(255,255,255,0.88)'});
+      }
+      if (D.target_cons) {
+        shapes.push({type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:D.target_cons, y1:D.target_cons, line:{color:'#047857', width:1.3, dash:'dash'}});
+        ann.push({xref:'paper', x:0.01, yref:'y', y:D.target_cons, text:`目标 ${D.target_cons}`, showarrow:false, font:{size:11, color:'#047857'}, yshift:10, bgcolor:'rgba(255,255,255,0.88)'});
+      }
+      const traces = [
+        {type:'candlestick', x:k.dates, open:k.open, high:k.high, low:k.low, close:k.close, name:'日K线', increasing:{line:{color:'#dc2626'}}, decreasing:{line:{color:'#059669'}}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.ma5, name:'MA5', line:{width:1.1, color:'#f59e0b'}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.ma10 || [], name:'MA10', line:{width:1.1, color:'#0ea5e9'}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.ma20, name:'MA20', line:{width:1.7, color:'#1d4ed8'}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.ma60, name:'MA60', line:{width:1.5, color:'#7c3aed'}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.ma250 || [], name:'MA250(年线)', line:{width:1.5, dash:'dashdot', color:'#be123c'}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.boll_upper, name:'BOLL上轨', line:{width:1, dash:'dot', color:'#94a3b8'}, xaxis:'x', yaxis:'y'},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.boll_lower, name:'BOLL下轨', line:{width:1, dash:'dot', color:'#94a3b8'}, xaxis:'x', yaxis:'y'},
+        {type:'bar', x:k.dates, y:k.volume, name:'成交量', marker:{color:k.close.map((c,i)=>c>=k.open[i]?'rgba(220,38,38,0.45)':'rgba(5,150,105,0.45)')}, xaxis:'x', yaxis:'y2', showlegend:false},
+        {type:'bar', x:k.dates, y:k.macd_hist, name:'MACD柱', marker:{color:k.macd_hist.map(v=>(v||0)>=0?'rgba(220,38,38,0.65)':'rgba(5,150,105,0.65)')}, xaxis:'x', yaxis:'y3', showlegend:false},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.macd_dif, name:'DIF', line:{width:1.3, color:'#1d4ed8'}, xaxis:'x', yaxis:'y3', showlegend:false},
+        {type:'scatter', mode:'lines', x:k.dates, y:k.macd_dea, name:'DEA', line:{width:1.3, color:'#f59e0b'}, xaxis:'x', yaxis:'y3', showlegend:false}
+      ];
+      if (k.kdj_k && k.kdj_k.length) {
+        traces.push(
+          {type:'scatter', mode:'lines', x:k.dates, y:k.kdj_k, name:'KDJ-K', line:{width:1.2, color:'#2563eb'}, xaxis:'x', yaxis:'y4', showlegend:false},
+          {type:'scatter', mode:'lines', x:k.dates, y:k.kdj_d, name:'KDJ-D', line:{width:1.2, color:'#d97706'}, xaxis:'x', yaxis:'y4', showlegend:false},
+          {type:'scatter', mode:'lines', x:k.dates, y:k.kdj_j, name:'KDJ-J', line:{width:1.1, dash:'dot', color:'#9333ea'}, xaxis:'x', yaxis:'y4', showlegend:false}
+        );
+      } else if (k.rsi14 && k.rsi14.length) {
+        traces.push({type:'scatter', mode:'lines', x:k.dates, y:k.rsi14, name:'RSI14', line:{width:1.3, color:'#7c3aed'}, xaxis:'x', yaxis:'y4', showlegend:false});
+      }
+      shapes.push(
+        {type:'line', xref:'paper', x0:0, x1:1, yref:'y4', y0:80, y1:80, line:{color:'#fca5a5', width:1, dash:'dot'}},
+        {type:'line', xref:'paper', x0:0, x1:1, yref:'y4', y0:20, y1:20, line:{color:'#86efac', width:1, dash:'dot'}}
+      );
+      Plotly.newPlot('chart-kline', traces, {
+        xaxis: {type:'category', rangeslider:{visible:false}, nticks:10},
+        yaxis: {domain:[0.45,1.0], title:`价格 (${D.currency})`, autorange:true},
+        yaxis2: {domain:[0.31,0.42], title:'量'},
+        yaxis3: {domain:[0.16,0.28], title:'MACD'},
+        yaxis4: {domain:[0.0,0.13], title:'KDJ'},
+        shapes, annotations: ann,
+        legend: {orientation:'h', y:1.05}, margin: {t:34, b:30, l:58, r:16},
+        paper_bgcolor:'transparent', plot_bgcolor:'#fafbfd', font: fontCfg
+      }, cfg);
+    }
+    if (D.chip && D.chip.price_bins && document.getElementById('chart-chip')) {
+      const cp = D.chip;
+      Plotly.newPlot('chart-chip', [{
+        type:'bar', orientation:'h', y:cp.price_bins, x:cp.weights_pct,
+        marker:{color:cp.price_bins.map(p=>p<=D.price?'rgba(220,38,38,0.72)':'rgba(100,116,139,0.48)')},
+        hovertemplate:'价位: %{y}<br>筹码占比: %{x:.2f}%<extra></extra>'
+      }], {
+        xaxis:{title:'筹码占比 (%)'}, yaxis:{title:`价格 (${D.currency})`},
+        shapes:[
+          {type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:D.price, y1:D.price, line:{color:'#1d4ed8', width:2, dash:'dash'}},
+          {type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:cp.avg_cost, y1:cp.avg_cost, line:{color:'#d97706', width:1.6, dash:'dot'}}
+        ],
+        annotations:[
+          {xref:'paper', x:0.98, xanchor:'right', yref:'y', y:D.price, text:`现价 ${D.price.toFixed(2)} (获利盘 ${cp.winner_ratio_pct}%)`, showarrow:false, font:{size:11, color:'#1d4ed8'}, bgcolor:'rgba(255,255,255,0.9)'},
+          {xref:'paper', x:0.98, xanchor:'right', yref:'y', y:cp.avg_cost, text:`均成本 ${cp.avg_cost}`, showarrow:false, font:{size:11, color:'#b45309'}, yshift:-13, bgcolor:'rgba(255,255,255,0.9)'}
+        ],
+        margin:{t:20, b:40, l:56, r:16}, paper_bgcolor:'transparent', plot_bgcolor:'#fafbfd', font: fontCfg
+      }, cfg);
+    }
+  }
+
+  if (tabName === 'fundamental' && !rendered.fundamental) {
+    rendered.fundamental = true;
+    if (document.getElementById('chart-radar')) {
+      Plotly.newPlot('chart-radar', [{
+        type:'scatterpolar',
+        r:[...D.pillars.values, D.pillars.values[0]],
+        theta:[...D.pillars.labels, D.pillars.labels[0]],
+        fill:'toself', fillcolor:'rgba(29,78,216,0.14)', line:{color:'#1d4ed8', width:2.4}, marker:{size:6, color:'#1d4ed8'}
+      }], {
+        polar:{radialaxis:{visible:true, range:[0,100], tickfont:{size:10}}},
+        margin:{t:28, b:28, l:54, r:54}, showlegend:false, paper_bgcolor:'transparent', font: fontCfg
+      }, cfg);
+    }
+    if (document.getElementById('chart-masters')) {
+      const mColors = D.masters.scores.map(s => s >= 64 ? '#059669' : (s <= 42 ? '#be123c' : '#d97706'));
+      Plotly.newPlot('chart-masters', [{
+        type:'bar', orientation:'h',
+        y:[...D.masters.names].reverse(), x:[...D.masters.scores].reverse(),
+        text:[...D.masters.scores].reverse().map((s,i)=>`${s.toFixed(1)} (${[...D.masters.signals].reverse()[i]})`),
+        textposition:'outside', marker:{color:[...mColors].reverse()}
+      }], {
+        xaxis:{range:[0,115], title:'评分 (0-100)'},
+        margin:{t:18, b:40, l:112, r:26}, paper_bgcolor:'transparent', plot_bgcolor:'transparent', font: fontCfg
+      }, cfg);
+    }
+    if (D.financials.periods.length > 0 && document.getElementById('chart-financials')) {
+      Plotly.newPlot('chart-financials', [
+        {type:'bar', x:D.financials.periods, y:D.financials.revenue_yi, name:'营业收入(亿)', marker:{color:'#bfdbfe'}},
+        {type:'bar', x:D.financials.periods, y:D.financials.profit_yi, name:'归母净利润(亿)', marker:{color:'#1d4ed8'}},
+        {type:'scatter', mode:'lines+markers', x:D.financials.periods, y:D.financials.roe, name:'ROE (%)', yaxis:'y2', line:{color:'#047857', width:2.4}},
+        {type:'scatter', mode:'lines+markers', x:D.financials.periods, y:D.financials.gross_margin, name:'毛利率 (%)', yaxis:'y2', line:{color:'#d97706', width:1.8, dash:'dot'}}
+      ], {
+        barmode:'group', yaxis:{title:'金额（亿元）'}, yaxis2:{title:'比率（%）', overlaying:'y', side:'right'},
+        legend:{orientation:'h', y:1.12}, margin:{t:36, b:38, l:56, r:54},
+        paper_bgcolor:'transparent', plot_bgcolor:'transparent', font: fontCfg
+      }, cfg);
+    }
+  }
+
+  if (tabName === 'risk' && !rendered.risk) {
+    rendered.risk = true;
+    if (D.equity_curve && D.equity_curve.dates && D.equity_curve.dates.length > 0 && document.getElementById('chart-equity')) {
+      Plotly.newPlot('chart-equity', [
+        {type:'scatter', mode:'lines', x:D.equity_curve.dates, y:D.equity_curve.stock_norm, name:D.stock_name, line:{color:'#1d4ed8', width:2.4}},
+        {type:'scatter', mode:'lines', x:D.equity_curve.dates, y:D.equity_curve.bench_norm, name:D.benchmark_name, line:{color:'#94a3b8', width:1.8, dash:'dot'}}
+      ], {
+        yaxis:{title:'归一化净值 (起点=100)'},
+        shapes:[{type:'line', xref:'paper', x0:0, x1:1, yref:'y', y0:100, y1:100, line:{color:'#cbd5e1', width:1}}],
+        legend:{orientation:'h', y:1.12}, margin:{t:34, b:36, l:54, r:16},
+        paper_bgcolor:'transparent', plot_bgcolor:'#fafbfd', font: fontCfg
+      }, cfg);
+    }
+    if (D.monthly_returns && D.monthly_returns.length > 0 && document.getElementById('chart-monthly')) {
+      const years = [...new Set(D.monthly_returns.map(x => x.year))].sort();
+      const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+      const z = years.map(yr => Array.from({length:12}, (_, m) => {
+        const hit = D.monthly_returns.find(x => x.year === yr && x.month === m + 1);
+        return hit ? hit.ret_pct : null;
+      }));
+      const txt = z.map(row => row.map(v => v === null ? '' : (v >= 0 ? `+${v.toFixed(1)}%` : `${v.toFixed(1)}%`)));
+      Plotly.newPlot('chart-monthly', [{
+        type:'heatmap', x:months, y:years.map(String), z, text:txt, texttemplate:'%{text}',
+        textfont:{size:10.5}, zmid:0, colorscale:[[0,'#16a34a'],[0.5,'#f8fafc'],[1,'#dc2626']],
+        showscale:false, hovertemplate:'%{y}年%{x}: %{text}<extra></extra>'
+      }], {
+        margin:{t:18, b:36, l:46, r:12}, yaxis:{autorange:'reversed'},
+        paper_bgcolor:'transparent', plot_bgcolor:'transparent', font: fontCfg
+      }, cfg);
+    }
+  }
+}
+
+function activateTab(tabName) {
+  document.body.classList.remove('show-all');
+  document.getElementById('btn-toggle-all').textContent = '展开全文';
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tabName));
+  requestAnimationFrame(() => {
+    renderTabCharts(tabName);
+    document.querySelectorAll('#panel-' + tabName + ' .js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
+  });
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+});
+
+document.getElementById('btn-toggle-all').addEventListener('click', () => {
+  const showingAll = document.body.classList.toggle('show-all');
+  document.getElementById('btn-toggle-all').textContent = showingAll ? '恢复分栏' : '展开全文';
+  if (showingAll) {
+    ['valuation', 'technical', 'fundamental', 'risk'].forEach(renderTabCharts);
+    requestAnimationFrame(() => {
+      document.querySelectorAll('.js-plotly-plot').forEach(el => Plotly.Plots.resize(el));
+    });
+  }
+});
+
+// 打印时自动渲染全部图表
+window.addEventListener('beforeprint', () => {
+  ['valuation', 'technical', 'fundamental', 'risk'].forEach(renderTabCharts);
+});
+(function() {
+  const h = (window.location.hash || '').replace('#', '');
+  if (['overview', 'valuation', 'technical', 'fundamental', 'risk'].includes(h)) {
+    setTimeout(() => activateTab(h), 25);
+  }
+})();
+</script>
+<script src="../assets/live_stock.js" defer></script>
+<script src="../assets/readability.js" defer data-as-readability="1"></script>
+</body>
+</html>
