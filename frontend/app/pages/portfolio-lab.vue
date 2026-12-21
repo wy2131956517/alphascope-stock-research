@@ -40,12 +40,13 @@
           </label>
           <label class="pl-field">策略模式
             <select v-model="form.mode" class="tool-select">
-              <option value="auto">自动寻优（58 组参数）</option>
+              <option value="auto">自动寻优（58 组趋势/做T/偏离）</option>
+              <option value="price_zone_auto">指定价格区间 · 自动寻优上下限</option>
+              <option value="price_zone">指定价格区间 · 手动设定买/卖价</option>
               <option value="buyhold">买入持有（等权上限仓位）</option>
               <option value="dca">4 个月分批买入持有</option>
               <option value="grid_t">核心 + 卫星做T（动态ATR）</option>
               <option value="ma_bias">均线偏离波段（MA偏离高抛低吸）</option>
-              <option value="price_zone">指定价格区间（目标买价/卖价）</option>
             </select>
           </label>
           <label class="pl-field">回测开始日期
@@ -61,7 +62,10 @@
 
         <div class="pl-date-presets">
           <span class="tool-sub">回测区间快捷选择：</span>
-          <button class="tool-btn sm" type="button" @click="applyDatePreset('all')">全部历史</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('all')">全部历史（2015起）</button>
+          <button v-if="latestListingStart" class="tool-btn sm" type="button" @click="applyDatePreset('common')">共同上市期</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('10y')">近 10 年</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('5y')">近 5 年</button>
           <button class="tool-btn sm" type="button" @click="applyDatePreset('3y')">近 3 年</button>
           <button class="tool-btn sm" type="button" @click="applyDatePreset('2y')">近 2 年</button>
           <button class="tool-btn sm" type="button" @click="applyDatePreset('1y')">近 1 年</button>
@@ -70,7 +74,7 @@
 
         <p class="pl-hint">
           单只额度上限 <b>{{ fmtMoney(capAmount) }}</b> · 当前股票池 {{ symbols.length }} 只、每只目标权重 <b>{{ fmtNum(eachWeightPct, 2) }}%</b>、合计投入上限 <b>{{ fmtNum(plannedWeightPct, 2) }}%</b>，闲置现金按 <b>{{ fmtNum(form.cashYieldPct, 1) }}%</b> 年化计息。
-          分红按前复权日线等价再投；未选到本地有日线历史的标的无法回测。
+          <span v-if="latestListingHint">{{ latestListingHint }}</span>
         </p>
 
         <div v-if="form.mode === 'grid_t'" class="pl-form-grid pl-custom-grid">
@@ -124,6 +128,27 @@
           </label>
         </div>
 
+        <div v-if="form.mode === 'price_zone_auto'" class="pl-zone-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <span class="tool-sub">
+              <b>自动寻优上下限说明：</b>对所选回测区间内的历史价格分位（买点 P15~P45 × 卖点 P60~P92 × 核心底仓 0%/50%/70% 及各股独立最优箱体）自动遍历约 50 组上下限，找出「{{ objectiveLabel }}」最优的买/卖价格，并在 K 线绘出目标线。
+            </span>
+          </div>
+          <div v-if="activeOptimalZonesList.length" style="margin-top:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
+              <b style="font-size:12px">当前寻优胜出上下限（{{ view?.best.label }}）：</b>
+              <button class="tool-btn sm" type="button" @click="copyOptimalZonesToManual">填入手动模式继续微调</button>
+            </div>
+            <div class="pl-zone-grid">
+              <div v-for="row in activeOptimalZonesList" :key="row.symbol" class="pl-zone-row">
+                <span class="pl-zone-name"><b>{{ row.name }}</b> <small class="num">{{ row.symbol }}</small></span>
+                <div><span class="tool-sub">最优买价 ≤</span><div class="num" style="font-weight:700;color:#dc2626">{{ fmtPrice(row.buyPrice) }}</div></div>
+                <div><span class="tool-sub">最优卖价 ≥</span><div class="num" style="font-weight:700;color:#16a34a">{{ fmtPrice(row.sellPrice) }}</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div v-if="form.mode === 'price_zone'" class="pl-zone-box">
           <div class="pl-form-grid pl-custom-grid" style="margin-bottom:8px">
             <label class="pl-field">核心底仓（%）
@@ -134,8 +159,11 @@
                 <option :value="85">85%</option>
               </select>
             </label>
-            <div class="tool-sub" style="grid-column: span 3; align-self: end; padding-bottom: 6px;">
-              为每只标的设定「目标买入价」与「目标卖出价」：跌破/触及买价建仓或买回，涨破/触及卖价卖出卫星仓（留 0 表示首日按开盘价建仓或不触发）。
+            <div class="tool-sub" style="grid-column: span 2; align-self: end; padding-bottom: 6px;">
+              为每只标的设定「目标买入价」与「目标卖出价」：跌破/触及买价建仓或买回，涨破/触及卖价卖出卫星仓。
+            </div>
+            <div style="align-self:end;padding-bottom:4px;text-align:right">
+              <button class="tool-btn sm" type="button" :disabled="running" @click="switchToAutoZoneAndRun">⚡ 自动寻优最佳上下限</button>
             </div>
           </div>
           <div class="pl-zone-grid">
@@ -634,6 +662,36 @@ const eachWeightPct = computed(() => {
 })
 const plannedWeightPct = computed(() => eachWeightPct.value * symbols.value.length)
 
+const latestListingStart = computed(() => {
+  const starts = symbols.value
+    .map((s) => universeMap.value.get(s))
+    .filter((u): u is UniverseItem => Boolean(u?.start))
+    .sort((a, b) => b.start.localeCompare(a.start))
+  if (starts.length <= 1) return null
+  const latest = starts[0]!
+  const earliest = starts[starts.length - 1]!
+  return latest.start > earliest.start ? latest : null
+})
+
+const latestListingHint = computed(() => {
+  const item = latestListingStart.value
+  if (!item) return '历史日线已覆盖 2015 年至今（前复权含分红再投）。'
+  return `历史可回溯至 2015 年；池中晚上市标的（如 ${item.name} ${item.symbol}，${item.start} 上市）在满 200 日均线预热后自动建仓接入，未上市期间额度留存现金计息。`
+})
+
+const activeOptimalZonesList = computed(() => {
+  const zones = view.value?.best.priceZones || view.value?.optimalPriceZones
+  if (!zones) return []
+  return (view.value?.config.symbols || [])
+    .filter((sym) => Boolean(zones[sym]))
+    .map((sym) => ({
+      symbol: sym,
+      name: universeMap.value.get(sym)?.name || sym,
+      buyPrice: zones[sym]!.buyPrice,
+      sellPrice: zones[sym]!.sellPrice,
+    }))
+})
+
 function buildParams(): BacktestParams {
   return {
     symbols: [...symbols.value],
@@ -823,7 +881,7 @@ const klineOption = computed(() => {
 
   const markLines: any[] = []
   if (v.best.kind === 'price_zone') {
-    const z = priceZones[sym]
+    const z = v.best.priceZones?.[sym] || v.optimalPriceZones?.[sym] || priceZones[sym]
     if (z && z.buyPrice > 0) {
       markLines.push({
         yAxis: z.buyPrice,
@@ -1033,11 +1091,26 @@ function setDefaults() {
   optimization.value = null
 }
 
-function applyDatePreset(preset: 'all' | '3y' | '2y' | '1y' | 'ytd') {
+function applyDatePreset(preset: 'all' | 'common' | '10y' | '5y' | '3y' | '2y' | '1y' | 'ytd') {
   const endStr = payload.value?.dataEnd || ''
   form.endDate = endStr
   if (preset === 'all' || !endStr) {
     form.startDate = ''
+    return
+  }
+  if (preset === 'common') {
+    if (view.value?.dates.commonStart) {
+      form.startDate = view.value.dates.commonStart
+      return
+    }
+    const latest = latestListingStart.value
+    if (latest) {
+      const dt = new Date(`${latest.start}T00:00:00Z`)
+      dt.setUTCMonth(dt.getUTCMonth() + 10)
+      form.startDate = dt.toISOString().slice(0, 10)
+    } else {
+      form.startDate = ''
+    }
     return
   }
   const endDt = new Date(`${endStr}T00:00:00Z`)
@@ -1046,10 +1119,28 @@ function applyDatePreset(preset: 'all' | '3y' | '2y' | '1y' | 'ytd') {
     form.startDate = `${endDt.getUTCFullYear()}-01-01`
     return
   }
-  const years = preset === '3y' ? 3 : preset === '2y' ? 2 : 1
+  const years = preset === '10y' ? 10 : preset === '5y' ? 5 : preset === '3y' ? 3 : preset === '2y' ? 2 : 1
   const startDt = new Date(endDt)
   startDt.setUTCFullYear(startDt.getUTCFullYear() - years)
   form.startDate = startDt.toISOString().slice(0, 10)
+}
+
+async function switchToAutoZoneAndRun() {
+  form.mode = 'price_zone_auto'
+  await runBacktest()
+}
+
+function copyOptimalZonesToManual() {
+  const zones = view.value?.best.priceZones || view.value?.optimalPriceZones
+  if (zones) {
+    for (const [sym, z] of Object.entries(zones)) {
+      priceZones[sym] = { buyPrice: z.buyPrice, sellPrice: z.sellPrice }
+    }
+  }
+  if (view.value?.best) {
+    form.corePct = Math.round(view.value.best.coreRatio * 100)
+  }
+  form.mode = 'price_zone'
 }
 
 function togglePicker() {

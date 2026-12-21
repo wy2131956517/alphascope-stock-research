@@ -54,6 +54,8 @@ export interface CandidateResult {
   gridK: number
   minGapPct: number
   tranches: number
+  biasPct?: number
+  priceZones?: Record<string, PriceZoneConfig>
   full: Metrics
   inSample?: Metrics
   outSample?: Metrics
@@ -160,6 +162,7 @@ export interface BacktestDates {
   start: string
   end: string
   split: string
+  commonStart?: string
 }
 
 export interface BacktestResult {
@@ -181,6 +184,7 @@ export interface BacktestResult {
   tradeSummary?: TradeSummary
   walkForward?: WalkForwardValidation
   klineBySymbol?: Record<string, StockKline>
+  optimalPriceZones?: Record<string, PriceZoneConfig>
   notes?: string[]
 }
 
@@ -205,7 +209,7 @@ export interface BacktestParams {
   capPct: number
   targetCagrPct: number
   objective: Objective
-  mode: 'auto' | StrategyKind
+  mode: 'auto' | 'price_zone_auto' | StrategyKind
   trendMa: number
   coreRatio: number
   gridK: number
@@ -246,6 +250,8 @@ interface StockSeries {
   atrPct: number[]
   ma: Record<number, number[]>
   origPos: number[]
+  tradable: boolean[]
+  readyPos: number
 }
 
 interface PreparedMarket {
@@ -255,6 +261,7 @@ interface PreparedMarket {
   calendar: string[]
   series: Record<string, StockSeries>
   defaultStart: number
+  commonStart: number
   end: number
 }
 
@@ -517,51 +524,95 @@ function prepareMarket(
     }
     raw[sym] = built
   }
-  const firstDates = raw[symbols[0]!]!.dates
+  const dateSet = new Set<string>()
   const dateIndexes: Record<string, Map<string, number>> = {}
   for (const sym of symbols) {
     const m = new Map<string, number>()
-    raw[sym!]!.dates.forEach((d, i) => m.set(d, i))
+    raw[sym!]!.dates.forEach((d, i) => {
+      m.set(d, i)
+      dateSet.add(d)
+    })
     dateIndexes[sym] = m
   }
-  const calendar = firstDates.filter((d) => symbols.every((sym) => dateIndexes[sym]!.has(d)))
+  const calendar = Array.from(dateSet).sort()
   if (calendar.length < WARMUP_BARS + 20) {
-    throw new Error('所选标的的共同交易日期不足，无法完成 200 日均线预热')
+    throw new Error('所选标的的历史交易日期不足，无法完成 200 日均线预热')
   }
+  const L = calendar.length
   const series: Record<string, StockSeries> = {}
-  let defaultStart = 0
+  let earliestReady = L
+  let latestReady = 0
   for (const sym of symbols) {
     const r = raw[sym]!
     const idx = dateIndexes[sym]!
-    const origPos = calendar.map((d) => idx.get(d) as number)
+    const open = new Array<number>(L).fill(0)
+    const high = new Array<number>(L).fill(0)
+    const low = new Array<number>(L).fill(0)
+    const close = new Array<number>(L).fill(0)
+    const prevClose = new Array<number>(L).fill(NaN)
+    const atrPct = new Array<number>(L).fill(NaN)
+    const ma20 = new Array<number>(L).fill(NaN)
+    const ma60 = new Array<number>(L).fill(NaN)
+    const ma120 = new Array<number>(L).fill(NaN)
+    const ma200 = new Array<number>(L).fill(NaN)
+    const origPos = new Array<number>(L).fill(-1)
+    const tradable = new Array<boolean>(L).fill(false)
+    let lastKnownClose = 0
+    let firstValid = L - 1
+    let foundValid = false
+    for (let j = 0; j < L; j += 1) {
+      const oi = idx.get(calendar[j]!)
+      if (oi !== undefined) {
+        tradable[j] = true
+        origPos[j] = oi
+        open[j] = r.open[oi]!
+        high[j] = r.high[oi]!
+        low[j] = r.low[oi]!
+        close[j] = r.close[oi]!
+        lastKnownClose = r.close[oi]!
+        prevClose[j] = r.prevClose[oi]!
+        atrPct[j] = r.atrPct[oi]!
+        ma20[j] = r.ma[20]![oi]!
+        ma60[j] = r.ma[60]![oi]!
+        ma120[j] = r.ma[120]![oi]!
+        ma200[j] = r.ma[200]![oi]!
+        if (
+          !foundValid
+          && oi >= WARMUP_BARS
+          && !Number.isNaN(prevClose[j]!)
+          && !Number.isNaN(atrPct[j]!)
+          && !Number.isNaN(ma20[j]!)
+          && !Number.isNaN(ma60[j]!)
+          && !Number.isNaN(ma120[j]!)
+          && !Number.isNaN(ma200[j]!)
+        ) {
+          firstValid = j
+          foundValid = true
+        }
+      } else {
+        // 停牌或尚未上市：已上市停牌沿用前收盘盯市，未上市时为 0
+        close[j] = lastKnownClose
+      }
+    }
     const aligned: StockSeries = {
-      open: origPos.map((i) => r.open[i]!),
-      high: origPos.map((i) => r.high[i]!),
-      low: origPos.map((i) => r.low[i]!),
-      close: origPos.map((i) => r.close[i]!),
-      prevClose: origPos.map((i) => r.prevClose[i]!),
-      atrPct: origPos.map((i) => r.atrPct[i]!),
-      ma: {
-        20: origPos.map((i) => r.ma[20]![i]!),
-        60: origPos.map((i) => r.ma[60]![i]!),
-        120: origPos.map((i) => r.ma[120]![i]!),
-        200: origPos.map((i) => r.ma[200]![i]!),
-      },
+      open,
+      high,
+      low,
+      close,
+      prevClose,
+      atrPct,
+      ma: { 20: ma20, 60: ma60, 120: ma120, 200: ma200 },
       origPos,
+      tradable,
+      readyPos: firstValid,
     }
     series[sym] = aligned
-    let firstValid = 0
-    for (let j = 0; j < origPos.length; j += 1) {
-      if ((origPos[j] ?? 0) < WARMUP_BARS) continue
-      if (Number.isNaN(aligned.prevClose[j]!) || Number.isNaN(aligned.atrPct[j]!)) continue
-      if ([20, 60, 120, 200].some((m) => Number.isNaN(aligned.ma[m]![j]!))) continue
-      firstValid = j
-      break
-    }
-    defaultStart = Math.max(defaultStart, firstValid)
+    earliestReady = Math.min(earliestReady, firstValid)
+    latestReady = Math.max(latestReady, firstValid)
   }
-  if (defaultStart >= calendar.length - 20) throw new Error('所选标的预热后剩余交易日不足 20 天')
-  return { symbols, names, meta, calendar, series, defaultStart, end: calendar.length }
+  if (earliestReady >= L - 20) throw new Error('所选标的预热后剩余交易日不足 20 天')
+  const commonStart = latestReady < L - 20 ? latestReady : earliestReady
+  return { symbols, names, meta, calendar, series, defaultStart: earliestReady, commonStart, end: L }
 }
 
 // ---------------------------------------------------------------------------
@@ -603,6 +654,7 @@ export function specToCandidate(spec: StrategySpec): CandidateResult {
     gridK: spec.gridK,
     minGapPct: spec.minGapPct,
     tranches: spec.tranches,
+    biasPct: spec.biasPct,
     full: dummy,
   }
 }
@@ -813,6 +865,7 @@ function simulate(
     }
     for (const sym of symbols) {
       const ser = market.series[sym]!
+      if (pos < ser.readyPos || !ser.tradable[pos]) continue
       if (spec.kind === 'buyhold') {
         if (!entered[sym]) {
           const px = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
@@ -823,7 +876,8 @@ function simulate(
           }
         }
       } else if (spec.kind === 'dca') {
-        if ((dcaDone[sym] ?? 0) < tranches && pos >= (dcaNext[sym] ?? start)) {
+        const nextPos = Math.max(dcaNext[sym] ?? start, ser.readyPos)
+        if ((dcaDone[sym] ?? 0) < tranches && pos >= nextPos) {
           const budget = targetAmount / tranches
           const px = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
           const lots = maxLotsForBudget(budget, px)
@@ -1076,11 +1130,13 @@ function downsampleCurve(
 
 function buildKlineBySymbol(market: PreparedMarket, startPos: number, endPos: number): Record<string, StockKline> {
   const out: Record<string, StockKline> = {}
-  const dates = market.calendar.slice(startPos, endPos)
   for (const sym of market.symbols) {
     const ser = market.series[sym]!
+    const dates: string[] = []
     const values: [number, number, number, number][] = []
     for (let i = startPos; i < endPos; i += 1) {
+      if (!ser.tradable[i]) continue
+      dates.push(market.calendar[i]!)
       values.push([
         roundPrice(ser.open[i]!),
         roundPrice(ser.close[i]!),
@@ -1513,6 +1569,7 @@ function runOptimization(market: PreparedMarket, params: BacktestParams): Backte
       start: market.calendar[start]!,
       end: market.calendar[end - 1]!,
       split: market.calendar[splitPos]!,
+      commonStart: market.calendar[market.commonStart],
     },
     best,
     baseline,
@@ -1547,6 +1604,7 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
       start: market.calendar[start]!,
       end: market.calendar[end - 1]!,
       split: market.calendar[splitPos]!,
+      commonStart: market.calendar[market.commonStart],
     },
     best: cand,
     candidates: [cand],
@@ -1594,6 +1652,207 @@ async function prepareForParams(
   return { market, params: norm }
 }
 
+function quantileSorted(sorted: number[], q: number): number {
+  if (!sorted.length) return 0
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor(q * (sorted.length - 1))))
+  return roundPrice(sorted[idx]!)
+}
+
+function collectSortedPrices(ser: StockSeries, fromPos: number, toPos: number): number[] {
+  const arr: number[] = []
+  const s = Math.max(fromPos, ser.readyPos)
+  for (let i = s; i < toPos; i += 1) {
+    if (ser.tradable[i] && ser.close[i]! > 0) {
+      arr.push(ser.low[i]!, ser.close[i]!, ser.high[i]!)
+    }
+  }
+  if (!arr.length) {
+    // 若该窗口内标的尚未上市，回退取其最早可交易段用于构造不崩溃的默认区间（该段内不会成交）
+    for (let i = ser.readyPos; i < Math.min(ser.close.length, ser.readyPos + 120); i += 1) {
+      if (ser.tradable[i] && ser.close[i]! > 0) arr.push(ser.close[i]!)
+    }
+  }
+  arr.sort((a, b) => a - b)
+  return arr
+}
+
+function buildQuantileZones(
+  market: PreparedMarket,
+  fromPos: number,
+  toPos: number,
+  qBuy: number,
+  qSell: number,
+  sortedCache?: Record<string, number[]>,
+): Record<string, PriceZoneConfig> {
+  const zones: Record<string, PriceZoneConfig> = {}
+  for (const sym of market.symbols) {
+    const sorted = sortedCache?.[sym] || collectSortedPrices(market.series[sym]!, fromPos, toPos)
+    const buyPrice = quantileSorted(sorted, qBuy)
+    const rawSell = quantileSorted(sorted, qSell)
+    const sellPrice = roundPrice(Math.max(rawSell, buyPrice * 1.03))
+    zones[sym] = { buyPrice, sellPrice }
+  }
+  return zones
+}
+
+const ZONE_BUY_QUANTILES = [0.15, 0.25, 0.35, 0.45]
+const ZONE_SELL_QUANTILES = [0.60, 0.72, 0.82, 0.92]
+const ZONE_CORE_RATIOS = [0, 0.5, 0.7]
+
+function runPriceZoneOptimization(market: PreparedMarket, params: BacktestParams): BacktestResult {
+  const { start, end } = resolveRange(market, params)
+  const splitPos = splitPosition(start, end)
+
+  const fullSorted: Record<string, number[]> = {}
+  const trainSorted: Record<string, number[]> = {}
+  for (const sym of market.symbols) {
+    fullSorted[sym] = collectSortedPrices(market.series[sym]!, start, end)
+    trainSorted[sym] = collectSortedPrices(market.series[sym]!, start, splitPos)
+  }
+
+  const baseSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+  const bf = simulate(market, params, baseSpec, start, end, false)
+  const bi = simulate(market, params, baseSpec, start, splitPos, false)
+  const bo = simulate(market, params, baseSpec, splitPos, end, false)
+  const baselineCand: CandidateResult = { ...bf.spec, full: bf.metrics, inSample: bi.metrics, outSample: bo.metrics }
+
+  const candidates: CandidateResult[] = [baselineCand]
+  const isSingleStock = market.symbols.length === 1
+  const onlySym = market.symbols[0] || ''
+
+  for (const core of ZONE_CORE_RATIOS) {
+    const corePct = Math.round(core * 100)
+    const spec: StrategySpec = { kind: 'price_zone', trendMa: 0, coreRatio: core, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+    for (const qb of ZONE_BUY_QUANTILES) {
+      for (const qs of ZONE_SELL_QUANTILES) {
+        const zonesFull = buildQuantileZones(market, start, end, qb, qs, fullSorted)
+        const zonesTrain = buildQuantileZones(market, start, splitPos, qb, qs, trainSorted)
+        const fullRun = simulate(market, { ...params, priceZones: zonesFull }, spec, start, end, false)
+        const insRun = simulate(market, { ...params, priceZones: zonesTrain }, spec, start, splitPos, false)
+        const oosRun = simulate(market, { ...params, priceZones: zonesTrain }, spec, splitPos, end, false)
+        const qbTag = Math.round(qb * 100)
+        const qsTag = Math.round(qs * 100)
+        const z0 = zonesFull[onlySym]
+        const label = isSingleStock && z0
+          ? `买 ≤ ${z0.buyPrice.toFixed(2)} / 卖 ≥ ${z0.sellPrice.toFixed(2)} · 核心 ${corePct}%（P${qbTag}~P${qsTag}）`
+          : `区间箱体 P${qbTag} 买 / P${qsTag} 卖 · 核心 ${corePct}%`
+        candidates.push({
+          ...fullRun.spec,
+          id: `zone-c${corePct}-b${qbTag}-s${qsTag}`,
+          label,
+          priceZones: zonesFull,
+          full: fullRun.metrics,
+          inSample: insRun.metrics,
+          outSample: oosRun.metrics,
+        })
+      }
+    }
+  }
+
+  // 多股组合时：额外为每只股票独立寻优其自身最佳买卖上下限，再合成为「各股独立最优上下限」候选
+  if (market.symbols.length > 1) {
+    const weight = targetWeight(market.symbols.length, params.capPct)
+    const singleCap = Math.max(10000, params.totalCapital * weight)
+    for (const core of ZONE_CORE_RATIOS) {
+      const corePct = Math.round(core * 100)
+      const spec: StrategySpec = { kind: 'price_zone', trendMa: 0, coreRatio: core, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+      const indepFull: Record<string, PriceZoneConfig> = {}
+      const indepTrain: Record<string, PriceZoneConfig> = {}
+      for (const sym of market.symbols) {
+        const subMarket: PreparedMarket = {
+          ...market,
+          symbols: [sym],
+        }
+        const subBase: BacktestParams = { ...params, symbols: [sym], totalCapital: singleCap, capPct: 100 }
+        let bestFullKey: [number, number] | null = null
+        let bestTrainKey: [number, number] | null = null
+        for (const qb of ZONE_BUY_QUANTILES) {
+          for (const qs of ZONE_SELL_QUANTILES) {
+            const zf = {
+              buyPrice: quantileSorted(fullSorted[sym]!, qb),
+              sellPrice: roundPrice(Math.max(quantileSorted(fullSorted[sym]!, qs), quantileSorted(fullSorted[sym]!, qb) * 1.03)),
+            }
+            const rf = simulate(subMarket, { ...subBase, priceZones: { [sym]: zf } }, spec, start, end, false)
+            const kf = objectiveSortKey(rf.metrics, params.objective)
+            if (!bestFullKey || kf[0] > bestFullKey[0] || (kf[0] === bestFullKey[0] && kf[1] > bestFullKey[1])) {
+              bestFullKey = kf
+              indepFull[sym] = zf
+            }
+            const zt = {
+              buyPrice: quantileSorted(trainSorted[sym]!, qb),
+              sellPrice: roundPrice(Math.max(quantileSorted(trainSorted[sym]!, qs), quantileSorted(trainSorted[sym]!, qb) * 1.03)),
+            }
+            const rt = simulate(subMarket, { ...subBase, priceZones: { [sym]: zt } }, spec, start, splitPos, false)
+            const kt = objectiveSortKey(rt.metrics, params.objective)
+            if (!bestTrainKey || kt[0] > bestTrainKey[0] || (kt[0] === bestTrainKey[0] && kt[1] > bestTrainKey[1])) {
+              bestTrainKey = kt
+              indepTrain[sym] = zt
+            }
+          }
+        }
+      }
+      const fullRun = simulate(market, { ...params, priceZones: indepFull }, spec, start, end, false)
+      const insRun = simulate(market, { ...params, priceZones: indepTrain }, spec, start, splitPos, false)
+      const oosRun = simulate(market, { ...params, priceZones: indepTrain }, spec, splitPos, end, false)
+      candidates.push({
+        ...fullRun.spec,
+        id: `zone-indep-c${corePct}`,
+        label: `各股独立最优买卖上下限 · 核心 ${corePct}%`,
+        priceZones: indepFull,
+        full: fullRun.metrics,
+        inSample: insRun.metrics,
+        outSample: oosRun.metrics,
+      })
+    }
+  }
+
+  // 只在区间策略候选内部选最优（保留 buyhold 作为 baseline 对照）
+  const zoneOnly = candidates.filter((c) => c.kind === 'price_zone')
+  const sortedZones = sortCandidates(zoneOnly, params.objective)
+  const sortedAll = sortCandidates(candidates, params.objective)
+  const best = sortedZones[0] || baselineCand
+  const bestParams: BacktestParams = { ...params, priceZones: best.priceZones || params.priceZones }
+  const bestSpec: StrategySpec = {
+    kind: best.kind,
+    trendMa: best.trendMa,
+    coreRatio: best.coreRatio,
+    gridK: best.gridK,
+    minGapPct: best.minGapPct,
+    tranches: best.tranches,
+  }
+  const bestRun = simulate(market, bestParams, bestSpec, start, end, true)
+
+  return {
+    config: {
+      symbols: params.symbols,
+      totalCapital: params.totalCapital,
+      capPct: params.capPct,
+      targetCagrPct: params.targetCagrPct,
+    },
+    dates: {
+      start: market.calendar[start]!,
+      end: market.calendar[end - 1]!,
+      split: market.calendar[splitPos]!,
+      commonStart: market.calendar[market.commonStart],
+    },
+    best,
+    baseline: baselineCand,
+    candidates: sortedAll,
+    equity: downsampleCurve(bestRun.equity, market.calendar, start),
+    baselineEquity: downsampleCurve(bf.equity, market.calendar, start),
+    trades: bestRun.trades,
+    allocation: latestAllocation(market, bestParams, bestSpec, end),
+    risk: buildRiskMetrics(market, bestRun, bestRun.equity),
+    tradeSummary: summarizeTrades(bestRun.trades),
+    klineBySymbol: buildKlineBySymbol(market, start, end),
+    optimalPriceZones: best.priceZones,
+    notes: [
+      ...PORTFOLIO_LAB_NOTES,
+      '⚠️ 价格区间上下限寻优提示：全区间最优买/卖价使用了该区间历史价格分位（属事后箱体复盘）；请重点对照「样本外」一列（仅用前 65% 历史选出价位，在后 35% 实测）检验稳健性。',
+    ],
+  }
+}
+
 export async function executeBacktest(
   paramsInput: BacktestParams,
   payload: PortfolioLabPayload,
@@ -1602,6 +1861,7 @@ export async function executeBacktest(
 ): Promise<BacktestResult> {
   const { market, params } = await prepareForParams(paramsInput, payload, baseUrl, onProgress)
   if (params.mode === 'auto') return runOptimization(market, params)
+  if (params.mode === 'price_zone_auto') return runPriceZoneOptimization(market, params)
   return runSingle(market, params, resolveSpecFromParams(params), params.mode !== 'buyhold')
 }
 
@@ -1612,6 +1872,9 @@ export async function executeCandidate(
   baseUrl: string,
 ): Promise<BacktestResult> {
   const { market, params } = await prepareForParams(paramsInput, payload, baseUrl)
+  const mergedParams: BacktestParams = candidate.priceZones
+    ? { ...params, priceZones: candidate.priceZones }
+    : params
   const spec: StrategySpec = {
     kind: candidate.kind,
     trendMa: candidate.trendMa,
@@ -1619,8 +1882,15 @@ export async function executeCandidate(
     gridK: candidate.gridK,
     minGapPct: candidate.minGapPct,
     tranches: candidate.tranches,
+    biasPct: candidate.biasPct,
   }
-  const result = runSingle(market, params, spec, candidate.kind !== 'buyhold')
+  const result = runSingle(market, mergedParams, spec, candidate.kind !== 'buyhold')
+  if (candidate.priceZones) {
+    result.best.label = candidate.label
+    result.best.id = candidate.id
+    result.best.priceZones = candidate.priceZones
+    result.optimalPriceZones = candidate.priceZones
+  }
   // 保留完整候选列表供页面排行表继续使用（由页面自行合并，这里只返回单策略明细）
   return result
 }

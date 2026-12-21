@@ -806,7 +806,7 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
     df = pd.read_parquet(bars_path, columns=["symbol", "trade_date", "open", "high", "low", "close"])
     df["symbol"] = df["symbol"].astype(str)
     df["date"] = pd.to_datetime(df["trade_date"]).dt.strftime("%Y-%m-%d")
-    df = df[df["date"] >= "2022-01-01"].copy()
+    df = df[df["date"] >= "2015-01-01"].copy()
     df = df.dropna(subset=["open", "high", "low", "close"]).sort_values(["symbol", "date"])
 
     # 只导出研究池（screener 644 只）中本地有行情且满足预热条件的标的，控制总数据体积
@@ -870,7 +870,7 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
     payload = {
         "schemaVersion": 1,
         "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "dataStart": universe[0]["start"] if universe else "",
+        "dataStart": min((u["start"] for u in universe), default=""),
         "dataEnd": latest_date,
         "historyFormat": "gz-json-v1",
         "historyDir": "portfolio-lab-history",
