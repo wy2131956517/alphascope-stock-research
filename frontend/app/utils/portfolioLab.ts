@@ -145,6 +145,12 @@ export interface WalkForwardValidation {
   note: string
 }
 
+export interface StockKline {
+  dates: string[]
+  /** ECharts K线顺序: [open, close, low, high] */
+  values: [number, number, number, number][]
+}
+
 export interface BacktestDates {
   start: string
   end: string
@@ -169,6 +175,7 @@ export interface BacktestResult {
   risk?: RiskMetrics
   tradeSummary?: TradeSummary
   walkForward?: WalkForwardValidation
+  klineBySymbol?: Record<string, StockKline>
   notes?: string[]
 }
 
@@ -923,6 +930,25 @@ function downsampleCurve(
   return out
 }
 
+function buildKlineBySymbol(market: PreparedMarket, startPos: number, endPos: number): Record<string, StockKline> {
+  const out: Record<string, StockKline> = {}
+  const dates = market.calendar.slice(startPos, endPos)
+  for (const sym of market.symbols) {
+    const ser = market.series[sym]!
+    const values: [number, number, number, number][] = []
+    for (let i = startPos; i < endPos; i += 1) {
+      values.push([
+        roundPrice(ser.open[i]!),
+        roundPrice(ser.close[i]!),
+        roundPrice(ser.low[i]!),
+        roundPrice(ser.high[i]!),
+      ])
+    }
+    out[sym] = { dates, values }
+  }
+  return out
+}
+
 function latestAllocation(
   market: PreparedMarket,
   params: BacktestParams,
@@ -1333,6 +1359,7 @@ function runOptimization(market: PreparedMarket, params: BacktestParams): Backte
     risk: buildRiskMetrics(market, bestRun, bestRun.equity),
     tradeSummary: summarizeTrades(bestRun.trades),
     walkForward: runWalkForward(market, params, start, end),
+    klineBySymbol: buildKlineBySymbol(market, start, end),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
 }
@@ -1364,6 +1391,7 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
     risk: buildRiskMetrics(market, full, full.equity),
     tradeSummary: summarizeTrades(full.trades),
     walkForward: runWalkForward(market, params, start, end, spec),
+    klineBySymbol: buildKlineBySymbol(market, start, end),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
   if (includeBaseline && spec.kind !== 'buyhold') {

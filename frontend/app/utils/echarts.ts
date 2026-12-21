@@ -6,10 +6,28 @@
  * 摇树，只保留散点图 + 坐标轴/提示/标线 + Canvas 渲染器。
  */
 import * as echarts from 'echarts/core'
-import { ScatterChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, MarkLineComponent } from 'echarts/components'
+import { ScatterChart, CandlestickChart, LineChart } from 'echarts/charts'
+import {
+  GridComponent,
+  TooltipComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  DataZoomComponent,
+  LegendComponent,
+} from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 
-echarts.use([ScatterChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer])
+echarts.use([
+  ScatterChart,
+  CandlestickChart,
+  LineChart,
+  GridComponent,
+  TooltipComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  DataZoomComponent,
+  LegendComponent,
+  CanvasRenderer,
+])
 
 export { echarts }

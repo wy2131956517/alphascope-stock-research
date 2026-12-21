@@ -274,6 +274,37 @@
 
         <section class="tool-card">
           <div class="pl-card-head">
+            <h3>真实 K 线买卖点复盘 <span class="tool-sub">{{ view.best.label }} · 前复权日K</span></h3>
+            <div class="pl-legend">
+              <span><i class="pl-dot k-build" />建仓/分批买</span>
+              <span><i class="pl-dot k-tbuy" />做T买回</span>
+              <span><i class="pl-dot k-tsell" />做T卖出</span>
+            </div>
+          </div>
+          <div class="pl-kline-tabs">
+            <button
+              v-for="sym in view.config.symbols"
+              :key="sym"
+              type="button"
+              class="pl-kline-tab"
+              :class="{ on: activeKlineSymbol === sym }"
+              @click="activeKlineSymbol = sym"
+            >
+              <b>{{ universeMap.get(sym)?.name || sym }}</b>
+              <span class="num">{{ sym }}</span>
+              <small class="num">{{ klineTradeCount(sym) }} 笔</small>
+            </button>
+          </div>
+          <ClientOnly>
+            <EChart v-if="klineOption" :option="klineOption" height="390px" />
+          </ClientOnly>
+          <p class="tool-sub" style="margin-top:6px">
+            可鼠标滚轮或拖动底部滑块缩放区间；悬停 K 线或买卖箭头可查看当日开高低收与具体建仓/做T成交价、手数、费用及本轮做T盈亏。
+          </p>
+        </section>
+
+        <section class="tool-card">
+          <div class="pl-card-head">
             <h3>净值曲线 <span class="tool-sub">{{ view.best.label }}</span></h3>
             <div class="pl-legend">
               <span><i class="pl-dot best" />当前策略</span>
@@ -634,6 +665,133 @@ const TRADE_PAGE_SIZE = 20
 const tradeSymbol = ref('all')
 const tradeSide = ref<'all' | 'buy' | 'sell'>('all')
 const tradePage = ref(1)
+const activeKlineSymbol = ref('')
+
+watch(
+  () => view.value?.config.symbols,
+  (syms) => {
+    if (!syms?.length) {
+      activeKlineSymbol.value = ''
+      return
+    }
+    if (!syms.includes(activeKlineSymbol.value)) {
+      activeKlineSymbol.value = syms[0] || ''
+    }
+  },
+  { immediate: true },
+)
+
+function klineTradeCount(sym: string): number {
+  return (view.value?.trades || []).filter((t) => t.symbol === sym).length
+}
+
+const klineOption = computed(() => {
+  const v = view.value
+  const sym = activeKlineSymbol.value || v?.config.symbols[0] || ''
+  const kline = sym ? v?.klineBySymbol?.[sym] : undefined
+  if (!v || !sym || !kline?.dates?.length) return null
+
+  const symTrades = (v.trades || []).filter((t) => t.symbol === sym)
+  const tradesByDate = new Map<string, TradeRow[]>()
+  for (const t of symTrades) {
+    const arr = tradesByDate.get(t.d) || []
+    arr.push(t)
+    tradesByDate.set(t.d, arr)
+  }
+
+  const markData: any[] = []
+  for (const t of symTrades) {
+    const isBuy = t.side === 'buy'
+    const isTBuy = isBuy && (t.reason || '').includes('做T买回')
+    const color = isTBuy ? '#2563eb' : (isBuy ? '#dc2626' : '#16a34a')
+    const shortTag = isTBuy ? 'T买' : (isBuy ? '建' : 'T卖')
+    markData.push({
+      name: t.reason,
+      coord: [t.d, t.price],
+      value: shortTag,
+      symbol: 'triangle',
+      symbolSize: isTBuy || !isBuy ? 12 : 14,
+      symbolRotate: isBuy ? 0 : 180,
+      symbolOffset: isBuy ? [0, 10] : [0, -10],
+      itemStyle: { color },
+      label: {
+        show: true,
+        position: isBuy ? 'bottom' : 'top',
+        color,
+        fontSize: 10,
+        fontWeight: 700,
+        formatter: shortTag,
+      },
+    })
+  }
+
+  const titleName = universeMap.value.get(sym)?.name || sym
+  return {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'cross' },
+      formatter: (params: any) => {
+        const list = Array.isArray(params) ? params : [params]
+        const bar = list[0]
+        if (!bar) return ''
+        const dt = String(bar.axisValue || '')
+        const vals = Array.isArray(bar.data) ? bar.data : []
+        const o = vals[1]
+        const c = vals[2]
+        const l = vals[3]
+        const h = vals[4]
+        const lines = [
+          `<b>${titleName} (${sym}) · ${dt}</b>`,
+          `开 ${fmtPrice(o)} · 收 ${fmtPrice(c)} · 高 ${fmtPrice(h)} · 低 ${fmtPrice(l)}`,
+        ]
+        const dayTrades = tradesByDate.get(dt) || []
+        for (const t of dayTrades) {
+          const tag = t.side === 'buy' ? '买入' : '卖出'
+          const pnlTxt = t.pnl !== undefined ? ` · 做T盈亏 ${fmtSignedYuan(t.pnl)}` : ''
+          lines.push(
+            `<span style="color:${t.side === 'buy' ? '#dc2626' : '#16a34a'};font-weight:700">${tag}</span> ${fmtPrice(t.price)} × ${t.qty}股 (${t.reason}${pnlTxt})`,
+          )
+        }
+        return lines.join('<br/>')
+      },
+    },
+    grid: { left: 56, right: 20, top: 28, bottom: 64 },
+    xAxis: {
+      type: 'category',
+      data: kline.dates,
+      boundaryGap: true,
+      axisLine: { lineStyle: { color: '#cbd5e1' } },
+      axisLabel: { color: '#64748b', fontSize: 11 },
+    },
+    yAxis: {
+      scale: true,
+      splitArea: { show: false },
+      splitLine: { lineStyle: { color: 'rgba(148,163,184,0.18)' } },
+      axisLabel: { color: '#64748b', fontSize: 11 },
+    },
+    dataZoom: [
+      { type: 'inside', start: 0, end: 100 },
+      { type: 'slider', height: 22, bottom: 14, start: 0, end: 100 },
+    ],
+    series: [
+      {
+        name: titleName,
+        type: 'candlestick',
+        data: kline.values,
+        itemStyle: {
+          color: '#dc2626',
+          color0: '#16a34a',
+          borderColor: '#dc2626',
+          borderColor0: '#16a34a',
+        },
+        markPoint: {
+          data: markData,
+        },
+      },
+    ],
+  }
+})
 
 const tradeSymbolOptions = computed(() => {
   const map = new Map<string, string>()
@@ -1055,6 +1213,13 @@ const chart = computed(() => {
 .pl-trade-summary { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 8px 10px; margin: 0 0 9px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--surface-2); font-size: 11.5px; color: var(--muted); }
 .pl-trade-summary b { color: var(--ink); margin-left: 3px; }
 .pl-date-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.pl-kline-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.pl-kline-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.pl-kline-tab.on { border-color: var(--brand); background: var(--brand-soft, rgba(37, 99, 235, .1)); color: var(--ink); }
+.pl-kline-tab small { font-size: 11px; color: var(--muted); }
+.pl-dot.k-build { background: #dc2626; }
+.pl-dot.k-tbuy { background: #2563eb; }
+.pl-dot.k-tsell { background: #16a34a; }
 @media (max-width: 980px) {
   .pl-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pl-custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
