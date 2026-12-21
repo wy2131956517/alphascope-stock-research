@@ -40,10 +40,12 @@
           </label>
           <label class="pl-field">策略模式
             <select v-model="form.mode" class="tool-select">
-              <option value="auto">自动寻优（50 组参数）</option>
+              <option value="auto">自动寻优（58 组参数）</option>
               <option value="buyhold">买入持有（等权上限仓位）</option>
               <option value="dca">4 个月分批买入持有</option>
-              <option value="grid_t">核心 + 卫星做T（自定义）</option>
+              <option value="grid_t">核心 + 卫星做T（动态ATR）</option>
+              <option value="ma_bias">均线偏离波段（MA偏离高抛低吸）</option>
+              <option value="price_zone">指定价格区间（目标买价/卖价）</option>
             </select>
           </label>
           <label class="pl-field">回测开始日期
@@ -99,6 +101,50 @@
           <label class="pl-field">最小价差（%）
             <input v-model.number="form.minGapPct" class="tool-input" type="number" min="0" max="5" step="0.1" />
           </label>
+        </div>
+
+        <div v-if="form.mode === 'ma_bias'" class="pl-form-grid pl-custom-grid">
+          <label class="pl-field">基准均线
+            <select v-model.number="form.trendMa" class="tool-select">
+              <option :value="20">MA20（20日生命线）</option>
+              <option :value="60">MA60（60日决策线）</option>
+              <option :value="120">MA120（半年线）</option>
+            </select>
+          </label>
+          <label class="pl-field">偏离触发幅度（±%）
+            <input v-model.number="form.biasPct" class="tool-input" type="number" min="1" max="20" step="0.5" />
+          </label>
+          <label class="pl-field">核心底仓（%）
+            <select v-model.number="form.corePct" class="tool-select">
+              <option :value="0">0%（全仓做波段）</option>
+              <option :value="50">50%（半仓做波段）</option>
+              <option :value="70">70%</option>
+              <option :value="85">85%</option>
+            </select>
+          </label>
+        </div>
+
+        <div v-if="form.mode === 'price_zone'" class="pl-zone-box">
+          <div class="pl-form-grid pl-custom-grid" style="margin-bottom:8px">
+            <label class="pl-field">核心底仓（%）
+              <select v-model.number="form.corePct" class="tool-select">
+                <option :value="0">0%（全仓按目标价买卖）</option>
+                <option :value="50">50%（半仓做区间T）</option>
+                <option :value="70">70%</option>
+                <option :value="85">85%</option>
+              </select>
+            </label>
+            <div class="tool-sub" style="grid-column: span 3; align-self: end; padding-bottom: 6px;">
+              为每只标的设定「目标买入价」与「目标卖出价」：跌破/触及买价建仓或买回，涨破/触及卖价卖出卫星仓（留 0 表示首日按开盘价建仓或不触发）。
+            </div>
+          </div>
+          <div class="pl-zone-grid">
+            <div v-for="sym in symbols" :key="sym" class="pl-zone-row">
+              <span class="pl-zone-name"><b>{{ universeMap.get(sym)?.name || sym }}</b> <small class="num">{{ sym }}</small></span>
+              <label>目标买价 <input v-model.number="getPriceZone(sym).buyPrice" class="tool-input" type="number" min="0" step="0.01" /></label>
+              <label>目标卖价 <input v-model.number="getPriceZone(sym).sellPrice" class="tool-input" type="number" min="0" step="0.01" /></label>
+            </div>
+          </div>
         </div>
 
         <div class="pl-pool">
@@ -502,6 +548,7 @@ import {
   type CandidateResult,
   type Objective,
   type PortfolioLabPayload,
+  type PriceZoneConfig,
   type TradeRow,
   type UniverseItem,
 } from '~/utils/portfolioLab'
@@ -539,8 +586,25 @@ const form = reactive({
   startDate: '',
   endDate: '',
   cashYieldPct: 1.5,
+  biasPct: 5,
 })
+const priceZones = reactive<Record<string, PriceZoneConfig>>({})
 const symbols = ref<string[]>([])
+
+function ensurePriceZone(sym: string): PriceZoneConfig {
+  if (!priceZones[sym]) {
+    const px = Number(universeMap.value.get(sym)?.price || 0)
+    priceZones[sym] = {
+      buyPrice: px > 0 ? Number((px * 0.95).toFixed(2)) : 0,
+      sellPrice: px > 0 ? Number((px * 1.08).toFixed(2)) : 0,
+    }
+  }
+  return priceZones[sym]!
+}
+
+function getPriceZone(sym: string): PriceZoneConfig {
+  return ensurePriceZone(sym)
+}
 const showPicker = ref(false)
 const symbolQuery = ref('')
 const sectorFilter = ref('')
@@ -586,6 +650,10 @@ function buildParams(): BacktestParams {
     startDate: form.startDate || undefined,
     endDate: form.endDate || undefined,
     cashYieldPct: Math.max(0, Math.min(10, Number(form.cashYieldPct) || 0)),
+    biasPct: Math.max(1, Math.min(20, Number(form.biasPct) || 5)),
+    priceZones: form.mode === 'price_zone'
+      ? Object.fromEntries(symbols.value.map((s) => [s, { ...ensurePriceZone(s) }]))
+      : undefined,
   }
 }
 
@@ -639,6 +707,34 @@ const strategyGuide = computed(() => {
         `把单只标的的目标资金分成 ${candidate.tranches} 份，每隔约 20 个交易日买入一批。`,
         '每批都按当时开盘价加滑点成交，避免一次性买在单日高点。',
         '定投期间不做T；最后一批买入后持有到回测结束。',
+      ],
+    }
+  }
+
+  if (candidate.kind === 'ma_bias') {
+    const maN = candidate.trendMa || 60
+    const corePct = Math.round(candidate.coreRatio * 100)
+    const satPct = 100 - corePct
+    const bPct = Number(form.biasPct || 5).toFixed(1)
+    return {
+      title: `均线偏离波段（MA${maN} ±${bPct}%）`,
+      steps: [
+        `起始建仓拆分：约 ${corePct}% 核心底仓长期持有，约 ${satPct}% 卫星仓用于按均线偏离做高抛低吸。`,
+        `当当日最高价触及 MA${maN} × (1 + 偏离%) 时，按触发价卖出卫星仓锁定波段利润。`,
+        `当卫星仓空仓且当日最低价回落至 MA${maN} × (1 − 偏离%) 时买回，扣除双边手续费后计入本轮做T盈亏。`,
+      ],
+    }
+  }
+
+  if (candidate.kind === 'price_zone') {
+    const corePct = Math.round(candidate.coreRatio * 100)
+    const satPct = 100 - corePct
+    return {
+      title: `指定价格区间高抛低吸（核心 ${corePct}% / 波段 ${satPct}%）`,
+      steps: [
+        '建仓阶段：当股价触及你设定的「目标买入价」时建仓（若买价设为 0 则首日开盘建仓）。',
+        `高抛阶段：当股价触及你设定的「目标卖出价」时，卖出 ${satPct}% 波段仓位。`,
+        '低吸阶段：卖出后若股价再次回落到「目标买入价」且现金充足，自动买回相同股数并在 K 线图上标出价格参考线。',
       ],
     }
   }
@@ -725,6 +821,27 @@ const klineOption = computed(() => {
     })
   }
 
+  const markLines: any[] = []
+  if (v.best.kind === 'price_zone') {
+    const z = priceZones[sym]
+    if (z && z.buyPrice > 0) {
+      markLines.push({
+        yAxis: z.buyPrice,
+        name: '目标买价',
+        lineStyle: { color: '#dc2626', type: 'dashed', width: 1.5 },
+        label: { formatter: `目标买价 ${z.buyPrice.toFixed(2)}`, color: '#dc2626', position: 'insideStartTop' },
+      })
+    }
+    if (z && z.sellPrice > 0) {
+      markLines.push({
+        yAxis: z.sellPrice,
+        name: '目标卖价',
+        lineStyle: { color: '#16a34a', type: 'dashed', width: 1.5 },
+        label: { formatter: `目标卖价 ${z.sellPrice.toFixed(2)}`, color: '#16a34a', position: 'insideStartBottom' },
+      })
+    }
+  }
+
   const titleName = universeMap.value.get(sym)?.name || sym
   return {
     animation: false,
@@ -788,6 +905,7 @@ const klineOption = computed(() => {
         markPoint: {
           data: markData,
         },
+        ...(markLines.length ? { markLine: { symbol: ['none', 'none'], data: markLines } } : {}),
       },
     ],
   }
@@ -903,6 +1021,7 @@ function setDefaults() {
   form.startDate = ''
   form.endDate = p.dataEnd || ''
   form.cashYieldPct = 1.5
+  for (const s of symbols.value) ensurePriceZone(s)
   showAllRank.value = false
   showPicker.value = false
   symbolQuery.value = ''
@@ -940,6 +1059,7 @@ function togglePicker() {
 function addSymbol(sym: string) {
   if (symbols.value.includes(sym) || symbols.value.length >= MAX_SYMBOLS) return
   symbols.value = [...symbols.value, sym]
+  ensurePriceZone(sym)
   runError.value = ''
 }
 function removeSymbol(sym: string) {
@@ -964,7 +1084,8 @@ async function runBacktest() {
     view.value = result
     lastObjective.value = params.objective
     lastRunKey.value = JSON.stringify(params)
-    showAllRank.value = false
+    for (const s of symbols.value) ensurePriceZone(s)
+  showAllRank.value = false
   } catch (err) {
     runError.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -1220,6 +1341,12 @@ const chart = computed(() => {
 .pl-dot.k-build { background: #dc2626; }
 .pl-dot.k-tbuy { background: #2563eb; }
 .pl-dot.k-tsell { background: #16a34a; }
+.pl-zone-box { margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface-2); }
+.pl-zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; }
+.pl-zone-row { display: grid; grid-template-columns: 1fr 90px 90px; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 8px; padding: 6px 8px; font-size: 11.5px; }
+.pl-zone-row label { display: grid; gap: 2px; font-size: 10.5px; color: var(--muted); }
+.pl-zone-row .tool-input { padding: 4px 6px; font-size: 12px; width: 100%; }
+.pl-zone-name small { color: var(--muted); display: block; font-size: 10.5px; }
 @media (max-width: 980px) {
   .pl-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pl-custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

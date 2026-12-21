@@ -1,8 +1,13 @@
 // 组合约束回测前端引擎（与后端 stock_research/strategies/portfolio_lab.py 同一口径）。
 // 页面按需加载每只股票的紧凑 gzip 日线分片，浏览器内完成建仓/分批/做T与 50 组参数寻优。
 
-export type StrategyKind = 'buyhold' | 'dca' | 'grid_t'
+export type StrategyKind = 'buyhold' | 'dca' | 'grid_t' | 'ma_bias' | 'price_zone'
 export type Objective = 'cagr' | 'sharpe' | 'calmar' | 'mdd'
+
+export interface PriceZoneConfig {
+  buyPrice: number
+  sellPrice: number
+}
 
 export interface UniverseItem {
   symbol: string
@@ -209,6 +214,8 @@ export interface BacktestParams {
   startDate?: string
   endDate?: string
   cashYieldPct?: number
+  biasPct?: number
+  priceZones?: Record<string, PriceZoneConfig>
 }
 
 export interface StrategySpec {
@@ -218,6 +225,7 @@ export interface StrategySpec {
   gridK: number
   minGapPct: number
   tranches: number
+  biasPct?: number
 }
 
 export interface RawBars {
@@ -277,6 +285,7 @@ const MIN_BARS = 260
 const GRID_MIN_SPACING_PCT = 0.6
 const GRID_MAX_SPACING_PCT = 6.0
 const TREND_OPTIONS = [0, 60, 120, 200]
+const MA_COMPUTE_PERIODS = [20, 60, 120, 200]
 const CORE_OPTIONS = [0.5, 0.7, 0.85]
 const GRID_K_OPTIONS = [0.5, 0.7, 0.9, 1.2]
 
@@ -468,7 +477,7 @@ function buildSeries(bars: RawBars): {
     atrPct[i] = pd && !Number.isNaN(pd) ? (trAvg / pd) * 100 : NaN
   }
   const ma: Record<number, number[]> = {}
-  for (const m of TREND_OPTIONS) {
+  for (const m of MA_COMPUTE_PERIODS) {
     if (m <= 0) continue
     const rolling = new Array<number>(n).fill(NaN)
     let sum = 0
@@ -533,6 +542,7 @@ function prepareMarket(
       prevClose: origPos.map((i) => r.prevClose[i]!),
       atrPct: origPos.map((i) => r.atrPct[i]!),
       ma: {
+        20: origPos.map((i) => r.ma[20]![i]!),
         60: origPos.map((i) => r.ma[60]![i]!),
         120: origPos.map((i) => r.ma[120]![i]!),
         200: origPos.map((i) => r.ma[200]![i]!),
@@ -544,7 +554,7 @@ function prepareMarket(
     for (let j = 0; j < origPos.length; j += 1) {
       if ((origPos[j] ?? 0) < WARMUP_BARS) continue
       if (Number.isNaN(aligned.prevClose[j]!) || Number.isNaN(aligned.atrPct[j]!)) continue
-      if ([60, 120, 200].some((m) => Number.isNaN(aligned.ma[m]![j]!))) continue
+      if ([20, 60, 120, 200].some((m) => Number.isNaN(aligned.ma[m]![j]!))) continue
       firstValid = j
       break
     }
@@ -567,6 +577,14 @@ export function specToCandidate(spec: StrategySpec): CandidateResult {
   } else if (spec.kind === 'dca') {
     id = `dca${spec.tranches}`
     label = `${spec.tranches} 个月分批买入（每 20 个交易日一批）`
+  } else if (spec.kind === 'ma_bias') {
+    const maN = spec.trendMa || 60
+    const bPct = spec.biasPct ?? 5
+    id = `bias-ma${maN}-c${Math.round(spec.coreRatio * 100)}-b${bPct}`
+    label = `均线偏离波段 · MA${maN} ±${bPct}% · 核心 ${Math.round(spec.coreRatio * 100)}%`
+  } else if (spec.kind === 'price_zone') {
+    id = `zone-c${Math.round(spec.coreRatio * 100)}`
+    label = `指定价格区间高抛低吸 · 核心 ${Math.round(spec.coreRatio * 100)}%`
   } else {
     id = `t-ma${spec.trendMa}-c${Math.round(spec.coreRatio * 100)}-k${spec.gridK.toFixed(1)}-g${spec.minGapPct.toFixed(1)}`
     const ma = spec.trendMa ? `MA${spec.trendMa} 趋势过滤` : '无均线过滤'
@@ -598,6 +616,13 @@ export function candidateSpecs(): StrategySpec[] {
     for (const core of CORE_OPTIONS) {
       for (const k of GRID_K_OPTIONS) {
         specs.push({ kind: 'grid_t', trendMa: ma, coreRatio: core, gridK: k, minGapPct: 0.5, tranches: 1 })
+      }
+    }
+  }
+  for (const ma of [20, 60]) {
+    for (const core of [0.5, 0.7]) {
+      for (const biasPct of [4, 6]) {
+        specs.push({ kind: 'ma_bias', trendMa: ma, coreRatio: core, gridK: 0.8, minGapPct: 0.5, tranches: 1, biasPct })
       }
     }
   }
@@ -744,11 +769,13 @@ function simulate(
     })
   }
 
-  const buyLots = (sym: string, pos: number, inputLots: number, reason: string): [number, number] => {
+  const buyLots = (sym: string, pos: number, inputLots: number, reason: string, limitPrice?: number): [number, number] => {
     let lots = inputLots
     if (lots <= 0) return [0, 0]
     const day = market.calendar[pos]!
-    const px = roundPrice(market.series[sym]!.open[pos]! * (1 + SLIPPAGE))
+    const baseOpen = market.series[sym]!.open[pos]!
+    const rawPx = limitPrice && limitPrice > 0 ? Math.min(baseOpen, limitPrice) : baseOpen
+    const px = roundPrice(rawPx * (1 + SLIPPAGE))
     let qty = lots * LOT_SIZE
     let amount = px * qty
     let fee = buyFee(amount)
@@ -804,6 +831,123 @@ function simulate(
           if (lots > 0) buyLots(sym, pos, lots, `分批买入 ${done + 1}/${tranches}`)
           dcaDone[sym] = done + 1
           dcaNext[sym] = pos + 20
+        }
+      } else if (spec.kind === 'ma_bias') {
+        const maN = spec.trendMa || 60
+        const band = Math.max(1, spec.biasPct ?? 5) / 100
+        const maArr = ser.ma[maN] || ser.ma[60]!
+        const maRef = maArr[pos]!
+        if (!entered[sym]) {
+          const pxEntry = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
+          const lots = maxLotsForBudget(targetAmount, pxEntry)
+          if (lots > 0) {
+            const [got] = buyLots(sym, pos, lots, '底仓建仓（均线偏离策略）')
+            if (got > 0) {
+              entered[sym] = true
+              const core = Math.min(got, Math.max(0, Math.floor(got * Math.max(0, Math.min(1, spec.coreRatio)) + 1e-9)))
+              satLots[sym] = got - core
+              satHeld[sym] = got - core
+            }
+          }
+          continue
+        }
+        if ((satLots[sym] ?? 0) <= 0 || Number.isNaN(maRef) || maRef <= 0) continue
+        const held = satHeld[sym] ?? 0
+        if (held > 0) {
+          const sellTrigger = maRef * (1 + band)
+          if (ser.high[pos]! >= sellTrigger) {
+            const fill = roundPrice(Math.max(ser.open[pos]!, sellTrigger))
+            sellLots(sym, pos, fill, held, `偏离MA${maN}+${(band * 100).toFixed(0)}%高抛`)
+            satHeld[sym] = 0
+            lastSell[sym] = fill
+          }
+        } else if (lastSell[sym] !== null && lastSell[sym] !== undefined) {
+          const last = lastSell[sym] as number
+          const buyTrigger = maRef * (1 - band)
+          if (ser.low[pos]! <= buyTrigger) {
+            const fill = roundPrice(Math.min(ser.open[pos]!, buyTrigger) * (1 + SLIPPAGE))
+            const lotsToBuy = satLots[sym] ?? 0
+            const qty = lotsToBuy * LOT_SIZE
+            const amount = fill * qty
+            const fee = buyFee(amount)
+            if (amount + fee <= cash + 1e-6) {
+              const beforeCash = cash
+              const [got] = buyLots(sym, pos, lotsToBuy, `偏离MA${maN}-${(band * 100).toFixed(0)}%低吸`, buyTrigger)
+              if (got > 0) {
+                const sellAmount = last * qty
+                const pnl = sellAmount - sellFee(sellAmount) - (beforeCash - cash)
+                satHeld[sym] = (satHeld[sym] ?? 0) + got
+                roundTrips += 1
+                tPnlTotal += pnl
+                const lastTrade = trades[trades.length - 1]
+                if (lastTrade) {
+                  lastTrade.pnl = round2(pnl)
+                  lastTrade.reason = `做T买回（MA${maN}低吸·第${roundTrips}轮）`
+                }
+                lastSell[sym] = null
+              }
+            }
+          }
+        }
+      } else if (spec.kind === 'price_zone') {
+        const zone = params.priceZones?.[sym]
+        const buyTarget = zone && zone.buyPrice > 0 ? zone.buyPrice : 0
+        const sellTarget = zone && zone.sellPrice > 0 ? zone.sellPrice : 0
+        if (!entered[sym]) {
+          const triggered = buyTarget <= 0 || ser.low[pos]! <= buyTarget
+          if (triggered) {
+            const basePx = buyTarget > 0 ? Math.min(ser.open[pos]!, buyTarget) : ser.open[pos]!
+            const pxEntry = roundPrice(basePx * (1 + SLIPPAGE))
+            const lots = maxLotsForBudget(targetAmount, pxEntry)
+            if (lots > 0) {
+              const [got] = buyLots(
+                sym,
+                pos,
+                lots,
+                buyTarget > 0 ? `触及目标买价 ${buyTarget.toFixed(2)} 建仓` : '区间策略建仓',
+                buyTarget > 0 ? buyTarget : undefined,
+              )
+              if (got > 0) {
+                entered[sym] = true
+                const core = Math.min(got, Math.max(0, Math.floor(got * Math.max(0, Math.min(1, spec.coreRatio)) + 1e-9)))
+                satLots[sym] = got - core
+                satHeld[sym] = got - core
+              }
+            }
+          }
+          continue
+        }
+        if ((satLots[sym] ?? 0) <= 0) continue
+        const held = satHeld[sym] ?? 0
+        if (held > 0 && sellTarget > 0 && ser.high[pos]! >= sellTarget) {
+          const fill = roundPrice(Math.max(ser.open[pos]!, sellTarget))
+          sellLots(sym, pos, fill, held, `触及目标卖价 ${sellTarget.toFixed(2)} 卖出`)
+          satHeld[sym] = 0
+          lastSell[sym] = fill
+        } else if (held === 0 && lastSell[sym] !== null && lastSell[sym] !== undefined && buyTarget > 0 && ser.low[pos]! <= buyTarget) {
+          const last = lastSell[sym] as number
+          const fill = roundPrice(Math.min(ser.open[pos]!, buyTarget) * (1 + SLIPPAGE))
+          const lotsToBuy = satLots[sym] ?? 0
+          const qty = lotsToBuy * LOT_SIZE
+          const amount = fill * qty
+          const fee = buyFee(amount)
+          if (amount + fee <= cash + 1e-6) {
+            const beforeCash = cash
+            const [got] = buyLots(sym, pos, lotsToBuy, `做T买回（目标价 ${buyTarget.toFixed(2)}）`, buyTarget)
+            if (got > 0) {
+              const sellAmount = last * qty
+              const pnl = sellAmount - sellFee(sellAmount) - (beforeCash - cash)
+              satHeld[sym] = (satHeld[sym] ?? 0) + got
+              roundTrips += 1
+              tPnlTotal += pnl
+              const lastTrade = trades[trades.length - 1]
+              if (lastTrade) {
+                lastTrade.pnl = round2(pnl)
+                lastTrade.reason = `做T买回（目标价 ${buyTarget.toFixed(2)}·第${roundTrips}轮）`
+              }
+              lastSell[sym] = null
+            }
+          }
         }
       } else {
         if (!entered[sym]) {
@@ -1205,6 +1349,27 @@ function buildRiskMetrics(
 function resolveSpecFromParams(params: BacktestParams): StrategySpec {
   if (params.mode === 'dca') {
     return { kind: 'dca', trendMa: 0, coreRatio: 1, gridK: params.gridK, minGapPct: params.minGapPct, tranches: params.tranches }
+  }
+  if (params.mode === 'ma_bias') {
+    return {
+      kind: 'ma_bias',
+      trendMa: params.trendMa || 60,
+      coreRatio: params.coreRatio,
+      gridK: params.gridK,
+      minGapPct: params.minGapPct,
+      tranches: 1,
+      biasPct: params.biasPct ?? 5,
+    }
+  }
+  if (params.mode === 'price_zone') {
+    return {
+      kind: 'price_zone',
+      trendMa: 0,
+      coreRatio: params.coreRatio,
+      gridK: params.gridK,
+      minGapPct: params.minGapPct,
+      tranches: 1,
+    }
   }
   if (params.mode === 'grid_t') {
     return {
