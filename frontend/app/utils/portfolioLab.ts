@@ -199,6 +199,9 @@ export interface BacktestParams {
   gridK: number
   minGapPct: number
   tranches: number
+  startDate?: string
+  endDate?: string
+  cashYieldPct?: number
 }
 
 export interface StrategySpec {
@@ -276,7 +279,7 @@ const historyCache = new Map<string, RawBars>()
 const seriesCache = new WeakMap<RawBars, ReturnType<typeof buildSeries>>()
 
 export const PORTFOLIO_LAB_NOTES = [
-  '前复权日线，等价于现金分红自动再投资；未使用资金按现金处理、不计利息。',
+  '前复权日线，等价于现金分红自动再投资；闲置现金按所设年化收益率按交易日复利计息（默认 1.5% 近似货基/逆回购，可设为 0%）。',
   '已计入佣金（万 2.5，最低 5 元）、过户费、卖出印花税（0.05%）与 0.05% 滑点。',
   '单票权重 = min(单票上限, 1/标的数)，按整手成交；做T只使用卫星仓，不假设同日先高后低。',
   '核心—卫星做T是日线近似：只能用日内最高/最低价判断是否触价，无法还原真实成交顺序、盘口深度、涨跌停和部分成交，不能直接当作实盘信号。',
@@ -347,6 +350,9 @@ function normalizeParams(p: BacktestParams): BacktestParams {
     gridK: Math.max(0.2, Math.min(3, Number(p.gridK) || 0.8)),
     minGapPct: Math.max(0, Math.min(5, Number(p.minGapPct) || 0.5)),
     tranches: Math.max(2, Math.min(6, Math.round(Number(p.tranches) || 4))),
+    startDate: (p.startDate || '').trim() || undefined,
+    endDate: (p.endDate || '').trim() || undefined,
+    cashYieldPct: Math.max(0, Math.min(10, Number(p.cashYieldPct ?? 0) || 0)),
   }
 }
 
@@ -720,6 +726,7 @@ function simulate(
   let roundTrips = 0
   let tPnlTotal = 0
   let tradesCount = 0
+  const dailyCashRate = (params.cashYieldPct || 0) > 0 ? (1 + (params.cashYieldPct || 0) / 100) ** (1 / 252) - 1 : 0
 
   const logTrade = (day: string, sym: string, side: 'buy' | 'sell', price: number, qty: number, amount: number, fee: number, reason: string) => {
     tradesCount += 1
@@ -767,6 +774,9 @@ function simulate(
   }
 
   for (let pos = start; pos < end; pos += 1) {
+    if (pos > start && dailyCashRate > 0 && cash > 0) {
+      cash *= 1 + dailyCashRate
+    }
     for (const sym of symbols) {
       const ser = market.series[sym]!
       if (spec.kind === 'buyhold') {
@@ -913,10 +923,15 @@ function downsampleCurve(
   return out
 }
 
-function latestAllocation(market: PreparedMarket, params: BacktestParams, spec: StrategySpec): AllocationRow[] {
+function latestAllocation(
+  market: PreparedMarket,
+  params: BacktestParams,
+  spec: StrategySpec,
+  endPos = market.end,
+): AllocationRow[] {
   const weight = targetWeight(params.symbols.length, params.capPct)
   const targetAmount = params.totalCapital * weight
-  const end = market.end - 1
+  const end = Math.max(0, endPos - 1)
   const rows: AllocationRow[] = []
   for (const sym of params.symbols) {
     const ser = market.series[sym]!
@@ -950,10 +965,35 @@ function latestAllocation(market: PreparedMarket, params: BacktestParams, spec: 
   return rows
 }
 
-function splitPosition(market: PreparedMarket): number {
-  const totalDays = market.end - market.defaultStart
-  const split = market.defaultStart + Math.max(10, Math.floor(totalDays * 0.65))
-  return Math.min(split, market.end - 10)
+function resolveRange(market: PreparedMarket, params: BacktestParams): { start: number; end: number } {
+  let start = market.defaultStart
+  let end = market.end
+  if (params.startDate) {
+    const idx = market.calendar.findIndex((d, i) => i >= market.defaultStart && d >= params.startDate!)
+    if (idx < 0) throw new Error(`所选开始日期 ${params.startDate} 晚于全部共同交易日`)
+    start = idx
+  }
+  if (params.endDate) {
+    let idx = -1
+    for (let i = market.end - 1; i >= start; i -= 1) {
+      if (market.calendar[i]! <= params.endDate!) {
+        idx = i
+        break
+      }
+    }
+    if (idx < 0) throw new Error(`所选结束日期 ${params.endDate} 早于起始交易日`)
+    end = idx + 1
+  }
+  if (end - start < 20) {
+    throw new Error('所选回测区间有效交易日不足 20 天，请放宽起止日期')
+  }
+  return { start, end }
+}
+
+function splitPosition(start: number, end: number): number {
+  const totalDays = end - start
+  const split = start + Math.max(10, Math.floor(totalDays * 0.65))
+  return Math.min(split, end - 10)
 }
 
 function currentDrawdownPct(equity: number[]): number {
@@ -1156,21 +1196,23 @@ function resolveSpecFromParams(params: BacktestParams): StrategySpec {
 function runWalkForward(
   market: PreparedMarket,
   params: BacktestParams,
+  rangeStart: number,
+  rangeEnd: number,
   fixedSpec?: StrategySpec,
 ): WalkForwardValidation | undefined {
   const testBars = 60
   const trainBars = 240
   const foldCount = 3
-  const totalBars = market.end - market.defaultStart
+  const totalBars = rangeEnd - rangeStart
   if (totalBars < testBars + 60) return undefined
 
   const folds: WalkForwardFold[] = []
-  const firstTestStart = market.end - foldCount * testBars
+  const firstTestStart = rangeEnd - foldCount * testBars
   for (let i = 0; i < foldCount; i += 1) {
     const testStart = firstTestStart + i * testBars
-    const testEnd = Math.min(testStart + testBars, market.end)
-    const trainStart = Math.max(market.defaultStart, testStart - trainBars)
-    if (testStart < market.defaultStart + 60 || testEnd - testStart < 20) continue
+    const testEnd = Math.min(testStart + testBars, rangeEnd)
+    const trainStart = Math.max(rangeStart, testStart - trainBars)
+    if (testStart < rangeStart + 60 || testEnd - testStart < 20) continue
 
     let spec = fixedSpec
     let selectedId = fixedSpec ? specToCandidate(fixedSpec).id : ''
@@ -1238,34 +1280,35 @@ function runWalkForward(
 }
 
 function runOptimization(market: PreparedMarket, params: BacktestParams): BacktestResult {
-  const splitPos = splitPosition(market)
+  const { start, end } = resolveRange(market, params)
+  const splitPos = splitPosition(start, end)
   const specs = candidateSpecs()
   const candidates: CandidateResult[] = []
   // 复用循环里买入持有基准的数值净值，不再为基准线重复模拟一次
   let buyholdCurve: number[] | null = null
   for (const spec of specs) {
-    const full = simulate(market, params, spec, market.defaultStart, market.end, false)
-    const ins = simulate(market, params, spec, market.defaultStart, splitPos, false)
-    const oos = simulate(market, params, spec, splitPos, market.end, false)
+    const full = simulate(market, params, spec, start, end, false)
+    const ins = simulate(market, params, spec, start, splitPos, false)
+    const oos = simulate(market, params, spec, splitPos, end, false)
     if (spec.kind === 'buyhold') buyholdCurve = full.equity
     candidates.push({ ...full.spec, full: full.metrics, inSample: ins.metrics, outSample: oos.metrics })
   }
   const sorted = sortCandidates(candidates, params.objective)
   const best = sorted[0]!
   const bestSpec = specs.find((s) => specToCandidate(s).id === best.id) as StrategySpec
-  const bestRun = simulate(market, params, bestSpec, market.defaultStart, market.end, true)
+  const bestRun = simulate(market, params, bestSpec, start, end, true)
   const baseline = candidates.find((c) => c.id === 'buyhold')
   let baselineEquity: [string, number][]
   if (best.id === 'buyhold') {
-    baselineEquity = downsampleCurve(bestRun.equity, market.calendar, market.defaultStart)
+    baselineEquity = downsampleCurve(bestRun.equity, market.calendar, start)
   } else if (buyholdCurve) {
-    baselineEquity = downsampleCurve(buyholdCurve, market.calendar, market.defaultStart)
+    baselineEquity = downsampleCurve(buyholdCurve, market.calendar, start)
   } else {
     const baseSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
     baselineEquity = downsampleCurve(
-      simulate(market, params, baseSpec, market.defaultStart, market.end, false).equity,
+      simulate(market, params, baseSpec, start, end, false).equity,
       market.calendar,
-      market.defaultStart,
+      start,
     )
   }
   return {
@@ -1276,29 +1319,30 @@ function runOptimization(market: PreparedMarket, params: BacktestParams): Backte
       targetCagrPct: params.targetCagrPct,
     },
     dates: {
-      start: market.calendar[market.defaultStart]!,
-      end: market.calendar[market.end - 1]!,
+      start: market.calendar[start]!,
+      end: market.calendar[end - 1]!,
       split: market.calendar[splitPos]!,
     },
     best,
     baseline,
     candidates,
-    equity: downsampleCurve(bestRun.equity, market.calendar, market.defaultStart),
+    equity: downsampleCurve(bestRun.equity, market.calendar, start),
     baselineEquity,
     trades: bestRun.trades,
-    allocation: latestAllocation(market, params, bestSpec),
+    allocation: latestAllocation(market, params, bestSpec, end),
     risk: buildRiskMetrics(market, bestRun, bestRun.equity),
     tradeSummary: summarizeTrades(bestRun.trades),
-    walkForward: runWalkForward(market, params),
+    walkForward: runWalkForward(market, params, start, end),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
 }
 
 function runSingle(market: PreparedMarket, params: BacktestParams, spec: StrategySpec, includeBaseline: boolean): BacktestResult {
-  const splitPos = splitPosition(market)
-  const full = simulate(market, params, spec, market.defaultStart, market.end, true)
-  const ins = simulate(market, params, spec, market.defaultStart, splitPos, false)
-  const oos = simulate(market, params, spec, splitPos, market.end, false)
+  const { start, end } = resolveRange(market, params)
+  const splitPos = splitPosition(start, end)
+  const full = simulate(market, params, spec, start, end, true)
+  const ins = simulate(market, params, spec, start, splitPos, false)
+  const oos = simulate(market, params, spec, splitPos, end, false)
   const cand: CandidateResult = { ...full.spec, full: full.metrics, inSample: ins.metrics, outSample: oos.metrics }
   const result: BacktestResult = {
     config: {
@@ -1308,27 +1352,27 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
       targetCagrPct: params.targetCagrPct,
     },
     dates: {
-      start: market.calendar[market.defaultStart]!,
-      end: market.calendar[market.end - 1]!,
+      start: market.calendar[start]!,
+      end: market.calendar[end - 1]!,
       split: market.calendar[splitPos]!,
     },
     best: cand,
     candidates: [cand],
-    equity: downsampleCurve(full.equity, market.calendar, market.defaultStart),
+    equity: downsampleCurve(full.equity, market.calendar, start),
     trades: full.trades,
-    allocation: latestAllocation(market, params, spec),
+    allocation: latestAllocation(market, params, spec, end),
     risk: buildRiskMetrics(market, full, full.equity),
     tradeSummary: summarizeTrades(full.trades),
-    walkForward: runWalkForward(market, params, spec),
+    walkForward: runWalkForward(market, params, start, end, spec),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
   if (includeBaseline && spec.kind !== 'buyhold') {
     const baseSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
-    const bf = simulate(market, params, baseSpec, market.defaultStart, market.end, false)
-    const bi = simulate(market, params, baseSpec, market.defaultStart, splitPos, false)
-    const bo = simulate(market, params, baseSpec, splitPos, market.end, false)
+    const bf = simulate(market, params, baseSpec, start, end, false)
+    const bi = simulate(market, params, baseSpec, start, splitPos, false)
+    const bo = simulate(market, params, baseSpec, splitPos, end, false)
     result.baseline = { ...bf.spec, full: bf.metrics, inSample: bi.metrics, outSample: bo.metrics }
-    result.baselineEquity = downsampleCurve(bf.equity, market.calendar, market.defaultStart)
+    result.baselineEquity = downsampleCurve(bf.equity, market.calendar, start)
   }
   return result
 }

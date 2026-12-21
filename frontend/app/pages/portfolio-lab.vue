@@ -46,10 +46,28 @@
               <option value="grid_t">核心 + 卫星做T（自定义）</option>
             </select>
           </label>
+          <label class="pl-field">回测开始日期
+            <input v-model="form.startDate" class="tool-input" type="date" :min="payload.dataStart" :max="form.endDate || payload.dataEnd" />
+          </label>
+          <label class="pl-field">回测结束日期
+            <input v-model="form.endDate" class="tool-input" type="date" :min="form.startDate || payload.dataStart" :max="payload.dataEnd" />
+          </label>
+          <label class="pl-field">闲置现金年化（%）
+            <input v-model.number="form.cashYieldPct" class="tool-input" type="number" min="0" max="10" step="0.1" />
+          </label>
+        </div>
+
+        <div class="pl-date-presets">
+          <span class="tool-sub">回测区间快捷选择：</span>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('all')">全部历史</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('3y')">近 3 年</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('2y')">近 2 年</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('1y')">近 1 年</button>
+          <button class="tool-btn sm" type="button" @click="applyDatePreset('ytd')">今年以来</button>
         </div>
 
         <p class="pl-hint">
-          单只额度上限 <b>{{ fmtMoney(capAmount) }}</b> · 当前股票池 {{ symbols.length }} 只、每只目标权重 <b>{{ fmtNum(eachWeightPct, 2) }}%</b>、合计投入上限 <b>{{ fmtNum(plannedWeightPct, 2) }}%</b>，其余现金不计息。
+          单只额度上限 <b>{{ fmtMoney(capAmount) }}</b> · 当前股票池 {{ symbols.length }} 只、每只目标权重 <b>{{ fmtNum(eachWeightPct, 2) }}%</b>、合计投入上限 <b>{{ fmtNum(plannedWeightPct, 2) }}%</b>，闲置现金按 <b>{{ fmtNum(form.cashYieldPct, 1) }}%</b> 年化计息。
           分红按前复权日线等价再投；未选到本地有日线历史的标的无法回测。
         </p>
 
@@ -487,6 +505,9 @@ const form = reactive({
   corePct: 70,
   gridK: 0.8,
   minGapPct: 0.5,
+  startDate: '',
+  endDate: '',
+  cashYieldPct: 1.5,
 })
 const symbols = ref<string[]>([])
 const showPicker = ref(false)
@@ -531,6 +552,9 @@ function buildParams(): BacktestParams {
     gridK: Number(form.gridK) || 0.8,
     minGapPct: Number(form.minGapPct) || 0,
     tranches: 4,
+    startDate: form.startDate || undefined,
+    endDate: form.endDate || undefined,
+    cashYieldPct: Math.max(0, Math.min(10, Number(form.cashYieldPct) || 0)),
   }
 }
 
@@ -718,6 +742,9 @@ function setDefaults() {
   form.corePct = 70
   form.gridK = 0.8
   form.minGapPct = 0.5
+  form.startDate = ''
+  form.endDate = p.dataEnd || ''
+  form.cashYieldPct = 1.5
   showAllRank.value = false
   showPicker.value = false
   symbolQuery.value = ''
@@ -727,6 +754,25 @@ function setDefaults() {
   lastRunKey.value = ''
   view.value = null
   optimization.value = null
+}
+
+function applyDatePreset(preset: 'all' | '3y' | '2y' | '1y' | 'ytd') {
+  const endStr = payload.value?.dataEnd || ''
+  form.endDate = endStr
+  if (preset === 'all' || !endStr) {
+    form.startDate = ''
+    return
+  }
+  const endDt = new Date(`${endStr}T00:00:00Z`)
+  if (Number.isNaN(endDt.getTime())) return
+  if (preset === 'ytd') {
+    form.startDate = `${endDt.getUTCFullYear()}-01-01`
+    return
+  }
+  const years = preset === '3y' ? 3 : preset === '2y' ? 2 : 1
+  const startDt = new Date(endDt)
+  startDt.setUTCFullYear(startDt.getUTCFullYear() - years)
+  form.startDate = startDt.toISOString().slice(0, 10)
 }
 
 function togglePicker() {
@@ -1008,6 +1054,7 @@ const chart = computed(() => {
 .tool-tag.warn { color: #b45309; border-color: rgba(217, 119, 6, .35); }
 .pl-trade-summary { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 8px 10px; margin: 0 0 9px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--surface-2); font-size: 11.5px; color: var(--muted); }
 .pl-trade-summary b { color: var(--ink); margin-left: 3px; }
+.pl-date-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 @media (max-width: 980px) {
   .pl-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pl-custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
