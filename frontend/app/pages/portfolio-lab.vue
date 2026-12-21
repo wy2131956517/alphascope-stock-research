@@ -3,8 +3,8 @@
     <section class="tool-hero">
       <h1>组合约束回测 · 自动选策略</h1>
       <p class="tool-lead">
-        输入任意股票池、总资金、单只上限和目标年化，自动比较「一次买入持有 / 4 个月分批 / 核心+卫星做T」共 50 组参数，输出最优参数、净值曲线、回撤、当前建仓手数与交易明细。
-        <span class="muted">覆盖 {{ payload?.universeCount || 0 }} 只 · 日线截至 {{ payload?.dataEnd || '—' }} · 前复权含分红再投</span>
+        输入任意股票池、总资金、仓位配比（等权 / 手动指定 / 自动调优）与回测区间，自动对比买入持有、分批、动态做T、均线偏离与指定价格区间，输出最优参数、真实 K 线买卖点、风控体检与交易明细。
+        <span class="muted">覆盖 {{ payload?.universeCount || 0 }} 只 · 日线 {{ payload?.dataStart || '2015' }} 至 {{ payload?.dataEnd || '—' }} · 前复权含分红再投</span>
       </p>
     </section>
 
@@ -27,8 +27,12 @@
           <label class="pl-field">单只上限（%）
             <input v-model.number="form.capPct" class="tool-input" type="number" min="1" max="100" step="1" />
           </label>
-          <label class="pl-field">目标年化（%）
-            <input v-model.number="form.targetCagr" class="tool-input" type="number" min="0" max="100" step="1" />
+          <label class="pl-field">仓位分配
+            <select v-model="form.weightMode" class="tool-select">
+              <option value="equal">等权分配（受单只上限约束）</option>
+              <option value="auto">自动调优最佳各股仓位</option>
+              <option value="custom">手动指定各股仓位（%）</option>
+            </select>
           </label>
           <label class="pl-field">优化目标
             <select v-model="form.objective" class="tool-select">
@@ -73,9 +77,65 @@
         </div>
 
         <p class="pl-hint">
-          单只额度上限 <b>{{ fmtMoney(capAmount) }}</b> · 当前股票池 {{ symbols.length }} 只、每只目标权重 <b>{{ fmtNum(eachWeightPct, 2) }}%</b>、合计投入上限 <b>{{ fmtNum(plannedWeightPct, 2) }}%</b>，闲置现金按 <b>{{ fmtNum(form.cashYieldPct, 1) }}%</b> 年化计息。
+          单只额度上限 <b>{{ fmtMoney(capAmount) }}</b> · 当前股票池 {{ symbols.length }} 只 ·
+          <template v-if="form.weightMode === 'custom'">
+            自定义股票总仓 <b>{{ fmtNum(customWeightSum, 1) }}%</b>（留存现金 <b>{{ fmtNum(Math.max(0, 100 - customWeightSum), 1) }}%</b>）
+          </template>
+          <template v-else-if="form.weightMode === 'auto'">
+            将在「单只 ≤ <b>{{ fmtNum(form.capPct, 0) }}%</b>、总仓 ≤ 100%」内自动寻优各股配比
+          </template>
+          <template v-else>
+            每只等权目标 <b>{{ fmtNum(eachWeightPct, 2) }}%</b>、合计投入上限 <b>{{ fmtNum(plannedWeightPct, 2) }}%</b>
+          </template>
+          · 闲置现金按 <b>{{ fmtNum(form.cashYieldPct, 1) }}%</b> 年化计息。
           <span v-if="latestListingHint">{{ latestListingHint }}</span>
         </p>
+
+        <div v-if="form.weightMode === 'custom'" class="pl-zone-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <span class="tool-sub">
+              <b>手动指定各股仓位：</b>合计 <b :style="{ color: customWeightSum > 100 ? '#dc2626' : 'inherit' }">{{ fmtNum(customWeightSum, 1) }}%</b>
+              （约 {{ fmtMoney(totalCapitalYuan * customWeightSum / 100) }}），剩余现金 <b>{{ fmtNum(Math.max(0, 100 - customWeightSum), 1) }}%</b>
+              <span v-if="customWeightSum > 100" style="color:#dc2626;font-weight:700"> · 已超过 100%，请调低！</span>
+            </span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="tool-btn sm" type="button" @click="fillEqualCustomWeights(false)">按单只上限等权</button>
+              <button class="tool-btn sm" type="button" @click="fillEqualCustomWeights(true)">100% 满仓均分</button>
+              <button class="tool-btn sm" type="button" :disabled="running" @click="switchToAutoWeightAndRun">⚡ 自动调优最佳仓位</button>
+            </div>
+          </div>
+          <div class="pl-zone-grid">
+            <div v-for="sym in symbols" :key="sym" class="pl-zone-row" style="grid-template-columns: 1fr 95px 86px">
+              <span class="pl-zone-name"><b>{{ universeMap.get(sym)?.name || sym }}</b> <small class="num">{{ sym }}</small></span>
+              <label>仓位占比 (%) <input v-model.number="customWeights[sym]" class="tool-input" type="number" min="0" max="100" step="1" /></label>
+              <div style="text-align:right"><span class="tool-sub">分配资金</span><div class="num" style="font-weight:700">{{ fmtMoney(totalCapitalYuan * (Number(customWeights[sym]) || 0) / 100) }}</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="form.weightMode === 'auto'" class="pl-zone-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+            <span class="tool-sub">
+              <b>自动仓位寻优说明：</b>在「单只 ≤ {{ fmtNum(form.capPct, 0) }}%、总仓 ≤ 100%」内自动对比等权、逆波动风险平价、低回撤防守、夏普/卡玛倾斜及 5% 步长坐标精调（样本外严格用前 65% 历史定仓位）。
+            </span>
+            <button v-if="symbols.length > 1 && form.capPct <= Math.ceil(100 / symbols.length)" class="tool-btn sm" type="button" @click="form.capPct = 50">
+              放宽单只上限至 50%（允许向优势股倾斜）
+            </button>
+          </div>
+          <div v-if="activeAppliedWeightsList.length" style="margin-top:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
+              <b style="font-size:12px">当前胜出仓位配比（股票合计 {{ fmtNum(activeAppliedStockSum, 1) }}% · 现金垫 {{ fmtNum(Math.max(0, 100 - activeAppliedStockSum), 1) }}%）：</b>
+              <button class="tool-btn sm" type="button" @click="copyOptimalWeightsToManual">填入手动仓位继续微调</button>
+            </div>
+            <div class="pl-zone-grid">
+              <div v-for="row in activeAppliedWeightsList" :key="row.symbol" class="pl-zone-row" style="grid-template-columns: 1fr 72px 88px">
+                <span class="pl-zone-name"><b>{{ row.name }}</b> <small class="num">{{ row.symbol }}</small></span>
+                <div><span class="tool-sub">最优仓位</span><div class="num" style="font-weight:700;color:var(--brand)">{{ fmtNum(row.weightPct, 1) }}%</div></div>
+                <div style="text-align:right"><span class="tool-sub">对应额度</span><div class="num" style="font-weight:700">{{ fmtMoney(row.amount) }}</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <div v-if="form.mode === 'grid_t'" class="pl-form-grid pl-custom-grid">
           <label class="pl-field">趋势过滤
@@ -271,12 +331,9 @@
           </p>
         </section>
 
-        <p class="pl-warn" :class="{ ok: targetReached }">
-          <template v-if="view.config.targetCagrPct > 0">
-            目标年化 {{ fmtNum(view.config.targetCagrPct, 0) }}%：
-            <b v-if="targetReached">全样本年化 {{ fmtPct(view.best.full.cagrPct) }}，历史区间达标</b>
-            <b v-else>全样本年化 {{ fmtPct(view.best.full.cagrPct) }}，距目标还差 {{ fmtNum(targetGap, 2) }} 个百分点</b>
-            <template v-if="view.best.outSample"> · 样本内 {{ fmtPct(view.best.inSample?.cagrPct ?? 0) }} / 样本外 {{ fmtPct(view.best.outSample.cagrPct) }}（分界 {{ view.dates.split }}）</template>。
+        <p class="pl-warn">
+          <template v-if="view.best.outSample">
+            分段表现：全样本年化 <b>{{ fmtPct(view.best.full.cagrPct) }}</b> · 样本内 {{ fmtPct(view.best.inSample?.cagrPct ?? 0) }} / 样本外 <b>{{ fmtPct(view.best.outSample.cagrPct) }}</b>（分界 {{ view.dates.split }}）。
           </template>
           历史回测最大回撤 {{ fmtPct(view.best.full.maxDrawdownPct) }}，<b>无法保证持有期间不亏损</b>，也不构成未来收益承诺。
         </p>
@@ -579,6 +636,7 @@ import {
   type PriceZoneConfig,
   type TradeRow,
   type UniverseItem,
+  type WeightMode,
 } from '~/utils/portfolioLab'
 
 useHead({ title: '组合约束回测 · AlphaScope' })
@@ -604,7 +662,7 @@ const sectorOptions = computed(() => {
 const form = reactive({
   capitalWan: 3000,
   capPct: 20,
-  targetCagr: 10,
+  weightMode: 'equal' as WeightMode,
   objective: 'cagr' as Objective,
   mode: 'auto' as BacktestParams['mode'],
   trendMa: 0,
@@ -617,7 +675,16 @@ const form = reactive({
   biasPct: 5,
 })
 const priceZones = reactive<Record<string, PriceZoneConfig>>({})
+const customWeights = reactive<Record<string, number>>({})
 const symbols = ref<string[]>([])
+
+function ensureCustomWeight(sym: string, fallbackPct?: number) {
+  if (customWeights[sym] === undefined || !Number.isFinite(customWeights[sym])) {
+    const n = Math.max(1, symbols.value.length)
+    const def = fallbackPct ?? Math.min(Math.max(1, Number(form.capPct) || 20), Math.floor(100 / n))
+    customWeights[sym] = def
+  }
+}
 
 function ensurePriceZone(sym: string): PriceZoneConfig {
   if (!priceZones[sym]) {
@@ -654,13 +721,34 @@ const pickerPaged = computed(() => {
 watch([symbolQuery, sectorFilter], () => { pickerPage.value = 1 })
 watch(pickerTotalPages, (n) => { if (pickerPage.value > n) pickerPage.value = n })
 
-const capAmount = computed(() => Math.max(0, Number(form.capitalWan) || 0) * 10000 * Math.max(0, Math.min(100, Number(form.capPct) || 0)) / 100)
+const totalCapitalYuan = computed(() => Math.max(0, Number(form.capitalWan) || 0) * 10000)
+const capAmount = computed(() => totalCapitalYuan.value * Math.max(0, Math.min(100, Number(form.capPct) || 0)) / 100)
 const eachWeightPct = computed(() => {
   const n = symbols.value.length
   if (!n) return 0
   return Math.min(Math.max(0, Math.min(100, Number(form.capPct) || 0)), 100 / n)
 })
 const plannedWeightPct = computed(() => eachWeightPct.value * symbols.value.length)
+const customWeightSum = computed(() =>
+  symbols.value.reduce((acc, s) => acc + Math.max(0, Number(customWeights[s] ?? 0) || 0), 0),
+)
+const activeAppliedWeightsList = computed(() => {
+  const w = view.value?.best.weightsPct || view.value?.appliedWeightsPct
+  if (!w || !view.value) return []
+  const cap = view.value.config.totalCapital
+  return view.value.config.symbols.map((sym) => {
+    const pct = Number(w[sym] ?? 0) || 0
+    return {
+      symbol: sym,
+      name: universeMap.value.get(sym)?.name || sym,
+      weightPct: pct,
+      amount: (cap * pct) / 100,
+    }
+  })
+})
+const activeAppliedStockSum = computed(() =>
+  activeAppliedWeightsList.value.reduce((acc, x) => acc + x.weightPct, 0),
+)
 
 const latestListingStart = computed(() => {
   const starts = symbols.value
@@ -697,7 +785,7 @@ function buildParams(): BacktestParams {
     symbols: [...symbols.value],
     totalCapital: Math.max(0, Number(form.capitalWan) || 0) * 10000,
     capPct: Math.max(0, Math.min(100, Number(form.capPct) || 0)),
-    targetCagrPct: Math.max(0, Number(form.targetCagr) || 0),
+    targetCagrPct: 0,
     objective: form.objective,
     mode: form.mode,
     trendMa: Number(form.trendMa) || 0,
@@ -711,6 +799,10 @@ function buildParams(): BacktestParams {
     biasPct: Math.max(1, Math.min(20, Number(form.biasPct) || 5)),
     priceZones: form.mode === 'price_zone'
       ? Object.fromEntries(symbols.value.map((s) => [s, { ...ensurePriceZone(s) }]))
+      : undefined,
+    weightMode: form.weightMode,
+    customWeightsPct: form.weightMode === 'custom'
+      ? Object.fromEntries(symbols.value.map((s) => [s, Math.max(0, Number(customWeights[s] ?? 0) || 0)]))
       : undefined,
   }
 }
@@ -740,8 +832,6 @@ const objectiveLabel = computed(() => ({
   mdd: '最大回撤最小',
 } as Record<Objective, string>)[lastObjective.value])
 const showBaselineLegend = computed(() => Boolean(view.value?.baselineEquity?.length) && view.value?.best.kind !== 'buyhold')
-const targetReached = computed(() => Boolean(view.value && view.value.best.full.cagrPct >= view.value.config.targetCagrPct))
-const targetGap = computed(() => (view.value ? Math.max(0, view.value.config.targetCagrPct - view.value.best.full.cagrPct) : 0))
 
 const strategyGuide = computed(() => {
   const candidate = view.value?.best
@@ -1069,7 +1159,7 @@ function setDefaults() {
   symbols.value = defaultSyms.length ? defaultSyms : pool.slice(0, 4)
   form.capitalWan = Number(d.totalCapital || 30_000_000) / 10000
   form.capPct = Number(d.capPct ?? 20)
-  form.targetCagr = Number(d.targetCagrPct ?? 10)
+  form.weightMode = 'equal'
   form.objective = (d.objective || 'cagr') as Objective
   form.mode = 'auto'
   form.trendMa = 0
@@ -1079,6 +1169,7 @@ function setDefaults() {
   form.startDate = ''
   form.endDate = p.dataEnd || ''
   form.cashYieldPct = 1.5
+  fillEqualCustomWeights(false)
   for (const s of symbols.value) ensurePriceZone(s)
   showAllRank.value = false
   showPicker.value = false
@@ -1143,6 +1234,38 @@ function copyOptimalZonesToManual() {
   form.mode = 'price_zone'
 }
 
+function fillEqualCustomWeights(fullInvest: boolean) {
+  const n = symbols.value.length
+  if (!n) return
+  if (fullInvest) {
+    const basePct = Math.floor((100 / n) * 10) / 10
+    let rem = 100
+    symbols.value.forEach((s, idx) => {
+      const w = idx === n - 1 ? Number(rem.toFixed(1)) : basePct
+      customWeights[s] = w
+      rem -= w
+    })
+  } else {
+    const w = Number(Math.min(Math.max(1, Number(form.capPct) || 20), 100 / n).toFixed(1))
+    for (const s of symbols.value) customWeights[s] = w
+  }
+}
+
+async function switchToAutoWeightAndRun() {
+  form.weightMode = 'auto'
+  await runBacktest()
+}
+
+function copyOptimalWeightsToManual() {
+  const w = view.value?.best.weightsPct || view.value?.appliedWeightsPct
+  if (w) {
+    for (const s of symbols.value) {
+      customWeights[s] = Number((w[s] ?? 0).toFixed(1))
+    }
+  }
+  form.weightMode = 'custom'
+}
+
 function togglePicker() {
   showPicker.value = !showPicker.value
   if (showPicker.value) symbolQuery.value = ''
@@ -1151,6 +1274,7 @@ function addSymbol(sym: string) {
   if (symbols.value.includes(sym) || symbols.value.length >= MAX_SYMBOLS) return
   symbols.value = [...symbols.value, sym]
   ensurePriceZone(sym)
+  ensureCustomWeight(sym)
   runError.value = ''
 }
 function removeSymbol(sym: string) {

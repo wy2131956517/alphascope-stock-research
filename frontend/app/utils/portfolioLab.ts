@@ -3,6 +3,7 @@
 
 export type StrategyKind = 'buyhold' | 'dca' | 'grid_t' | 'ma_bias' | 'price_zone'
 export type Objective = 'cagr' | 'sharpe' | 'calmar' | 'mdd'
+export type WeightMode = 'equal' | 'custom' | 'auto'
 
 export interface PriceZoneConfig {
   buyPrice: number
@@ -56,6 +57,7 @@ export interface CandidateResult {
   tranches: number
   biasPct?: number
   priceZones?: Record<string, PriceZoneConfig>
+  weightsPct?: Record<string, number>
   full: Metrics
   inSample?: Metrics
   outSample?: Metrics
@@ -185,6 +187,7 @@ export interface BacktestResult {
   walkForward?: WalkForwardValidation
   klineBySymbol?: Record<string, StockKline>
   optimalPriceZones?: Record<string, PriceZoneConfig>
+  appliedWeightsPct?: Record<string, number>
   notes?: string[]
 }
 
@@ -220,6 +223,8 @@ export interface BacktestParams {
   cashYieldPct?: number
   biasPct?: number
   priceZones?: Record<string, PriceZoneConfig>
+  weightMode?: WeightMode
+  customWeightsPct?: Record<string, number>
 }
 
 export interface StrategySpec {
@@ -335,6 +340,28 @@ function targetWeight(symbolCount: number, capPct: number): number {
   return Math.max(0, Math.min(capPct / 100, 1 / symbolCount))
 }
 
+function resolveSymbolWeights(params: BacktestParams): Record<string, number> {
+  const out: Record<string, number> = {}
+  const n = params.symbols.length
+  if (!n) return out
+  if (params.weightMode === 'custom' && params.customWeightsPct) {
+    for (const s of params.symbols) {
+      out[s] = Math.max(0, Math.min(100, Number(params.customWeightsPct[s] ?? 0) || 0)) / 100
+    }
+    return out
+  }
+  const w = targetWeight(n, params.capPct)
+  for (const s of params.symbols) out[s] = w
+  return out
+}
+
+function resolveSymbolWeightsPct(params: BacktestParams): Record<string, number> {
+  const map = resolveSymbolWeights(params)
+  const out: Record<string, number> = {}
+  for (const s of params.symbols) out[s] = round2((map[s] ?? 0) * 100)
+  return out
+}
+
 function maxLotsForBudget(budget: number, price: number): number {
   if (budget <= 0 || price <= 0) return 0
   let lots = Math.floor((budget + 1e-9) / (price * LOT_SIZE))
@@ -376,6 +403,7 @@ function normalizeParams(p: BacktestParams): BacktestParams {
     startDate: (p.startDate || '').trim() || undefined,
     endDate: (p.endDate || '').trim() || undefined,
     cashYieldPct: Math.max(0, Math.min(10, Number(p.cashYieldPct ?? 0) || 0)),
+    weightMode: p.weightMode || 'equal',
   }
 }
 
@@ -783,8 +811,8 @@ function simulate(
   if (end - start < 5) throw new Error('回测区间过短（不足 5 个交易日）')
   const symbols = params.symbols
   const n = symbols.length
-  const weight = targetWeight(n, params.capPct)
-  const targetAmount = params.totalCapital * weight
+  const defaultWeight = targetWeight(n, params.capPct)
+  const weightsMap = resolveSymbolWeights(params)
   const tranches = spec.kind === 'dca' ? Math.max(2, Math.min(6, Math.round(spec.tranches || 4))) : 1
 
   let cash = params.totalCapital
@@ -866,6 +894,9 @@ function simulate(
     for (const sym of symbols) {
       const ser = market.series[sym]!
       if (pos < ser.readyPos || !ser.tradable[pos]) continue
+      const symWeight = weightsMap[sym] ?? defaultWeight
+      if (symWeight <= 1e-6) continue
+      const targetAmount = params.totalCapital * symWeight
       if (spec.kind === 'buyhold') {
         if (!entered[sym]) {
           const px = roundPrice(ser.open[pos]! * (1 + SLIPPAGE))
@@ -1155,11 +1186,13 @@ function latestAllocation(
   spec: StrategySpec,
   endPos = market.end,
 ): AllocationRow[] {
-  const weight = targetWeight(params.symbols.length, params.capPct)
-  const targetAmount = params.totalCapital * weight
+  const defaultWeight = targetWeight(params.symbols.length, params.capPct)
+  const weightsMap = resolveSymbolWeights(params)
   const end = Math.max(0, endPos - 1)
   const rows: AllocationRow[] = []
   for (const sym of params.symbols) {
+    const weight = weightsMap[sym] ?? defaultWeight
+    const targetAmount = params.totalCapital * weight
     const ser = market.series[sym]!
     const close = ser.close[end] ?? 0
     const ma20 = ser.close.slice(Math.max(0, end - 19), end + 1).reduce((a, b) => a + b, 0) / Math.min(20, end + 1)
@@ -1647,6 +1680,11 @@ async function prepareForParams(
   const norm = normalizeParams(params)
   if (!norm.symbols.length) throw new Error('请至少选择 1 只标的')
   if (!(norm.totalCapital > 0)) throw new Error('总资金需大于 0')
+  if (norm.weightMode === 'custom') {
+    const sumPct = norm.symbols.reduce((acc, s) => acc + Math.max(0, Number(norm.customWeightsPct?.[s] ?? 0) || 0), 0)
+    if (sumPct <= 0) throw new Error('自定义各股仓位合计需大于 0%')
+    if (sumPct > 100.01) throw new Error(`自定义各股仓位合计 ${round2(sumPct)}% 超过 100%，请调低后再运行`)
+  }
   const barsMap = await loadHistories(norm.symbols, baseUrl, onProgress)
   const market = prepareMarket(barsMap, metaFromPayload(payload), norm.symbols)
   return { market, params: norm }
@@ -1853,6 +1891,422 @@ function runPriceZoneOptimization(market: PreparedMarket, params: BacktestParams
   }
 }
 
+function projectBoundedWeightsPct(
+  symbols: string[],
+  rawScores: Record<string, number>,
+  targetTotalPct: number,
+  capPct: number,
+): Record<string, number> {
+  const n = symbols.length
+  const cap = Math.max(1, Math.min(100, Math.round(capPct)))
+  const maxPossible = Math.min(100, n * cap)
+  const target = Math.max(1, Math.min(maxPossible, Math.round(targetTotalPct)))
+  const scores: Record<string, number> = {}
+  let posSum = 0
+  for (const s of symbols) {
+    const v = Math.max(0, Number(rawScores[s] ?? 0) || 0)
+    scores[s] = v
+    posSum += v
+  }
+  if (posSum <= 1e-12) {
+    for (const s of symbols) scores[s] = 1
+  }
+  // 水位填充投影到 0 <= w_i <= cap 且 sum == target
+  const out: Record<string, number> = {}
+  const free = new Set(symbols)
+  let rem = target
+  for (let iter = 0; iter < n + 2 && free.size > 0 && rem > 0; iter += 1) {
+    let freeScore = 0
+    for (const s of free) freeScore += scores[s]!
+    if (freeScore <= 1e-12) {
+      const eq = rem / free.size
+      let cappedAny = false
+      for (const s of Array.from(free)) {
+        if (eq >= cap) {
+          out[s] = cap
+          rem -= cap
+          free.delete(s)
+          cappedAny = true
+        }
+      }
+      if (!cappedAny) {
+        for (const s of free) out[s] = eq
+        rem = 0
+        break
+      }
+      continue
+    }
+    let cappedAny = false
+    for (const s of Array.from(free)) {
+      const share = (rem * scores[s]!) / freeScore
+      if (share >= cap) {
+        out[s] = cap
+        rem -= cap
+        free.delete(s)
+        cappedAny = true
+      }
+    }
+    if (!cappedAny) {
+      for (const s of free) out[s] = (rem * scores[s]!) / freeScore
+      rem = 0
+      break
+    }
+  }
+  // 整数化为 1% 刻度并修正尾差
+  const rounded: Record<string, number> = {}
+  let rSum = 0
+  for (const s of symbols) {
+    const v = Math.max(0, Math.min(cap, Math.round(out[s] ?? 0)))
+    rounded[s] = v
+    rSum += v
+  }
+  let diff = target - rSum
+  const byScore = [...symbols].sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0))
+  while (diff > 0) {
+    let moved = false
+    for (const s of byScore) {
+      if (rounded[s]! < cap && diff > 0) {
+        rounded[s]! += 1
+        diff -= 1
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+  while (diff < 0) {
+    let moved = false
+    for (const s of [...byScore].reverse()) {
+      if (rounded[s]! > 0 && diff < 0) {
+        rounded[s]! -= 1
+        diff += 1
+        moved = true
+      }
+    }
+    if (!moved) break
+  }
+  return rounded
+}
+
+function weightsSignature(symbols: string[], w: Record<string, number>): string {
+  return symbols.map((s) => `${s}:${Math.round(w[s] ?? 0)}`).join('|')
+}
+
+function formatWeightsBrief(market: PreparedMarket, symbols: string[], w: Record<string, number>): string {
+  return symbols
+    .filter((s) => (w[s] ?? 0) > 0)
+    .map((s) => `${market.names[s] || s}${Math.round(w[s] ?? 0)}%`)
+    .join(' / ')
+}
+
+function optimizeWeightsOnWindow(
+  market: PreparedMarket,
+  params: BacktestParams,
+  spec: StrategySpec,
+  fromPos: number,
+  toPos: number,
+): { bestWeightsPct: Record<string, number>; schemes: { name: string; weightsPct: Record<string, number>; metrics: Metrics }[] } {
+  const symbols = market.symbols
+  const n = symbols.length
+  const cap = Math.max(1, Math.min(100, Math.round(params.capPct || 100)))
+  const maxTotal = Math.min(100, n * cap)
+  const minTotal = Math.min(maxTotal, Math.max(20, Math.round(maxTotal * 0.5)))
+
+  const candidatesList: { name: string; weightsPct: Record<string, number> }[] = []
+  const seen = new Set<string>()
+  const pushScheme = (name: string, w: Record<string, number>) => {
+    const sig = weightsSignature(symbols, w)
+    if (seen.has(sig)) return
+    seen.add(sig)
+    candidatesList.push({ name, weightsPct: w })
+  }
+
+  if (n === 1) {
+    const only = symbols[0]!
+    for (const pct of [20, 35, 50, 65, 80, 100]) {
+      const clipped = Math.min(cap, Math.max(minTotal, pct))
+      pushScheme(`单股仓位 ${clipped}%（现金 ${100 - clipped}%）`, { [only]: clipped })
+    }
+  } else {
+    const soloMetrics: Record<string, Metrics> = {}
+    for (const s of symbols) {
+      const subMarket: PreparedMarket = { ...market, symbols: [s] }
+      const subParams: BacktestParams = {
+        ...params,
+        symbols: [s],
+        totalCapital: Math.max(50000, params.totalCapital / n),
+        capPct: 100,
+        weightMode: 'equal',
+      }
+      soloMetrics[s] = simulate(subMarket, subParams, spec, fromPos, toPos, false).metrics
+    }
+
+    const eqScores: Record<string, number> = {}
+    const invVol: Record<string, number> = {}
+    const invDd: Record<string, number> = {}
+    const sharpe1: Record<string, number> = {}
+    const sharpe2: Record<string, number> = {}
+    const calmar1: Record<string, number> = {}
+    const cagrPos: Record<string, number> = {}
+    for (const s of symbols) {
+      const m = soloMetrics[s]!
+      eqScores[s] = 1
+      invVol[s] = 1 / Math.max(m.annVolPct, 5)
+      invDd[s] = 1 / Math.max(Math.abs(m.maxDrawdownPct), 4)
+      sharpe1[s] = Math.max(0.05, m.sharpe) ** 1.5
+      sharpe2[s] = Math.max(0, m.sharpe) ** 2.2
+      calmar1[s] = Math.max(0.05, m.calmar) ** 1.5
+      cagrPos[s] = Math.max(0, m.cagrPct) ** 1.5
+    }
+
+    for (const tot of [maxTotal, Math.max(minTotal, Math.round(maxTotal * 0.8)), minTotal]) {
+      pushScheme(`等权配置（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, eqScores, tot, cap))
+      pushScheme(`逆波动风险平价（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, invVol, tot, cap))
+      pushScheme(`低回撤防守加权（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, invDd, tot, cap))
+      pushScheme(`夏普优选倾斜（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, sharpe1, tot, cap))
+      pushScheme(`高夏普集中倾斜（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, sharpe2, tot, cap))
+      pushScheme(`卡玛收益回撤倾斜（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, calmar1, tot, cap))
+      pushScheme(`高年化动量倾斜（总仓 ${tot}%）`, projectBoundedWeightsPct(symbols, cagrPos, tot, cap))
+    }
+
+    const ranked = [...symbols].sort((a, b) => {
+      const ka = objectiveSortKey(soloMetrics[a]!, params.objective)
+      const kb = objectiveSortKey(soloMetrics[b]!, params.objective)
+      return kb[0] !== ka[0] ? kb[0] - ka[0] : kb[1] - ka[1]
+    })
+    for (const topK of [1, 2, 3]) {
+      if (topK >= n) continue
+      const scores: Record<string, number> = {}
+      for (let i = 0; i < n; i += 1) scores[ranked[i]!] = i < topK ? (topK - i + 1) : 0
+      pushScheme(`优选前 ${topK} 只集中配置`, projectBoundedWeightsPct(symbols, scores, maxTotal, cap))
+    }
+  }
+
+  const evalWeights = (w: Record<string, number>): Metrics =>
+    simulate(
+      market,
+      { ...params, weightMode: 'custom', customWeightsPct: w },
+      spec,
+      fromPos,
+      toPos,
+      false,
+    ).metrics
+
+  const schemes: { name: string; weightsPct: Record<string, number>; metrics: Metrics }[] = []
+  let bestW = candidatesList[0]!.weightsPct
+  let bestM = evalWeights(bestW)
+  let bestK = objectiveSortKey(bestM, params.objective)
+  for (const item of candidatesList) {
+    const m = evalWeights(item.weightsPct)
+    schemes.push({ name: item.name, weightsPct: item.weightsPct, metrics: m })
+    const k = objectiveSortKey(m, params.objective)
+    if (k[0] > bestK[0] || (k[0] === bestK[0] && k[1] > bestK[1])) {
+      bestK = k
+      bestM = m
+      bestW = item.weightsPct
+    }
+  }
+
+  // 5% 步长坐标精调（保持单只 <= cap、总仓位于 [minTotal, maxTotal]）
+  let cur = { ...bestW }
+  const step = 5
+  for (let pass = 0; pass < 2; pass += 1) {
+    let improved = false
+    for (let i = 0; i < n; i += 1) {
+      const si = symbols[i]!
+      const curTotal = symbols.reduce((acc, s) => acc + (cur[s] ?? 0), 0)
+      // 增减现金
+      if (cur[si]! + step <= cap && curTotal + step <= maxTotal) {
+        const trial = { ...cur, [si]: cur[si]! + step }
+        const sig = weightsSignature(symbols, trial)
+        if (!seen.has(sig)) {
+          seen.add(sig)
+          const m = evalWeights(trial)
+          const k = objectiveSortKey(m, params.objective)
+          if (k[0] > bestK[0] || (k[0] === bestK[0] && k[1] > bestK[1])) {
+            bestK = k
+            bestM = m
+            cur = trial
+            improved = true
+          }
+        }
+      }
+      if (cur[si]! - step >= 0 && curTotal - step >= minTotal) {
+        const trial = { ...cur, [si]: cur[si]! - step }
+        const sig = weightsSignature(symbols, trial)
+        if (!seen.has(sig)) {
+          seen.add(sig)
+          const m = evalWeights(trial)
+          const k = objectiveSortKey(m, params.objective)
+          if (k[0] > bestK[0] || (k[0] === bestK[0] && k[1] > bestK[1])) {
+            bestK = k
+            bestM = m
+            cur = trial
+            improved = true
+          }
+        }
+      }
+      // 两股之间腾挪 5%
+      for (let j = 0; j < n; j += 1) {
+        if (i === j) continue
+        const sj = symbols[j]!
+        if (cur[si]! + step <= cap && cur[sj]! - step >= 0) {
+          const trial = { ...cur, [si]: cur[si]! + step, [sj]: cur[sj]! - step }
+          const sig = weightsSignature(symbols, trial)
+          if (!seen.has(sig)) {
+            seen.add(sig)
+            const m = evalWeights(trial)
+            const k = objectiveSortKey(m, params.objective)
+            if (k[0] > bestK[0] || (k[0] === bestK[0] && k[1] > bestK[1])) {
+              bestK = k
+              bestM = m
+              cur = trial
+              improved = true
+            }
+          }
+        }
+      }
+    }
+    if (!improved) break
+  }
+
+  if (weightsSignature(symbols, cur) !== weightsSignature(symbols, bestW)) {
+    schemes.unshift({ name: '坐标精调最优仓位', weightsPct: cur, metrics: bestM })
+    bestW = cur
+  }
+  return { bestWeightsPct: bestW, schemes }
+}
+
+function applyAutoWeightOptimization(
+  market: PreparedMarket,
+  params: BacktestParams,
+  baseResult: BacktestResult,
+): BacktestResult {
+  const { start, end } = resolveRange(market, params)
+  const splitPos = splitPosition(start, end)
+  const symbols = market.symbols
+
+  // 挑出最具代表性的前 4 个候选策略联合调优各股仓位（单策略模式下只有 1 个）
+  const pool: CandidateResult[] = []
+  const pushUnique = (c?: CandidateResult) => {
+    if (c && !pool.some((x) => x.id === c.id)) pool.push(c)
+  }
+  pushUnique(baseResult.best)
+  for (const c of sortCandidates(baseResult.candidates, params.objective)) {
+    if (pool.length >= 4) break
+    pushUnique(c)
+  }
+
+  const enrichedCandidates: CandidateResult[] = []
+  for (const cand of pool) {
+    const spec: StrategySpec = {
+      kind: cand.kind,
+      trendMa: cand.trendMa,
+      coreRatio: cand.coreRatio,
+      gridK: cand.gridK,
+      minGapPct: cand.minGapPct,
+      tranches: cand.tranches,
+      biasPct: cand.biasPct,
+    }
+    const candParams: BacktestParams = cand.priceZones ? { ...params, priceZones: cand.priceZones } : params
+    const fullOpt = optimizeWeightsOnWindow(market, candParams, spec, start, end)
+    const trainOpt = optimizeWeightsOnWindow(market, candParams, spec, start, splitPos)
+
+    const fullRun = simulate(
+      market,
+      { ...candParams, weightMode: 'custom', customWeightsPct: fullOpt.bestWeightsPct },
+      spec,
+      start,
+      end,
+      false,
+    )
+    const insRun = simulate(
+      market,
+      { ...candParams, weightMode: 'custom', customWeightsPct: trainOpt.bestWeightsPct },
+      spec,
+      start,
+      splitPos,
+      false,
+    )
+    const oosRun = simulate(
+      market,
+      { ...candParams, weightMode: 'custom', customWeightsPct: trainOpt.bestWeightsPct },
+      spec,
+      splitPos,
+      end,
+      false,
+    )
+
+    const brief = formatWeightsBrief(market, symbols, fullOpt.bestWeightsPct)
+    enrichedCandidates.push({
+      ...cand,
+      id: `${cand.id}-aw`,
+      label: `${cand.label} · 配仓[${brief}]`,
+      weightsPct: fullOpt.bestWeightsPct,
+      full: fullRun.metrics,
+      inSample: insRun.metrics,
+      outSample: oosRun.metrics,
+    })
+
+    // 若用户只测单一策略，把不同经典配仓方案一并放进候选列表供直观横向对比
+    if (pool.length === 1) {
+      for (let idx = 0; idx < Math.min(8, fullOpt.schemes.length); idx += 1) {
+        const sc = fullOpt.schemes[idx]!
+        if (weightsSignature(symbols, sc.weightsPct) === weightsSignature(symbols, fullOpt.bestWeightsPct)) continue
+        const insSc = simulate(market, { ...candParams, weightMode: 'custom', customWeightsPct: sc.weightsPct }, spec, start, splitPos, false)
+        const oosSc = simulate(market, { ...candParams, weightMode: 'custom', customWeightsPct: sc.weightsPct }, spec, splitPos, end, false)
+        enrichedCandidates.push({
+          ...cand,
+          id: `${cand.id}-w${idx}`,
+          label: `${sc.name} · [${formatWeightsBrief(market, symbols, sc.weightsPct)}]`,
+          weightsPct: sc.weightsPct,
+          full: sc.metrics,
+          inSample: insSc.metrics,
+          outSample: oosSc.metrics,
+        })
+      }
+    }
+  }
+
+  const mergedAll = sortCandidates(
+    [...enrichedCandidates, ...baseResult.candidates],
+    params.objective,
+  )
+  const winner = sortCandidates(enrichedCandidates, params.objective)[0] || baseResult.best
+  const winWeights = winner.weightsPct || resolveSymbolWeightsPct(params)
+  const winParams: BacktestParams = {
+    ...params,
+    ...(winner.priceZones ? { priceZones: winner.priceZones } : {}),
+    weightMode: 'custom',
+    customWeightsPct: winWeights,
+  }
+  const winSpec: StrategySpec = {
+    kind: winner.kind,
+    trendMa: winner.trendMa,
+    coreRatio: winner.coreRatio,
+    gridK: winner.gridK,
+    minGapPct: winner.minGapPct,
+    tranches: winner.tranches,
+    biasPct: winner.biasPct,
+  }
+  const winRun = simulate(market, winParams, winSpec, start, end, true)
+  return {
+    ...baseResult,
+    best: winner,
+    candidates: mergedAll,
+    equity: downsampleCurve(winRun.equity, market.calendar, start),
+    trades: winRun.trades,
+    allocation: latestAllocation(market, winParams, winSpec, end),
+    risk: buildRiskMetrics(market, winRun, winRun.equity),
+    tradeSummary: summarizeTrades(winRun.trades),
+    optimalPriceZones: winner.priceZones || baseResult.optimalPriceZones,
+    appliedWeightsPct: winWeights,
+    notes: [
+      ...(baseResult.notes || PORTFOLIO_LAB_NOTES),
+      '⚖️ 自动仓位寻优说明：已在单只上限约束内搜索各股最优配比；「样本外」列严格仅用前 65% 历史拟合仓位并在后 35% 检验，防止事后重仓牛股的后视镜偏差。',
+    ],
+  }
+}
+
 export async function executeBacktest(
   paramsInput: BacktestParams,
   payload: PortfolioLabPayload,
@@ -1860,9 +2314,16 @@ export async function executeBacktest(
   onProgress?: (done: number, total: number) => void,
 ): Promise<BacktestResult> {
   const { market, params } = await prepareForParams(paramsInput, payload, baseUrl, onProgress)
-  if (params.mode === 'auto') return runOptimization(market, params)
-  if (params.mode === 'price_zone_auto') return runPriceZoneOptimization(market, params)
-  return runSingle(market, params, resolveSpecFromParams(params), params.mode !== 'buyhold')
+  let res: BacktestResult
+  if (params.mode === 'auto') res = runOptimization(market, params)
+  else if (params.mode === 'price_zone_auto') res = runPriceZoneOptimization(market, params)
+  else res = runSingle(market, params, resolveSpecFromParams(params), params.mode !== 'buyhold')
+
+  if (params.weightMode === 'auto') {
+    return applyAutoWeightOptimization(market, params, res)
+  }
+  res.appliedWeightsPct = resolveSymbolWeightsPct(params)
+  return res
 }
 
 export async function executeCandidate(
@@ -1872,9 +2333,16 @@ export async function executeCandidate(
   baseUrl: string,
 ): Promise<BacktestResult> {
   const { market, params } = await prepareForParams(paramsInput, payload, baseUrl)
-  const mergedParams: BacktestParams = candidate.priceZones
+  let mergedParams: BacktestParams = candidate.priceZones
     ? { ...params, priceZones: candidate.priceZones }
     : params
+  if (candidate.weightsPct) {
+    mergedParams = {
+      ...mergedParams,
+      weightMode: 'custom',
+      customWeightsPct: candidate.weightsPct,
+    }
+  }
   const spec: StrategySpec = {
     kind: candidate.kind,
     trendMa: candidate.trendMa,
@@ -1885,11 +2353,17 @@ export async function executeCandidate(
     biasPct: candidate.biasPct,
   }
   const result = runSingle(market, mergedParams, spec, candidate.kind !== 'buyhold')
+  result.best.label = candidate.label
+  result.best.id = candidate.id
   if (candidate.priceZones) {
-    result.best.label = candidate.label
-    result.best.id = candidate.id
     result.best.priceZones = candidate.priceZones
     result.optimalPriceZones = candidate.priceZones
+  }
+  if (candidate.weightsPct) {
+    result.best.weightsPct = candidate.weightsPct
+    result.appliedWeightsPct = candidate.weightsPct
+  } else {
+    result.appliedWeightsPct = resolveSymbolWeightsPct(mergedParams)
   }
   // 保留完整候选列表供页面排行表继续使用（由页面自行合并，这里只返回单策略明细）
   return result
