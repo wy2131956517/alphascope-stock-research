@@ -174,8 +174,8 @@
           <ol class="pl-guide-list">
             <li v-for="(step, i) in strategyGuide.steps" :key="i">{{ step }}</li>
           </ol>
-          <p class="tool-sub">
-            日线只能判断当天最高价/最低价是否触达，不能还原盘中先后顺序；回测按可成交假设处理，并计入佣金、印花税、过户费和滑点。
+          <p class="pl-warn" style="margin-top:10px">
+            <b>日线近似提示：</b>只能用当天最高价/最低价判断是否触价，无法还原盘中先后顺序、挂单成交、涨跌停、停牌和冲击成本；以下买卖点仅用于复盘规则，不能直接作为实盘下单信号。
           </p>
         </section>
 
@@ -188,6 +188,71 @@
           </template>
           历史回测最大回撤 {{ fmtPct(view.best.full.maxDrawdownPct) }}，<b>无法保证持有期间不亏损</b>，也不构成未来收益承诺。
         </p>
+
+        <section v-if="view.risk || view.walkForward" class="pl-review-grid">
+          <article v-if="view.risk" class="tool-card pl-review-card">
+            <div class="pl-card-head">
+              <h3>组合风控体检 <span class="tool-sub">期末持仓与近 120 日相关性</span></h3>
+              <span class="tool-tag">{{ view.risk.asOf || '最新' }}</span>
+            </div>
+            <div class="pl-risk-kpis">
+              <div><span>股票仓位</span><b class="num">{{ fmtNum(view.risk.investedPct, 1) }}%</b></div>
+              <div><span>现金</span><b class="num">{{ fmtNum(view.risk.cashPct, 1) }}%</b></div>
+              <div><span>平均相关性</span><b class="num">{{ view.risk.avgCorrelation === null ? '—' : `${fmtNum(view.risk.avgCorrelation * 100, 1)}%` }}</b></div>
+              <div><span>期末回撤</span><b class="num" :class="pctClass(view.risk.currentDrawdownPct)">{{ fmtPct(view.risk.currentDrawdownPct) }}</b></div>
+            </div>
+            <div v-if="view.risk.topIndustry" class="pl-risk-line">
+              最大行业暴露：<b>{{ view.risk.topIndustry.name }}</b>
+              <span class="num">{{ fmtNum(view.risk.topIndustry.weightPct, 1) }}%</span>
+            </div>
+            <div v-if="view.risk.maxCorrelationPair" class="pl-risk-line">
+              最高相关配对：<b>{{ riskPairName(view.risk.maxCorrelationPair.a) }} / {{ riskPairName(view.risk.maxCorrelationPair.b) }}</b>
+              <span class="num">{{ fmtNum(view.risk.maxCorrelationPair.value * 100, 1) }}%</span>
+            </div>
+            <div v-if="view.risk.industries.length" class="pl-industry-list">
+              <div v-for="item in view.risk.industries" :key="item.name" class="pl-industry-row">
+                <span>{{ item.name }}</span>
+                <div class="pl-bar"><i :style="{ width: `${Math.min(100, item.weightPct)}%` }" /></div>
+                <b class="num">{{ fmtNum(item.weightPct, 1) }}%</b>
+              </div>
+            </div>
+            <ul class="pl-warn-list">
+              <li v-for="(warning, i) in view.risk.warnings" :key="i">{{ warning }}</li>
+            </ul>
+          </article>
+
+          <article v-if="view.walkForward" class="tool-card pl-review-card">
+            <div class="pl-card-head">
+              <h3>滚动样本外检验 <span class="tool-sub">训练 {{ view.walkForward.trainBars }} 日 / 测试 {{ view.walkForward.testBars }} 日</span></h3>
+              <span class="tool-tag" :class="view.walkForward.parameterStable ? 'ok' : 'warn'">
+                {{ view.walkForward.parameterStable ? '参数较稳定' : '参数切换较多' }}
+              </span>
+            </div>
+            <div class="pl-risk-kpis">
+              <div><span>平均策略收益</span><b class="num" :class="pctClass(view.walkForward.avgStrategyReturnPct)">{{ fmtPctSigned(view.walkForward.avgStrategyReturnPct) }}</b></div>
+              <div><span>平均基准收益</span><b class="num" :class="pctClass(view.walkForward.avgBaselineReturnPct)">{{ fmtPctSigned(view.walkForward.avgBaselineReturnPct) }}</b></div>
+              <div><span>平均超额</span><b class="num" :class="pctClass(view.walkForward.avgExcessReturnPct)">{{ fmtPctSigned(view.walkForward.avgExcessReturnPct) }}</b></div>
+              <div><span>跑赢基准段数</span><b class="num">{{ fmtNum(view.walkForward.winRatePct, 0) }}%</b></div>
+            </div>
+            <div class="pl-table-scroll">
+              <table class="pl-table">
+                <thead>
+                  <tr><th>测试区间</th><th>训练后选择</th><th class="r">策略</th><th class="r">买入持有</th><th class="r">超额</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="fold in view.walkForward.folds" :key="fold.index">
+                    <td class="num">{{ fold.testStart }}<br><span class="tool-sub">至 {{ fold.testEnd }}</span></td>
+                    <td>{{ fold.selectedLabel }}</td>
+                    <td class="r num" :class="pctClass(fold.strategyReturnPct)">{{ fmtPctSigned(fold.strategyReturnPct) }}</td>
+                    <td class="r num" :class="pctClass(fold.baselineReturnPct)">{{ fmtPctSigned(fold.baselineReturnPct) }}</td>
+                    <td class="r num" :class="pctClass(fold.excessReturnPct)">{{ fmtPctSigned(fold.excessReturnPct) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="tool-sub">{{ view.walkForward.note }}</p>
+          </article>
+        </section>
 
         <section class="tool-card">
           <div class="pl-card-head">
@@ -312,6 +377,15 @@
             <span class="tool-sub pl-trade-count">当前显示 {{ filteredTrades.length }} 笔，每页 {{ TRADE_PAGE_SIZE }} 笔</span>
           </div>
 
+          <div v-if="view.tradeSummary" class="pl-trade-summary">
+            <span>买入成交额 <b class="num">{{ fmtMoney(view.tradeSummary.buyAmount) }}</b></span>
+            <span>卖出成交额 <b class="num">{{ fmtMoney(view.tradeSummary.sellAmount) }}</b></span>
+            <span>总费用 <b class="num">{{ fmtMoney(view.tradeSummary.totalFees) }}</b></span>
+            <span>完成做T <b class="num">{{ view.tradeSummary.completedRoundTrips }}</b> 轮</span>
+            <span>胜率 <b class="num">{{ view.tradeSummary.winRatePct === null ? '—' : `${fmtNum(view.tradeSummary.winRatePct, 1)}%` }}</b></span>
+            <span>做T已实现盈亏 <b class="num" :class="pctClass(view.tradeSummary.realizedTPnl)">{{ fmtSignedYuan(view.tradeSummary.realizedTPnl) }}</b></span>
+          </div>
+
           <div v-if="pagedTrades.length" class="pl-table-scroll" style="max-height:420px">
             <table class="pl-table">
               <thead>
@@ -324,9 +398,16 @@
                   <td><span class="pl-side" :class="t.side === 'buy' ? 'buy' : 'sell'">{{ t.side === 'buy' ? '买入' : '卖出' }}</span></td>
                   <td class="r num">{{ fmtPrice(t.price) }}</td>
                   <td class="r num">{{ fmtLots(t.qty) }}</td>
-                  <td class="r num">{{ fmtMoney(t.amount) }}</td>
+                  <td class="r num">
+                    {{ fmtMoney(t.amount) }}
+                    <div class="tool-sub">{{ t.side === 'buy' ? '含费支出' : '扣费到账' }} {{ fmtMoney(cashFlow(t)) }}</div>
+                  </td>
                   <td class="r num">{{ fmtFee(t.fee) }}</td>
-                  <td>{{ t.reason }}<span v-if="t.pnl !== undefined" class="num" :class="pctClass(t.pnl)"> · 本轮 {{ fmtSignedYuan(t.pnl) }}</span></td>
+                  <td>
+                    <div>{{ t.reason }}</div>
+                    <div class="tool-sub">{{ tradeHint(t) }}</div>
+                    <span v-if="t.pnl !== undefined" class="num" :class="pctClass(t.pnl)">本轮做T盈亏 {{ fmtSignedYuan(t.pnl) }}</span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -372,6 +453,7 @@ import {
   type CandidateResult,
   type Objective,
   type PortfolioLabPayload,
+  type TradeRow,
   type UniverseItem,
 } from '~/utils/portfolioLab'
 
@@ -574,7 +656,7 @@ function exportTradesCsv() {
   const rows = filteredTrades.value
   if (!rows.length) return
   const escapeCell = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`
-  const header = ['日期', '代码', '名称', '方向', '价格', '数量(股)', '金额', '费用', '触发原因', '本轮盈亏']
+  const header = ['日期', '代码', '名称', '方向', '价格', '数量(股)', '金额', '费用', '实际现金流', '触发原因', '本轮盈亏']
   const lines = [header.map(escapeCell).join(',')]
   for (const t of rows) {
     lines.push([
@@ -586,6 +668,7 @@ function exportTradesCsv() {
       t.qty,
       t.amount,
       t.fee,
+      cashFlow(t),
       t.reason,
       t.pnl ?? '',
     ].map(escapeCell).join(','))
@@ -599,6 +682,24 @@ function exportTradesCsv() {
   anchor.click()
   anchor.remove()
   URL.revokeObjectURL(url)
+}
+
+function riskPairName(symbol: string): string {
+  return universeMap.value.get(symbol)?.name || symbol
+}
+
+function cashFlow(trade: TradeRow): number {
+  return trade.side === 'buy' ? -(trade.amount + trade.fee) : trade.amount - trade.fee
+}
+
+function tradeHint(trade: TradeRow): string {
+  const reason = trade.reason || ''
+  if (reason.includes('底仓建仓')) return '触发条件：趋势过滤通过且仍有目标仓位额度；按次日开盘口径买入，不代表预测短线必涨。'
+  if (reason.includes('分批买入')) return '触发条件：到达预设分批间隔；用于降低一次性买在单日高点的风险。'
+  if (reason.includes('做T卖出')) return '触发条件：日内最高价触及卫星仓卖出阈值；只卖出卫星仓，核心仓不动。'
+  if (reason.includes('做T买回')) return '触发条件：价格回落到买回阈值，且现金足够；已扣除双边佣金、过户费、印花税和滑点。'
+  if (reason.includes('首次建仓')) return '触发条件：回测开始后按目标权重和整手限制买入。'
+  return '按当前策略规则和可成交假设生成。'
 }
 
 function setDefaults() {
@@ -890,10 +991,29 @@ const chart = computed(() => {
 .pl-side { display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
 .pl-side.buy { background: rgba(220, 38, 38, .15); color: var(--up); }
 .pl-side.sell { background: rgba(22, 163, 74, .15); color: var(--down); }
+.pl-review-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; margin-top: 10px; }
+.pl-review-card { margin: 0; min-width: 0; }
+.pl-risk-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 9px 0; }
+.pl-risk-kpis div { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 9px; padding: 7px 8px; min-width: 0; }
+.pl-risk-kpis span { display: block; color: var(--muted); font-size: 10.5px; font-weight: 700; margin-bottom: 3px; }
+.pl-risk-kpis b { font-size: 13px; }
+.pl-risk-line { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-2); margin: 5px 0; }
+.pl-risk-line b { color: var(--ink); min-width: 0; }
+.pl-industry-list { display: grid; gap: 5px; margin: 9px 0; }
+.pl-industry-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 52px; gap: 7px; align-items: center; font-size: 11px; color: var(--muted-2); }
+.pl-bar { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.pl-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand); opacity: .72; }
+.pl-warn-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ink-2); font-size: 11.5px; line-height: 1.6; }
+.tool-tag.ok { color: var(--down); border-color: color-mix(in srgb, var(--down) 35%, var(--line)); }
+.tool-tag.warn { color: #b45309; border-color: rgba(217, 119, 6, .35); }
+.pl-trade-summary { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 8px 10px; margin: 0 0 9px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--surface-2); font-size: 11.5px; color: var(--muted); }
+.pl-trade-summary b { color: var(--ink); margin-left: 3px; }
 @media (max-width: 980px) {
   .pl-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pl-custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-review-grid { grid-template-columns: 1fr; }
+  .pl-risk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pl-picker-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
@@ -906,6 +1026,7 @@ const chart = computed(() => {
   .pl-chart { min-height: 180px; }
 }
 @media (max-width: 430px) {
-  .pl-kpis { grid-template-columns: 1fr; }
+  .pl-kpis, .pl-risk-kpis { grid-template-columns: 1fr; }
+  .pl-industry-row { grid-template-columns: 76px minmax(0, 1fr) 48px; }
 }
 </style>

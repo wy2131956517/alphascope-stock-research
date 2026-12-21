@@ -83,6 +83,68 @@ export interface AllocationRow {
   tBuyRef: number
 }
 
+export interface IndustryExposure {
+  name: string
+  value: number
+  weightPct: number
+}
+
+export interface RiskMetrics {
+  asOf: string
+  cash: number
+  cashPct: number
+  investedPct: number
+  topPosition?: { symbol: string; name: string; weightPct: number }
+  topIndustry?: IndustryExposure
+  industries: IndustryExposure[]
+  avgCorrelation: number | null
+  maxCorrelation: number | null
+  maxCorrelationPair?: { a: string; b: string; value: number }
+  currentDrawdownPct: number
+  maxDrawdownPct: number
+  warnings: string[]
+}
+
+export interface TradeSummary {
+  buyAmount: number
+  sellAmount: number
+  totalFees: number
+  realizedTPnl: number
+  completedRoundTrips: number
+  wins: number
+  losses: number
+  winRatePct: number | null
+}
+
+export interface WalkForwardFold {
+  index: number
+  trainStart: string
+  trainEnd: string
+  testStart: string
+  testEnd: string
+  selectedId: string
+  selectedLabel: string
+  strategyReturnPct: number
+  strategyMddPct: number
+  baselineReturnPct: number
+  baselineMddPct: number
+  excessReturnPct: number
+  beatBaseline: boolean
+}
+
+export interface WalkForwardValidation {
+  trainBars: number
+  testBars: number
+  folds: WalkForwardFold[]
+  avgStrategyReturnPct: number
+  avgBaselineReturnPct: number
+  avgExcessReturnPct: number
+  winRatePct: number
+  selectedIds: string[]
+  parameterStable: boolean
+  note: string
+}
+
 export interface BacktestDates {
   start: string
   end: string
@@ -104,6 +166,9 @@ export interface BacktestResult {
   baselineEquity?: [string, number][]
   trades: TradeRow[]
   allocation: AllocationRow[]
+  risk?: RiskMetrics
+  tradeSummary?: TradeSummary
+  walkForward?: WalkForwardValidation
   notes?: string[]
 }
 
@@ -168,17 +233,27 @@ interface StockSeries {
 interface PreparedMarket {
   symbols: string[]
   names: Record<string, string>
+  meta: Record<string, UniverseItem>
   calendar: string[]
   series: Record<string, StockSeries>
   defaultStart: number
   end: number
 }
 
+interface FinalHolding {
+  qty: number
+  price: number
+  value: number
+}
+
 interface SimOutput {
   spec: CandidateResult
   metrics: Metrics
-  equity: [string, number][]
+  /** 只保存数值净值序列，避免为每组候选重复生成 [日期, 净值] 元组与日期副本。 */
+  equity: number[]
   trades: TradeRow[]
+  cash: number
+  holdings: Record<string, FinalHolding>
 }
 
 const COMMISSION_RATE = 0.00025
@@ -197,12 +272,15 @@ const GRID_K_OPTIONS = [0.5, 0.7, 0.9, 1.2]
 
 const HISTORY_CACHE_LIMIT = 16
 const historyCache = new Map<string, RawBars>()
+/** 同一份原始日线只计算一次 ATR / 均线；RawBars 对象被缓存淘汰后可被垃圾回收。 */
+const seriesCache = new WeakMap<RawBars, ReturnType<typeof buildSeries>>()
 
 export const PORTFOLIO_LAB_NOTES = [
   '前复权日线，等价于现金分红自动再投资；未使用资金按现金处理、不计利息。',
   '已计入佣金（万 2.5，最低 5 元）、过户费、卖出印花税（0.05%）与 0.05% 滑点。',
   '单票权重 = min(单票上限, 1/标的数)，按整手成交；做T只使用卫星仓，不假设同日先高后低。',
-  '样本内/样本外按交易日 65% / 35% 切分，切分点重新以初始资金起算。',
+  '核心—卫星做T是日线近似：只能用日内最高/最低价判断是否触价，无法还原真实成交顺序、盘口深度、涨跌停和部分成交，不能直接当作实盘信号。',
+  '固定样本内/样本外按交易日 65% / 35% 切分；滚动检验另用最近 3 段、每段 60 个交易日，自动参数只允许使用对应训练窗选择。',
 ]
 
 // ---------------------------------------------------------------------------
@@ -360,18 +438,21 @@ function buildSeries(bars: RawBars): {
   const { open, high, low, close } = bars
   const prevClose = new Array<number>(n).fill(NaN)
   for (let i = 1; i < n; i += 1) prevClose[i] = close[i - 1]!
+  // ATR14：先用前缀和算出逐日真实波幅，再做 14 日滑动平均，复杂度从 O(14n) 降到 O(n)。
+  const tr = new Array<number>(n).fill(0)
+  for (let i = 0; i < n; i += 1) {
+    const pc = prevClose[i]!
+    const overnightHigh = Number.isFinite(pc) ? Math.abs(high[i]! - pc) : 0
+    const overnightLow = Number.isFinite(pc) ? Math.abs(low[i]! - pc) : 0
+    tr[i] = Math.max(high[i]! - low[i]!, overnightHigh, overnightLow)
+  }
+  const trPrefix = new Array<number>(n + 1).fill(0)
+  for (let i = 0; i < n; i += 1) trPrefix[i + 1] = trPrefix[i]! + tr[i]!
   const atrPct = new Array<number>(n).fill(NaN)
   for (let i = 14; i < n; i += 1) {
-    let trSum = 0
-    for (let j = i - 14; j < i; j += 1) {
-      const pc = prevClose[j]!
-      const overnightHigh = Number.isFinite(pc) ? Math.abs(high[j]! - pc) : 0
-      const overnightLow = Number.isFinite(pc) ? Math.abs(low[j]! - pc) : 0
-      trSum += Math.max(high[j]! - low[j]!, overnightHigh, overnightLow)
-    }
-    const tr = trSum / 14
+    const trAvg = (trPrefix[i]! - trPrefix[i - 14]!) / 14
     const pd = prevClose[i]!
-    atrPct[i] = pd && !Number.isNaN(pd) ? (tr / pd) * 100 : NaN
+    atrPct[i] = pd && !Number.isNaN(pd) ? (trAvg / pd) * 100 : NaN
   }
   const ma: Record<number, number[]> = {}
   for (const m of TREND_OPTIONS) {
@@ -391,7 +472,13 @@ function buildSeries(bars: RawBars): {
   return { dates: bars.dates, open, high, low, close, prevClose, atrPct, ma }
 }
 
-function prepareMarket(barsMap: Record<string, RawBars>, names: Record<string, string>, symbols: string[]): PreparedMarket {
+function prepareMarket(
+  barsMap: Record<string, RawBars>,
+  meta: Record<string, UniverseItem>,
+  symbols: string[],
+): PreparedMarket {
+  const names: Record<string, string> = {}
+  for (const sym of symbols) names[sym] = meta[sym]?.name || sym
   if (!symbols.length) throw new Error('股票池为空')
   for (const sym of symbols) {
     if (!barsMap[sym] || barsMap[sym].dates.length < WARMUP_BARS + 5) {
@@ -399,7 +486,15 @@ function prepareMarket(barsMap: Record<string, RawBars>, names: Record<string, s
     }
   }
   const raw: Record<string, ReturnType<typeof buildSeries>> = {}
-  for (const sym of symbols) raw[sym] = buildSeries(barsMap[sym]!)
+  for (const sym of symbols) {
+    const bars = barsMap[sym]!
+    let built = seriesCache.get(bars)
+    if (!built) {
+      built = buildSeries(bars)
+      seriesCache.set(bars, built)
+    }
+    raw[sym] = built
+  }
   const firstDates = raw[symbols[0]!]!.dates
   const dateIndexes: Record<string, Map<string, number>> = {}
   for (const sym of symbols) {
@@ -443,7 +538,7 @@ function prepareMarket(barsMap: Record<string, RawBars>, names: Record<string, s
     defaultStart = Math.max(defaultStart, firstValid)
   }
   if (defaultStart >= calendar.length - 20) throw new Error('所选标的预热后剩余交易日不足 20 天')
-  return { symbols, names, calendar, series, defaultStart, end: calendar.length }
+  return { symbols, names, meta, calendar, series, defaultStart, end: calendar.length }
 }
 
 // ---------------------------------------------------------------------------
@@ -524,7 +619,8 @@ function trendOn(ser: StockSeries, pos: number, trendMa: number): boolean {
 
 function computeMetrics(
   equity: number[],
-  dates: string[],
+  startDate: string,
+  endDate: string,
   totalCapital: number,
   roundTrips: number,
   trades: number,
@@ -539,26 +635,31 @@ function computeMetrics(
   }
   const finalEq = equity[n - 1]!
   const totalRet = totalCapital > 0 ? finalEq / totalCapital - 1 : 0
-  const years = dateSpanYears(dates[0]!, dates[n - 1]!)
+  const years = dateSpanYears(startDate, endDate)
   const cagr = finalEq > 0 && totalCapital > 0 ? (finalEq / totalCapital) ** (1 / years) - 1 : -1
-  let peak = equity[0]!;
+  let peak = equity[0]!
   let mdd = 0
-  const rets: number[] = []
-  let prev: number | null = null
-  for (const v of equity) {
+  // Welford 在线算法累计收益率均值与方差，避免为每次模拟再建一条收益率数组
+  let meanR = 0
+  let m2 = 0
+  let retCount = 0
+  for (let i = 0; i < n; i += 1) {
+    const v = equity[i]!
     if (v > peak) peak = v
     const dd = peak > 0 ? v / peak - 1 : 0
     if (dd < mdd) mdd = dd
-    if (prev !== null && prev > 0) rets.push(v / prev - 1)
-    prev = v
+    if (i > 0) {
+      const prev = equity[i - 1]!
+      if (prev > 0) {
+        const r = v / prev - 1
+        retCount += 1
+        const delta = r - meanR
+        meanR += delta / retCount
+        m2 += delta * (r - meanR)
+      }
+    }
   }
-  let meanR = 0
-  let stdR = 0
-  if (rets.length > 1) {
-    meanR = rets.reduce((a, b) => a + b, 0) / rets.length
-    const variance = rets.reduce((a, b) => a + (b - meanR) ** 2, 0) / (rets.length - 1)
-    stdR = Math.sqrt(variance)
-  }
+  const stdR = retCount > 1 ? Math.sqrt(Math.max(0, m2 / (retCount - 1))) : 0
   const annVol = stdR > 0 ? stdR * Math.sqrt(252) : 0
   const sharpe = stdR > 1e-12 ? (meanR / stdR) * Math.sqrt(252) : 0
   const calmar = mdd < -1e-12 ? cagr / Math.abs(mdd) : 0
@@ -573,8 +674,8 @@ function computeMetrics(
     roundTrips,
     trades,
     tPnl: round2(tPnl),
-    start: dates[0]!,
-    end: dates[n - 1]!,
+    start: startDate,
+    end: endDate,
     days: n,
   }
 }
@@ -616,7 +717,6 @@ function simulate(
 
   const trades: TradeRow[] = []
   const equity: number[] = []
-  const dates: string[] = []
   let roundTrips = 0
   let tPnlTotal = 0
   let tradesCount = 0
@@ -667,7 +767,6 @@ function simulate(
   }
 
   for (let pos = start; pos < end; pos += 1) {
-    const day = market.calendar[pos]!
     for (const sym of symbols) {
       const ser = market.series[sym]!
       if (spec.kind === 'buyhold') {
@@ -757,29 +856,59 @@ function simulate(
     let eq = cash
     for (const sym of symbols) eq += (shares[sym] ?? 0) * market.series[sym]!.close[pos]!
     equity.push(eq)
-    dates.push(day)
   }
 
   const specCand = specToCandidate(spec)
+  const lastPos = Math.max(start, end - 1)
+  const holdings: Record<string, FinalHolding> = {}
+  for (const sym of symbols) {
+    const qty = shares[sym] ?? 0
+    const price = market.series[sym]!.close[lastPos] ?? 0
+    holdings[sym] = { qty, price: round2(price), value: round2(qty * price) }
+  }
   return {
     spec: specCand,
-    metrics: computeMetrics(equity, dates, params.totalCapital, roundTrips, tradesCount, tPnlTotal),
-    equity: dates.map((d, i) => [d, round2(equity[i] ?? 0)] as [string, number]),
+    metrics: computeMetrics(
+      equity,
+      market.calendar[start] || '',
+      market.calendar[end - 1] || '',
+      params.totalCapital,
+      roundTrips,
+      tradesCount,
+      tPnlTotal,
+    ),
+    equity,
     trades,
+    cash: round2(cash),
+    holdings,
   }
 }
 
-function downsampleCurve(curve: [string, number][], limit = 180): [string, number][] {
-  if (curve.length <= limit) return curve.map(([d, v]) => [d, round2(v)])
-  const step = (curve.length - 1) / (limit - 1)
+function downsampleCurve(
+  equity: number[],
+  calendar: string[],
+  startPos: number,
+  limit = 180,
+): [string, number][] {
+  const total = equity.length
+  if (!total) return []
+  const point = (i: number): [string, number] => [
+    calendar[startPos + i] || '',
+    round2(equity[i] ?? 0),
+  ]
+  if (total <= limit) {
+    const out: [string, number][] = new Array(total)
+    for (let i = 0; i < total; i += 1) out[i] = point(i)
+    return out
+  }
+  const step = (total - 1) / (limit - 1)
   const seen = new Set<number>()
   const out: [string, number][] = []
   for (let i = 0; i < limit; i += 1) {
     const idx = Math.round(i * step)
     if (seen.has(idx)) continue
     seen.add(idx)
-    const point = curve[idx]!
-    out.push([point[0], round2(point[1])])
+    out.push(point(idx))
   }
   return out
 }
@@ -827,26 +956,317 @@ function splitPosition(market: PreparedMarket): number {
   return Math.min(split, market.end - 10)
 }
 
+function currentDrawdownPct(equity: number[]): number {
+  if (!equity.length) return 0
+  let peak = equity[0]!
+  let dd = 0
+  for (const value of equity) {
+    if (value > peak) peak = value
+    dd = Math.min(dd, peak > 0 ? value / peak - 1 : 0)
+  }
+  return round2(dd * 100)
+}
+
+function correlation(a: number[], b: number[]): number | null {
+  const n = Math.min(a.length, b.length)
+  if (n < 30) return null
+  const ra = a.slice(a.length - n)
+  const rb = b.slice(b.length - n)
+  const ma = ra.reduce((x, y) => x + y, 0) / n
+  const mb = rb.reduce((x, y) => x + y, 0) / n
+  let cov = 0
+  let va = 0
+  let vb = 0
+  for (let i = 0; i < n; i += 1) {
+    const da = ra[i]! - ma
+    const db = rb[i]! - mb
+    cov += da * db
+    va += da * da
+    vb += db * db
+  }
+  if (va <= 1e-12 || vb <= 1e-12) return null
+  return cov / Math.sqrt(va * vb)
+}
+
+export function summarizeTrades(trades: TradeRow[]): TradeSummary {
+  let buyAmount = 0
+  let sellAmount = 0
+  let totalFees = 0
+  let realizedTPnl = 0
+  let completedRoundTrips = 0
+  let wins = 0
+  let losses = 0
+  for (const trade of trades) {
+    totalFees += trade.fee || 0
+    if (trade.side === 'buy') buyAmount += trade.amount || 0
+    if (trade.side === 'sell') sellAmount += trade.amount || 0
+    if (trade.pnl !== undefined && Number.isFinite(trade.pnl)) {
+      realizedTPnl += trade.pnl
+      completedRoundTrips += 1
+      if (trade.pnl > 0) wins += 1
+      if (trade.pnl < 0) losses += 1
+    }
+  }
+  return {
+    buyAmount: round2(buyAmount),
+    sellAmount: round2(sellAmount),
+    totalFees: round2(totalFees),
+    realizedTPnl: round2(realizedTPnl),
+    completedRoundTrips,
+    wins,
+    losses,
+    winRatePct: completedRoundTrips ? round2((wins / completedRoundTrips) * 100) : null,
+  }
+}
+
+function buildRiskMetrics(
+  market: PreparedMarket,
+  output: SimOutput,
+  equity: number[],
+): RiskMetrics {
+  const asOf = market.calendar[market.end - 1] || ''
+  const values = Object.values(output.holdings)
+  const holdingValue = values.reduce((sum, h) => sum + h.value, 0)
+  const totalEquity = Math.max(1, output.cash + holdingValue)
+  const holdings = market.symbols
+    .map((symbol) => {
+      const h = output.holdings[symbol] || { qty: 0, price: 0, value: 0 }
+      return {
+        symbol,
+        name: market.names[symbol] || symbol,
+        value: h.value,
+        weightPct: round2((h.value / totalEquity) * 100),
+      }
+    })
+    .filter((row) => row.value > 1)
+    .sort((a, b) => b.value - a.value)
+
+  const industryMap = new Map<string, IndustryExposure>()
+  for (const row of holdings) {
+    const item = market.meta[row.symbol]
+    const name = item?.industry || item?.sector || '未分类'
+    const current = industryMap.get(name) || { name, value: 0, weightPct: 0 }
+    current.value += row.value
+    current.weightPct = round2((current.value / totalEquity) * 100)
+    industryMap.set(name, current)
+  }
+  const industries = Array.from(industryMap.values()).sort((a, b) => b.value - a.value)
+
+  const heldSymbols = holdings.map((h) => h.symbol)
+  const correlations: { a: string; b: string; value: number }[] = []
+  for (let i = 0; i < heldSymbols.length; i += 1) {
+    for (let j = i + 1; j < heldSymbols.length; j += 1) {
+      const a = heldSymbols[i]!
+      const b = heldSymbols[j]!
+      const closesA = market.series[a]!.close.slice(-121)
+      const closesB = market.series[b]!.close.slice(-121)
+      const ra: number[] = []
+      const rb: number[] = []
+      for (let k = 1; k < closesA.length; k += 1) {
+        if (closesA[k - 1]! > 0 && closesB[k - 1]! > 0) {
+          ra.push(closesA[k]! / closesA[k - 1]! - 1)
+          rb.push(closesB[k]! / closesB[k - 1]! - 1)
+        }
+      }
+      const value = correlation(ra, rb)
+      if (value !== null) correlations.push({ a, b, value })
+    }
+  }
+  const avgCorrelation = correlations.length
+    ? round2(correlations.reduce((sum, x) => sum + x.value, 0) / correlations.length)
+    : null
+  const maxCorrelationItem = correlations.sort((a, b) => b.value - a.value)[0]
+  const maxCorrelation = maxCorrelationItem ? round2(maxCorrelationItem.value) : null
+
+  const currentDd = currentDrawdownPct(equity)
+  const maxDd = output.metrics.maxDrawdownPct
+  const cashPct = round2((output.cash / totalEquity) * 100)
+  const investedPct = round2(100 - cashPct)
+  const topPosition = holdings[0]
+    ? { symbol: holdings[0].symbol, name: holdings[0].name, weightPct: holdings[0].weightPct }
+    : undefined
+  const topIndustry = industries[0]
+
+  const warnings: string[] = []
+  if (!holdings.length) {
+    warnings.push('期末没有股票持仓，组合接近全现金；这可能是趋势过滤或做T未买回造成的，不代表全程低风险。')
+  } else if (holdings.length <= 2) {
+    warnings.push('期末持仓不超过 2 只，个股集中度较高，单只股票利空会明显影响组合。')
+  }
+  if (topPosition && topPosition.weightPct >= 25) {
+    warnings.push(`第一大持仓 ${topPosition.name} 占总资产 ${topPosition.weightPct}%，高于 25% 的集中度提示线。`)
+  }
+  if (topIndustry && topIndustry.weightPct >= 30) {
+    warnings.push(`第一大行业「${topIndustry.name}」占总资产 ${topIndustry.weightPct}%，行业暴露集中。`)
+  }
+  if (avgCorrelation !== null && avgCorrelation >= 0.7) {
+    warnings.push(`持仓近 120 日平均相关性 ${avgCorrelation}，同涨同跌较强，分散效果有限。`)
+  }
+  if (maxCorrelationItem && maxCorrelationItem.value >= 0.85) {
+    warnings.push(`${market.names[maxCorrelationItem.a]} 与 ${market.names[maxCorrelationItem.b]} 相关性达到 ${round2(maxCorrelationItem.value)}，可能是重复暴露。`)
+  }
+  if (maxDd <= -20) {
+    warnings.push(`回测最大回撤 ${maxDd}%，超过 -20% 的风险提示线；历史回撤不代表未来下限。`)
+  }
+  if (currentDd <= -15) {
+    warnings.push(`期末净值距区间高点仍回撤 ${currentDd}%，策略尚未修复前期亏损。`)
+  }
+  if (!warnings.length) warnings.push('按当前阈值未发现明显的行业、相关性或回撤集中信号，但样本期较短，不代表没有尾部风险。')
+
+  return {
+    asOf,
+    cash: output.cash,
+    cashPct,
+    investedPct,
+    topPosition,
+    topIndustry,
+    industries: industries.slice(0, 8),
+    avgCorrelation,
+    maxCorrelation,
+    maxCorrelationPair: maxCorrelationItem
+      ? {
+          a: maxCorrelationItem.a,
+          b: maxCorrelationItem.b,
+          value: round2(maxCorrelationItem.value),
+        }
+      : undefined,
+    currentDrawdownPct: currentDd,
+    maxDrawdownPct: maxDd,
+    warnings,
+  }
+}
+
+function resolveSpecFromParams(params: BacktestParams): StrategySpec {
+  if (params.mode === 'dca') {
+    return { kind: 'dca', trendMa: 0, coreRatio: 1, gridK: params.gridK, minGapPct: params.minGapPct, tranches: params.tranches }
+  }
+  if (params.mode === 'grid_t') {
+    return {
+      kind: 'grid_t',
+      trendMa: params.trendMa,
+      coreRatio: params.coreRatio,
+      gridK: params.gridK,
+      minGapPct: params.minGapPct,
+      tranches: 1,
+    }
+  }
+  return { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+}
+
+function runWalkForward(
+  market: PreparedMarket,
+  params: BacktestParams,
+  fixedSpec?: StrategySpec,
+): WalkForwardValidation | undefined {
+  const testBars = 60
+  const trainBars = 240
+  const foldCount = 3
+  const totalBars = market.end - market.defaultStart
+  if (totalBars < testBars + 60) return undefined
+
+  const folds: WalkForwardFold[] = []
+  const firstTestStart = market.end - foldCount * testBars
+  for (let i = 0; i < foldCount; i += 1) {
+    const testStart = firstTestStart + i * testBars
+    const testEnd = Math.min(testStart + testBars, market.end)
+    const trainStart = Math.max(market.defaultStart, testStart - trainBars)
+    if (testStart < market.defaultStart + 60 || testEnd - testStart < 20) continue
+
+    let spec = fixedSpec
+    let selectedId = fixedSpec ? specToCandidate(fixedSpec).id : ''
+    let selectedLabel = fixedSpec ? specToCandidate(fixedSpec).label : ''
+    if (!spec) {
+      // 训练窗只用指标做选参，不收集交易明细，也不生成净值元组
+      let selected: CandidateResult | undefined
+      for (const candidateSpec of candidateSpecs()) {
+        const run = simulate(market, params, candidateSpec, trainStart, testStart, false)
+        const cand: CandidateResult = { ...run.spec, full: run.metrics }
+        if (!selected) {
+          selected = cand
+        } else {
+          const kc = objectiveSortKey(cand.full, params.objective)
+          const ks = objectiveSortKey(selected.full, params.objective)
+          if (kc[0] > ks[0] || (kc[0] === ks[0] && kc[1] > ks[1])) selected = cand
+        }
+      }
+      if (selected) {
+        selectedId = selected.id
+        selectedLabel = selected.label
+        spec = candidateSpecs().find((item) => specToCandidate(item).id === selectedId)
+      }
+    }
+    if (!spec) continue
+
+    const strategyRun = simulate(market, params, spec, testStart, testEnd, false)
+    const baselineSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
+    const baselineRun = simulate(market, params, baselineSpec, testStart, testEnd, false)
+    const strategyReturnPct = strategyRun.metrics.totalReturnPct
+    const baselineReturnPct = baselineRun.metrics.totalReturnPct
+    folds.push({
+      index: i + 1,
+      trainStart: market.calendar[trainStart]!,
+      trainEnd: market.calendar[testStart - 1]!,
+      testStart: market.calendar[testStart]!,
+      testEnd: market.calendar[testEnd - 1]!,
+      selectedId,
+      selectedLabel,
+      strategyReturnPct,
+      strategyMddPct: strategyRun.metrics.maxDrawdownPct,
+      baselineReturnPct,
+      baselineMddPct: baselineRun.metrics.maxDrawdownPct,
+      excessReturnPct: round2(strategyReturnPct - baselineReturnPct),
+      beatBaseline: strategyReturnPct > baselineReturnPct,
+    })
+  }
+
+  if (!folds.length) return undefined
+  const avg = (values: number[]) => round2(values.reduce((a, b) => a + b, 0) / values.length)
+  const selectedIds = folds.map((f) => f.selectedId)
+  const stable = new Set(selectedIds).size === 1
+  return {
+    trainBars,
+    testBars,
+    folds,
+    avgStrategyReturnPct: avg(folds.map((f) => f.strategyReturnPct)),
+    avgBaselineReturnPct: avg(folds.map((f) => f.baselineReturnPct)),
+    avgExcessReturnPct: avg(folds.map((f) => f.excessReturnPct)),
+    winRatePct: round2((folds.filter((f) => f.beatBaseline).length / folds.length) * 100),
+    selectedIds,
+    parameterStable: stable,
+    note: `每段测试约 ${testBars} 个交易日，训练窗最多 ${trainBars} 日；滚动段数少，只用于发现明显过拟合，不能替代更长样本和前向模拟。`,
+  }
+}
+
 function runOptimization(market: PreparedMarket, params: BacktestParams): BacktestResult {
   const splitPos = splitPosition(market)
+  const specs = candidateSpecs()
   const candidates: CandidateResult[] = []
-  for (const spec of candidateSpecs()) {
+  // 复用循环里买入持有基准的数值净值，不再为基准线重复模拟一次
+  let buyholdCurve: number[] | null = null
+  for (const spec of specs) {
     const full = simulate(market, params, spec, market.defaultStart, market.end, false)
     const ins = simulate(market, params, spec, market.defaultStart, splitPos, false)
     const oos = simulate(market, params, spec, splitPos, market.end, false)
+    if (spec.kind === 'buyhold') buyholdCurve = full.equity
     candidates.push({ ...full.spec, full: full.metrics, inSample: ins.metrics, outSample: oos.metrics })
   }
   const sorted = sortCandidates(candidates, params.objective)
   const best = sorted[0]!
-  const bestSpec = candidateSpecs().find((s) => specToCandidate(s).id === best.id) as StrategySpec
+  const bestSpec = specs.find((s) => specToCandidate(s).id === best.id) as StrategySpec
   const bestRun = simulate(market, params, bestSpec, market.defaultStart, market.end, true)
   const baseline = candidates.find((c) => c.id === 'buyhold')
   let baselineEquity: [string, number][]
   if (best.id === 'buyhold') {
-    baselineEquity = downsampleCurve(bestRun.equity)
+    baselineEquity = downsampleCurve(bestRun.equity, market.calendar, market.defaultStart)
+  } else if (buyholdCurve) {
+    baselineEquity = downsampleCurve(buyholdCurve, market.calendar, market.defaultStart)
   } else {
     const baseSpec: StrategySpec = { kind: 'buyhold', trendMa: 0, coreRatio: 1, gridK: 0.8, minGapPct: 0.5, tranches: 1 }
-    baselineEquity = downsampleCurve(simulate(market, params, baseSpec, market.defaultStart, market.end, false).equity)
+    baselineEquity = downsampleCurve(
+      simulate(market, params, baseSpec, market.defaultStart, market.end, false).equity,
+      market.calendar,
+      market.defaultStart,
+    )
   }
   return {
     config: {
@@ -863,10 +1283,13 @@ function runOptimization(market: PreparedMarket, params: BacktestParams): Backte
     best,
     baseline,
     candidates,
-    equity: downsampleCurve(bestRun.equity),
+    equity: downsampleCurve(bestRun.equity, market.calendar, market.defaultStart),
     baselineEquity,
     trades: bestRun.trades,
     allocation: latestAllocation(market, params, bestSpec),
+    risk: buildRiskMetrics(market, bestRun, bestRun.equity),
+    tradeSummary: summarizeTrades(bestRun.trades),
+    walkForward: runWalkForward(market, params),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
 }
@@ -891,9 +1314,12 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
     },
     best: cand,
     candidates: [cand],
-    equity: downsampleCurve(full.equity),
+    equity: downsampleCurve(full.equity, market.calendar, market.defaultStart),
     trades: full.trades,
     allocation: latestAllocation(market, params, spec),
+    risk: buildRiskMetrics(market, full, full.equity),
+    tradeSummary: summarizeTrades(full.trades),
+    walkForward: runWalkForward(market, params, spec),
     notes: [...PORTFOLIO_LAB_NOTES],
   }
   if (includeBaseline && spec.kind !== 'buyhold') {
@@ -902,7 +1328,7 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
     const bi = simulate(market, params, baseSpec, market.defaultStart, splitPos, false)
     const bo = simulate(market, params, baseSpec, splitPos, market.end, false)
     result.baseline = { ...bf.spec, full: bf.metrics, inSample: bi.metrics, outSample: bo.metrics }
-    result.baselineEquity = downsampleCurve(bf.equity)
+    result.baselineEquity = downsampleCurve(bf.equity, market.calendar, market.defaultStart)
   }
   return result
 }
@@ -911,10 +1337,10 @@ function runSingle(market: PreparedMarket, params: BacktestParams, spec: Strateg
 // 对页面暴露的执行入口
 // ---------------------------------------------------------------------------
 
-function namesFromPayload(payload: PortfolioLabPayload): Record<string, string> {
-  const names: Record<string, string> = {}
-  for (const item of payload.universe || []) names[item.symbol] = item.name
-  return names
+function metaFromPayload(payload: PortfolioLabPayload): Record<string, UniverseItem> {
+  const meta: Record<string, UniverseItem> = {}
+  for (const item of payload.universe || []) meta[item.symbol] = item
+  return meta
 }
 
 async function prepareForParams(
@@ -927,7 +1353,7 @@ async function prepareForParams(
   if (!norm.symbols.length) throw new Error('请至少选择 1 只标的')
   if (!(norm.totalCapital > 0)) throw new Error('总资金需大于 0')
   const barsMap = await loadHistories(norm.symbols, baseUrl, onProgress)
-  const market = prepareMarket(barsMap, namesFromPayload(payload), norm.symbols)
+  const market = prepareMarket(barsMap, metaFromPayload(payload), norm.symbols)
   return { market, params: norm }
 }
 
@@ -939,15 +1365,7 @@ export async function executeBacktest(
 ): Promise<BacktestResult> {
   const { market, params } = await prepareForParams(paramsInput, payload, baseUrl, onProgress)
   if (params.mode === 'auto') return runOptimization(market, params)
-  const spec: StrategySpec = {
-    kind: params.mode,
-    trendMa: params.mode === 'grid_t' ? params.trendMa : 0,
-    coreRatio: params.mode === 'grid_t' ? params.coreRatio : 1,
-    gridK: params.gridK,
-    minGapPct: params.minGapPct,
-    tranches: params.mode === 'dca' ? params.tranches : 1,
-  }
-  return runSingle(market, params, spec, params.mode !== 'buyhold')
+  return runSingle(market, params, resolveSpecFromParams(params), params.mode !== 'buyhold')
 }
 
 export async function executeCandidate(

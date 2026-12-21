@@ -129,6 +129,7 @@ const toolGroups: { name: string; icon: string; items: ToolEntry[] }[] = [
     items: [
       { href: 'cloud-report', label: '云端完整研报', desc: '输入股票代码，通过 GitHub Actions 生成完整研报。' },
       { href: 'broker', label: '券商接入准备', desc: '实盘前四道关、接口路径对比与上线检查清单。' },
+      { href: 'tradingview', label: 'TradingView 信号', desc: 'Webhook 警报账本、去重记录、CSV 导出与前向评估。' },
     ],
   },
 ]

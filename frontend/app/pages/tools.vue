@@ -60,6 +60,7 @@ const tools = [
   { group: '资料与接入', label: '公司资料库', href: 'company-data', tag: '全市场', desc: 'A 股公司档案、快照、亮点、研报与分红' },
   { group: '资料与接入', label: '同花顺数据', href: 'ths-data', tag: '快照', desc: '研报摘要、盘中快讯与问财选股' },
   { group: '资料与接入', label: '券商接入准备', href: 'broker', tag: '清单', desc: '实盘前四道关、接口路径对比与上线检查清单' },
+  { group: '资料与接入', label: 'TradingView 信号', href: 'tradingview', tag: 'Webhook', desc: '接收 TradingView 警报、幂等记账、CSV 导出与 T+5/T+20 评估' },
   { group: '本地 AI 实验室', label: '本地 AI 服务', href: 'ai-services', tag: '一键启动', desc: '管理 Docker、MongoDB、Redis 和 TradingAgents-CN，查看状态与日志' },
 ]
 

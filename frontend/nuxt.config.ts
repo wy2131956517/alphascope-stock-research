@@ -46,7 +46,7 @@ export default defineNuxtConfig({
         '/capital', '/ai-plan', '/report-index',
         '/stock-calc', '/stock-opt', '/valuation-map', '/sectors', '/lhb', '/history', '/optimizer', '/portfolio',
         '/realtime-paper', '/ths-data', '/company-data', '/broker', '/cloud-report', '/tools', '/build-plan',
-        '/ai-services',
+        '/ai-services', '/tradingview',
       ],
     },
   },

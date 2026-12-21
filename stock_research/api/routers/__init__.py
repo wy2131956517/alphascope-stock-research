@@ -13,6 +13,7 @@ from .reports import router as reports_router
 from .screener import router as screener_router
 from .strategies import router as strategies_router
 from .system import router as system_router
+from .tradingview import router as tradingview_router
 from .validation import router as validation_router
 
 api_router = APIRouter()
@@ -25,6 +26,7 @@ api_router.include_router(screener_router)
 api_router.include_router(capital_router)
 api_router.include_router(validation_router)
 api_router.include_router(strategies_router)
+api_router.include_router(tradingview_router)
 api_router.include_router(ai_plan_router)
 api_router.include_router(reports_router)
 api_router.include_router(report_index_alias_router)

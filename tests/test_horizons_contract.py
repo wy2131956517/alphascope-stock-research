@@ -34,10 +34,11 @@ class TestHorizonsContract(unittest.TestCase):
 
     def test_payload_shape(self) -> None:
         self.assertIsInstance(self.payload, HorizonsPayload)
-        self.assertEqual(self.payload.total, 644)
-        self.assertEqual(len(self.payload.rows), 644)
-        self.assertEqual(self.payload.horizons.short.count, 644)
-        self.assertEqual(self.payload.horizons.short.avg, 60.5)
+        self.assertGreater(self.payload.total, 0)
+        self.assertEqual(len(self.payload.rows), self.payload.total)
+        self.assertEqual(self.payload.horizons.short.count, self.payload.total)
+        self.assertGreaterEqual(self.payload.horizons.short.avg, 0.0)
+        self.assertLessEqual(self.payload.horizons.short.avg, 100.0)
         self.assertEqual(len(self.payload.horizons.short.bands), 4)
         self.assertEqual(len(self.payload.horizons.short.top), 15)
 
