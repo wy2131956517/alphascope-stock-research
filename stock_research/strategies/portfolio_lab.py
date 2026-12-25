@@ -857,6 +857,32 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
             }
         )
 
+    # 分红除权日历：供前端「除权日尾盘买入」策略使用（按符号注入 2015 年以来的除权除息日与每股派现）
+    dividend_items: Dict[str, List[List[Any]]] = {}
+    dividend_updated = ""
+    div_path = root / "stock_research" / "data" / "dividend_history.json"
+    if div_path.exists():
+        try:
+            dh = _read_json(div_path)
+            dividend_updated = str(dh.get("updated_at") or "")
+            div_stocks = dh.get("stocks") or {}
+            for u in universe:
+                sym = u["symbol"]
+                rows: List[List[Any]] = []
+                for it in (div_stocks.get(sym) or {}).get("items", []):
+                    ex = str(it.get("ex") or "").strip()
+                    if len(ex) == 10 and ex[4] == "-" and ex[7] == "-" and ex >= "2015-01-01":
+                        try:
+                            dps = round(float(it.get("dps") or 0), 4)
+                        except (TypeError, ValueError):
+                            continue
+                        rows.append([ex, dps])
+                if rows:
+                    rows.sort(key=lambda r: r[0])
+                    dividend_items[sym] = rows
+        except Exception:
+            dividend_items = {}
+
     defaults = {
         "symbols": [s for s in DEFAULT_SYMBOLS if s in names],
         "totalCapital": DEFAULT_TOTAL_CAPITAL,
@@ -878,11 +904,17 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
         "historyBytes": int(total_gz),
         "defaults": defaults,
         "universe": universe,
+        "dividends": {
+            "updatedAt": dividend_updated,
+            "source": "东方财富分红送配（stock_research/data/dividend_history.json）",
+            "items": dividend_items,
+        },
         "notes": [
             "前复权日线，等价于现金分红自动再投资；未使用资金按现金处理、不计利息。",
             "已计入佣金（万 2.5，最低 5 元）、过户费、卖出印花税（0.05%）与 0.05% 滑点。",
             "单票权重 = min(单票上限, 1/标的数)，按整手成交；做T只使用卫星仓，不假设同日先高后低。",
             "样本内/样本外按交易日 65% / 35% 切分，切分点重新以初始资金起算。",
+            "除权日尾盘策略按东方财富「除权除息日」触发，用当日收盘价±0.05%滑点近似尾盘竞价；除权日买入不享有本次分红，赚取的是除权后到卖出前的填权/价格波动。",
         ],
         "disclaimer": "历史回测只用于比较算法与参数，不构成投资建议，也不承诺未来收益或保本。",
     }

@@ -44,13 +44,14 @@
           </label>
           <label class="pl-field">策略模式
             <select v-model="form.mode" class="tool-select">
-              <option value="auto">自动寻优（58 组趋势/做T/偏离）</option>
+              <option value="auto">自动寻优（63 组趋势/做T/偏离/除权）</option>
               <option value="price_zone_auto">指定价格区间 · 自动寻优上下限</option>
               <option value="price_zone">指定价格区间 · 手动设定买/卖价</option>
               <option value="buyhold">买入持有（等权上限仓位）</option>
               <option value="dca">4 个月分批买入持有</option>
               <option value="grid_t">核心 + 卫星做T（动态ATR）</option>
               <option value="ma_bias">均线偏离波段（MA偏离高抛低吸）</option>
+              <option value="dividend">除权除息日尾盘买入（填权波段）</option>
             </select>
           </label>
           <label class="pl-field">回测开始日期
@@ -188,6 +189,24 @@
           </label>
         </div>
 
+        <div v-if="form.mode === 'dividend'" class="pl-zone-box">
+          <div class="tool-sub" style="line-height:1.7">
+            <b>除权除息日尾盘买入（填权波段）：</b>每当持股进入「除权除息日」，在当日尾盘竞价附近按该股目标仓位买入；持有设定交易日数后，在到期日收盘卖出。
+            回测用当日收盘价 ±0.05% 滑点近似 14:57–15:00 尾盘竞价成交价，无法还原真实竞价盘口。注意：<b>除权日买入不享有本次分红</b>（股权登记日收盘持有才享有），该策略赚的是除权后到卖出前的填权/价格波动；前复权价格已把后续现金分红视为再投资。
+          </div>
+          <div class="pl-form-grid pl-custom-grid">
+            <label class="pl-field">持有交易日数（买入当日不算）
+              <select v-model.number="form.holdDays" class="tool-select">
+                <option :value="5">5 个交易日</option>
+                <option :value="10">10 个交易日</option>
+                <option :value="20">20 个交易日</option>
+                <option :value="40">40 个交易日</option>
+                <option :value="60">60 个交易日</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
         <div v-if="form.mode === 'price_zone_auto'" class="pl-zone-box">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
             <span class="tool-sub">
@@ -292,7 +311,7 @@
       </section>
 
       <div v-if="dirty && view" class="pl-stale">参数已修改，下方仍是上一次回测结果；点击「运行回测 / 自动寻优」刷新。</div>
-      <div v-if="!view && running" class="tool-card pl-loading">正在加载默认四标的历史行情并计算 50 组策略，首次计算约 1 秒…</div>
+      <div v-if="!view && running" class="tool-card pl-loading">正在加载默认四标的历史行情并计算 63 组策略，首次计算约 1 秒…</div>
 
       <template v-if="view">
         <section class="pl-kpis">
@@ -314,7 +333,7 @@
           <div class="pl-kpi">
             <div class="k">风险调整与交易</div>
             <div class="v num">夏普 {{ fmtNum(view.best.full.sharpe, 2) }}</div>
-            <div class="n">做T回合 <b class="num">{{ view.best.full.roundTrips }}</b> 轮 · 交易 <b class="num">{{ view.best.full.trades }}</b> 笔 · 做T已实现 <b class="num" :class="pctClass(view.best.full.tPnl)">{{ fmtMoneySigned(view.best.full.tPnl) }}</b></div>
+            <div class="n">完成回合 <b class="num">{{ view.best.full.roundTrips }}</b> 轮 · 交易 <b class="num">{{ view.best.full.trades }}</b> 笔 · 已实现盈亏 <b class="num" :class="pctClass(view.best.full.tPnl)">{{ fmtMoneySigned(view.best.full.tPnl) }}</b></div>
           </div>
         </section>
 
@@ -561,15 +580,15 @@
             <span>买入成交额 <b class="num">{{ fmtMoney(view.tradeSummary.buyAmount) }}</b></span>
             <span>卖出成交额 <b class="num">{{ fmtMoney(view.tradeSummary.sellAmount) }}</b></span>
             <span>总费用 <b class="num">{{ fmtMoney(view.tradeSummary.totalFees) }}</b></span>
-            <span>完成做T <b class="num">{{ view.tradeSummary.completedRoundTrips }}</b> 轮</span>
+            <span>完成回合 <b class="num">{{ view.tradeSummary.completedRoundTrips }}</b> 轮</span>
             <span>胜率 <b class="num">{{ view.tradeSummary.winRatePct === null ? '—' : `${fmtNum(view.tradeSummary.winRatePct, 1)}%` }}</b></span>
-            <span>做T已实现盈亏 <b class="num" :class="pctClass(view.tradeSummary.realizedTPnl)">{{ fmtSignedYuan(view.tradeSummary.realizedTPnl) }}</b></span>
+            <span>已实现盈亏 <b class="num" :class="pctClass(view.tradeSummary.realizedTPnl)">{{ fmtSignedYuan(view.tradeSummary.realizedTPnl) }}</b></span>
           </div>
 
           <div v-if="pagedTrades.length" class="pl-table-scroll" style="max-height:420px">
             <table class="pl-table">
               <thead>
-                <tr><th>日期</th><th>标的</th><th>方向</th><th class="r">成交价</th><th class="r">数量</th><th class="r">成交金额</th><th class="r">费用</th><th>触发原因 / 本轮做T盈亏</th></tr>
+                <tr><th>日期</th><th>标的</th><th>方向</th><th class="r">成交价</th><th class="r">数量</th><th class="r">成交金额</th><th class="r">费用</th><th>触发原因 / 本轮盈亏</th></tr>
               </thead>
               <tbody>
                 <tr v-for="(t, i) in pagedTrades" :key="`${t.d}-${t.symbol}-${t.side}-${i}`">
@@ -673,6 +692,7 @@ const form = reactive({
   endDate: '',
   cashYieldPct: 1.5,
   biasPct: 5,
+  holdDays: 20,
 })
 const priceZones = reactive<Record<string, PriceZoneConfig>>({})
 const customWeights = reactive<Record<string, number>>({})
@@ -797,6 +817,7 @@ function buildParams(): BacktestParams {
     endDate: form.endDate || undefined,
     cashYieldPct: Math.max(0, Math.min(10, Number(form.cashYieldPct) || 0)),
     biasPct: Math.max(1, Math.min(20, Number(form.biasPct) || 5)),
+    holdDays: Math.max(1, Math.min(120, Math.round(Number(form.holdDays) || 20))),
     priceZones: form.mode === 'price_zone'
       ? Object.fromEntries(symbols.value.map((s) => [s, { ...ensurePriceZone(s) }]))
       : undefined,
@@ -870,6 +891,19 @@ const strategyGuide = computed(() => {
         `起始建仓拆分：约 ${corePct}% 核心底仓长期持有，约 ${satPct}% 卫星仓用于按均线偏离做高抛低吸。`,
         `当当日最高价触及 MA${maN} × (1 + 偏离%) 时，按触发价卖出卫星仓锁定波段利润。`,
         `当卫星仓空仓且当日最低价回落至 MA${maN} × (1 − 偏离%) 时买回，扣除双边手续费后计入本轮做T盈亏。`,
+      ],
+    }
+  }
+
+  if (candidate.kind === 'dividend') {
+    const hd = Math.max(1, Math.round(candidate.holdDays || 20))
+    return {
+      title: `除权除息日尾盘买入 · 持有 ${hd} 个交易日`,
+      steps: [
+        '触发条件：所选个股进入「除权除息日」（东方财富分红送配记录的除权除息日）当天，在该股目标仓位额度内买入；若该股已有持仓则跳过，不重复加仓。',
+        '成交价近似：用除权除息日收盘价 ×（1 + 0.05% 滑点）近似尾盘 14:57–15:00 竞价成交价；日线数据无法还原真实竞价盘口、涨跌停和部分成交。',
+        `卖出规则：买入当日不算，持有满 ${hd} 个交易日后的收盘价 ×（1 − 0.05% 滑点）卖出全部仓位；期间再次遇到除权日也不加仓。回测结束仍未到期则按期末收盘价计入持仓市值。`,
+        '重要口径：除权除息日买入不享有本次分红（股权登记日收盘持有才享有），该策略赚的是除权后到卖出前的填权/价格波动；历史价为前复权，持有期间若再遇分红按自动再投资处理，且未扣红利税差异。',
       ],
     }
   }
@@ -1293,7 +1327,7 @@ async function runBacktest() {
   progressText.value = `加载历史行情 0/${params.symbols.length}…`
   try {
     const result = await executeBacktest(params, payload.value, base, (done, total) => {
-      progressText.value = done < total ? `加载历史行情 ${done}/${total}…` : '计算 50 组策略…'
+      progressText.value = done < total ? `加载历史行情 ${done}/${total}…` : '计算 63 组策略…'
     })
     optimization.value = result
     view.value = result
