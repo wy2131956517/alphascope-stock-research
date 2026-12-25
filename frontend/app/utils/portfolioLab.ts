@@ -1,5 +1,5 @@
 // 组合约束回测前端引擎（与后端 stock_research/strategies/portfolio_lab.py 同一口径）。
-// 页面按需加载每只股票的紧凑 gzip 日线分片，浏览器内完成建仓/分批/做T/除权日波段与 63 组参数寻优。
+// 页面按需加载每只股票的紧凑 gzip 日线分片，浏览器内完成建仓/分批/做T/除权日波段/除权日买入不卖与 64 组参数寻优。
 
 export type StrategyKind = 'buyhold' | 'dca' | 'grid_t' | 'ma_bias' | 'price_zone' | 'dividend'
 export type Objective = 'cagr' | 'sharpe' | 'calmar' | 'mdd'
@@ -221,7 +221,7 @@ export interface BacktestParams {
   capPct: number
   targetCagrPct: number
   objective: Objective
-  mode: 'auto' | 'price_zone_auto' | StrategyKind
+  mode: 'auto' | 'price_zone_auto' | StrategyKind | 'dividend_hold'
   trendMa: number
   coreRatio: number
   gridK: number
@@ -326,7 +326,7 @@ export const PORTFOLIO_LAB_NOTES = [
   '单票权重 = min(单票上限, 1/标的数)，按整手成交；做T只使用卫星仓，不假设同日先高后低。',
   '核心—卫星做T是日线近似：只能用日内最高/最低价判断是否触价，无法还原真实成交顺序、盘口深度、涨跌停和部分成交，不能直接当作实盘信号。',
   '固定样本内/样本外按交易日 65% / 35% 切分；滚动检验另用最近 3 段、每段 60 个交易日，自动参数只允许使用对应训练窗选择。',
-  '除权日尾盘策略：按东方财富分红送配记录里的「除权除息日」触发，用当日收盘价±0.05%滑点近似 14:57–15:00 尾盘竞价成交价；日线无法还原真实竞价盘口，也不含红利税差异。除权日买入不享有本次分红（股权登记日收盘持有才享有），该策略赚取的是除权后到卖出前的填权/价格波动。',
+  '除权日尾盘策略：按东方财富分红送配记录里的「除权除息日」触发，用当日收盘价±0.05%滑点近似 14:57–15:00 尾盘竞价成交价；日线无法还原真实竞价盘口，也不含红利税差异。除权日买入不享有本次分红（股权登记日收盘持有才享有）。可选「买入后不卖（长期持有）」或「持有 N 个交易日后卖出（填权波段）」：前者只买一次并持有到回测结束，后者赚取除权后到卖出前的填权/价格波动；前复权价格已把后续现金分红视为再投资。',
 ]
 
 // ---------------------------------------------------------------------------
@@ -415,7 +415,7 @@ function normalizeParams(p: BacktestParams): BacktestParams {
     gridK: Math.max(0.2, Math.min(3, Number(p.gridK) || 0.8)),
     minGapPct: Math.max(0, Math.min(5, Number(p.minGapPct) || 0.5)),
     tranches: Math.max(2, Math.min(6, Math.round(Number(p.tranches) || 4))),
-    holdDays: Math.max(1, Math.min(120, Math.round(Number(p.holdDays) || 20))),
+    holdDays: Math.max(0, Math.min(120, Math.round(Number(p.holdDays ?? 20)))),
     startDate: (p.startDate || '').trim() || undefined,
     endDate: (p.endDate || '').trim() || undefined,
     cashYieldPct: Math.max(0, Math.min(10, Number(p.cashYieldPct ?? 0) || 0)),
@@ -703,9 +703,15 @@ export function specToCandidate(spec: StrategySpec): CandidateResult {
     id = `zone-c${Math.round(spec.coreRatio * 100)}`
     label = `指定价格区间高抛低吸 · 核心 ${Math.round(spec.coreRatio * 100)}%`
   } else if (spec.kind === 'dividend') {
-    const hd = Math.max(1, Math.round(spec.holdDays || 20))
-    id = `div-h${hd}`
-    label = `除权除息日尾盘买入 · 持有 ${hd} 个交易日`
+    const rawHd = Math.round(Number(spec.holdDays ?? 20))
+    if (rawHd <= 0) {
+      id = 'div-hold'
+      label = '除权除息日尾盘买入 · 买入后不卖（长期持有）'
+    } else {
+      const hd = Math.max(1, Math.min(120, rawHd))
+      id = `div-h${hd}`
+      label = `除权除息日尾盘买入 · 持有 ${hd} 个交易日`
+    }
   } else {
     id = `t-ma${spec.trendMa}-c${Math.round(spec.coreRatio * 100)}-k${spec.gridK.toFixed(1)}-g${spec.minGapPct.toFixed(1)}`
     const ma = spec.trendMa ? `MA${spec.trendMa} 趋势过滤` : '无均线过滤'
@@ -752,6 +758,8 @@ export function candidateSpecs(): StrategySpec[] {
   for (const holdDays of DIVIDEND_HOLD_OPTIONS) {
     specs.push({ kind: 'dividend', trendMa: 0, coreRatio: 0, gridK: 0.8, minGapPct: 0.5, tranches: 1, holdDays })
   }
+  // holdDays = 0 表示除权日尾盘买入后一直持有不卖
+  specs.push({ kind: 'dividend', trendMa: 0, coreRatio: 0, gridK: 0.8, minGapPct: 0.5, tranches: 1, holdDays: 0 })
   return specs
 }
 
@@ -860,7 +868,9 @@ function simulate(
   const defaultWeight = targetWeight(n, params.capPct)
   const weightsMap = resolveSymbolWeights(params)
   const tranches = spec.kind === 'dca' ? Math.max(2, Math.min(6, Math.round(spec.tranches || 4))) : 1
-  const holdDays = spec.kind === 'dividend' ? Math.max(1, Math.min(120, Math.round(spec.holdDays || 20))) : 1
+  const holdDays = spec.kind === 'dividend'
+    ? Math.max(0, Math.min(120, Math.round(Number(spec.holdDays ?? 20))))
+    : 1
 
   let cash = params.totalCapital
   const shares: Record<string, number> = {}
@@ -1090,8 +1100,8 @@ function simulate(
         if (!exMap || !exMap.size) continue
         const day = market.calendar[pos]!
         const heldLots = Math.floor((shares[sym] ?? 0) / LOT_SIZE)
-        // 先处理到期卖出：除权日收盘买入后，持有 holdDays 个交易日，在第 holdDays 个交易日收盘卖出
-        if (heldLots > 0 && (divSellPos[sym] ?? -1) >= 0 && pos >= (divSellPos[sym] ?? 0)) {
+        // holdDays > 0：到期卖出（填权波段）；holdDays === 0：买入后一直持有不卖
+        if (holdDays > 0 && heldLots > 0 && (divSellPos[sym] ?? -1) >= 0 && pos >= (divSellPos[sym] ?? 0)) {
           const rawCloseSell = ser.close[pos]!
           if (rawCloseSell > 0) {
             const fill = roundPrice(rawCloseSell * (1 - SLIPPAGE))
@@ -1116,11 +1126,12 @@ function simulate(
           const lots = maxLotsForBudget(targetAmount, px)
           if (lots > 0) {
             const dps = exMap.get(day) || 0
-            const reason = `除权除息日尾盘竞价买入（收盘价近似，10派${(dps * 10).toFixed(2)}元）`
+            const holdText = holdDays > 0 ? '' : '·买入后不卖'
+            const reason = `除权除息日尾盘竞价买入（收盘价近似，10派${(dps * 10).toFixed(2)}元${holdText}）`
             const [got, total] = buyLots(sym, pos, lots, reason, undefined, rawClose)
             if (got > 0) {
               divCost[sym] = total
-              divSellPos[sym] = pos + holdDays
+              divSellPos[sym] = holdDays > 0 ? pos + holdDays : -1
             }
           }
         }
@@ -1550,7 +1561,7 @@ function resolveSpecFromParams(params: BacktestParams): StrategySpec {
       tranches: 1,
     }
   }
-  if (params.mode === 'dividend') {
+  if (params.mode === 'dividend' || params.mode === 'dividend_hold') {
     return {
       kind: 'dividend',
       trendMa: 0,
@@ -1558,7 +1569,7 @@ function resolveSpecFromParams(params: BacktestParams): StrategySpec {
       gridK: params.gridK,
       minGapPct: params.minGapPct,
       tranches: 1,
-      holdDays: params.holdDays ?? 20,
+      holdDays: params.mode === 'dividend_hold' ? 0 : (params.holdDays ?? 20),
     }
   }
   if (params.mode === 'grid_t') {
@@ -2426,7 +2437,7 @@ export async function executeBacktest(
   if (params.mode === 'auto') res = runOptimization(market, params)
   else if (params.mode === 'price_zone_auto') res = runPriceZoneOptimization(market, params)
   else {
-    if (params.mode === 'dividend') {
+    if (params.mode === 'dividend' || params.mode === 'dividend_hold') {
       const { start, end } = resolveRange(market, params)
       if (!hasExEventsInRange(market, start, end)) {
         throw new Error('所选标的在回测区间内没有除权除息记录（或缺少分红日历数据），无法运行除权日策略')

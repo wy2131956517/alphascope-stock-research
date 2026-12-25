@@ -44,14 +44,15 @@
           </label>
           <label class="pl-field">策略模式
             <select v-model="form.mode" class="tool-select">
-              <option value="auto">自动寻优（63 组趋势/做T/偏离/除权）</option>
+              <option value="auto">自动寻优（64 组趋势/做T/偏离/除权）</option>
               <option value="price_zone_auto">指定价格区间 · 自动寻优上下限</option>
               <option value="price_zone">指定价格区间 · 手动设定买/卖价</option>
               <option value="buyhold">买入持有（等权上限仓位）</option>
               <option value="dca">4 个月分批买入持有</option>
               <option value="grid_t">核心 + 卫星做T（动态ATR）</option>
               <option value="ma_bias">均线偏离波段（MA偏离高抛低吸）</option>
-              <option value="dividend">除权除息日尾盘买入（填权波段）</option>
+              <option value="dividend_hold">除权除息日尾盘买入 · 买入后不卖（长期持有）</option>
+              <option value="dividend">除权除息日尾盘买入 · 持有 N 日卖出（填权波段）</option>
             </select>
           </label>
           <label class="pl-field">回测开始日期
@@ -189,9 +190,16 @@
           </label>
         </div>
 
+        <div v-if="form.mode === 'dividend_hold'" class="pl-zone-box">
+          <div class="tool-sub" style="line-height:1.7">
+            <b>除权除息日尾盘买入 · 买入后不卖（长期持有）：</b>每只标的在回测区间内第一次进入「除权除息日」时，在当日尾盘竞价附近按该股目标仓位买入一次，此后一直持有到回测结束，<b>不设卖出日、不因后续除权日加仓</b>。
+            回测用当日收盘价 ±0.05% 滑点近似 14:57–15:00 尾盘竞价成交价，无法还原真实竞价盘口。注意：<b>除权日买入不享有本次分红</b>（股权登记日收盘持有才享有）；历史价为前复权，持有期间后续现金分红按自动再投资处理。
+          </div>
+        </div>
+
         <div v-if="form.mode === 'dividend'" class="pl-zone-box">
           <div class="tool-sub" style="line-height:1.7">
-            <b>除权除息日尾盘买入（填权波段）：</b>每当持股进入「除权除息日」，在当日尾盘竞价附近按该股目标仓位买入；持有设定交易日数后，在到期日收盘卖出。
+            <b>除权除息日尾盘买入 · 持有 N 日卖出（填权波段）：</b>每当持股进入「除权除息日」，在当日尾盘竞价附近按该股目标仓位买入；持有设定交易日数后，在到期日收盘卖出。
             回测用当日收盘价 ±0.05% 滑点近似 14:57–15:00 尾盘竞价成交价，无法还原真实竞价盘口。注意：<b>除权日买入不享有本次分红</b>（股权登记日收盘持有才享有），该策略赚的是除权后到卖出前的填权/价格波动；前复权价格已把后续现金分红视为再投资。
           </div>
           <div class="pl-form-grid pl-custom-grid">
@@ -311,7 +319,7 @@
       </section>
 
       <div v-if="dirty && view" class="pl-stale">参数已修改，下方仍是上一次回测结果；点击「运行回测 / 自动寻优」刷新。</div>
-      <div v-if="!view && running" class="tool-card pl-loading">正在加载默认四标的历史行情并计算 63 组策略，首次计算约 1 秒…</div>
+      <div v-if="!view && running" class="tool-card pl-loading">正在加载默认四标的历史行情并计算 64 组策略，首次计算约 1 秒…</div>
 
       <template v-if="view">
         <section class="pl-kpis">
@@ -817,7 +825,7 @@ function buildParams(): BacktestParams {
     endDate: form.endDate || undefined,
     cashYieldPct: Math.max(0, Math.min(10, Number(form.cashYieldPct) || 0)),
     biasPct: Math.max(1, Math.min(20, Number(form.biasPct) || 5)),
-    holdDays: Math.max(1, Math.min(120, Math.round(Number(form.holdDays) || 20))),
+    holdDays: form.mode === 'dividend_hold' ? 0 : Math.max(1, Math.min(120, Math.round(Number(form.holdDays) || 20))),
     priceZones: form.mode === 'price_zone'
       ? Object.fromEntries(symbols.value.map((s) => [s, { ...ensurePriceZone(s) }]))
       : undefined,
@@ -896,6 +904,18 @@ const strategyGuide = computed(() => {
   }
 
   if (candidate.kind === 'dividend') {
+    const neverSell = Number(candidate.holdDays ?? 20) <= 0
+    if (neverSell) {
+      return {
+        title: '除权除息日尾盘买入 · 买入后不卖（长期持有）',
+        steps: [
+          '触发条件：每只标的在回测区间内第一次进入「除权除息日」（东方财富分红送配记录的除权除息日）当天，在该股目标仓位额度内买入一次；若该股已有持仓则不再加仓，后续除权日也不加仓。',
+          '成交价近似：用除权除息日收盘价 ×（1 + 0.05% 滑点）近似尾盘 14:57–15:00 竞价成交价；日线数据无法还原真实竞价盘口、涨跌停和部分成交。',
+          '卖出规则：买入后一直持有到回测结束，不设到期卖出、不做T；回测结束按期末收盘价计入持仓市值。',
+          '重要口径：除权除息日买入不享有本次分红（股权登记日收盘持有才享有）；历史价为前复权，持有期间后续现金分红按自动再投资处理，且未扣红利税差异。',
+        ],
+      }
+    }
     const hd = Math.max(1, Math.round(candidate.holdDays || 20))
     return {
       title: `除权除息日尾盘买入 · 持有 ${hd} 个交易日`,
@@ -1181,6 +1201,10 @@ function tradeHint(trade: TradeRow): string {
   if (reason.includes('做T卖出')) return '触发条件：日内最高价触及卫星仓卖出阈值；只卖出卫星仓，核心仓不动。'
   if (reason.includes('做T买回')) return '触发条件：价格回落到买回阈值，且现金足够；已扣除双边佣金、过户费、印花税和滑点。'
   if (reason.includes('首次建仓')) return '触发条件：回测开始后按目标权重和整手限制买入。'
+  if (reason.includes('除权除息日尾盘竞价买入')) return reason.includes('买入后不卖')
+    ? '触发条件：进入除权除息日尾盘竞价；用收盘价加滑点近似成交，买入后一直持有不卖。'
+    : '触发条件：进入除权除息日尾盘竞价；用收盘价加滑点近似成交，持有到到期日收盘卖出。'
+  if (reason.includes('到期 · 收盘卖出')) return '触发条件：持有满设定交易日数，在到期日收盘价扣滑点卖出。'
   return '按当前策略规则和可成交假设生成。'
 }
 
@@ -1327,7 +1351,7 @@ async function runBacktest() {
   progressText.value = `加载历史行情 0/${params.symbols.length}…`
   try {
     const result = await executeBacktest(params, payload.value, base, (done, total) => {
-      progressText.value = done < total ? `加载历史行情 ${done}/${total}…` : '计算 63 组策略…'
+      progressText.value = done < total ? `加载历史行情 ${done}/${total}…` : '计算 64 组策略…'
     })
     optimization.value = result
     view.value = result
