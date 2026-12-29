@@ -595,6 +595,14 @@ def export_evolution(docs_dir: Optional[Path] = None) -> Path:
     return _write_and_mirror(docs_dir, "evolution", report)
 
 
+def export_buy_now(docs_dir: Optional[Path] = None, *, refresh_quotes: bool = True) -> Path:
+    docs_dir = Path(docs_dir or ROOT / "docs")
+    from ..strategies.buy_now import build_buy_now_report
+
+    report = build_buy_now_report(ROOT, docs_dir=docs_dir, refresh_quotes=refresh_quotes)
+    return _write_and_mirror(docs_dir, "buy-now", report)
+
+
 _EXPORTERS = {
     "stock-calc": export_stock_calc,
     "stock-opt": export_stock_opt,
@@ -607,6 +615,7 @@ _EXPORTERS = {
     "realtime-paper": export_realtime,
     "ths-data": export_ths,
     "evolution": export_evolution,
+    "buy-now": export_buy_now,
 }
 
 

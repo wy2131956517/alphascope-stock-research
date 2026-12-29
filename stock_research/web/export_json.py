@@ -363,6 +363,13 @@ def export_evolution(docs_dir: Optional[Path] = None) -> Path:
     return _export_evolution(docs_dir)
 
 
+def export_buy_now(docs_dir: Optional[Path] = None) -> Path:
+    """今日精选立即买（Buy-Now Action Radar）决策报告。"""
+    from .export_tools import export_buy_now as _export_buy_now
+
+    return _export_buy_now(docs_dir)
+
+
 _EXPORTERS: Dict[str, Callable[[Optional[Path]], Path]] = {
     "horizons": export_horizons,
     "quant-center": export_quant_center,
@@ -376,6 +383,7 @@ _EXPORTERS: Dict[str, Callable[[Optional[Path]], Path]] = {
     "report-index": export_report_index,
     "portfolio-lab": export_portfolio_lab,
     "evolution": export_evolution,
+    "buy-now": export_buy_now,
 }
 
 

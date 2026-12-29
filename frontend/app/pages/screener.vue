@@ -14,15 +14,25 @@
 
     <template v-else>
       <header class="tool-hero">
-        <h1>统一选股器</h1>
+        <h1>智能选股与今日买点</h1>
         <p class="sc-lead">
-          整合 <b>条件选股 · 建仓点位 · 研报快查</b> 三大视图（覆盖 {{ stocks.length }} 只标的），支持按 PE、股息率、ROE、综合分与买区偏离筛选，勾选 A 股可一键批量送入组合回测。
-          <span class="muted">数据截止 {{ payload.data_asof || '—' }}</span>
+          打开即看 <b>🔥 今日最该买（5 重排雷 + 实时价点位 + 买入理由）</b>，也可切换 <b>核心选股 · 建仓点位 · 研报快查</b> 筛选全池 {{ stocks.length }} 只标的，勾选 A 股一键送入组合回测。
+          <span class="muted">研报快照 {{ payload.data_asof || '—' }}</span>
         </p>
       </header>
 
       <!-- 顶部 KPI -->
       <div class="sc-kpis">
+        <button type="button" class="sc-kpi sc-kpi-btn" :class="{ active: viewMode === 'buynow' }" @click="viewMode = 'buynow'">
+          <div class="k">🔥 今日立即建仓精选</div>
+          <div class="v num up">{{ buyNowData?.summary?.buy_now_count ?? kpis.nearBuyZone }}</div>
+          <div class="n">
+            <template v-if="buyNowData?.summary">
+              过 5 重排雷 · 等回踩 {{ buyNowData.summary.limit_wait_count }} · 淘汰 {{ buyNowData.summary.rejected_count }}
+            </template>
+            <template v-else>现价 ≤ 买区上沿 +3% 且综合分 ≥ 60</template>
+          </div>
+        </button>
         <div class="sc-kpi">
           <div class="k">池内总数</div>
           <div class="v num">{{ kpis.total }}</div>
@@ -34,32 +44,47 @@
           <div class="n">可评分 {{ kpis.scoredCount }}/{{ kpis.total }} 只</div>
         </div>
         <div class="sc-kpi">
-          <div class="k">接近理想买区</div>
-          <div class="v num up">{{ kpis.nearBuyZone }}</div>
-          <div class="n">现价 ≤ 买区上沿 +3% 且综合分 ≥ 60</div>
-        </div>
-        <div class="sc-kpi">
           <div class="k">多头 / 技术看多</div>
           <div class="v num">{{ kpis.longBias }} <span class="sc-kpi-sub">/ {{ kpis.bullish }}</span></div>
           <div class="n">中性 {{ kpis.neutral }} · 看空 {{ kpis.bearish }}</div>
         </div>
       </div>
 
-      <section class="sc-card">
-        <!-- 视图切换 + 常用快筛胶囊 -->
-        <div class="sc-top-row">
-          <div class="sc-tabs" role="tablist" aria-label="列视图">
-            <button type="button" class="sc-tab" :class="{ on: viewMode === 'core' }" @click="viewMode = 'core'">核心选股</button>
-            <button type="button" class="sc-tab" :class="{ on: viewMode === 'plan' }" @click="viewMode = 'plan'">建仓点位</button>
-            <button type="button" class="sc-tab" :class="{ on: viewMode === 'report' }" @click="viewMode = 'report'">研报快查</button>
-          </div>
+      <!-- 主视图切换栏 + 组合回测篮子 -->
+      <div class="sc-mode-bar">
+        <div class="sc-tabs" role="tablist" aria-label="选股视图">
+          <button type="button" class="sc-tab sc-tab-hot" :class="{ on: viewMode === 'buynow' }" @click="viewMode = 'buynow'">
+            🔥 今日最该买
+          </button>
+          <button type="button" class="sc-tab" :class="{ on: viewMode === 'core' }" @click="viewMode = 'core'">核心选股</button>
+          <button type="button" class="sc-tab" :class="{ on: viewMode === 'plan' }" @click="viewMode = 'plan'">建仓点位</button>
+          <button type="button" class="sc-tab" :class="{ on: viewMode === 'report' }" @click="viewMode = 'report'">研报快查</button>
+        </div>
 
+        <div v-if="basket.length" class="sc-basket-bar">
+          <span>已选组合 <b class="num">{{ basket.length }}/12</b></span>
+          <NuxtLink class="tool-btn primary sm" :to="`/portfolio-lab?symbols=${encodeURIComponent(basket.join(','))}`">去组合回测 →</NuxtLink>
+          <button type="button" class="tool-btn sm" @click="basket = []">清空</button>
+        </div>
+      </div>
+
+      <!-- 视图 0：今日最该买（5 重排雷 + 逐股买入理由 + 实时盘口 + 首仓手数） -->
+      <TodayBuyRadar
+        v-if="viewMode === 'buynow'"
+        :basket="basket"
+        @toggle-basket="toggleBasket"
+      />
+
+      <section v-else class="sc-card">
+        <!-- 常用快筛胶囊 -->
+        <div class="sc-top-row">
           <div class="sc-presets">
             <button type="button" class="sc-chip" :class="{ on: activePreset === 'buyzone' }" @click="togglePreset('buyzone')">接近买区</button>
             <button type="button" class="sc-chip" :class="{ on: activePreset === 'value' }" @click="togglePreset('value')">低估高息 (PE≤15 &amp; 股息≥3%)</button>
             <button type="button" class="sc-chip" :class="{ on: activePreset === 'roe' }" @click="togglePreset('roe')">高ROE白马 (≥15%)</button>
             <button type="button" class="sc-chip" :class="{ on: activePreset === 'trend' }" @click="togglePreset('trend')">多头且高分 (≥65)</button>
           </div>
+          <span class="sc-cnt">命中 <b class="num">{{ filtered.length }}</b> / {{ stocks.length }} 只</span>
         </div>
 
         <!-- 基础筛选行 -->
@@ -84,7 +109,6 @@
             <option v-for="opt in sectorOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
           <button type="button" class="sc-btn" @click="resetFilters">重置</button>
-          <span class="sc-cnt">命中 <b class="num">{{ filtered.length }}</b> / {{ stocks.length }} 只</span>
         </div>
 
         <!-- 数值条件筛选行 -->
@@ -93,11 +117,6 @@
           <label class="sc-nf">PE ≤ <input v-model="maxPe" type="number" step="1" placeholder="不限" /></label>
           <label class="sc-nf">股息率 ≥ <input v-model="minDiv" type="number" step="0.5" placeholder="%" /></label>
           <label class="sc-nf">ROE ≥ <input v-model="minRoe" type="number" step="1" placeholder="%" /></label>
-          <div v-if="basket.length" class="sc-basket-bar">
-            <span>已选组合 <b class="num">{{ basket.length }}/12</b></span>
-            <NuxtLink class="tool-btn primary sm" :to="`/portfolio-lab?symbols=${encodeURIComponent(basket.join(','))}`">去组合回测 →</NuxtLink>
-            <button type="button" class="tool-btn sm" @click="basket = []">清空</button>
-          </div>
         </div>
 
         <!-- 数据表（3 种精简视图，1280px 完整显示不截断） -->
@@ -269,7 +288,7 @@
         </div>
       </section>
 
-      <p class="sc-foot">表内指标与理想买区均按规则化口径计算，仅供筛选与仓位测算参考，不构成投资建议。</p>
+      <p v-if="viewMode !== 'buynow'" class="sc-foot">表内指标与理想买区均按规则化口径计算，仅供筛选与仓位测算参考，不构成投资建议。</p>
     </template>
   </main>
 </template>
@@ -278,8 +297,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { ScreenerPayload, ScreenerStockItem, ScreenerHorizonView } from '~/types/screener'
+import type { BuyNowPayload } from '~/types/buy-now'
 
-useHead({ title: '统一选股器 · AlphaScope' })
+useHead({ title: '智能选股与今日买点 · AlphaScope' })
 
 const PAGE_SIZE = 50
 const route = useRoute()
@@ -291,6 +311,7 @@ const reportHref = (href?: string | null) => (href ? `${base}${String(href).repl
 
 const { data: payload, error, loading, refresh } = usePortalData<ScreenerPayload>('screener')
 const { data: calcData } = useClientJson<any>('stock-calc.json', { cache: true })
+const { data: buyNowData } = useClientJson<BuyNowPayload>('buy-now.json', { cache: true })
 
 const calcMap = computed(() => {
   const m = new Map<string, any>()
@@ -312,7 +333,7 @@ const stocks = computed(() =>
 )
 
 // ---------------- 视图 & 筛选状态 ----------------
-const viewMode = ref<'core' | 'plan' | 'report'>('core')
+const viewMode = ref<'buynow' | 'core' | 'plan' | 'report'>('buynow')
 const activePreset = ref('')
 const q = ref('')
 const market = ref('')
@@ -349,15 +370,18 @@ function applyPreset(preset: string) {
     sortKey.value = 'zone_gap'
     sortDir.value = 1
   } else if (preset === 'value') {
+    if (viewMode.value === 'buynow') viewMode.value = 'core'
     maxPe.value = 15
     minDiv.value = 3
     sortKey.value = 'dividend_yield_pct'
     sortDir.value = -1
   } else if (preset === 'roe') {
+    if (viewMode.value === 'buynow') viewMode.value = 'core'
     minRoe.value = 15
     sortKey.value = 'roe_pct'
     sortDir.value = -1
   } else if (preset === 'trend') {
+    if (viewMode.value === 'buynow') viewMode.value = 'core'
     minScore.value = 65
     trend.value = '多头排列'
     sortKey.value = 'overall_score'
@@ -376,7 +400,7 @@ function togglePreset(preset: string) {
 
 onMounted(() => {
   const v = String(route.query.view || '').trim()
-  if (v === 'core' || v === 'plan' || v === 'report') {
+  if (v === 'buynow' || v === 'core' || v === 'plan' || v === 'report') {
     viewMode.value = v
   }
   const p = String(route.query.preset || '').trim()
@@ -562,20 +586,26 @@ function hzGrade(block: ScreenerHorizonView | null | undefined): string {
 </script>
 
 <style scoped>
-.sc-wrap { max-width: 1240px; margin: 0 auto; padding: 22px 20px 60px; }
+.sc-wrap { max-width: 1280px; margin: 0 auto; padding: 22px 20px 60px; }
 .sc-lead { font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 1000px; }
-.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0 6px; }
-.sc-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); }
+.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0 12px; }
+.sc-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); text-align: left; font-family: inherit; }
+.sc-kpi-btn { cursor: pointer; transition: border-color .15s, transform .15s; border-top-color: var(--up); }
+.sc-kpi-btn:hover { border-color: var(--up); transform: translateY(-1px); }
+.sc-kpi-btn.active { box-shadow: 0 0 0 2px color-mix(in srgb, var(--up) 22%, transparent), var(--shadow); }
 .sc-kpi .k { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
 .sc-kpi .v { font-size: 20px; font-weight: 800; margin-top: 5px; color: var(--ink); }
 .sc-kpi-sub { font-size: 14px; font-weight: 600; color: var(--muted); }
 .sc-kpi .n { font-size: 11.5px; color: var(--muted-2); margin-top: 4px; line-height: 1.45; }
-.sc-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); margin-top: 14px; }
+.sc-mode-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; }
+.sc-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
 
 .sc-top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
-.sc-tabs { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 3px; }
-.sc-tab { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; padding: 6px 12px; border-radius: 7px; cursor: pointer; font-family: inherit; }
+.sc-tabs { display: inline-flex; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: 11px; padding: 3px; gap: 3px; }
+.sc-tab { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; padding: 7px 13px; border-radius: 8px; cursor: pointer; font-family: inherit; transition: .12s; }
+.sc-tab:hover { color: var(--ink); }
 .sc-tab.on { background: var(--surface); color: var(--brand); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.sc-tab-hot.on { color: var(--up); }
 .sc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .sc-chip { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; font-family: inherit; transition: .12s; }
 .sc-chip:hover { border-color: var(--brand); color: var(--brand); }
