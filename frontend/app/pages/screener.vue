@@ -3,19 +3,19 @@
     <!-- 加载态 -->
     <p v-if="loading && !payload" class="sc-state">正在加载选股数据…</p>
 
-    <!-- 错误态：不写硬报错文案，提供重试 -->
+    <!-- 错误态 -->
     <div v-else-if="error && !payload" class="sc-state sc-error">
       <p>选股数据暂时不可用，请稍后重试。</p>
       <button class="sc-btn" type="button" @click="refresh">重新加载</button>
     </div>
 
-    <!-- 空态：接口与静态 JSON 均无数据 -->
+    <!-- 空态 -->
     <div v-else-if="!payload" class="sc-state">暂无数据</div>
 
     <template v-else>
       <p class="sc-lead">
-        条件选股把 {{ stocks.length }} 只标的的行情、评分、估值、风险与三视角信号放在一张表里；所有指标由研报快照按固定规则计算，属于规则化刻度，不是买入建议。
-        <span class="muted">数据截止 {{ payload.data_asof || '—' }} · 生成于 {{ payload.generated_at || '—' }}</span>
+        统一选股器整合了 <b>条件选股 · 建仓点位 · 研报快查</b> 三大视图（覆盖 {{ stocks.length }} 只标的），支持按 PE、股息率、ROE、综合分与买区偏离筛选，点击即可查看研报或直达算仓位。
+        <span class="muted">数据截止 {{ payload.data_asof || '—' }}</span>
       </p>
 
       <!-- 顶部 KPI -->
@@ -31,19 +31,35 @@
           <div class="n">可评分 {{ kpis.scoredCount }}/{{ kpis.total }} 只</div>
         </div>
         <div class="sc-kpi">
-          <div class="k">技术面看多</div>
-          <div class="v num">{{ kpis.bullish }}</div>
-          <div class="n">中性 {{ kpis.neutral }} · 看空 {{ kpis.bearish }}</div>
+          <div class="k">接近理想买区</div>
+          <div class="v num up">{{ kpis.nearBuyZone }}</div>
+          <div class="n">现价 ≤ 买区上沿 +3% 且综合分 ≥ 60</div>
         </div>
         <div class="sc-kpi">
-          <div class="k">多头排列</div>
-          <div class="v num">{{ kpis.longBias }}</div>
-          <div class="n">震荡偏强 {{ kpis.strongSide }} · 震荡偏弱 {{ kpis.weakSide }} · 空头排列 {{ kpis.shortBias }}</div>
+          <div class="k">多头 / 技术看多</div>
+          <div class="v num">{{ kpis.longBias }} <span class="sc-kpi-sub">/ {{ kpis.bullish }}</span></div>
+          <div class="n">中性 {{ kpis.neutral }} · 看空 {{ kpis.bearish }}</div>
         </div>
       </div>
 
       <section class="sc-card">
-        <!-- 筛选行 -->
+        <!-- 视图切换 + 常用快筛胶囊 -->
+        <div class="sc-top-row">
+          <div class="sc-tabs" role="tablist" aria-label="列视图">
+            <button type="button" class="sc-tab" :class="{ on: viewMode === 'core' }" @click="viewMode = 'core'">核心选股</button>
+            <button type="button" class="sc-tab" :class="{ on: viewMode === 'plan' }" @click="viewMode = 'plan'">建仓点位</button>
+            <button type="button" class="sc-tab" :class="{ on: viewMode === 'report' }" @click="viewMode = 'report'">研报快查</button>
+          </div>
+
+          <div class="sc-presets">
+            <button type="button" class="sc-chip" :class="{ on: activePreset === 'buyzone' }" @click="togglePreset('buyzone')">接近买区</button>
+            <button type="button" class="sc-chip" :class="{ on: activePreset === 'value' }" @click="togglePreset('value')">低估高息 (PE≤15 &amp; 股息≥3%)</button>
+            <button type="button" class="sc-chip" :class="{ on: activePreset === 'roe' }" @click="togglePreset('roe')">高ROE白马 (≥15%)</button>
+            <button type="button" class="sc-chip" :class="{ on: activePreset === 'trend' }" @click="togglePreset('trend')">多头且高分 (≥65)</button>
+          </div>
+        </div>
+
+        <!-- 基础筛选行 -->
         <div class="sc-ctl">
           <input v-model="q" class="sc-input" type="text" placeholder="按代码 / 名称 / 行业搜索" />
           <select v-model="market" class="sc-select">
@@ -68,29 +84,133 @@
           <span class="sc-cnt">命中 <b class="num">{{ filtered.length }}</b> / {{ stocks.length }} 只</span>
         </div>
 
-        <!-- 数据表 -->
+        <!-- 数值条件筛选行 -->
+        <div class="sc-num-ctl">
+          <label class="sc-nf">综合分 ≥ <input v-model="minScore" type="number" step="1" placeholder="不限" /></label>
+          <label class="sc-nf">PE ≤ <input v-model="maxPe" type="number" step="1" placeholder="不限" /></label>
+          <label class="sc-nf">股息率 ≥ <input v-model="minDiv" type="number" step="0.5" placeholder="%" /></label>
+          <label class="sc-nf">ROE ≥ <input v-model="minRoe" type="number" step="1" placeholder="%" /></label>
+        </div>
+
+        <!-- 数据表（3 种精简视图，1280px 完整显示不截断） -->
         <div class="sc-scroll">
-          <table class="sc-t">
+          <!-- 视图 1：核心选股（8~10 列） -->
+          <table v-if="viewMode === 'core'" class="sc-t">
             <thead>
               <tr>
                 <th>标的</th>
-                <th>板块</th>
-                <th class="r" @click="toggleSort('price')">现价 <span class="arrow">{{ arrow('price') }}</span></th>
-                <th class="r" @click="toggleSort('change_pct')">涨跌幅 <span class="arrow">{{ arrow('change_pct') }}</span></th>
-                <th class="r" @click="toggleSort('overall_score')">综合评分 <span class="arrow">{{ arrow('overall_score') }}</span></th>
-                <th>评级</th>
-                <th>趋势</th>
-                <th>技术信号</th>
-                <th>操作建议</th>
-                <th>风险等级</th>
-                <th class="r" @click="toggleSort('pe_ttm')">PE <span class="arrow">{{ arrow('pe_ttm') }}</span></th>
-                <th class="r" @click="toggleSort('pb')">PB <span class="arrow">{{ arrow('pb') }}</span></th>
-                <th class="r" @click="toggleSort('dividend_yield_pct')">股息率 <span class="arrow">{{ arrow('dividend_yield_pct') }}</span></th>
-                <th class="r" @click="toggleSort('roe_pct')">ROE <span class="arrow">{{ arrow('roe_pct') }}</span></th>
-                <th class="r" @click="toggleSort('h_short')">短线 <span class="arrow">{{ arrow('h_short') }}</span></th>
-                <th class="r" @click="toggleSort('h_mid')">中线 <span class="arrow">{{ arrow('h_mid') }}</span></th>
-                <th class="r" @click="toggleSort('h_long')">长线 <span class="arrow">{{ arrow('h_long') }}</span></th>
-                <th>龙虎榜15日</th>
+                <th class="r sortable" @click="toggleSort('price')">现价 / 涨跌 <span class="arrow">{{ arrow('price') }}</span></th>
+                <th class="r sortable" @click="toggleSort('overall_score')">综合分 / 评级 <span class="arrow">{{ arrow('overall_score') }}</span></th>
+                <th class="r sortable" @click="toggleSort('h_long')">短 / 中 / 长 <span class="arrow">{{ arrow('h_long') }}</span></th>
+                <th class="r sortable" @click="toggleSort('pe_ttm')">PE / PB <span class="arrow">{{ arrow('pe_ttm') }}</span></th>
+                <th class="r sortable" @click="toggleSort('dividend_yield_pct')">股息 / ROE <span class="arrow">{{ arrow('dividend_yield_pct') }}</span></th>
+                <th>趋势 / 操作建议</th>
+                <th class="r">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in paged" :key="row.symbol">
+                <td>
+                  <a class="sc-nm" :href="reportHref(row.report_href)">{{ row.name || '—' }}</a>
+                  <div class="sc-sub">{{ row.symbol || '—' }} · {{ row.sector_name || marketLabel(row.market) }}</div>
+                </td>
+                <td class="r num">
+                  <div><b>{{ fmtNum(row.price, 2) }}</b></div>
+                  <div class="sc-sub" :class="chgClass(row.change_pct)">{{ fmtPctSigned(row.change_pct) }}</div>
+                </td>
+                <td class="r num">
+                  <div class="sc-score">{{ fmtNum(row.overall_score, 1) }}</div>
+                  <div><span class="sc-tag">{{ row.rating || '—' }}</span></div>
+                </td>
+                <td class="r num">
+                  <div>{{ hzNum(row.h_short) }} / {{ hzNum(row.h_mid) }} / {{ hzNum(row.h_long) }}</div>
+                  <div class="sc-sub">{{ hzGrade(row.h_short) }} · {{ hzGrade(row.h_mid) }} · {{ hzGrade(row.h_long) }}</div>
+                </td>
+                <td class="r num">
+                  <div>{{ fmtNum(row.pe_ttm, 1) }}</div>
+                  <div class="sc-sub">PB {{ fmtNum(row.pb, 2) }}</div>
+                </td>
+                <td class="r num">
+                  <div>{{ fmtPct(row.dividend_yield_pct) }}</div>
+                  <div class="sc-sub">ROE {{ fmtPct(row.roe_pct) }}</div>
+                </td>
+                <td>
+                  <div>{{ row.trend_status || '—' }} <span v-if="row.tech_signal" class="sc-sub">({{ row.tech_signal }})</span></div>
+                  <div class="sc-sub">{{ row.action_label || '—' }}</div>
+                </td>
+                <td class="r sc-ops">
+                  <a class="sc-op-link" :href="reportHref(row.report_href)">研报</a>
+                  <NuxtLink class="sc-op-link primary" :to="`/stock-calc?symbol=${encodeURIComponent(row.symbol)}`">算仓位</NuxtLink>
+                </td>
+              </tr>
+              <tr v-if="!paged.length">
+                <td colspan="8" class="sc-empty">暂无符合条件的标的，可尝试放宽数值筛选或点击「重置」。</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 视图 2：建仓点位（吸收原 /ai-plan） -->
+          <table v-else-if="viewMode === 'plan'" class="sc-t">
+            <thead>
+              <tr>
+                <th>标的</th>
+                <th class="r sortable" @click="toggleSort('price')">现价 / 涨跌 <span class="arrow">{{ arrow('price') }}</span></th>
+                <th class="r sortable" @click="toggleSort('overall_score')">综合分 <span class="arrow">{{ arrow('overall_score') }}</span></th>
+                <th class="r">理想买区</th>
+                <th class="r sortable" @click="toggleSort('zone_gap')">距买区上沿 <span class="arrow">{{ arrow('zone_gap') }}</span></th>
+                <th class="r">止损位</th>
+                <th class="r sortable" @click="toggleSort('target_upside_pct')">目标空间 <span class="arrow">{{ arrow('target_upside_pct') }}</span></th>
+                <th class="r sortable" @click="toggleSort('atr_pct')">ATR% <span class="arrow">{{ arrow('atr_pct') }}</span></th>
+                <th class="r">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in paged" :key="row.symbol">
+                <td>
+                  <a class="sc-nm" :href="reportHref(row.report_href)">{{ row.name || '—' }}</a>
+                  <div class="sc-sub">{{ row.symbol || '—' }} · {{ row.sector_name || marketLabel(row.market) }}</div>
+                </td>
+                <td class="r num">
+                  <div><b>{{ fmtNum(row.price, row.calc?.price_nd || 2) }}</b></div>
+                  <div class="sc-sub" :class="chgClass(row.change_pct)">{{ fmtPctSigned(row.change_pct) }}</div>
+                </td>
+                <td class="r num sc-score">{{ fmtNum(row.overall_score, 1) }}</td>
+                <td class="r num">
+                  <template v-if="row.calc?.zone_low != null && row.calc?.zone_high != null">
+                    {{ fmtNum(row.calc.zone_low, row.calc.price_nd || 2) }} ~ {{ fmtNum(row.calc.zone_high, row.calc.price_nd || 2) }}
+                  </template>
+                  <template v-else>—</template>
+                </td>
+                <td class="r num">
+                  <span v-if="row.zone_gap != null" :class="row.zone_gap <= 0 ? 'up' : row.zone_gap <= 3 ? '' : 'muted'">
+                    {{ row.zone_gap <= 0 ? '买区内' : `+${row.zone_gap.toFixed(1)}%` }}
+                  </span>
+                  <span v-else>—</span>
+                </td>
+                <td class="r num down">{{ row.calc?.stop_loss != null ? fmtNum(row.calc.stop_loss, row.calc.price_nd || 2) : '—' }}</td>
+                <td class="r num" :class="chgClass(row.calc?.target_upside_pct)">{{ fmtPctSigned(row.calc?.target_upside_pct) }}</td>
+                <td class="r num">{{ fmtPct(row.calc?.atr_pct) }}</td>
+                <td class="r sc-ops">
+                  <NuxtLink class="sc-op-link primary" :to="`/stock-calc?symbol=${encodeURIComponent(row.symbol)}`">算仓位 →</NuxtLink>
+                </td>
+              </tr>
+              <tr v-if="!paged.length">
+                <td colspan="9" class="sc-empty">暂无符合条件的标的</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- 视图 3：研报快查（吸收原 /report-index） -->
+          <table v-else class="sc-t">
+            <thead>
+              <tr>
+                <th>标的</th>
+                <th>板块 / 行业</th>
+                <th class="r sortable" @click="toggleSort('price')">现价 / 涨跌 <span class="arrow">{{ arrow('price') }}</span></th>
+                <th class="r sortable" @click="toggleSort('overall_score')">综合分 / 评级 <span class="arrow">{{ arrow('overall_score') }}</span></th>
+                <th>趋势 / 风险</th>
+                <th class="r">深度研报</th>
+                <th class="r">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -103,25 +223,23 @@
                   <div>{{ row.sector_name || '—' }}</div>
                   <div v-if="row.industry" class="sc-sub">{{ row.industry }}</div>
                 </td>
-                <td class="r num">{{ fmtNum(row.price, 2) }}</td>
-                <td class="r num" :class="chgClass(row.change_pct)">{{ fmtPct(row.change_pct) }}</td>
-                <td class="r num sc-score">{{ fmtNum(row.overall_score, 1) }}</td>
-                <td><span class="sc-tag">{{ row.rating || '—' }}</span></td>
-                <td>{{ row.trend_status || '—' }}</td>
-                <td>{{ row.tech_signal || '—' }}</td>
-                <td class="sc-action">{{ row.action_label || '—' }}</td>
-                <td>{{ row.risk_level || '—' }}</td>
-                <td class="r num">{{ fmtNum(row.pe_ttm, 1) }}</td>
-                <td class="r num">{{ fmtNum(row.pb, 2) }}</td>
-                <td class="r num">{{ fmtPct(row.dividend_yield_pct) }}</td>
-                <td class="r num">{{ fmtPct(row.roe_pct) }}</td>
-                <td class="r num">{{ horizonCell(row.h_short) }}</td>
-                <td class="r num">{{ horizonCell(row.h_mid) }}</td>
-                <td class="r num">{{ horizonCell(row.h_long) }}</td>
-                <td class="sc-sub">{{ lhbText(row) }}</td>
+                <td class="r num">
+                  <div><b>{{ fmtNum(row.price, 2) }}</b></div>
+                  <div class="sc-sub" :class="chgClass(row.change_pct)">{{ fmtPctSigned(row.change_pct) }}</div>
+                </td>
+                <td class="r num">
+                  <span class="sc-score">{{ fmtNum(row.overall_score, 1) }}</span>
+                  <span class="sc-tag" style="margin-left:6px">{{ row.rating || '—' }}</span>
+                </td>
+                <td>
+                  <div>{{ row.trend_status || '—' }}</div>
+                  <div class="sc-sub">{{ row.risk_level || '—' }}</div>
+                </td>
+                <td class="r"><a class="sc-op-link" :href="reportHref(row.report_href)">查看研报 →</a></td>
+                <td class="r"><NuxtLink class="sc-op-link primary" :to="`/stock-calc?symbol=${encodeURIComponent(row.symbol)}`">算仓位</NuxtLink></td>
               </tr>
               <tr v-if="!paged.length">
-                <td colspan="18" class="sc-empty">暂无符合条件的标的</td>
+                <td colspan="7" class="sc-empty">暂无符合条件的标的</td>
               </tr>
             </tbody>
           </table>
@@ -136,18 +254,20 @@
         </div>
       </section>
 
-      <p class="sc-foot">页面由 Nuxt 静态生成 · 数据契约与后端 /api/v1/screener 同源，静态产物回退 public/data/screener.json；表内指标为规则化刻度，不构成收益预测。</p>
+      <p class="sc-foot">表内指标与理想买区均按规则化口径计算，仅供筛选与仓位测算参考，不构成投资建议。</p>
     </template>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import type { ScreenerPayload, ScreenerStockItem, ScreenerHorizonView } from '~/types/screener'
 
-useHead({ title: '条件选股 · AlphaScope' })
+useHead({ title: '统一选股器 · AlphaScope' })
 
 const PAGE_SIZE = 50
+const route = useRoute()
 
 const runtimeConfig = useRuntimeConfig()
 const appBase = (runtimeConfig.app.baseURL as string) || '/'
@@ -155,20 +275,89 @@ const base = appBase.endsWith('/') ? appBase : `${appBase}/`
 const reportHref = (href?: string | null) => (href ? `${base}${String(href).replace(/^\/+/, '')}` : '#')
 
 const { data: payload, error, loading, refresh } = usePortalData<ScreenerPayload>('screener')
+const { data: calcData } = useClientJson<any>('stock-calc.json', { cache: true })
 
-const stocks = computed<ScreenerStockItem[]>(() => payload.value?.stocks ?? [])
+const calcMap = computed(() => {
+  const m = new Map<string, any>()
+  for (const p of calcData.value?.plans || []) {
+    if (p?.symbol) m.set(String(p.symbol), p)
+  }
+  return m
+})
 
-// ---------------- 筛选状态 ----------------
+const rawStocks = computed<ScreenerStockItem[]>(() => payload.value?.stocks ?? [])
+const stocks = computed(() =>
+  rawStocks.value.map((r) => {
+    const calc = calcMap.value.get(String(r.symbol)) || null
+    const px = Number(r.price ?? 0)
+    const zh = Number(calc?.zone_high ?? 0)
+    const zone_gap = px > 0 && zh > 0 ? ((px / zh) - 1) * 100 : null
+    return { ...r, calc, zone_gap }
+  }),
+)
+
+// ---------------- 视图 & 筛选状态 ----------------
+const viewMode = ref<'core' | 'plan' | 'report'>('core')
+const activePreset = ref('')
 const q = ref('')
 const market = ref('')
 const rating = ref('')
 const trend = ref('')
 const sector = ref('')
+const minScore = ref<string | number>('')
+const maxPe = ref<string | number>('')
+const minDiv = ref<string | number>('')
+const minRoe = ref<string | number>('')
 const sortKey = ref<string>('overall_score')
 const sortDir = ref<-1 | 1>(-1)
 const page = ref(1)
 
-watch([q, market, rating, trend, sector], () => {
+function applyPreset(preset: string) {
+  activePreset.value = preset
+  minScore.value = ''
+  maxPe.value = ''
+  minDiv.value = ''
+  minRoe.value = ''
+  trend.value = ''
+  if (preset === 'buyzone') {
+    minScore.value = 60
+    viewMode.value = 'plan'
+    sortKey.value = 'zone_gap'
+    sortDir.value = 1
+  } else if (preset === 'value') {
+    maxPe.value = 15
+    minDiv.value = 3
+    sortKey.value = 'dividend_yield_pct'
+    sortDir.value = -1
+  } else if (preset === 'roe') {
+    minRoe.value = 15
+    sortKey.value = 'roe_pct'
+    sortDir.value = -1
+  } else if (preset === 'trend') {
+    minScore.value = 65
+    trend.value = '多头排列'
+    sortKey.value = 'overall_score'
+    sortDir.value = -1
+  }
+  page.value = 1
+}
+
+function togglePreset(preset: string) {
+  if (activePreset.value === preset) {
+    resetFilters()
+  } else {
+    applyPreset(preset)
+  }
+}
+
+onMounted(() => {
+  const p = String(route.query.preset || '').trim()
+  if (['buyzone', 'value', 'roe', 'trend'].includes(p)) {
+    applyPreset(p)
+  }
+})
+
+watch([q, market, rating, trend, sector, minScore, maxPe, minDiv, minRoe, viewMode], () => {
   page.value = 1
 })
 
@@ -181,9 +370,7 @@ const kpis = computed(() => {
   let neutral = 0
   let bearish = 0
   let longBias = 0
-  let strongSide = 0
-  let weakSide = 0
-  let shortBias = 0
+  let nearBuyZone = 0
   for (const r of all) {
     markets[r.market || ''] = (markets[r.market || ''] || 0) + 1
     if (typeof r.overall_score === 'number') scores.push(r.overall_score)
@@ -191,9 +378,7 @@ const kpis = computed(() => {
     else if (r.tech_signal === '看空') bearish += 1
     else neutral += 1
     if (r.trend_status === '多头排列') longBias += 1
-    else if (r.trend_status === '震荡偏强') strongSide += 1
-    else if (r.trend_status === '震荡偏弱') weakSide += 1
-    else if (r.trend_status === '空头排列') shortBias += 1
+    if (r.zone_gap != null && r.zone_gap <= 3 && Number(r.overall_score ?? 0) >= 60) nearBuyZone += 1
   }
   return {
     total: all.length,
@@ -204,14 +389,12 @@ const kpis = computed(() => {
     neutral,
     bearish,
     longBias,
-    strongSide,
-    weakSide,
-    shortBias,
+    nearBuyZone,
   }
 })
 
 // ---------------- 下拉选项 ----------------
-function countBy(access: (r: ScreenerStockItem) => string | null | undefined) {
+function countBy(access: (r: any) => string | null | undefined) {
   const counter: Record<string, number> = {}
   for (const r of stocks.value) {
     const v = access(r) || ''
@@ -227,19 +410,33 @@ const trendOptions = computed(() => countBy((r) => r.trend_status))
 const sectorOptions = computed(() => countBy((r) => r.sector_name))
 
 // ---------------- 过滤 + 排序 ----------------
-function matchText(r: ScreenerStockItem, kw: string) {
-  const hay = `${r.symbol || ''} ${r.name || ''} ${r.industry || ''}`.toLowerCase()
-  return hay.includes(kw)
+function numOrNull(v: string | number): number | null {
+  if (v === '' || v == null) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
 }
 
 const filtered = computed(() => {
   const kw = q.value.trim().toLowerCase()
+  const ms = numOrNull(minScore.value)
+  const mp = numOrNull(maxPe.value)
+  const md = numOrNull(minDiv.value)
+  const mr = numOrNull(minRoe.value)
+
   const out = stocks.value.filter((r) => {
-    if (kw && !matchText(r, kw)) return false
+    if (kw && !`${r.symbol || ''} ${r.name || ''} ${r.industry || ''} ${r.sector_name || ''}`.toLowerCase().includes(kw)) return false
     if (market.value && r.market !== market.value) return false
     if (rating.value && r.rating !== rating.value) return false
     if (trend.value && r.trend_status !== trend.value) return false
     if (sector.value && r.sector_name !== sector.value) return false
+    if (ms != null && (r.overall_score == null || Number(r.overall_score) < ms)) return false
+    if (mp != null) {
+      const pe = r.pe_ttm == null ? null : Number(r.pe_ttm)
+      if (pe == null || pe <= 0 || pe > mp) return false
+    }
+    if (md != null && (r.dividend_yield_pct == null || Number(r.dividend_yield_pct) < md)) return false
+    if (mr != null && (r.roe_pct == null || Number(r.roe_pct) < mr)) return false
+    if (activePreset.value === 'buyzone' && (r.zone_gap == null || r.zone_gap > 3)) return false
     return true
   })
 
@@ -257,10 +454,14 @@ const filtered = computed(() => {
   return out
 })
 
-function sortValue(r: ScreenerStockItem, key: string): number | string | null {
+function sortValue(r: any, key: string): number | string | null {
   if (key.startsWith('h_')) {
-    const block = r[key as 'h_short' | 'h_mid' | 'h_long'] as ScreenerHorizonView | null | undefined
+    const block = r[key] as ScreenerHorizonView | null | undefined
     return block?.score ?? null
+  }
+  if (key === 'target_upside_pct' || key === 'atr_pct') {
+    const v = r.calc?.[key]
+    return v == null ? null : Number(v)
   }
   const v = r[key]
   if (v == null || v === '') return null
@@ -269,11 +470,7 @@ function sortValue(r: ScreenerStockItem, key: string): number | string | null {
 }
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE)))
-
-watch(totalPages, (tp) => {
-  if (page.value > tp) page.value = tp
-})
-
+watch(totalPages, (tp) => { if (page.value > tp) page.value = tp })
 const paged = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
 
 function toggleSort(key: string) {
@@ -281,7 +478,7 @@ function toggleSort(key: string) {
     sortDir.value = sortDir.value === -1 ? 1 : -1
   } else {
     sortKey.value = key
-    sortDir.value = -1
+    sortDir.value = key === 'zone_gap' || key === 'pe_ttm' ? 1 : -1
   }
 }
 
@@ -291,11 +488,18 @@ function arrow(key: string) {
 }
 
 function resetFilters() {
+  activePreset.value = ''
   q.value = ''
   market.value = ''
   rating.value = ''
   trend.value = ''
   sector.value = ''
+  minScore.value = ''
+  maxPe.value = ''
+  minDiv.value = ''
+  minRoe.value = ''
+  sortKey.value = 'overall_score'
+  sortDir.value = -1
   page.value = 1
 }
 
@@ -305,6 +509,11 @@ function fmtNum(v: number | null | undefined, digits = 2): string {
 }
 function fmtPct(v: number | null | undefined): string {
   return v == null || Number.isNaN(Number(v)) ? '—' : `${Number(v).toFixed(2)}%`
+}
+function fmtPctSigned(v: number | null | undefined): string {
+  if (v == null || Number.isNaN(Number(v))) return '—'
+  const n = Number(v)
+  return `${n > 0 ? '+' : ''}${n.toFixed(2)}%`
 }
 function chgClass(v: number | null | undefined) {
   if (typeof v !== 'number') return 'muted'
@@ -316,57 +525,69 @@ function marketLabel(m?: string | null) {
   if (m === 'US') return '美股'
   return m || '—'
 }
-function horizonCell(block: ScreenerHorizonView | null | undefined): string {
-  if (!block || block.score == null) return '—'
-  const grade = block.grade ? ` · ${block.grade}` : ''
-  return `${Number(block.score).toFixed(1)}${grade}`
+function hzNum(block: ScreenerHorizonView | null | undefined): string {
+  return block?.score == null ? '—' : String(Math.round(Number(block.score)))
 }
-function lhbText(r: ScreenerStockItem): string {
-  const times = r.lhb_times_15d
-  if (!times || times <= 0) return '—'
-  const net = r.lhb_net_buy_yi
-  const netLabel = net == null ? '' : Number(net) > 0 ? '净买' : '净卖'
-  return netLabel ? `${times}次·${netLabel}` : `${times}次`
+function hzGrade(block: ScreenerHorizonView | null | undefined): string {
+  return block?.grade || '—'
 }
 </script>
 
 <style scoped>
-.sc-wrap { max-width: 1280px; margin: 0 auto; padding: 26px 22px 60px; }
-.sc-lead { font-size: 13.5px; line-height: 1.75; color: var(--muted); max-width: 1000px; }
-.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 18px 0 6px; }
-.sc-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); }
+.sc-wrap { max-width: 1240px; margin: 0 auto; padding: 22px 20px 60px; }
+.sc-lead { font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 1000px; }
+.sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0 6px; }
+.sc-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); }
 .sc-kpi .k { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
-.sc-kpi .v { font-size: 20px; font-weight: 800; margin-top: 6px; color: var(--ink); }
-.sc-kpi .n { font-size: 11.5px; color: var(--muted-2); margin-top: 4px; line-height: 1.5; }
-.sc-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); margin-top: 14px; }
-.sc-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.sc-kpi .v { font-size: 20px; font-weight: 800; margin-top: 5px; color: var(--ink); }
+.sc-kpi-sub { font-size: 14px; font-weight: 600; color: var(--muted); }
+.sc-kpi .n { font-size: 11.5px; color: var(--muted-2); margin-top: 4px; line-height: 1.45; }
+.sc-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); margin-top: 14px; }
+
+.sc-top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
+.sc-tabs { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 3px; }
+.sc-tab { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; padding: 6px 12px; border-radius: 7px; cursor: pointer; font-family: inherit; }
+.sc-tab.on { background: var(--surface); color: var(--brand); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.sc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-chip { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; font-family: inherit; transition: .12s; }
+.sc-chip:hover { border-color: var(--brand); color: var(--brand); }
+.sc-chip.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+
+.sc-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.sc-num-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.sc-nf { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
+.sc-nf input { width: 74px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 5px 8px; font-size: 12px; font-family: inherit; }
 .sc-input, .sc-select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 9px; padding: 7px 10px; font-size: 12.5px; font-family: inherit; }
-.sc-input { min-width: 200px; }
+.sc-input { min-width: 190px; }
 .sc-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 9px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: .15s; }
 .sc-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
 .sc-btn:disabled { opacity: .45; cursor: not-allowed; }
 .sc-cnt { font-size: 12px; color: var(--muted); margin-left: auto; }
+
 .sc-scroll { overflow-x: auto; }
-.sc-t { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 1180px; }
-.sc-t th { background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left; padding: 10px 11px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.sc-t { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.sc-t th { background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left; padding: 9px 10px; white-space: nowrap; border-bottom: 1px solid var(--line); }
 .sc-t th.r { text-align: right; }
-.sc-t th[class*='r'] { cursor: pointer; user-select: none; }
-.sc-t th:hover { color: var(--brand); }
-.sc-t td { padding: 10px 11px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.sc-t th.sortable { cursor: pointer; user-select: none; }
+.sc-t th.sortable:hover { color: var(--brand); }
+.sc-t td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
 .sc-t td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sc-t tr:last-child td { border-bottom: none; }
 .sc-nm { font-weight: 800; color: var(--ink); white-space: nowrap; }
 .sc-nm:hover { text-decoration: underline; }
-.sc-sub { font-size: 11px; color: var(--muted-2); margin-top: 3px; white-space: nowrap; }
+.sc-sub { font-size: 11px; color: var(--muted-2); margin-top: 2px; white-space: nowrap; }
 .sc-score { font-weight: 800; }
 .sc-tag { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 5px; background: var(--brand-soft); color: var(--brand); white-space: nowrap; }
-.sc-action { max-width: 190px; white-space: normal; line-height: 1.55; }
+.sc-ops { white-space: nowrap; }
+.sc-op-link { display: inline-block; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-left: 8px; }
+.sc-op-link:hover { text-decoration: underline; }
+.sc-op-link.primary { color: var(--brand); }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .arrow { font-size: 10px; color: var(--brand); }
 .sc-empty { color: var(--muted-2); text-align: center; padding: 26px 0; }
 .sc-pager { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; font-size: 12.5px; color: var(--ink-2); }
-.sc-foot { font-size: 11.5px; color: var(--muted-2); margin-top: 20px; }
+.sc-foot { font-size: 11.5px; color: var(--muted-2); margin-top: 18px; }
 .sc-state { color: var(--muted); padding: 30px 0; font-size: 13px; }
 .sc-error { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 @media (max-width: 720px) {

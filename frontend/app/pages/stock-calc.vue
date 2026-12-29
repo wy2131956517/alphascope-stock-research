@@ -3,12 +3,12 @@
     <section class="tool-hero">
       <h1>单股建仓与做T测算器</h1>
       <p class="tool-lead">
-        输入总资金与单股上限，按研报给定区间把一只股票拆成 4 批买入，并用 ATR 步长计算做T的买卖价与单次收益。默认资金参数与 3000 万资金方案一致，可临时调整做测算。
-        <span class="muted">覆盖 {{ data?.count || 0 }} 只标的 · 数据来自研报快照 · 更新于 {{ data?.generated_at || '—' }}</span>
+        输入你的实际资金与单股仓位上限（参数会自动记忆），按研报区间拆解 4 批建仓触发价、整手股数与日内 ATR 做 T 价位。
+        <span class="muted">覆盖 {{ data?.count || 0 }} 只标的 · 数据更新于 {{ data?.generated_at || '—' }}</span>
       </p>
     </section>
 
-    <p v-if="loading && !data" class="tool-empty">正在加载建仓计划索引（约 0.36MB，明细按需加载）…</p>
+    <p v-if="loading && !data" class="tool-empty">正在加载建仓计划索引（明细按需加载）…</p>
     <div v-else-if="error && !data" class="tool-error">
       建仓计划数据暂时不可用。
       <button class="tool-btn sm" type="button" style="margin-left:8px" @click="reload">重试</button>
@@ -16,15 +16,19 @@
 
     <template v-else-if="data">
       <section class="tool-card">
-        <div class="tool-ctl" style="margin-bottom:0">
-          <label class="sc-field">总资金（万元）<input v-model.number="capitalWan" class="tool-input" type="number" min="1" step="100" style="max-width:120px" /></label>
-          <label class="sc-field">单股上限（%）<input v-model.number="maxWeight" class="tool-input" type="number" min="1" max="100" step="1" style="max-width:88px" /></label>
-          <label class="sc-field">做T仓位（%）<input v-model.number="tFrac" class="tool-input" type="number" min="1" max="100" step="1" style="max-width:88px" /></label>
-          <label class="sc-field">目标年化（%）<input :value="data.assumptions?.target_annual_pct ?? 10" class="tool-input" type="number" disabled style="max-width:88px" /></label>
-          <button type="button" class="tool-btn" @click="resetParams">恢复默认</button>
+        <div class="tool-ctl" style="margin-bottom:8px">
+          <label class="sc-field">总资金（万元）<input v-model.number="capitalWan" class="tool-input" type="number" min="1" step="10" style="max-width:110px" /></label>
+          <div class="sc-presets">
+            <button v-for="amt in [10, 50, 100, 300, 3000]" :key="amt" type="button" class="tool-btn sm" :class="{ active: capitalWan === amt }" @click="capitalWan = amt">
+              {{ amt === 3000 ? '3000万(示范)' : `${amt}万` }}
+            </button>
+          </div>
+          <label class="sc-field">单股上限（%）<input v-model.number="maxWeight" class="tool-input" type="number" min="1" max="100" step="1" style="max-width:80px" /></label>
+          <label class="sc-field">做T仓位（%）<input v-model.number="tFrac" class="tool-input" type="number" min="1" max="100" step="1" style="max-width:80px" /></label>
+          <button type="button" class="tool-btn sm" @click="resetParams">恢复 50 万默认</button>
           <span class="tool-cnt">单股额度约 <b>{{ fmtMoney(allocLocal, cur) }}</b></span>
         </div>
-        <p class="tool-sub" style="margin:8px 0 0">假设：交易成本 {{ ((plan?.cost_rate ?? 0.0014) * 100).toFixed(2) }}% · 现金收益 {{ data.assumptions?.cash_yield_pct ?? 1.5 }}% · 汇率 CNY 1 / HKD {{ data.assumptions?.fx_to_cny?.HKD ?? 0.8562 }} / USD {{ data.assumptions?.fx_to_cny?.USD ?? 6.7105 }}。下列手数与金额为按当前参数估算，<b>实际下单以券商整手规则为准</b>。</p>
+        <p class="tool-sub" style="margin:4px 0 0">参数自动保存在当前浏览器；估算费率 {{ ((plan?.cost_rate ?? 0.0014) * 100).toFixed(2) }}%，实际下单以券商整手规则为准。</p>
       </section>
 
       <div class="sc-layout">
@@ -122,47 +126,50 @@
         </section>
       </div>
 
-      <section class="tool-card" style="margin-top:14px">
-        <h3>全部建仓计划 <span class="tool-sub">点选「查看」切换到上方测算</span></h3>
-        <div class="tool-ctl">
-          <input v-model="q" class="tool-input" type="search" placeholder="搜索代码 / 名称 / 板块" />
-          <span class="tool-cnt">共 <b>{{ filtered.length }}</b> 只</span>
+      <details class="tool-card sc-fold" style="margin-top:14px">
+        <summary class="sc-fold-sum">展开查看全部 {{ filtered.length }} 只标的建仓速查表</summary>
+        <div style="margin-top:12px">
+          <div class="tool-ctl">
+            <input v-model="q" class="tool-input" type="search" placeholder="搜索代码 / 名称 / 板块" />
+            <span class="tool-cnt">共 <b>{{ filtered.length }}</b> 只</span>
+          </div>
+          <div class="tool-scroll" style="max-height:430px">
+            <table class="tool-table">
+              <thead><tr><th>标的</th><th>板块</th><th class="r">现价</th><th class="r">涨跌%</th><th class="r">综合分</th><th>评级</th><th class="r">建仓区间</th><th class="r">止损</th><th class="r">目标空间</th><th class="r">股息%</th><th></th></tr></thead>
+              <tbody>
+                <tr v-for="p in paged" :key="p.symbol">
+                  <td><b>{{ p.name }}</b><div class="tool-sub num">{{ p.symbol }} · {{ p.market }}</div></td>
+                  <td class="tool-sub">{{ p.sector_name }}</td>
+                  <td class="r num">{{ fmt(p.price, p.price_nd || 2) }}</td>
+                  <td class="r num" :class="chgClass(p.change_pct)">{{ pct(p.change_pct) }}</td>
+                  <td class="r num">{{ fmt(p.overall_score) }}</td>
+                  <td><span class="tool-tag brand">{{ p.rating }}</span></td>
+                  <td class="r num">{{ fmt(p.zone_low, p.price_nd) }} ~ {{ fmt(p.zone_high, p.price_nd) }}</td>
+                  <td class="r num down">{{ fmt(p.stop_loss, p.price_nd) }}</td>
+                  <td class="r num" :class="chgClass(p.target_upside_pct)">{{ pct(p.target_upside_pct) }}</td>
+                  <td class="r num">{{ fmt(p.dividend_yield_pct) }}%</td>
+                  <td><button class="tool-btn sm" type="button" @click="selectAndScroll(p.symbol)">查看</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="tool-pager">
+            <button class="tool-btn sm" type="button" :disabled="page <= 1" @click="page -= 1">上一页</button>
+            <span class="num">第 {{ page }} / {{ totalPages }} 页</span>
+            <button class="tool-btn sm" type="button" :disabled="page >= totalPages" @click="page += 1">下一页</button>
+            <span>每页 {{ PAGE_SIZE }} 条</span>
+          </div>
         </div>
-        <div class="tool-scroll" style="max-height:430px">
-          <table class="tool-table">
-            <thead><tr><th>标的</th><th>板块</th><th class="r">现价</th><th class="r">涨跌%</th><th class="r">综合分</th><th>评级</th><th class="r">建仓区间</th><th class="r">止损</th><th class="r">目标空间</th><th class="r">股息%</th><th></th></tr></thead>
-            <tbody>
-              <tr v-for="p in paged" :key="p.symbol">
-                <td><b>{{ p.name }}</b><div class="tool-sub num">{{ p.symbol }} · {{ p.market }}</div></td>
-                <td class="tool-sub">{{ p.sector_name }}</td>
-                <td class="r num">{{ fmt(p.price, p.price_nd || 2) }}</td>
-                <td class="r num" :class="chgClass(p.change_pct)">{{ pct(p.change_pct) }}</td>
-                <td class="r num">{{ fmt(p.overall_score) }}</td>
-                <td><span class="tool-tag brand">{{ p.rating }}</span></td>
-                <td class="r num">{{ fmt(p.zone_low, p.price_nd) }} ~ {{ fmt(p.zone_high, p.price_nd) }}</td>
-                <td class="r num down">{{ fmt(p.stop_loss, p.price_nd) }}</td>
-                <td class="r num" :class="chgClass(p.target_upside_pct)">{{ pct(p.target_upside_pct) }}</td>
-                <td class="r num">{{ fmt(p.dividend_yield_pct) }}%</td>
-                <td><button class="tool-btn sm" type="button" @click="selectAndScroll(p.symbol)">查看</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="tool-pager">
-          <button class="tool-btn sm" type="button" :disabled="page <= 1" @click="page -= 1">上一页</button>
-          <span class="num">第 {{ page }} / {{ totalPages }} 页</span>
-          <button class="tool-btn sm" type="button" :disabled="page >= totalPages" @click="page += 1">下一页</button>
-          <span>每页 {{ PAGE_SIZE }} 条</span>
-        </div>
-      </section>
+      </details>
 
-      <p class="tool-foot">页面由 Nuxt 静态生成 · 数据来自研报快照与资金计划 · 不构成投资建议。</p>
+      <p class="tool-foot">以上分批触发价与做 T 步长为规则化测算，不构成投资建议。</p>
     </template>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 useHead({ title: '建仓做T · AlphaScope' })
 
@@ -206,28 +213,56 @@ watch(filtered, (list) => {
   if (!list.some((p) => p.symbol === selectedSymbol.value)) selectedSymbol.value = list[0]?.symbol || ''
   page.value = 1
 })
+const PREFS_KEY = 'as_stock_calc_prefs_v1'
+const route = useRoute()
+
 watch(plans, (list) => {
-  if (!selectedSymbol.value && list.length) {
+  if (!list.length) return
+  const qSym = String(route.query.symbol || '').trim()
+  if (qSym && list.some((p) => p.symbol === qSym)) {
+    selectedSymbol.value = qSym
+    return
+  }
+  if (!selectedSymbol.value) {
     const top = [...list].sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0))[0]
     selectedSymbol.value = top?.symbol || ''
   }
 }, { immediate: true })
+watch(() => route.query.symbol, (sym) => {
+  const s = String(sym || '').trim()
+  if (s && plans.value.some((p) => p.symbol === s)) selectedSymbol.value = s
+})
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE)))
 watch(totalPages, (n) => { if (page.value > n) page.value = n })
 const paged = computed(() => filtered.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
 
-const defaults = computed<Record<string, any>>(() => data.value?.assumptions || {})
-const capitalWan = ref(3000)
+const capitalWan = ref(50)
 const maxWeight = ref(20)
 const tFrac = ref(10)
-watch(defaults, (a) => {
-  if (!a || !Object.keys(a).length) return
-  capitalWan.value = Number(a.total_capital ?? 30000000) / 10000
-  maxWeight.value = Number(a.max_weight_pct ?? 20)
+
+onMounted(() => {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    if (!raw) return
+    const saved = JSON.parse(raw)
+    if (Number(saved?.capitalWan) > 0) capitalWan.value = Number(saved.capitalWan)
+    if (Number(saved?.maxWeight) > 0 && Number(saved.maxWeight) <= 100) maxWeight.value = Number(saved.maxWeight)
+    if (Number(saved?.tFrac) > 0 && Number(saved.tFrac) <= 100) tFrac.value = Number(saved.tFrac)
+  } catch {
+    // 忽略本地存储异常
+  }
 })
+watch([capitalWan, maxWeight, tFrac], ([c, w, t]) => {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ capitalWan: c, maxWeight: w, tFrac: t }))
+  } catch {
+    // 忽略本地存储异常
+  }
+})
+
 function resetParams() {
-  capitalWan.value = Number(defaults.value.total_capital ?? 30000000) / 10000
-  maxWeight.value = Number(defaults.value.max_weight_pct ?? 20)
+  capitalWan.value = 50
+  maxWeight.value = 20
   tFrac.value = 10
 }
 
@@ -364,6 +399,12 @@ function ratingClass(r?: string) {
 
 <style scoped>
 .sc-field { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 700; }
+.sc-presets { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sc-presets .tool-btn.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.sc-fold-sum { cursor: pointer; font-size: 13.5px; font-weight: 800; color: var(--ink); list-style: none; }
+.sc-fold-sum::-webkit-details-marker { display: none; }
+.sc-fold-sum::before { content: '▸ '; color: var(--muted); }
+.sc-fold[open] .sc-fold-sum::before { content: '▾ '; }
 .sc-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
 .sc-side { position: sticky; top: 86px; margin-bottom: 0; max-height: calc(100vh - 100px); display: flex; flex-direction: column; }
 .sc-list { overflow: auto; display: flex; flex-direction: column; gap: 4px; margin: 0 -4px; padding: 0 4px; }

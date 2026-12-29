@@ -43,15 +43,6 @@
         >
           {{ theme === 'dark' ? '☀' : '☾' }}
         </button>
-
-        <NuxtLink
-          to="/ai-services"
-          class="icon-btn ops-btn"
-          :class="{ on: activeHub?.id === 'local' }"
-          title="本机运维与信号接入（本地服务 / TradingView / 券商检查）"
-        >
-          ⚙
-        </NuxtLink>
       </div>
     </div>
 
@@ -150,7 +141,7 @@ const runtimeBase = useRuntimeConfig().app.baseURL || '/'
 const base = computed(() => (runtimeBase.endsWith('/') ? runtimeBase : `${runtimeBase}/`))
 const reportHref = (p?: string) => (p ? `${base.value}${p.replace(/^\/+/, '')}` : `${base.value}report-index`)
 
-// 6 大高内聚核心工作台 + 1 个收进齿轮按钮的本机运维组（全部旧路由均归入对应工作台二级 Tab）
+// 5 大高内聚投资者核心工作台：去除冗余、冲突和本机运维噪音，直击选股→建仓→组合→模拟→档案
 const HUBS: HubDef[] = [
   {
     id: 'home',
@@ -165,82 +156,57 @@ const HUBS: HubDef[] = [
     label: '选股研判',
     icon: '◎',
     to: '/screener',
-    routes: ['/screener', '/horizons', '/valuation-map', '/sectors', '/history'],
+    routes: ['/screener', '/horizons', '/valuation-map', '/sectors', '/report-index', '/ai-plan', '/history'],
     tabs: [
-      { to: '/screener', label: '条件选股', desc: '全池评分、估值、技术面与三视角筛选' },
+      { to: '/screener', label: '统一选股器', desc: '数值筛选（PE/股息/ROE/买区）、建仓点位与研报快查' },
       { to: '/horizons', label: '三视角评分', desc: '短期博弈 / 中期波段 / 长期价值与分歧榜' },
       { to: '/valuation-map', label: '估值矩阵', desc: '基本面质量 × 估值性价比四象限散点' },
-      { to: '/sectors', label: '板块研究', desc: '22 大驱动板块景气与成分股对比' },
-      { to: '/history', label: '历史对账', desc: '评分快照事后涨跌验证与变迁' },
+      { to: '/sectors', label: '板块景气', desc: '22 大行业板块景气度与成分股对比' },
     ],
   },
   {
     id: 'planning',
-    label: '建仓与操作',
+    label: '建仓与组合',
     icon: '⌖',
     to: '/stock-calc',
-    routes: ['/stock-calc', '/ai-plan', '/capital', '/stock-opt', '/build-plan'],
+    routes: ['/stock-calc', '/portfolio-lab', '/capital', '/portfolio', '/stock-opt', '/build-plan'],
     tabs: [
-      { to: '/stock-calc', label: '单股建仓与做T', desc: 'ATR 分批梯子、仓位手数与做 T 价位测算' },
-      { to: '/ai-plan', label: '全池建仓参考', desc: '598 只 A 股买区、止损、目标价与 5 年 CAGR' },
-      { to: '/stock-opt', label: '单股策略回测', desc: '单股 10 套规则走步样本外回测与可信度' },
-      { to: '/capital', label: '大资金方案', desc: '3000 万分散配置、现金垫与三档情景压力测算' },
-    ],
-  },
-  {
-    id: 'portfolio',
-    label: '组合实验',
-    icon: '◫',
-    to: '/portfolio-lab',
-    routes: ['/portfolio-lab', '/portfolio'],
-    tabs: [
-      { to: '/portfolio-lab', label: '组合回测与寻优', desc: '多股约束回测、真实 K 线买卖点与除权策略' },
-      { to: '/portfolio', label: '自选池风险归因', desc: '等权/评分/逆波权重对比、板块集中与相关性' },
+      { to: '/stock-calc', label: '单股建仓与做T', desc: '按个人资金自动计算 ATR 分批梯子、手数与做 T 价位' },
+      { to: '/portfolio-lab', label: '组合回测与寻优', desc: '多股组合约束回测、真实 K 线买卖点与除权策略' },
     ],
   },
   {
     id: 'trading',
-    label: '量化与模拟',
+    label: '模拟与信号',
     icon: '◬',
     to: '/realtime-paper',
-    routes: ['/realtime-paper', '/quant-center', '/paper-trading', '/validation', '/strategies', '/optimizer'],
+    routes: ['/realtime-paper', '/strategies', '/lhb', '/quant-center', '/paper-trading', '/validation', '/optimizer'],
     tabs: [
-      { to: '/realtime-paper', label: '盘中交易台', desc: '实时行情盯市、持仓/委托/成交与五档盘口' },
-      { to: '/quant-center', label: '量化总览', desc: '验证门禁进度、基准对照与策略精选汇总' },
-      { to: '/paper-trading', label: '日线回测榜', desc: '全策略日线回测指标与基准超额排行' },
-      { to: '/validation', label: '统计验证闸门', desc: '10 年长历史、成本压力与未来函数审计' },
-      { to: '/strategies', label: '策略信号库', desc: '价格策略排行与财务/事件最新命中清单' },
-      { to: '/optimizer', label: '因子 IC 诊断', desc: '各维度秩相关 IC 与分市场有效性评估' },
+      { to: '/realtime-paper', label: '模拟交易台', desc: '实时行情盯市、独立策略持仓/委托/成交与盘口' },
+      { to: '/strategies', label: '策略信号池', desc: '可点击查看每条策略当前命中的具体股票清单' },
+      { to: '/lhb', label: '龙虎榜席位', desc: '今日游资明细、精英席位画像与跟单回测' },
     ],
   },
   {
     id: 'intel',
-    label: '资金与档案',
+    label: '公司档案',
     icon: '▤',
-    to: '/lhb',
-    routes: ['/lhb', '/company-data', '/report-index', '/ths-data', '/cloud-report'],
+    to: '/company-data',
+    routes: ['/company-data', '/ths-data', '/tools'],
     tabs: [
-      { to: '/lhb', label: '龙虎榜跟单', desc: '今日游资席位明细、精英席位画像与回测' },
-      { to: '/company-data', label: '公司资料库', desc: '全市场 5,500+ A 股 F10、亮点、研报与分红' },
-      { to: '/report-index', label: '深度研报库', desc: '全池个股交互式 HTML 研报检索' },
-      { to: '/ths-data', label: '快讯与研报', desc: '同花顺 7×24 快讯与最新券商研报摘要' },
-      { to: '/cloud-report', label: '云端生成研报', desc: '远程触发新标的深度研报生成' },
+      { to: '/company-data', label: '全市场 F10 资料库', desc: '5,500+ A 股主营亮点、财务、研报与分红' },
+      { to: '/tools', label: '高级研究工具', desc: '因子 IC、历史复盘、单股回测与大资金示范方案' },
     ],
   },
 ]
 
 const LOCAL_HUB: HubDef = {
   id: 'local',
-  label: '本机与接入',
+  label: '高级工具',
   icon: '⚙',
-  to: '/ai-services',
-  routes: ['/ai-services', '/tradingview', '/broker', '/tools'],
-  tabs: [
-    { to: '/ai-services', label: '本机 AI 服务', desc: '本地 Docker / TradingAgents 启停与日志' },
-    { to: '/tradingview', label: 'TradingView 信号', desc: 'Webhook 警报账本与前向评估' },
-    { to: '/broker', label: '实盘接入清单', desc: '实盘前四道关与接口路径对照' },
-    { to: '/tools', label: '全部工具目录', desc: '全站功能索引' },
-  ],
+  to: '/tools',
+  routes: ['/ai-services', '/tradingview', '/broker', '/cloud-report'],
+  tabs: [],
 }
 
 const currentPath = computed(() => {

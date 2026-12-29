@@ -185,8 +185,9 @@ class PortalOutputTests(unittest.TestCase):
         self.assertIn("_nuxt/", html)
         self.assertNotIn('id="pp-sector"', html)
         vue = (ROOT / "frontend" / "app" / "pages" / "index.vue").read_text(encoding="utf-8")
-        self.assertIn("toolGroups", vue)
-        self.assertIn("<details", vue)
+        self.assertIn("flow-grid", vue)
+        self.assertIn("market-bar", vue)
+        self.assertIn("/stock-calc?symbol=", vue)
         self.assertEqual(vue.count("已迁移页面"), 0)
 
     def test_large_tool_data_are_sharded_for_lazy_loading(self) -> None:
