@@ -6,7 +6,7 @@
   var filename = '';
   try { filename = decodeURIComponent((location.pathname.split('/').pop() || '')); }
   catch (e) { filename = (location.pathname.split('/').pop() || ''); }
-  if (!/^[A-Za-z0-9]+_(A|HK|US)_\d{8}\.html$/i.test(filename)) return;
+  if (!/^[A-Za-z0-9._-]+_(A|HK|US)_\d{8}\.html$/i.test(filename)) return;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -33,49 +33,58 @@
     var m = meta && meta[filename];
     if (!m || !m.tc) return;
     var code = String(m.tc);
-    var mobile = !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches);
-    var isOpen = !mobile;
+    var isOpen = false;
 
     var css = document.createElement('style');
     css.textContent = [
-      '#asl-panel{position:fixed;right:16px;bottom:16px;z-index:9998;width:330px;max-width:calc(100vw - 16px);',
-      'background:#fff;color:#0f172a;border:1px solid #dbe3ee;border-radius:14px;box-shadow:0 12px 34px rgba(15,23,42,.22);',
+      '#asl-panel{position:fixed;right:14px;bottom:14px;z-index:9998;width:auto;min-width:290px;max-width:calc(100vw - 20px);',
+      'background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 26px rgba(15,23,42,.18);',
       "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;font-size:12px;overflow:hidden;}",
+      '#asl-panel:not(.asl-closed){width:340px;}',
       '#asl-panel *{box-sizing:border-box;}',
-      '#asl-head{display:flex;align-items:center;gap:7px;padding:9px 10px;border-bottom:1px solid #e2e8f0;background:#f8fafc;}',
+      '#asl-head{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid #e2e8f0;background:#f8fafc;}',
+      '#asl-panel.asl-closed #asl-head{border-bottom:0;}',
       '#asl-dot{width:8px;height:8px;border-radius:50%;background:#16a34a;flex:none;box-shadow:0 0 0 3px rgba(22,163,74,.16);}',
-      '#asl-title{min-width:0;flex:1;line-height:1.3;}',
-      '#asl-title b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-      '#asl-title span{color:#64748b;font-size:10.5px;}',
+      '#asl-title{min-width:0;flex:1;line-height:1.25;}',
+      '#asl-title b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '#asl-title span{color:#64748b;font-size:10px;}',
       '#asl-px{text-align:right;line-height:1.2;flex:none;}',
-      '#asl-price{display:block;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;}',
-      '#asl-chg{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;}',
-      '#asl-toggle{flex:none;border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:7px;font-size:11px;padding:4px 6px;cursor:pointer;}',
+      '#asl-price{display:block;font-size:14.5px;font-weight:800;font-variant-numeric:tabular-nums;}',
+      '#asl-chg{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;}',
+      '.asl-lnk{flex:none;border:1px solid #cbd5e1;background:#fff;color:#0f766e;text-decoration:none;border-radius:6px;font-size:11px;font-weight:700;padding:3px 6px;white-space:nowrap;}',
+      '.asl-lnk:hover{border-color:#0f766e;background:#f0fdfa;}',
+      '.asl-lnk-home{color:#475569;}',
+      '#asl-toggle{flex:none;border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:6px;font-size:11px;padding:3px 6px;cursor:pointer;}',
       '#asl-body{padding:8px 10px 9px;}',
       '#asl-panel.asl-closed #asl-body{display:none;}',
       '#asl-time{color:#64748b;font-size:10.5px;margin-bottom:7px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '#asl-warn{margin-bottom:6px;padding:4px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:10.5px;line-height:1.4;display:none;}',
       '#asl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:7px;}',
       '#asl-grid>div{background:#f8fafc;border:1px solid #eef2f7;border-radius:8px;padding:5px 6px;min-width:0;}',
       '#asl-grid span{display:block;color:#64748b;font-size:10px;margin-bottom:2px;white-space:nowrap;}',
       '#asl-grid b{display:block;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;}',
       '#asl-chart{display:block;width:100%;height:92px;border-radius:8px;border:1px solid #eef2f7;background:#f8fafc;}',
       '#asl-note{margin-top:6px;color:#94a3b8;font-size:10px;line-height:1.5;}',
-      '@media(max-width:640px){#asl-panel{right:8px;left:8px;bottom:8px;width:auto;}}',
+      '@media(max-width:640px){#asl-panel{right:8px;left:8px;bottom:8px;width:auto!important;min-width:0;}}',
       '@media print{#asl-panel{display:none!important;}}'
     ].join('');
     document.head.appendChild(css);
 
+    var calcHref = '../stock-calc?symbol=' + encodeURIComponent(String(m.sy || ''));
     var panel = document.createElement('div');
     panel.id = 'asl-panel';
-    if (!isOpen) panel.className = 'asl-closed';
+    panel.className = 'asl-closed';
     panel.innerHTML = [
       '<div id="asl-head">',
       '  <span id="asl-dot"></span>',
-      '  <div id="asl-title"><b>' + esc(m.n || m.sy) + '</b><span>' + esc(m.sy) + (m.m ? ' · ' + esc(m.m) + '股' : '') + ' · 实时行情</span></div>',
-      '  <div id="asl-px"><b id="asl-price">--</b><span id="asl-chg">连接中…</span></div>',
-      '  <button id="asl-toggle" type="button">' + (isOpen ? '收起' : '展开') + '</button>',
+      '  <div id="asl-title"><b>' + esc(m.n || m.sy) + '</b><span>' + esc(m.sy) + (m.m ? ' · ' + esc(m.m) : '') + ' · 实时</span></div>',
+      '  <div id="asl-px"><b id="asl-price">--</b><span id="asl-chg">加载中</span></div>',
+      '  <a class="asl-lnk" href="' + calcHref + '">算仓位</a>',
+      '  <a class="asl-lnk asl-lnk-home" href="../">工作台</a>',
+      '  <button id="asl-toggle" type="button">展开</button>',
       '</div>',
       '<div id="asl-body">',
+      '  <div id="asl-warn"></div>',
       '  <div id="asl-time">正在连接腾讯实时行情…</div>',
       '  <div id="asl-grid">',
       '    <div><span>距理想买区</span><b id="asl-buy">--</b></div>',
@@ -83,7 +92,7 @@
       '    <div><span>距保守目标</span><b id="asl-target">--</b></div>',
       '  </div>',
       '  <canvas id="asl-chart" width="560" height="180"></canvas>',
-      '  <div id="asl-note">历史研报按 <b>' + esc(m.d || '最近交易日') + '</b> 基准生成；浮窗只更新实时价格与分时，不重写历史结论。</div>',
+      '  <div id="asl-note">研报正文按 <b>' + esc(m.d || '最近交易日') + '</b> 快照生成；浮窗仅更新实时价与分时。</div>',
       '</div>'
     ].join('');
     document.body.appendChild(panel);
@@ -112,6 +121,16 @@
         chgEl.style.color = colorOf(q.chg);
       }
       setStatus('行情时间 ' + fmtTime(q.time) + ' · 基准 ' + (m.d || '—'));
+      var warnEl = document.getElementById('asl-warn');
+      if (warnEl) {
+        var qDate = fmtTime(q.time).slice(0, 10);
+        if (m.d && qDate && qDate.length === 10 && qDate !== m.d) {
+          warnEl.style.display = 'block';
+          warnEl.textContent = '提示：研报快照日为 ' + m.d + '，实时行情日为 ' + qDate + '，买卖区与止损位请结合最新价复核。';
+        } else {
+          warnEl.style.display = 'none';
+        }
+      }
       var buyEl = document.getElementById('asl-buy');
       if (buyEl) {
         if (m.bl != null && m.bh != null) {
