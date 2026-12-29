@@ -13,10 +13,13 @@
     <div v-else-if="!payload" class="sc-state">暂无数据</div>
 
     <template v-else>
-      <p class="sc-lead">
-        统一选股器整合了 <b>条件选股 · 建仓点位 · 研报快查</b> 三大视图（覆盖 {{ stocks.length }} 只标的），支持按 PE、股息率、ROE、综合分与买区偏离筛选，点击即可查看研报或直达算仓位。
-        <span class="muted">数据截止 {{ payload.data_asof || '—' }}</span>
-      </p>
+      <header class="tool-hero">
+        <h1>统一选股器</h1>
+        <p class="sc-lead">
+          整合 <b>条件选股 · 建仓点位 · 研报快查</b> 三大视图（覆盖 {{ stocks.length }} 只标的），支持按 PE、股息率、ROE、综合分与买区偏离筛选，勾选 A 股可一键批量送入组合回测。
+          <span class="muted">数据截止 {{ payload.data_asof || '—' }}</span>
+        </p>
+      </header>
 
       <!-- 顶部 KPI -->
       <div class="sc-kpis">
@@ -90,6 +93,11 @@
           <label class="sc-nf">PE ≤ <input v-model="maxPe" type="number" step="1" placeholder="不限" /></label>
           <label class="sc-nf">股息率 ≥ <input v-model="minDiv" type="number" step="0.5" placeholder="%" /></label>
           <label class="sc-nf">ROE ≥ <input v-model="minRoe" type="number" step="1" placeholder="%" /></label>
+          <div v-if="basket.length" class="sc-basket-bar">
+            <span>已选组合 <b class="num">{{ basket.length }}/12</b></span>
+            <NuxtLink class="tool-btn primary sm" :to="`/portfolio-lab?symbols=${encodeURIComponent(basket.join(','))}`">去组合回测 →</NuxtLink>
+            <button type="button" class="tool-btn sm" @click="basket = []">清空</button>
+          </div>
         </div>
 
         <!-- 数据表（3 种精简视图，1280px 完整显示不截断） -->
@@ -139,6 +147,13 @@
                   <div class="sc-sub">{{ row.action_label || '—' }}</div>
                 </td>
                 <td class="r sc-ops">
+                  <button
+                    v-if="row.market === 'A'"
+                    type="button"
+                    class="sc-op-link"
+                    :class="{ primary: basket.includes(row.symbol) }"
+                    @click="toggleBasket(row.symbol)"
+                  >{{ basket.includes(row.symbol) ? '已选 ✓' : '+组合' }}</button>
                   <a class="sc-op-link" :href="reportHref(row.report_href)">研报</a>
                   <NuxtLink class="sc-op-link primary" :to="`/stock-calc?symbol=${encodeURIComponent(row.symbol)}`">算仓位</NuxtLink>
                 </td>
@@ -311,6 +326,15 @@ const minRoe = ref<string | number>('')
 const sortKey = ref<string>('overall_score')
 const sortDir = ref<-1 | 1>(-1)
 const page = ref(1)
+const basket = ref<string[]>([])
+
+function toggleBasket(sym: string) {
+  if (basket.value.includes(sym)) {
+    basket.value = basket.value.filter((s) => s !== sym)
+  } else if (basket.value.length < 12) {
+    basket.value = [...basket.value, sym]
+  }
+}
 
 function applyPreset(preset: string) {
   activePreset.value = preset
@@ -351,6 +375,10 @@ function togglePreset(preset: string) {
 }
 
 onMounted(() => {
+  const v = String(route.query.view || '').trim()
+  if (v === 'core' || v === 'plan' || v === 'report') {
+    viewMode.value = v
+  }
   const p = String(route.query.preset || '').trim()
   if (['buyzone', 'value', 'roe', 'trend'].includes(p)) {
     applyPreset(p)
@@ -557,6 +585,13 @@ function hzGrade(block: ScreenerHorizonView | null | undefined): string {
 .sc-num-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
 .sc-nf { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 700; }
 .sc-nf input { width: 74px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 5px 8px; font-size: 12px; font-family: inherit; }
+.sc-basket-bar {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 7px;
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+  font-size: 12px; color: var(--brand); font-weight: 700;
+}
+.sc-basket-bar a { text-decoration: none; display: inline-flex; align-items: center; }
 .sc-input, .sc-select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 9px; padding: 7px 10px; font-size: 12.5px; font-family: inherit; }
 .sc-input { min-width: 190px; }
 .sc-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 9px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: .15s; }
@@ -579,7 +614,7 @@ function hzGrade(block: ScreenerHorizonView | null | undefined): string {
 .sc-score { font-weight: 800; }
 .sc-tag { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 5px; background: var(--brand-soft); color: var(--brand); white-space: nowrap; }
 .sc-ops { white-space: nowrap; }
-.sc-op-link { display: inline-block; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-left: 8px; }
+.sc-op-link { display: inline-block; font-size: 12px; font-weight: 700; color: var(--ink-2); margin-left: 8px; background: transparent; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
 .sc-op-link:hover { text-decoration: underline; }
 .sc-op-link.primary { color: var(--brand); }
 .up { color: var(--up); }

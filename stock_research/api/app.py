@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
+from ..web.auth import PrivateAccessMiddleware, is_auth_configured
 from .routers import api_router
 
 API_PREFIX = "/api/v1"
@@ -20,6 +21,8 @@ def create_app() -> FastAPI:
         redoc_url="/api/redoc",
         openapi_url=f"{API_PREFIX}/openapi.json",
     )
+    if is_auth_configured():
+        app.add_middleware(PrivateAccessMiddleware)
     # 本地/局域网开发：允许 Nuxt dev server 跨域调用；生产由同源反向代理收敛。
     app.add_middleware(
         CORSMiddleware,

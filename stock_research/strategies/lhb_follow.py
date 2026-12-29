@@ -112,13 +112,10 @@ def is_st_name(name: Any) -> bool:
     return "ST" in str(name or "").upper()
 
 
-def limit_pct_for(code: str) -> float:
-    c = str(code or "")
-    if c.startswith(("8", "4", "92")):
-        return 30.0
-    if c.startswith(("300", "301", "688")):
-        return 20.0
-    return 10.0
+def limit_pct_for(code: str, name: str = "") -> float:
+    from ..utils.symbols import limit_pct
+
+    return float(limit_pct(code, name))
 
 
 def _f(v: Any, default: float = float("nan")) -> float:
@@ -621,7 +618,7 @@ def ensure_kline_recent(root: Path, ev: pd.DataFrame, kline: Dict[str, List[Dict
                 start_d = (datetime.strptime(latest_ev, "%Y-%m-%d") - timedelta(days=30)).strftime("%Y%m%d")
             try:
                 df = _quiet_call(ak.stock_zh_a_hist_tx, symbol=_tx_symbol(code), start_date=start_d,
-                                 end_date=end_d, adjust="")
+                                 end_date=end_d, adjust="qfq")
                 rows: List[Dict[str, Any]] = []
                 if df is not None and not df.empty:
                     for r in df.to_dict("records"):
@@ -1040,7 +1037,14 @@ def _aggregate_signals(seat_trades: pd.DataFrame, gap_max: float, exclude_st: bo
     if seat_trades.empty:
         return pd.DataFrame()
     t = seat_trades.copy()
-    t = t[t["valid_gap"] & t["gap"].notna() & (t["gap"] < gap_max) & t["ret_open_t2"].notna() & t["entry_date"].astype(str).ne("")]
+    t = t[
+        t["valid_gap"]
+        & t["gap"].notna()
+        & (t["gap"] >= 0.0)
+        & (t["gap"] < gap_max)
+        & t["ret_open_t2"].notna()
+        & t["entry_date"].astype(str).ne("")
+    ]
     if exclude_st:
         t = t[~t["is_st"].fillna(False)]
     if t.empty:

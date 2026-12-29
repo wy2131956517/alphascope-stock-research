@@ -17,9 +17,9 @@
     <template v-else-if="data">
       <div class="tool-kpis">
         <div class="tool-kpi"><div class="k">已回测标的</div><div class="v num">{{ data.summary?.count ?? items.length }}</div><div class="n">跳过 {{ data.summary?.skipped ?? skipped.length }} 只（历史不足 / 流动性）</div></div>
-        <div class="tool-kpi" style="border-top-color:#059669"><div class="k">高可信（A 档）</div><div class="v num">{{ data.summary?.a ?? 0 }}</div><div class="n">B 档 {{ data.summary?.b ?? 0 }} · C 档 {{ data.summary?.c ?? 0 }}</div></div>
+        <div class="tool-kpi" style="border-top-color:var(--status-ok)"><div class="k">高可信（A 档）</div><div class="v num">{{ data.summary?.a ?? 0 }}</div><div class="n">B 档 {{ data.summary?.b ?? 0 }} · C 档 {{ data.summary?.c ?? 0 }}</div></div>
         <div class="tool-kpi"><div class="k">A 档最优策略年化中位数</div><div class="v num">{{ fmt(data.summary?.a_best_ann_median) }}%</div><div class="n">同期买入持有中位数 {{ fmt(data.summary?.a_bh_ann_median) }}%</div></div>
-        <div class="tool-kpi" style="border-top-color:#d97706"><div class="k">A 档跑赢买入持有</div><div class="v num">{{ data.summary?.a_beat_ann ?? 0 }} / {{ data.summary?.a ?? 0 }}</div><div class="n">跑赢基准的比例，样本内规则选择存在过拟合风险</div></div>
+        <div class="tool-kpi" style="border-top-color:var(--status-warn)"><div class="k">A 档跑赢买入持有</div><div class="v num">{{ data.summary?.a_beat_ann ?? 0 }} / {{ data.summary?.a ?? 0 }}</div><div class="n">跑赢基准的比例，样本内规则选择存在过拟合风险</div></div>
       </div>
 
       <div class="so-layout">
@@ -57,6 +57,8 @@
                   <span class="tool-tag brand">{{ selected.rating }}</span>
                   <span class="tool-tag">综合分 {{ fmt(selected.overall_score) }}</span>
                   <a class="tool-link" :href="href(selected.report_href)" target="_blank" rel="noopener">完整研报 →</a>
+                  <NuxtLink class="tool-link" :to="`/stock-calc?symbol=${encodeURIComponent(selected.symbol)}`">算仓位/做T</NuxtLink>
+                  <NuxtLink class="tool-link" :to="`/portfolio-lab?symbols=${encodeURIComponent(selected.symbol)}`">组合回测</NuxtLink>
                 </div>
               </div>
               <div style="text-align:right">
@@ -250,8 +252,15 @@ const filtered = computed(() => {
 watch(filtered, (list) => {
   if (!list.some((it) => it.symbol === selectedSymbol.value)) selectedSymbol.value = list[0]?.symbol || ''
 })
+const route = useRoute()
 watch(items, (list) => {
-  if (!selectedSymbol.value && list.length) {
+  if (!list.length) return
+  const qSym = String(route.query.symbol || route.query.code || '').trim()
+  if (qSym && list.some((it) => it.symbol === qSym)) {
+    selectedSymbol.value = qSym
+    return
+  }
+  if (!selectedSymbol.value) {
     selectedSymbol.value = [...list].sort((a, b) => (b.overall_score ?? 0) - (a.overall_score ?? 0))[0]?.symbol || ''
   }
 }, { immediate: true })
@@ -338,7 +347,7 @@ function actionClass(a?: string) {
 
 <style scoped>
 .so-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
-.so-side { position: sticky; top: 86px; margin-bottom: 0; max-height: calc(100vh - 100px); display: flex; flex-direction: column; }
+.so-side { position: sticky; top: var(--header-offset, 98px); margin-bottom: 0; max-height: calc(100vh - var(--header-offset, 98px) - 16px); display: flex; flex-direction: column; }
 .so-list { overflow: auto; display: flex; flex-direction: column; gap: 4px; margin: 0 -4px; padding: 0 4px; }
 .so-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid transparent; background: transparent; padding: 7px 8px; border-radius: 9px; cursor: pointer; font-family: inherit; color: var(--ink); text-align: left; width: 100%; }
 .so-item:hover { background: var(--surface-2); }

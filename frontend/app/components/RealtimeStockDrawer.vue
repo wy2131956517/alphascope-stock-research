@@ -82,6 +82,12 @@
         </div>
         <div v-else class="sd-empty">当前没有策略账户持有该标的。</div>
       </section>
+
+      <section class="sd-actions">
+        <NuxtLink class="tool-btn primary sm" :to="`/stock-calc?symbol=${encodeURIComponent(code)}`" @click="$emit('close')">算建仓 / 做T</NuxtLink>
+        <NuxtLink class="tool-btn sm" :to="`/portfolio-lab?symbols=${encodeURIComponent(code)}`" @click="$emit('close')">加入组合回测</NuxtLink>
+        <NuxtLink class="tool-btn sm" :to="`/company-data?code=${encodeURIComponent(code)}`" @click="$emit('close')">F10 档案</NuxtLink>
+      </section>
     </aside>
   </div>
 </template>
@@ -149,6 +155,8 @@ const bidRows = computed(() => (q.value?.bids || []).slice())
 .sd-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
 .sd-holder-name { font-size: 12px; font-weight: 700; }
 .sd-holder-num { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.sd-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.sd-actions a { text-decoration: none; display: inline-flex; align-items: center; }
 .sd-panel .up { color: var(--up) !important; }
 .sd-panel .down { color: var(--down) !important; }
 .sd-grid .up { color: var(--up) !important; }

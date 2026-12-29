@@ -135,7 +135,11 @@ def _save_sim_cache(root: Path, cache: Dict[str, Any]) -> None:
 
 
 def _sim_signature(st: Dict[str, Any]) -> str:
-    keys = ["id", "kind", "slots_normal", "slots_weak", "rebalance_days", "stop_loss", "weight", "bench_ma"]
+    keys = [
+        "id", "kind", "slots_normal", "slots_weak", "rebalance_days",
+        "stop_loss", "weight", "bench_ma", "hold_buffer", "industry_cap",
+        "tp1_half_exit", "adv_min", "inv_vol_weight",
+    ]
     return json.dumps({k: st.get(k) for k in keys}, sort_keys=True, ensure_ascii=False)
 
 
@@ -289,7 +293,12 @@ def _significance(daily: np.ndarray, bench_daily: np.ndarray, sid: str) -> Dict[
     }
 
 
-def _capacity(ctx: pt.MarketContext, trades: List[Dict[str, Any]], scale: float = SINGLE_STRATEGY_AUM / pt.INITIAL_CAPITAL) -> Dict[str, Any]:
+def _capacity(
+    ctx: pt.MarketContext,
+    trades: List[Dict[str, Any]],
+    scale: float = SINGLE_STRATEGY_AUM / pt.INITIAL_CAPITAL,
+    equity_by_date: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
     parts: List[float] = []
     missing = 0
     for t in trades or []:
@@ -307,7 +316,13 @@ def _capacity(ctx: pt.MarketContext, trades: List[Dict[str, Any]], scale: float 
                 missing += 1
                 continue
             adv = vol * px
-            parts.append((amt * scale) / adv)
+            # 按当日账户净值归一化权重再放大至目标单策略 AUM，避免 10 年复利把 3000 万误放大为上亿
+            eq_t = float((equity_by_date or {}).get(date) or 0.0)
+            if eq_t > 0:
+                target_amt = (amt / eq_t) * SINGLE_STRATEGY_AUM
+            else:
+                target_amt = min(amt, pt.INITIAL_CAPITAL * 0.25) * scale
+            parts.append(target_amt / adv)
         except Exception:
             missing += 1
     if not parts:
@@ -1009,16 +1024,18 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
             )
         param_worst_excess = min([float(v.get("excess_ann") or -999) for v in variants]) if variants else None
 
-        # 剔除最赚钱 10% 平仓交易：看已实现盈亏是否仍为正（避免直接减复利终值造成失真）
+        # 剔除最赚钱 10% 平仓交易：按单笔收益率 pnl_pct（等权无复利规模偏差）排序剔除，避免后期名义金额过大导致失真
         trades = base.get("all_trades") or []
         sells = [t for t in trades if t.get("side") == "SELL" and t.get("pnl") is not None]
-        sells_sorted = sorted(sells, key=lambda t: float(t.get("pnl") or 0.0), reverse=True)
+        sells_sorted = sorted(sells, key=lambda t: float(t.get("pnl_pct") if t.get("pnl_pct") is not None else t.get("pnl") or 0.0), reverse=True)
         top_n = max(1, int(math.ceil(len(sells_sorted) * 0.10))) if sells_sorted else 0
         top_pnl = sum(float(t.get("pnl") or 0.0) for t in sells_sorted[:top_n])
         realized_pnl = sum(float(t.get("pnl") or 0.0) for t in sells)
         remaining_pnl = realized_pnl - top_pnl
+        remaining_pcts = [float(t.get("pnl_pct") or 0.0) for t in sells_sorted[top_n:] if t.get("pnl_pct") is not None]
+        remaining_mean_pct = (sum(remaining_pcts) / len(remaining_pcts)) if remaining_pcts else None
         top_share_pct = (top_pnl / realized_pnl * 100.0) if realized_pnl > 0 else None
-        excess_after_drop = None  # 不再用复利终值近似；以已实现盈亏是否仍为正作为门槛
+        excess_after_drop = remaining_mean_pct
         worst_trade = min(sells, key=lambda t: float(t.get("pnl_pct") or 0.0)) if sells else None
         worst_trade_pct = _r(worst_trade.get("pnl_pct")) if worst_trade else None
         half = _half_period_excess(daily, bench_d)
@@ -1033,7 +1050,12 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
         lag_ann = _r(lag_stats.get("ann_ret")) or 0.0
         excess_lag = lag_ann - bench_ann_local
 
-        cap = _capacity(ctx, trades)
+        eq_by_date = {
+            str(p.get("date") or ""): float(p.get("equity") or 0.0)
+            for p in (base.get("equity_history") or [])
+            if p.get("date") and p.get("equity")
+        }
+        cap = _capacity(ctx, trades, equity_by_date=eq_by_date)
 
         years = len(dates) / 244.0
         n_sells = len(sells)

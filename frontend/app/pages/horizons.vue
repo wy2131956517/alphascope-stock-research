@@ -457,19 +457,22 @@ const pagedRows = computed(() => {
   return filteredRows.value.slice(start, start + PAGE_SIZE)
 })
 
+const { palette: chartTheme } = useChartTheme()
+
 const scatterOption = computed(() => {
+  const ct = chartTheme.value
   const pts = filteredRows.value
     .filter((r) => r.a != null && r.c != null)
     .map((r) => {
       const mid = r.b ?? 0
-      const color = mid >= 65 ? '#60a5fa' : mid >= 50 ? '#2dd4bf' : mid >= 35 ? '#fbbf24' : '#94a3b8'
+      const color = mid >= 65 ? '#2563eb' : mid >= 50 ? '#0d9488' : mid >= 35 ? '#d97706' : '#94a3b8'
       return {
         value: [r.a, r.c, mid],
         name: r.n,
         symbol: r.sy,
         market: r.m,
         ga: r.ga, gb: r.gb, gc: r.gc, t: r.t,
-        itemStyle: { color, opacity: 0.75 },
+        itemStyle: { color, opacity: 0.78 },
       }
     })
   return {
@@ -477,9 +480,9 @@ const scatterOption = computed(() => {
     grid: { left: 52, right: 24, top: 30, bottom: 42 },
     tooltip: {
       trigger: 'item',
-      backgroundColor: 'rgba(15,23,42,.95)',
-      borderColor: '#334155',
-      textStyle: { color: '#e2e8f0', fontSize: 11 },
+      backgroundColor: ct.tooltipBg,
+      borderColor: ct.tooltipBorder,
+      textStyle: { color: ct.tooltipText, fontSize: 11.5 },
       formatter: (p: any) => {
         const d = p.data
         return `<b>${d.name}</b> ${d.symbol} · ${d.market}股<br/>短期 ${fmt1(d.value[0])}（${d.ga || '—'}） · 中期 ${fmt1(d.value[2])}（${d.gb || '—'}） · 长期 ${fmt1(d.value[1])}（${d.gc || '—'}）${d.t ? '<br/>' + d.t : ''}`
@@ -487,27 +490,27 @@ const scatterOption = computed(() => {
     },
     xAxis: {
       type: 'value', min: 0, max: 100, name: '短期分 →', nameLocation: 'end',
-      nameTextStyle: { color: '#cbd5e1', fontSize: 11, padding: [0, 0, 0, 8] },
-      axisLine: { lineStyle: { color: 'rgba(148,163,184,.35)' } },
-      axisLabel: { color: '#94a3b8', fontSize: 10 },
-      splitLine: { lineStyle: { color: 'rgba(148,163,184,.14)' } },
+      nameTextStyle: { color: ct.muted, fontSize: 11, padding: [0, 0, 0, 8] },
+      axisLine: { lineStyle: { color: ct.axisLine } },
+      axisLabel: { color: ct.muted, fontSize: 10.5 },
+      splitLine: { lineStyle: { color: ct.splitLine } },
     },
     yAxis: {
       type: 'value', min: 0, max: 100, name: '长期分',
-      nameTextStyle: { color: '#cbd5e1', fontSize: 11 },
-      axisLine: { lineStyle: { color: 'rgba(148,163,184,.35)' } },
-      axisLabel: { color: '#94a3b8', fontSize: 10 },
-      splitLine: { lineStyle: { color: 'rgba(148,163,184,.14)' } },
+      nameTextStyle: { color: ct.muted, fontSize: 11 },
+      axisLine: { lineStyle: { color: ct.axisLine } },
+      axisLabel: { color: ct.muted, fontSize: 10.5 },
+      splitLine: { lineStyle: { color: ct.splitLine } },
     },
     series: [
       {
         type: 'scatter',
         symbolSize: 7,
         data: pts,
-        emphasis: { itemStyle: { opacity: 1, borderColor: '#fff', borderWidth: 1.5 }, scale: 1.6 },
+        emphasis: { itemStyle: { opacity: 1, borderColor: ct.text, borderWidth: 1.5 }, scale: 1.6 },
         markLine: {
           silent: true, symbol: 'none',
-          lineStyle: { color: 'rgba(226,232,240,.28)', type: 'dashed' },
+          lineStyle: { color: ct.muted, type: 'dashed' },
           label: { show: false },
           data: [{ xAxis: 60 }, { yAxis: 60 }],
         },
@@ -609,7 +612,7 @@ const validationBlocks = computed(() => {
 .hz-page-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
 .hz-page-btn:disabled { opacity: .45; cursor: not-allowed; }
 .hz-chart-head { padding: 12px 14px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.hz-scatter-wrap { background: #0f172a; border-radius: 12px; margin: 10px 0 12px; padding: 8px 8px 2px; }
+.hz-scatter-wrap { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 12px; margin: 10px 0 12px; padding: 8px 8px 2px; }
 .hz-empty { color: var(--muted-2); }
 .hz-loading { color: var(--muted); padding: 30px 0; }
 @media (max-width: 720px) {

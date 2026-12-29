@@ -313,7 +313,18 @@ async function loadEvaluation(refresh = false) {
   }
 }
 
+function isStaticSiteOnly(): boolean {
+  if (configuredBase) return false
+  if (typeof window === 'undefined') return true
+  const h = window.location.hostname
+  return h !== 'localhost' && h !== '127.0.0.1' && h !== '[::1]'
+}
+
 onMounted(async () => {
+  if (isStaticSiteOnly()) {
+    apiError.value = '当前为纯静态站点托管模式，TradingView Webhook 与信号账本需在本地运行 web_app.py 后使用。'
+    return
+  }
   try {
     setup.value = await fetchJson<SetupPayload>('/integrations/tradingview/setup')
   } catch {

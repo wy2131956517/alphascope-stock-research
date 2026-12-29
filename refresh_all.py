@@ -195,7 +195,10 @@ def main() -> int:
             print("[推送] Nuxt 构建/同步失败，已中止推送，避免发布旧页面。", flush=True)
             return 1
         stamp = datetime.now().strftime("%Y%m%d_%H%M")
-        subprocess.run(["git", "add", "-A", "reports/", "docs/"], cwd=ROOT, check=False)
+        add = subprocess.run(["git", "add", "-A", "docs/"], cwd=ROOT, check=False)
+        if add.returncode != 0:
+            print(f"[推送] git add docs/ 失败（退出码 {add.returncode}），已中止推送。", flush=True)
+            return add.returncode
         diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT)
         if diff.returncode == 0:
             print("[推送] 无变化，跳过提交", flush=True)

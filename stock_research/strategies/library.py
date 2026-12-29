@@ -397,7 +397,7 @@ def run_signal_strategies(df: pd.DataFrame, strategies: Optional[List[Dict[str, 
         except Exception as exc:
             blocks.append(
                 {"id": st["id"], "name": st["name"], "source": st.get("source", ""), "rule": st.get("rule", ""),
-                 "error": f"{type(exc).__name__}: {exc}", "hits": [], "total": 0, "show": st.get("show") or [],
+                 "error": f"{type(exc).__name__}: {exc}", "hits": [], "symbols": [], "total": 0, "show": st.get("show") or [],
                  "coverage": round(coverage, 3), "missing": [FIELD_LABELS.get(m, m) for m in missing]}
             )
             continue
@@ -405,7 +405,7 @@ def run_signal_strategies(df: pd.DataFrame, strategies: Optional[List[Dict[str, 
             gap = bool(missing) and coverage < 0.5
             blocks.append(
                 {"id": st["id"], "name": st["name"], "source": st.get("source", ""), "rule": st.get("rule", ""),
-                 "hits": [], "total": 0, "show": st.get("show") or [],
+                 "hits": [], "symbols": [], "total": 0, "show": st.get("show") or [],
                  "coverage": round(coverage, 3),
                  "missing": [FIELD_LABELS.get(m, m) for m in missing],
                  "data_gap": gap}
@@ -439,6 +439,7 @@ def run_signal_strategies(df: pd.DataFrame, strategies: Optional[List[Dict[str, 
                 "rule": st.get("rule", ""),
                 "show": st.get("show") or [],
                 "hits": rows,
+                "symbols": [str(sym) for sym in hits.index.tolist()],
                 "total": int(len(hits)),
                 "coverage": round(coverage, 3),
                 "missing": [FIELD_LABELS.get(m, m) for m in missing],

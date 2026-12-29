@@ -224,14 +224,18 @@ def analyze_technical(
     else:
         macd_signal = "未知"
 
-    # 4. RSI(14) Wilder 平滑
+    # 4. RSI(14) Wilder 平滑（连续全涨 avg_loss==0 时 RSI=100，而非 NaN）
     delta = close.diff()
     gain = delta.clip(lower=0.0)
     loss = (-delta).clip(lower=0.0)
     avg_gain = gain.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
     avg_loss = loss.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
     rs = avg_gain / avg_loss.replace(0, np.nan)
-    df["rsi14"] = 100.0 - (100.0 / (1.0 + rs))
+    rsi_series = 100.0 - (100.0 / (1.0 + rs))
+    zero_loss = (avg_loss == 0) & avg_gain.notna()
+    rsi_series = rsi_series.mask(zero_loss & (avg_gain > 0), 100.0)
+    rsi_series = rsi_series.mask(zero_loss & (avg_gain == 0), 50.0)
+    df["rsi14"] = rsi_series
     rsi14 = _last_valid(df["rsi14"], 2)
     if rsi14 is None:
         rsi_status = "未知"
@@ -607,12 +611,16 @@ def _compute_chip_profile(sub_df: pd.DataFrame, current_price: float, bins: int 
     dist = np.zeros(bins, dtype=float)
     step = (p_max - p_min) / bins
 
-    has_turn = "turnover" in sub_df.columns and (sub_df["turnover"].fillna(0) > 0).any()
-    vol_mean = float(sub_df["volume"].replace(0, np.nan).mean() or 1.0)
-    for _, row in sub_df.iterrows():
-        lo, hi, cl, v = float(row["low"]), float(row["high"]), float(row["close"]), float(row["volume"] or 0.0)
-        if has_turn and float(row.get("turnover") or 0) > 0:
-            turn = min(0.65, max(0.002, float(row["turnover"]) / 100.0))
+    turn_series = pd.to_numeric(sub_df["turnover"], errors="coerce").fillna(0.0) if "turnover" in sub_df.columns else None
+    has_turn = bool(turn_series is not None and (turn_series > 0).any())
+    vol_series = pd.to_numeric(sub_df["volume"], errors="coerce").replace(0, np.nan)
+    vol_mean = float(vol_series.mean() or 1.0)
+    for idx_row, row in sub_df.iterrows():
+        lo, hi, cl = float(row["low"]), float(row["high"]), float(row["close"])
+        v = float(pd.to_numeric(row.get("volume"), errors="coerce") or 0.0)
+        t_val = float(turn_series.loc[idx_row]) if (has_turn and turn_series is not None) else 0.0
+        if has_turn and t_val > 0:
+            turn = min(0.65, max(0.002, t_val / 100.0))
         else:
             turn = min(0.30, max(0.004, 0.015 * (v / max(vol_mean, 1e-6))))
         dist *= (1.0 - turn)

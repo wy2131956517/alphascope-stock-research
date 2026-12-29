@@ -167,14 +167,17 @@ const quadCards = computed(() => ['gold', 'cheap', 'expensive', 'avoid'].map((id
   return { id, ...meta, count: rows.value.filter((r) => r.quad === id).length }
 }))
 
+const { palette: chartTheme } = useChartTheme()
+
 const chartOption = computed(() => {
+  const ct = chartTheme.value
   const defs = ['gold', 'cheap', 'expensive', 'avoid'].map((id) => {
     const meta = quadMeta[id] ?? { label: id, color: '#64748b' }
     return {
       name: meta.label,
       type: 'scatter',
       symbolSize: (val: number[]) => Math.max(5, Math.min(16, 5 + ((val[2] || 0) - 40) / 7)),
-      itemStyle: { color: meta.color, opacity: 0.78 },
+      itemStyle: { color: meta.color, opacity: 0.8 },
       data: filtered.value.filter((r) => r.quad === id && r.v != null && r.f != null).map((r) => [r.v, r.f, r.o ?? null, r.n, r.sy, r.rt, r.up]),
     }
   })
@@ -183,17 +186,20 @@ const chartOption = computed(() => {
     grid: { left: 46, right: 18, top: 18, bottom: 42 },
     tooltip: {
       trigger: 'item',
+      backgroundColor: ct.tooltipBg,
+      borderColor: ct.tooltipBorder,
+      textStyle: { color: ct.tooltipText, fontSize: 12 },
       formatter: (p: any) => {
         const d = p.data || []
         return `<b>${d[3] || ''}</b> (${d[4] || ''})<br/>估值分 ${d[0] ?? '—'} · 质量分 ${d[1] ?? '—'} · 综合 ${d[2] ?? '—'}<br/>评级 ${d[5] || '—'} · 估值空间 ${d[6] == null ? '—' : d[6] + '%'}`
       },
     },
-    xAxis: { name: '估值性价比', min: 0, max: 100, axisLabel: { color: '#64748b' }, nameTextStyle: { color: '#64748b' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.22)' } } },
-    yAxis: { name: '基本面质量', min: 0, max: 100, axisLabel: { color: '#64748b' }, nameTextStyle: { color: '#64748b' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.22)' } } },
+    xAxis: { name: '估值性价比', min: 0, max: 100, axisLine: { lineStyle: { color: ct.axisLine } }, axisLabel: { color: ct.muted }, nameTextStyle: { color: ct.muted }, splitLine: { lineStyle: { color: ct.splitLine } } },
+    yAxis: { name: '基本面质量', min: 0, max: 100, axisLine: { lineStyle: { color: ct.axisLine } }, axisLabel: { color: ct.muted }, nameTextStyle: { color: ct.muted }, splitLine: { lineStyle: { color: ct.splitLine } } },
     series: defs.map((g, idx) => ({
       ...g,
       markLine: idx === 0
-        ? { silent: true, symbol: 'none', lineStyle: { color: '#94a3b8', type: 'dashed' }, label: { show: false }, data: [{ xAxis: 55 }, { yAxis: 55 }] }
+        ? { silent: true, symbol: 'none', lineStyle: { color: ct.muted, type: 'dashed' }, label: { show: false }, data: [{ xAxis: 55 }, { yAxis: 55 }] }
         : undefined,
     })),
   }

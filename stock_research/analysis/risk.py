@@ -115,12 +115,12 @@ def analyze_risk(
         stop_candidates.append(price - atr_mult * tech.atr14)
     if tech.support_levels:
         stop_candidates.append(tech.support_levels[0] * 0.97)
-    if stop_candidates:
+    if stop_candidates and price > 0:
         raw_stop = max(stop_candidates)
         stop_price = round(float(np.clip(raw_stop, price * 0.85, price * 0.955)), 2)
     else:
-        stop_price = round(price * 0.92, 2)
-    stop_pct = round((stop_price - price) / price * 100.0, 1)
+        stop_price = round(price * 0.92, 2) if price > 0 else 0.0
+    stop_pct = round((stop_price - price) / price * 100.0, 1) if price > 0 else 0.0
 
     # 风险等级与风险预算仓位上限
     risk_points = 0

@@ -262,6 +262,8 @@ def run_sync(
     pacing = max(0.0, float(cfg.get("pacing_seconds") or 0.0))
     last_export_done = 0
     consecutive_errors = 0
+    auth_failures = 0
+    broken_mods: set[str] = set()
     error_queue: List[Tuple[str, ModuleSpec]] = []
     code_to_ths = {c["code"]: c.get("ths_code") or "" for c in companies}
 
@@ -275,11 +277,23 @@ def run_sync(
             code = c["code"]
             if codes_filter and code not in codes_filter:
                 continue
-            due_mods = [spec for spec in company_specs if _is_due(store.get_module(code, spec.name), spec, time.time(), force)]
+            due_mods = [
+                spec
+                for spec in company_specs
+                if spec.name not in broken_mods
+                and _is_due(store.get_module(code, spec.name), spec, time.time(), force)
+            ]
             if not due_mods:
+                if len(broken_mods) >= len(company_specs):
+                    summary["stopped_early"] = True
+                    if verbose:
+                        print("所有待更新模块均已触发鉴权/接口熔断，保留历史数据并提前退出。", flush=True)
+                    break
                 continue
             summary["companies_processed"] += 1
             for spec in due_mods:
+                if spec.name in broken_mods:
+                    continue
                 old = store.get_module(code, spec.name)
                 inst = spec.cls(spec.params)
                 try:
@@ -299,19 +313,45 @@ def run_sync(
                     else:
                         summary["calls_ok"] += 1
                     consecutive_errors = 0
+                    auth_failures = 0
                 except Exception as exc:
                     summary["calls_error"] += 1
                     consecutive_errors += 1
                     error_queue.append((code, spec))
+                    err_msg = f"{type(exc).__name__}: {exc}"
+                    is_auth_err = any(k in err_msg for k in ("会话登录失败", "登录失败", "未登录", "auth"))
+                    if is_auth_err:
+                        auth_failures += 1
+                    # 无论上一次 status 是 ok/warn/error，只要已有旧 data 就无条件保留，绝不覆写为 null
+                    preserved_data = (old or {}).get("data") if isinstance(old, dict) else None
+                    preserved_status = (old or {}).get("status") if (is_auth_err and preserved_data is not None) else "error"
                     store.save_module(
                         code,
                         spec.name,
                         version=spec.version,
-                        status="error",
-                        data=(old or {}).get("data") if old and old.get("status") in ("ok", "warn") else None,
-                        error=f"{type(exc).__name__}: {exc}",
+                        status=preserved_status or "error",
+                        data=preserved_data,
+                        error=err_msg,
                         fetched_at=float((old or {}).get("fetched_at") or 0) or None,
                     )
+                    if auth_failures >= 3:
+                        try:
+                            from ..providers import ths_free
+
+                            reauthed = bool(ths_free.ensure_auth(force=True))
+                        except Exception:
+                            reauthed = False
+                        if not reauthed:
+                            broken_mods.add(spec.name)
+                            summary.setdefault("circuit_broken_modules", []).append(spec.name)
+                            if verbose:
+                                print(
+                                    f"模块 {spec.name} 连续鉴权失败（{auth_failures} 次）且重登失败，已熔断跳过以保留历史数据。",
+                                    flush=True,
+                                )
+                            consecutive_errors = 0
+                            continue
+                        auth_failures = 0
                     if consecutive_errors >= 8:
                         if verbose:
                             print("连续接口失败，暂停 3 秒并重新登录免费会话…", flush=True)

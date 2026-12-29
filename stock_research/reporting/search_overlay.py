@@ -481,22 +481,26 @@ def render_search_overlay(
 
 def apply_search_overlay(out_root: Path, stocks: Sequence[Dict[str, Any]]) -> int:
     """构建末尾把 `<!--AS_SEARCH-->` 占位符替换成搜索浮层，返回注入页数。"""
-    pool = build_pool_search(stocks)
-    directory = _load_directory()
-    write_search_data_asset(out_root, pool, directory)
-    cache: Dict[str, str] = {}
-    count = 0
     targets = sorted(out_root.glob("*.html"))
     sec_dir = out_root / "sectors"
     if sec_dir.is_dir():
         targets += sorted(sec_dir.glob("*.html"))
+    matched: List[Tuple[Path, str]] = []
     for path in targets:
         try:
             txt = path.read_text(encoding="utf-8")
         except Exception:
             continue
-        if SEARCH_PLACEHOLDER not in txt:
-            continue
+        if SEARCH_PLACEHOLDER in txt:
+            matched.append((path, txt))
+    if not matched:
+        return 0
+    pool = build_pool_search(stocks)
+    directory = _load_directory()
+    write_search_data_asset(out_root, pool, directory)
+    cache: Dict[str, str] = {}
+    count = 0
+    for path, txt in matched:
         base = "../" if path.parent == sec_dir else ""
         if base not in cache:
             cache[base] = render_search_overlay(pool, base, directory)

@@ -70,7 +70,7 @@
         </NuxtLink>
 
         <NuxtLink
-          :to="leaderAccount ? `/realtime-paper?sid=${encodeURIComponent(leaderAccount.id)}` : '/realtime-paper'"
+          :to="leaderAccount ? `/realtime-paper?tab=terminal&account=${encodeURIComponent(leaderAccount.id)}` : '/realtime-paper'"
           class="hstat hstat-link"
         >
           <span class="hk">模拟盘领跑策略（单账户） →</span>
@@ -156,7 +156,7 @@
           <NuxtLink
             v-for="(a, idx) in topAccounts"
             :key="a.id"
-            :to="`/realtime-paper?sid=${encodeURIComponent(a.id)}`"
+            :to="`/realtime-paper?tab=terminal&account=${encodeURIComponent(a.id)}`"
             class="rank-row"
           >
             <span class="rank-no num">{{ idx + 1 }}</span>
@@ -216,7 +216,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import type { PortalOverview } from '~/types/portal'
 import type { RealtimePaperPayload } from '~/types/realtime'
 
@@ -231,24 +231,15 @@ const { data: screener } = useClientJson<any>('screener.json', { cache: true })
 const { data: calcData } = useClientJson<any>('stock-calc.json', { cache: true })
 const { data: rt } = useClientJson<RealtimePaperPayload>('realtime-paper.json', { cache: true })
 
-// 客户端容错拉取 manifest.json 以展示大盘广度与情绪温度，不阻塞首屏渲染
-const manifestMeta = ref<any>(null)
-onMounted(async () => {
-  try {
-    const res = await fetch(`${base}manifest.json`, { cache: 'no-cache' })
-    if (res.ok) manifestMeta.value = await res.json()
-  } catch {
-    // 忽略网络异常，首页核心区仍正常显示
-  }
-})
-
-const breadth = computed(() => manifestMeta.value?.market_snapshot?.breadth || null)
-const limitUp = computed(() => manifestMeta.value?.sentiment?.limit_up || null)
+// 直接复用轻量 overview.json 内嵌的大盘广度与涨停情绪（彻底移除首屏 4.1MB manifest.json 拉取）
+const breadth = computed(() => overview.value?.market_breadth || null)
+const limitUp = computed(() => overview.value?.limit_up || null)
 
 const regimeTagClass = computed(() => {
   const lbl = String(breadth.value?.regime_label || '')
-  if (lbl.includes('热') || lbl.includes('强') || lbl.includes('牛')) return 'ok'
-  if (lbl.includes('冷') || lbl.includes('弱') || lbl.includes('冰')) return 'bad'
+  // 严格遵循 A 股红涨绿跌语义：偏热/偏强用红(up)，偏冷/偏弱用绿(down)，震荡用琥珀(warn)
+  if (lbl.includes('热') || lbl.includes('强') || lbl.includes('牛') || lbl.includes('暖')) return 'up'
+  if (lbl.includes('冷') || lbl.includes('弱') || lbl.includes('冰') || lbl.includes('熊')) return 'down'
   return 'warn'
 })
 

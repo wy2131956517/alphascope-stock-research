@@ -139,11 +139,16 @@ class PrivateAccessMiddleware(BaseHTTPMiddleware):
                 if verify_password(pw, pass_hash):
                     exp = int(time.time()) + _SESSION_TTL_SECONDS
                     resp = RedirectResponse("/portal/", status_code=303)
+                    is_https = (
+                        request.url.scheme == "https"
+                        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+                    )
                     resp.set_cookie(
                         _COOKIE_NAME,
                         _sign_token(self._secret, exp),
                         max_age=_SESSION_TTL_SECONDS,
                         httponly=True,
+                        secure=is_https,
                         samesite="lax",
                     )
                     return resp
@@ -157,6 +162,10 @@ class PrivateAccessMiddleware(BaseHTTPMiddleware):
             resp = RedirectResponse("/__auth/login", status_code=303)
             resp.delete_cookie(_COOKIE_NAME)
             return resp
+
+        # TradingView Webhook 走自身独立 secret/token 校验，开启全站口令保护时不误拦
+        if path == "/api/v1/integrations/tradingview/webhook" and request.method == "POST":
+            return await call_next(request)
 
         token = request.cookies.get(_COOKIE_NAME, "")
         if _verify_token(self._secret, token):

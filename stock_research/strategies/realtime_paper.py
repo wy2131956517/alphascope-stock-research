@@ -629,6 +629,48 @@ def _order_fee_sell(gross: float) -> float:
     return max(gross * COMMISSION, MIN_COMMISSION) + gross * STAMP_DUTY + gross * TRANSFER_FEE
 
 
+def _live_open_day_ret_pct(acc: Dict[str, Any], quotes: Dict[str, Dict[str, Any]]) -> Optional[float]:
+    """按当日开盘价/最新价估算当前账户日内涨跌幅(%)，确保 09:31 盘前下单时 -2.5% 熔断能真实生效。"""
+    day_start = _f(acc.get("day_start_equity"))
+    if day_start > 0:
+        cash = _f(acc.get("cash"))
+        mv = 0.0
+        for c, p in (acc.get("positions") or {}).items():
+            sh = int(p.get("shares") or 0)
+            if sh <= 0:
+                continue
+            q = _quote_for(quotes, c)
+            px = _f((q or {}).get("open")) or _f((q or {}).get("price")) or _f(p.get("last_price")) or _f(p.get("cost_price"))
+            mv += sh * px
+        eq_live = cash + mv
+        if eq_live > 0:
+            return (eq_live / day_start - 1.0) * 100.0
+    raw_dr = acc.get("day_ret_pct")
+    if raw_dr is not None and raw_dr != "":
+        try:
+            v = float(raw_dr)
+            if math.isfinite(v):
+                return v
+        except (TypeError, ValueError):
+            pass
+    eq_now = _f(acc.get("equity"))
+    eq_prev = _f(acc.get("day_start_equity")) or _f(acc.get("prev_equity"))
+    if eq_now > 0 and eq_prev > 0:
+        return (eq_now / eq_prev - 1.0) * 100.0
+    return None
+
+
+def _calc_hold_days(entry_date: str, today: str) -> Optional[int]:
+    if not entry_date or not today:
+        return None
+    try:
+        d0 = datetime.strptime(entry_date[:10], "%Y-%m-%d").date()
+        d1 = datetime.strptime(today[:10], "%Y-%m-%d").date()
+        return max(1, (d1 - d0).days)
+    except Exception:
+        return None
+
+
 def execute_open_orders(
     state: Dict[str, Any],
     signal_orders: Dict[str, List[Dict[str, Any]]],
@@ -636,43 +678,71 @@ def execute_open_orders(
     today: str,
     now: datetime,
 ) -> List[Dict[str, Any]]:
-    """按今日开盘价执行昨日收盘信号；同一天/同一信号日只执行一次。"""
+    """按今日开盘价执行昨日收盘信号（含前日跌停/停牌顺延卖单）；同一天/同一信号日只执行一次。"""
     executed: List[Dict[str, Any]] = []
     now_s = now.strftime("%H:%M:%S")
     orders_store = state.setdefault("orders", [])
     trades_store = state.setdefault("trades", [])
-    for sid, orders in signal_orders.items():
+
+    # 合并新信号策略与含顺延卖单(retry_sells)的策略账户
+    all_sids: List[str] = list(signal_orders.keys())
+    for sid, acc in (state.get("accounts") or {}).items():
+        if (acc or {}).get("retry_sells") and sid not in signal_orders:
+            all_sids.append(sid)
+
+    for sid in all_sids:
         acc = state["accounts"].get(sid)
         if not acc:
             continue
+        orders = signal_orders.get(sid) or []
         done_dates = {str(x) for x in acc.get("processed_signal_dates") or []}
         fresh = [o for o in orders if str(o.get("signal_date") or "") not in done_dates]
-        if not fresh:
-            continue
-        # 每天只执行最新一个信号日的委托，避免延迟启动时把旧信号当新信号
-        latest_sig = max(str(o.get("signal_date") or "") for o in fresh)
-        fresh = [o for o in fresh if str(o.get("signal_date") or "") == latest_sig]
-        if latest_sig >= today:
-            continue
-        # 卖出先于买入，和 paper_trading.execute_orders 保持一致
-        ordered = [o for o in fresh if str(o.get("side") or "").upper() == "SELL"] + [
-            o for o in fresh if str(o.get("side") or "").upper() != "SELL"
+        latest_sig = ""
+        if fresh:
+            # 每天只执行最新一个信号日的委托，避免延迟启动时把旧信号当新信号
+            latest_sig = max(str(o.get("signal_date") or "") for o in fresh)
+            if latest_sig >= today:
+                fresh = []
+                latest_sig = ""
+            else:
+                fresh = [o for o in fresh if str(o.get("signal_date") or "") == latest_sig]
+
+        # 取出前日因跌停/停牌顺延的待卖单（今日尚未重试过）
+        retry_queue = [
+            dict(ro)
+            for ro in (acc.get("retry_sells") or [])
+            if isinstance(ro, dict) and str(ro.get("last_retry_date") or "") != today
         ]
+        if not fresh and not retry_queue:
+            continue
+
+        # 合并待执行队列（去重同代码卖单；卖出先于买入，与 paper_trading.execute_orders 一致）
+        fresh_sell_codes = {pure_code(o.get("code") or "") for o in fresh if str(o.get("side") or "").upper() == "SELL"}
+        merged_sells = [o for o in fresh if str(o.get("side") or "").upper() == "SELL"] + [
+            ro for ro in retry_queue if pure_code(ro.get("code") or "") not in fresh_sell_codes
+        ]
+        ordered = merged_sells + [o for o in fresh if str(o.get("side") or "").upper() != "SELL"]
         positions = acc.setdefault("positions", {})
+        next_retry_sells: List[Dict[str, Any]] = [
+            dict(ro)
+            for ro in (acc.get("retry_sells") or [])
+            if isinstance(ro, dict) and str(ro.get("last_retry_date") or "") == today
+        ]
         any_processed = False
         for idx, o in enumerate(ordered):
             side = str(o.get("side") or "").upper()
             code = pure_code(o.get("code") or "")
+            sig_for_order = str(o.get("signal_date") or latest_sig or today)
             tc = tencent_code(code)
             q = quotes.get(tc)
             rec: Dict[str, Any] = {
-                "order_id": f"{today}|{sid}|{latest_sig}|{idx}|{side}|{code}",
+                "order_id": f"{today}|{sid}|{sig_for_order}|{idx}|{side}|{code}",
                 "date": today,
                 "time": now_s,
                 "strategy_id": sid,
                 "strategy_name": acc.get("name") or sid,
                 "horizon_label": acc.get("horizon_label") or "",
-                "signal_date": latest_sig,
+                "signal_date": sig_for_order,
                 "side": side,
                 "code": code,
                 "name": (o.get("name") or (q or {}).get("name") or code),
@@ -691,15 +761,27 @@ def execute_open_orders(
                 "pnl_pct": None,
                 "price_basis": "今日开盘价",
             }
+            def _defer_sell_if_held(reason_txt: str) -> None:
+                if side == "SELL" and int((positions.get(code) or {}).get("shares") or 0) > 0:
+                    entry = dict(o)
+                    entry["side"] = "SELL"
+                    entry["code"] = code
+                    entry["signal_date"] = sig_for_order
+                    entry["last_retry_date"] = today
+                    entry["defer_reason"] = reason_txt
+                    next_retry_sells.append(entry)
+
             if not q:
                 rec["skip_reason"] = "无实时行情"
                 orders_store.append(rec)
+                _defer_sell_if_held(rec["skip_reason"])
                 any_processed = True
                 continue
             if q.get("quote_date") != today:
-                # 若整批行情已有今日交易数据而单只仍非今日（如停牌），记录跳过并标记已处理，防每 5s 重复刷单
+                # 若整批行情已有今日交易数据而单只仍非今日（如停牌），记录跳过并标记已处理，卖单顺延次日重试
                 rec["skip_reason"] = "停牌或今日无行情"
                 orders_store.append(rec)
+                _defer_sell_if_held(rec["skip_reason"])
                 any_processed = True
                 continue
             open_px = _f(q.get("open"))
@@ -708,11 +790,13 @@ def execute_open_orders(
             if open_px <= 0:
                 rec["skip_reason"] = "今日开盘价缺失"
                 orders_store.append(rec)
+                _defer_sell_if_held(rec["skip_reason"])
                 any_processed = True
                 continue
             if vol <= 0:
                 rec["skip_reason"] = "停牌或无成交"
                 orders_store.append(rec)
+                _defer_sell_if_held(rec["skip_reason"])
                 any_processed = True
                 continue
             limit_up = _f(q.get("limit_up"))
@@ -735,14 +819,16 @@ def execute_open_orders(
                 if avail <= 0:
                     rec["skip_reason"] = "T+1 当日买入不可卖"
                     orders_store.append(rec)
+                    _defer_sell_if_held(rec["skip_reason"])
                     any_processed = True
                     continue
                 req_shares = int(o.get("shares") or total_shares)
                 shares = min(req_shares, total_shares, avail)
-                # 跌停封死卖不出
+                # 跌停封死卖不出，顺延至下一交易日继续挂卖
                 if limit_down > 0 and open_px <= limit_down * 1.002:
-                    rec["skip_reason"] = "跌停无法卖出"
+                    rec["skip_reason"] = "跌停无法卖出（已顺延次日重试）"
                     orders_store.append(rec)
+                    _defer_sell_if_held("跌停无法卖出")
                     any_processed = True
                     continue
                 px = open_px * (1.0 - SLIPPAGE)
@@ -752,12 +838,16 @@ def execute_open_orders(
                 cost_basis = shares * _f(pos.get("cost_price"))
                 pnl = net - cost_basis
                 pnl_pct = (pnl / cost_basis * 100.0) if cost_basis > 0 else 0.0
+                entry_date = str(pos.get("entry_date") or "")
+                hold_days = _calc_hold_days(entry_date, today)
                 acc["cash"] = _f(acc.get("cash")) + net
                 if shares >= total_shares:
                     positions.pop(code, None)
                 else:
                     pos["shares"] = total_shares - shares
                     pos["available_shares"] = avail - shares
+                    if o.get("tp1_partial"):
+                        pos["tp1_done"] = True
                 rec.update(
                     {
                         "status": "FILLED",
@@ -774,6 +864,8 @@ def execute_open_orders(
                         "trade_id": rec["order_id"],
                         "date": today,
                         "time": now_s,
+                        "entry_date": entry_date or None,
+                        "hold_days": hold_days,
                         "strategy_id": sid,
                         "strategy_name": acc.get("name") or sid,
                         "side": "SELL",
@@ -786,13 +878,26 @@ def execute_open_orders(
                         "pnl": _r(pnl, 2),
                         "pnl_pct": _r(pnl_pct, 2),
                         "reason": rec["reason"],
-                        "signal_date": latest_sig,
+                        "signal_date": sig_for_order,
                     }
                 )
                 orders_store.append(rec)
                 executed.append(rec)
                 any_processed = True
             else:
+                # 硬风控闸门（fail-closed）：Kill Switch 与单日亏损熔断仅拦截新开仓 BUY，不影响止损/平仓 SELL
+                ks_on = os.environ.get("ALPHASCOPE_KILL_SWITCH", "").strip().lower() in ("1", "true", "yes")
+                if ks_on:
+                    rec["skip_reason"] = "Kill Switch 已启用：暂停新开仓"
+                    orders_store.append(rec)
+                    any_processed = True
+                    continue
+                day_ret = _live_open_day_ret_pct(acc, quotes)
+                if day_ret is not None and math.isfinite(day_ret) and day_ret <= -2.5:
+                    rec["skip_reason"] = f"触发单日回撤熔断（{day_ret:.2f}% ≤ -2.5%）：当日暂停新开仓"
+                    orders_store.append(rec)
+                    any_processed = True
+                    continue
                 if limit_up > 0 and open_px >= limit_up * 0.998:
                     rec["skip_reason"] = "涨停无法买入"
                     orders_store.append(rec)
@@ -905,7 +1010,8 @@ def execute_open_orders(
                 orders_store.append(rec)
                 executed.append(rec)
                 any_processed = True
-        if any_processed:
+        acc["retry_sells"] = next_retry_sells[-30:]
+        if any_processed and latest_sig:
             acc.setdefault("processed_signal_dates", []).append(latest_sig)
             acc["processed_signal_dates"] = acc["processed_signal_dates"][-120:]
     if executed or any(acc.get("processed_signal_dates") for acc in state["accounts"].values()):
@@ -1009,6 +1115,8 @@ def execute_lhb_close_sells(
                 "trade_id": oid,
                 "date": today,
                 "time": now_s,
+                "entry_date": entry_date or None,
+                "hold_days": _calc_hold_days(entry_date, today),
                 "strategy_id": "lhb_elite",
                 "strategy_name": rec["strategy_name"],
                 "side": "SELL",
@@ -1215,6 +1323,9 @@ def _collect_codes(state: Dict[str, Any], signal_orders: Dict[str, List[Dict[str
     for acc in state["accounts"].values():
         for code in (acc.get("positions") or {}).keys():
             codes.add(code)
+        for ro in acc.get("retry_sells") or []:
+            if isinstance(ro, dict) and ro.get("code"):
+                codes.add(pure_code(ro.get("code")))
     for orders in signal_orders.values():
         for o in orders:
             if o.get("code"):
@@ -1267,13 +1378,17 @@ def run_cycle(
     state["last_cycle_at"] = _now_str(now)
     state["last_error"] = ""
 
-    # 1) 先把昨日信号标的加入行情请求：新交易日开盘前、或盘中新增策略账户时都需要
+    # 1) 先把昨日信号标的加入行情请求：今日尚未完成开盘委托执行、或跨日时均允许拉取远端最新信号
     hm = now.hour * 100 + now.minute
     signal_orders: Dict[str, List[Dict[str, Any]]] = {}
     signal_source = ""
     if hm >= 915:
+        need_remote = bool(sync_remote) and (
+            state.get("session_date") != today
+            or not (state.get("day") or {}).get("executed_at")
+        )
         signal_orders, signal_source = load_signal_orders(
-            root, today, sync_remote=bool(sync_remote and state.get("session_date") != today)
+            root, today, sync_remote=need_remote
         )
         if signal_orders:
             state["signal_source"] = signal_source
@@ -1371,6 +1486,8 @@ def render_and_write(
         manifest_path = root / MANIFEST_PATH.relative_to(ROOT) if root != ROOT else MANIFEST_PATH
         manifest = _load_json(manifest_path, {}) or {}
         if isinstance(manifest, dict):
+            from ..utils.fs import atomic_write_json
+
             manifest["realtime_paper"] = realtime_manifest_summary(state)
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_json(manifest_path, manifest, indent=None)
     return out

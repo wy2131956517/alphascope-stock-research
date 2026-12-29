@@ -11,6 +11,8 @@ export interface PortalOverview {
   data_asof: string | null
   /** 市场 -> 标的数量，键为 manifest 中的市场代码，例如 { "A": 603, "HK": 25, "US": 16 } */
   markets: Record<string, number>
+  market_breadth?: Record<string, any> | null
+  limit_up?: Record<string, any> | null
 }
 
 /* ---------------- 量化中心 quant-center ---------------- */

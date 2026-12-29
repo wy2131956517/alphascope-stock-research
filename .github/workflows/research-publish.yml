@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -37,9 +39,9 @@ jobs:
           SINGLE_ONLY: ${{ inputs.single_only }}
         run: |
           if [ "$SINGLE_ONLY" = "true" ]; then
-            python research.py $TARGETS --no-cache --quiet --single-only
+            python research.py $TARGETS --no-cache --quiet --single-only --no-build
           else
-            python research.py $TARGETS --no-cache --quiet
+            python research.py $TARGETS --no-cache --quiet --no-build
           fi
           python build_site.py
 

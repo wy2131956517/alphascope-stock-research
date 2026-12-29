@@ -64,8 +64,10 @@ class TestStrategiesContract(unittest.TestCase):
 
     def test_signal_item_keys_match_manifest(self) -> None:
         dumped_signals = [item.model_dump() for item in self.payload.strategies.signals]
+        allowed_enriched = {"symbols", "rule", "source", "hits"}
         for dumped, man_item in zip(dumped_signals, self.manifest_strategies["signals"]):
-            self.assertEqual(set(dumped.keys()), set(man_item.keys()))
+            self.assertTrue(set(man_item.keys()).issubset(set(dumped.keys())))
+            self.assertTrue(set(dumped.keys()) - set(man_item.keys()) <= allowed_enriched)
 
     # ------------------------------------------------------------ 服务与路由
     def test_service_is_cached(self) -> None:

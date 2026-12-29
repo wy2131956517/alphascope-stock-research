@@ -709,14 +709,34 @@ def _collect_comparison_pages(reports_dir: Path) -> List[Dict[str, str]]:
     return pages
 
 
-def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
-    """将 reports/ 中所有研报编译为静态门户 docs/，并在 A+H 个股研报内原生嵌入跨市场对比分栏。"""
+def build_static_site(
+    cfg: AppConfig,
+    site_dir: Optional[Path] = None,
+    *,
+    full_rebuild: bool = False,
+) -> Path:
+    """将 reports/ 中所有研报编译为静态门户 docs/，并在 A+H 个股研报内原生嵌入跨市场对比分栏。
+
+    安全增量合并保护：由于 reports/ 不再提交到 Git，在干净 CI runner 上仅新生成 1~2 只标的时，
+    若 docs/manifest.json 已有完整研究池（且未指定 full_rebuild=True），则以既有 manifest["stocks"]
+    为基线合并新增/更新标的，防止云端研报任务误清空全站 600+ 股票数据。
+    """
     reports_dir = cfg.output_dir
     out_root = site_dir or (cfg.root_dir / "docs")
     out_reports = out_root / "reports"
     out_reports.mkdir(parents=True, exist_ok=True)
 
     (out_root / ".nojekyll").write_text("", encoding="utf-8")
+
+    existing_manifest: Dict[str, Any] = {}
+    existing_manifest_path = out_root / "manifest.json"
+    if existing_manifest_path.exists():
+        try:
+            loaded = json.loads(existing_manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing_manifest = loaded
+        except Exception:
+            existing_manifest = {}
 
     comparisons = _collect_comparison_pages(reports_dir)
     cross_file_by_sym: Dict[str, str] = {}
@@ -727,6 +747,28 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
                 cross_file_by_sym[parts[1]] = c["file"]
 
     stocks, sibling_key_map, cross_file_by_key, market_snapshot = _dedupe_latest_stock_jsons(reports_dir, cross_file_by_sym)
+    old_stocks = existing_manifest.get("stocks") if isinstance(existing_manifest.get("stocks"), list) else []
+    if not full_rebuild and old_stocks and (
+        len(stocks) == 0 or len(stocks) < max(5, int(len(old_stocks) * 0.5))
+    ):
+        merged_by_key: Dict[str, Dict[str, Any]] = {}
+        for item in old_stocks:
+            if isinstance(item, dict) and item.get("key"):
+                merged_by_key[str(item["key"])] = dict(item)
+        fresh_cnt = len(stocks)
+        for item in stocks:
+            if isinstance(item, dict) and item.get("key"):
+                merged_by_key[str(item["key"])] = item
+        stocks = sorted(
+            merged_by_key.values(),
+            key=lambda x: float(x.get("overall_score") or 0.0),
+            reverse=True,
+        )
+        if not market_snapshot and isinstance(existing_manifest.get("market_snapshot"), dict):
+            market_snapshot = dict(existing_manifest["market_snapshot"])
+        print(
+            f"[site_builder] 增量合并模式：在现有 {len(old_stocks)} 只基线上合并 {fresh_cnt} 只新研报，共 {len(stocks)} 只"
+        )
     # 全局数据日期只采信 K 线审计日期。缺少 K 线的个股可能在周末生成报告，
     # 若用 generated_at 兜底取最大值，会把非交易日误标成“收盘”。
     data_trade_date = _market_data_trade_date(stocks)
@@ -1410,7 +1452,7 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
             pass
     from ..utils.fs import atomic_write_json
 
-    atomic_write_json(manifest_path, manifest, indent=2)
+    atomic_write_json(manifest_path, manifest, indent=None)
 
     # 前端数据契约（Nuxt 页面消费）：把已生成的门户数据导出为 docs/data/<page>.json
     try:

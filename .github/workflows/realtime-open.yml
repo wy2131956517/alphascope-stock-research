@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -31,13 +33,15 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run realtime paper cycle
-        run: python realtime_paper.py --once --sync-remote
+        run: |
+          python realtime_paper.py --once --sync-remote
+          python -m stock_research.web.export_json quant-center evolution
 
       - name: Commit realtime paper state and page
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add stock_research/data/realtime_paper_state.json docs/data/realtime-paper.json docs/manifest.json
+          git add stock_research/data/realtime_paper_state.json stock_research/data/experience_cards.json docs/data/realtime-paper.json docs/data/quant-center.json docs/data/evolution.json docs/manifest.json
           if git diff --staged --quiet; then
             echo "No realtime paper changes; nothing to commit."
           else

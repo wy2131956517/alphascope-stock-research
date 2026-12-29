@@ -302,7 +302,9 @@ def write_quant_center(
                 "forward_days_needed": val_sum.get("forward_days_needed"),
                 "live_connected": False,
             }
-            mp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            from ..utils.fs import atomic_write_json
+
+            atomic_write_json(mp, manifest, indent=None)
         except Exception:
             pass
     return manifest_path

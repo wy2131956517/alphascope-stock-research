@@ -376,13 +376,39 @@ class ResearchSynthesizer:
         w_t = float(self.cfg.get("scoring.pillar_weights.technical", 0.12))
         w_h = float(self.cfg.get("scoring.pillar_weights.financial_health", 0.25))
         w_s = float(self.cfg.get("scoring.pillar_weights.sentiment_flow", 0.08))
-        pillar_weighted = (
-            fund.score * w_f
-            + val.score * w_v
-            + tech.score * w_t
-            + fund.health_score * w_h
-            + sent.score * w_s
+        # 缺失维度按弃权处理并重归一化权重（与 backtest_scores.py 口径一致，避免无数据默认 50 分拉偏综合分）
+        has_val = bool(
+            val.fair_value_mid is not None
+            or val.pe_ttm is not None
+            or val.pb is not None
+            or val.dividend_yield_pct is not None
         )
+        has_tech = bool(bundle.kline_records and len(bundle.kline_records) >= 15)
+        has_sent = bool(
+            sent.main_flow_5d is not None
+            or sent.northbound_pct is not None
+            or sent.highlights
+            or sent.event_alerts
+            or abs(float(sent.score) - 50.0) > 1e-6
+        )
+        active_pillars = [
+            (fund.score, w_f, True),
+            (val.score, w_v, has_val),
+            (tech.score, w_t, has_tech),
+            (fund.health_score, w_h, True),
+            (sent.score, w_s, has_sent),
+        ]
+        active_w_sum = sum(w for _, w, ok in active_pillars if ok and w > 0)
+        if active_w_sum > 1e-9:
+            pillar_weighted = sum(sc * w for sc, w, ok in active_pillars if ok and w > 0) / active_w_sum
+        else:
+            pillar_weighted = (
+                fund.score * w_f
+                + val.score * w_v
+                + tech.score * w_t
+                + fund.health_score * w_h
+                + sent.score * w_s
+            )
 
         # 大师委员会加权分
         m_weights = self.cfg.get("scoring.master_weights", {}) or {}
@@ -821,9 +847,13 @@ class ResearchSynthesizer:
         min_gap = max(0.8 * atr_use, price * 0.02)
         b1_px = round(max(buy_high, stop_loss + 1.5 * min_gap), 2)
         b1_px = min(b1_px, round(price, 2))
+        b2_floor = round(stop_loss * 1.02, 2)
         b2_px = round(max(buy_low, b1_px - max(atr_use, min_gap)), 2)
         if b1_px - b2_px < min_gap:
-            b2_px = round(max(stop_loss * 1.03, b1_px - min_gap), 2)
+            b2_px = round(max(b2_floor, b1_px - min_gap), 2)
+        # 严格保证单调性：b1_px > b2_px > stop_loss，防止紧凑止损时 b2 反超 b1
+        if b2_px >= b1_px:
+            b2_px = round(max(stop_loss * 1.01, b1_px - max(0.01, (b1_px - stop_loss) * 0.45)), 2)
         b3_cand = round(b2_px - max(1.2 * atr_use, min_gap), 2)
         tranche_ladder = [
             {"batch": "B1 试仓", "weight_pct": 30, "price": round(b1_px, 2), "trigger": "回踩企稳首笔试探"},
@@ -1004,7 +1034,7 @@ class ResearchSynthesizer:
         sup1 = tech.support_levels[0] if tech.support_levels else round(price * 0.96, 2)
         res1 = tech.resistance_levels[0] if tech.resistance_levels else round(price * 1.07, 2)
         atr_val = tech.atr14 or round(price * 0.03, 2)
-        st_stop = round(max(sup1 * 0.985, price - 1.6 * atr_val), 2)
+        st_stop = round(max(sup1 * 0.985, price - 1.6 * atr_val, price * 0.88), 2)
         if st_stop >= price * 0.985:
             st_stop = round(price * 0.955, 2)
         st_tp = round(max(res1, price * 1.05), 2)

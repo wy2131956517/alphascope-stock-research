@@ -20,23 +20,27 @@ export function fmtInt(v: number | null | undefined): string {
 
 export function fmtMoney(v: number | null | undefined, digits = 2): string {
   if (v == null || Number.isNaN(Number(v))) return '—'
-  return Number(v).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  const n = Number(v)
+  const sign = n < 0 ? '-' : ''
+  return `${sign}¥${Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
 }
 
 export function fmtSignedMoney(v: number | null | undefined, digits = 2): string {
   if (v == null || Number.isNaN(Number(v))) return '—'
   const n = Number(v)
-  return `${n > 0 ? '+' : ''}${fmtMoney(n, digits)}`
+  const sign = n > 0 ? '+' : n < 0 ? '-' : ''
+  return `${sign}¥${Math.abs(n).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
 }
 
-/** 大额数字用万 / 亿显示，便于 KPI 和账户行快速阅读。 */
+/** 大额数字用万 / 亿显示，统一带人民币 ¥ 符号，便于 KPI 和账户行快速阅读。 */
 export function fmtBig(v: number | null | undefined, digits = 2): string {
   if (v == null || Number.isNaN(Number(v))) return '—'
   const n = Number(v)
   const abs = Math.abs(n)
-  if (abs >= 1e8) return `${n < 0 ? '-' : ''}${(abs / 1e8).toFixed(digits)} 亿`
-  if (abs >= 1e4) return `${n < 0 ? '-' : ''}${(abs / 1e4).toFixed(digits)} 万`
-  return `${n < 0 ? '-' : ''}${abs.toFixed(0)}`
+  const sign = n < 0 ? '-' : ''
+  if (abs >= 1e8) return `${sign}¥${(abs / 1e8).toFixed(digits)} 亿`
+  if (abs >= 1e4) return `${sign}¥${(abs / 1e4).toFixed(digits)} 万`
+  return `${sign}¥${abs.toFixed(0)}`
 }
 
 export function fmtSignedBig(v: number | null | undefined, digits = 2): string {

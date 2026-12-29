@@ -28,7 +28,11 @@
             <h3 style="margin-bottom:2px">{{ detail?.basic?.name || activeName || '正在加载公司详情…' }} <span class="tool-sub num">{{ activeCode }}</span></h3>
             <div class="tool-sub" v-if="detail">{{ detail.basic?.market }} · {{ detail.basic?.board }} · {{ detail.basic?.industry }}</div>
           </div>
-          <button type="button" class="tool-btn sm" @click="closeDetail">关闭</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <NuxtLink v-if="activeCode" class="tool-btn sm" :to="`/stock-calc?symbol=${encodeURIComponent(activeCode)}`">算建仓/做T</NuxtLink>
+            <NuxtLink v-if="activeCode" class="tool-btn sm" :to="`/portfolio-lab?symbols=${encodeURIComponent(activeCode)}`">组合回测</NuxtLink>
+            <button type="button" class="tool-btn sm" @click="closeDetail">关闭</button>
+          </div>
         </div>
         <div v-if="detailLoading" class="tool-empty">正在按需加载详情分片…</div>
         <div v-else-if="detailError" class="tool-error">详情加载失败：{{ detailError }}</div>
@@ -299,6 +303,20 @@ function closeDetail() {
   detailError.value = ''
 }
 
+const route = useRoute()
+let deepLinked = false
+watch(rows, (list) => {
+  if (deepLinked || !list.length) return
+  const qCode = String(route.query.code || route.query.symbol || '').trim()
+  if (!qCode) return
+  const hit = list.find((r) => r.code === qCode)
+  if (hit) {
+    deepLinked = true
+    q.value = qCode
+    void openDetail(hit)
+  }
+}, { immediate: true })
+
 function fmt(v?: number | null, d = 2) { return v == null || Number.isNaN(Number(v)) ? '—' : Number(v).toFixed(d) }
 function pct(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` }
 function chgClass(v?: number | null) { return v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '' }
@@ -306,9 +324,9 @@ function fmtMoney(v?: number | null) {
   if (v == null) return '—'
   const abs = Math.abs(Number(v))
   const sign = Number(v) < 0 ? '-' : ''
-  if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)} 亿`
-  if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(2)} 万`
-  return `${sign}${abs.toFixed(0)}`
+  if (abs >= 1e8) return `${sign}¥${(abs / 1e8).toFixed(2)} 亿`
+  if (abs >= 1e4) return `${sign}¥${(abs / 1e4).toFixed(2)} 万`
+  return `${sign}¥${abs.toFixed(0)}`
 }
 </script>
 

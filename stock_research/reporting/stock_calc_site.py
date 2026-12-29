@@ -410,6 +410,8 @@ def _payload(res: Dict[str, Any]) -> Dict[str, Any]:
                 "ma60": p.get("ma60"),
                 "atr14": p.get("atr14"),
                 "atr_pct": p.get("atr_pct"),
+                "regime": p.get("regime"),
+                "exit_plan": p.get("exit_plan"),
                 "batches": [
                     {
                         "name": b.get("name"),

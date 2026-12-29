@@ -58,7 +58,12 @@
                   <span class="tool-tag brand">{{ plan.rating }}</span>
                   <span class="tool-tag">综合 {{ fmt(plan.overall_score) }}</span>
                   <span class="tool-tag">{{ plan.trend_status }}</span>
-                  <a class="tool-link" :href="href(plan.report_href)" target="_blank" rel="noopener">查看完整研报 →</a>
+                  <span v-if="plan.regime?.cycle" class="tool-tag" :class="regimeTagClass(plan.regime)">{{ plan.regime.cycle }}</span>
+                  <span v-if="plan.regime?.is_barbwire" class="tool-tag warn">铁丝网震荡 · 建议观望</span>
+                  <a class="tool-link" :href="href(plan.report_href)" target="_blank" rel="noopener">完整研报 →</a>
+                  <NuxtLink class="tool-link" :to="`/portfolio-lab?symbols=${encodeURIComponent(plan.symbol)}`">加入组合回测</NuxtLink>
+                  <NuxtLink class="tool-link" :to="`/stock-opt?symbol=${encodeURIComponent(plan.symbol)}`">单股历史回测</NuxtLink>
+                  <NuxtLink v-if="plan.market === 'A'" class="tool-link" :to="`/company-data?code=${encodeURIComponent(plan.symbol)}`">F10 档案</NuxtLink>
                 </div>
               </div>
               <div class="sc-price">
@@ -105,6 +110,63 @@
             <div class="tool-note" style="margin-top:9px">首仓在区间上沿下方启动，第 2 批回踩主仓，第 3 批深回踩，第 4 批右侧确认；若触发价高于现价则属于右侧追加，失败则按止损位退出。估算严格按「单股额度 × 批次权重 ÷ 触发价 ÷ 每手股数」向下取整。</div>
           </div>
 
+          <div v-if="plan.exit_plan?.ok" class="tool-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <h3 style="margin:0">分批出场计划（TP1 半仓锁利 + TP2 扛波段）</h3>
+              <span class="tool-tag" :class="plan.exit_plan.gate_ok ? 'ok' : 'warn'">
+                {{ plan.exit_plan.gate_ok ? '空间/盈亏比护栏通过' : '空间/盈亏比偏窄 · 谨慎追单' }}
+              </span>
+            </div>
+            <div v-if="!plan.exit_plan.gate_ok" class="tool-note" style="margin-bottom:8px;background:var(--status-warn-soft);color:var(--status-warn)">
+              ⚠ {{ plan.exit_plan.gate_reason }}
+            </div>
+            <div class="tool-scroll">
+              <table class="tool-table">
+                <thead>
+                  <tr><th>阶段</th><th class="r">卖出比例</th><th class="r">触发价</th><th class="r">较参考入场</th><th class="r">盈亏比 / ATR倍数</th><th class="r">估算{{ plan.lot_unit || '手' }}数</th><th>纪律规则</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>TP1 · 半仓锁利</b></td>
+                    <td class="r num">50%</td>
+                    <td class="r num up">{{ fmt(plan.exit_plan.tp1_price, plan.price_nd) }}</td>
+                    <td class="r num up">{{ pct(plan.exit_plan.tp1_pct) }}</td>
+                    <td class="r num">{{ fmt(plan.exit_plan.rr_tp1, 2) }}R · {{ fmt(plan.exit_plan.tp1_atr_mult, 1) }}×ATR</td>
+                    <td class="r num">{{ exitCalc.tp1Lots }}</td>
+                    <td class="tool-sub">到达即落袋一半利润，降低波动心理压力</td>
+                  </tr>
+                  <tr>
+                    <td><b>TP2 · 波段目标</b></td>
+                    <td class="r num">50%</td>
+                    <td class="r num up">{{ fmt(plan.exit_plan.tp2_price, plan.price_nd) }}</td>
+                    <td class="r num up">{{ pct(plan.exit_plan.tp2_pct) }}</td>
+                    <td class="r num">{{ fmt(plan.exit_plan.rr_tp2, 2) }}R</td>
+                    <td class="r num">{{ exitCalc.tp2Lots }}</td>
+                    <td class="tool-sub">剩半仓<b>保持原止损 {{ fmt(plan.exit_plan.stop_loss, plan.price_nd) }} 不动</b>扛向 TP2</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="tool-sub" style="margin:8px 0 0">{{ plan.exit_plan.rule_summary }}</p>
+          </div>
+
+          <details v-if="matchedCards.wins.length || matchedCards.losses.length" class="tool-card sc-fold">
+            <summary class="sc-fold-sum">
+              展开查看「{{ plan.regime?.cycle || '同周期' }}」历史经验卡参考（{{ matchedCards.wins.length }} 盈利 / {{ matchedCards.losses.length }} 教训）
+            </summary>
+            <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px">
+              <div v-for="c in [...matchedCards.wins, ...matchedCards.losses]" :key="`${c.strategy_id}-${c.code}-${c.exit_date}`" style="background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:12px">
+                <div style="display:flex;justify-content:space-between;gap:6px;align-items:center">
+                  <b>{{ c.name }} <span class="tool-sub num">{{ c.code }}</span></b>
+                  <span class="tool-tag" :class="c.side === 'win' ? 'ok' : 'bad'">{{ c.diagnosis_tag }} · {{ c.realized_R > 0 ? '+' : '' }}{{ Number(c.realized_R || 0).toFixed(2) }}R</span>
+                </div>
+                <div class="tool-sub num" style="margin-top:3px">MFE {{ Number(c.mfe_R || 0).toFixed(2) }}R / MAE {{ Number(c.mae_R || 0).toFixed(2) }}R · TP1仿真 {{ Number(c.tp1_half_exit_R || 0).toFixed(2) }}R</div>
+                <div style="margin-top:4px;line-height:1.5;color:var(--ink-2)">{{ c.lesson }}</div>
+              </div>
+            </div>
+            <div style="margin-top:8px"><NuxtLink to="/evolution" class="tool-link">前往进化经验卡中心查看全部复盘 →</NuxtLink></div>
+          </details>
+
           <div class="tool-card">
             <h3>做T价位表 <span class="tool-sub">步长 = ATR14 × {{ data.assumptions?.t_atr_k ?? 0.4 }}，仓位 = 单股额度的 {{ tFrac }}%</span></h3>
             <div class="tool-scroll">
@@ -116,7 +178,7 @@
                   <tr><td><b>高抛价</b></td><td class="r num up">{{ fmt(tCalc.sell, plan.price_nd) }}</td><td class="r num up">{{ pct(tCalc.sellPct) }}</td><td class="tool-sub">反弹到该价附近卖出相同数量</td></tr>
                   <tr><td><b>单次步长</b></td><td class="r num">{{ fmt(tCalc.step, plan.price_nd) }}</td><td class="r num">{{ fmt(tCalc.stepPct) }}%</td><td class="tool-sub">ATR × 系数</td></tr>
                   <tr><td><b>占用资金</b></td><td class="r num" colspan="2">{{ fmtMoney(tCalc.amount, plan.currency) }}</td><td class="tool-sub">{{ tCalc.lots }} {{ plan.lot_unit }} × {{ fmt(tCalc.buy, plan.price_nd) }}</td></tr>
-                  <tr><td><b>单次估算净收益</b></td><td class="r num up" colspan="2"><b>{{ fmtMoney(tCalc.net, plan.currency) }}</b></td><td class="tool-sub">已按原计划费率比例估算；未考虑滑点</td></tr>
+                  <tr><td><b>单次估算净收益</b></td><td class="r num" :class="chgClass(tCalc.net)" colspan="2"><b>{{ fmtMoney(tCalc.net, plan.currency) }}</b></td><td class="tool-sub">已按原计划费率比例估算；未考虑滑点</td></tr>
                 </tbody>
               </table>
             </div>
@@ -180,12 +242,15 @@ interface Plan {
   pe_ttm?: number; pb?: number; dividend_yield_pct?: number; trend_status?: string
   zone_low?: number; zone_high?: number; stop_loss?: number; stop_loss_pct?: number; target_price?: number; target_upside_pct?: number
   ma20?: number; ma60?: number; atr14?: number; atr_pct?: number
+  regime?: { cycle?: string; is_barbwire?: boolean; skip_recommended?: boolean; action_hint?: string; features?: Record<string, any> }
+  exit_plan?: { ok?: boolean; gate_ok?: boolean; gate_reason?: string; entry?: number; stop_loss?: number; tp1_price?: number; tp1_pct?: number; tp2_price?: number; tp2_pct?: number; rr_tp1?: number; rr_tp2?: number; tp1_atr_mult?: number; rule_summary?: string }
   shard?: number
   batches?: Batch[]; t?: { anchor?: number; step?: number; step_pct?: number; buy_price?: number; sell_price?: number; amount?: number; net?: number; lots?: number }
 }
 interface Payload { assumptions?: Record<string, any>; count: number; generated_at?: string; detail_shard_size?: number; plans: Plan[] }
 
 const { data, error, loading, reload } = useClientJson<Payload>('stock-calc.json')
+const { data: evolutionData } = useClientJson<any>('evolution.json', { cache: true })
 const runtimeConfig = useRuntimeConfig()
 const appBase = (runtimeConfig.app.baseURL as string) || '/'
 const base = appBase.endsWith('/') ? appBase : `${appBase}/`
@@ -349,9 +414,14 @@ const tCalc = computed(() => {
   const budget = allocLocal.value * ((tFrac.value || 0) / 100)
   const lots = buy > 0 ? Math.floor(budget / (buy * lotSize)) : 0
   const amount = lots * lotSize * buy
-  const origLots = t.lots || 1
-  const origNet = t.net || 0
-  const net = origLots > 0 && lots > 0 ? origNet * (lots / origLots) : 0
+  const origLots = Number(t.lots || 0)
+  const origNet = Number(t.net || 0)
+  const costRate = Number(p?.cost_rate ?? 0.0011)
+  const net = origLots > 0 && lots > 0
+    ? origNet * (lots / origLots)
+    : lots > 0
+      ? Math.max(0, lots * lotSize * Math.max(sell - buy, step) - amount * costRate)
+      : 0
   return {
     anchor, step, buy, sell,
     lots,
@@ -362,6 +432,31 @@ const tCalc = computed(() => {
     sellPct: anchor ? ((sell - anchor) / anchor) * 100 : 0,
   }
 })
+
+const exitCalc = computed(() => {
+  const totalLots = batchCalcs.value.reduce((s, b) => s + (b.lots || 0), 0)
+  const tp1Lots = totalLots >= 2 ? Math.floor(totalLots / 2) : totalLots
+  const tp2Lots = Math.max(0, totalLots - tp1Lots)
+  return { totalLots, tp1Lots, tp2Lots }
+})
+
+const matchedCards = computed(() => {
+  const cycle = plan.value?.regime?.cycle
+  const cards: any[] = Array.isArray(evolutionData.value?.cards) ? evolutionData.value.cards : []
+  if (!cycle || !cards.length) return { wins: [] as any[], losses: [] as any[] }
+  const same = cards.filter((c) => c.regime === cycle)
+  return {
+    wins: same.filter((c) => c.side === 'win').slice(0, 2),
+    losses: same.filter((c) => c.side === 'loss').slice(0, 2),
+  }
+})
+
+function regimeTagClass(r?: { cycle?: string; is_barbwire?: boolean }) {
+  if (r?.is_barbwire) return 'warn'
+  if (r?.cycle === '极速上涨' || r?.cycle === '上涨通道') return 'ok'
+  if (r?.cycle === '极速下跌' || r?.cycle === '下跌通道') return 'bad'
+  return ''
+}
 
 function selectAndScroll(symbol: string) {
   selectedSymbol.value = symbol
@@ -379,13 +474,30 @@ function fmtMoney(v?: number | null, currency = 'CNY') {
   if (abs >= 1e4) return `${Number(v) < 0 ? '-' : ''}${c.symbol}${(abs / 1e4).toFixed(2)} 万${c.unit}`
   return `${Number(v) < 0 ? '-' : ''}${c.symbol}${abs.toFixed(0)}`
 }
+function isBreakoutBatch(b: Batch) {
+  const name = String(b.name || '')
+  if (name.includes('右侧') || name.includes('突破') || name.includes('追')) return true
+  const zh = Number(plan.value?.zone_high ?? 0)
+  return zh > 0 && Number(b.price ?? 0) > zh * 1.001
+}
 function batchClass(b: Batch) {
   if (b.skipped) return 'warn'
-  return (b.price ?? 0) <= (plan.value?.price ?? 0) ? 'ok' : 'brand'
+  const curPx = Number(plan.value?.price ?? 0)
+  const trigPx = Number(b.price ?? 0)
+  if (curPx <= 0 || trigPx <= 0) return 'brand'
+  // 右侧突破批：现价 >= 触发价才已触发；回踩低吸批：现价 <= 触发价才已到买点
+  const hit = isBreakoutBatch(b) ? curPx >= trigPx : curPx <= trigPx
+  return hit ? 'ok' : 'brand'
 }
 function batchLabel(b: Batch) {
   if (b.skipped) return '跳过'
-  return (b.price ?? 0) <= (plan.value?.price ?? 0) ? '已到区间' : '等待回踩'
+  const curPx = Number(plan.value?.price ?? 0)
+  const trigPx = Number(b.price ?? 0)
+  if (curPx <= 0 || trigPx <= 0) return '待确认'
+  if (isBreakoutBatch(b)) {
+    return curPx >= trigPx ? '已触发右侧' : '等待突破'
+  }
+  return curPx <= trigPx ? '已到买点' : '等待回踩'
 }
 function fmt(v?: number | null, d = 1) { return v == null ? '—' : Number(v).toFixed(d) }
 function pct(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` }
@@ -406,7 +518,7 @@ function ratingClass(r?: string) {
 .sc-fold-sum::before { content: '▸ '; color: var(--muted); }
 .sc-fold[open] .sc-fold-sum::before { content: '▾ '; }
 .sc-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
-.sc-side { position: sticky; top: 86px; margin-bottom: 0; max-height: calc(100vh - 100px); display: flex; flex-direction: column; }
+.sc-side { position: sticky; top: var(--header-offset, 98px); margin-bottom: 0; max-height: calc(100vh - var(--header-offset, 98px) - 16px); display: flex; flex-direction: column; }
 .sc-list { overflow: auto; display: flex; flex-direction: column; gap: 4px; margin: 0 -4px; padding: 0 4px; }
 .sc-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid transparent; background: transparent; padding: 7px 8px; border-radius: 9px; cursor: pointer; font-family: inherit; color: var(--ink); text-align: left; width: 100%; }
 .sc-item:hover { background: var(--surface-2); }

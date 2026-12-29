@@ -307,6 +307,12 @@ def _build_stock_plan(
     kl = _load_kline(root, sym, market)
     kstats = _kline_stats(kl, atr)
 
+    from .evolution import build_exit_plan, classify_market_regime
+
+    regime_info = classify_market_regime(kl)
+    entry_ref = (zone_low + zone_high) / 2.0 if (zone_low is not None and zone_high is not None and zone_high > 0) else price
+    exit_plan = build_exit_plan(entry_ref, stop_loss, atr, target_price=target_price, market=market)
+
     # 单只预算 = min(总资金 × 仓位%, 总资金 × 单票上限 20%)；按该市场最小交易单位取整
     # A 股 100 股/手；港股按港交所每手股数；美股 1 股。金额统一按人民币口径（汇率折算）。
     weight = max(0.0, min(MAX_WEIGHT_PCT, float(weight_pct)))
@@ -408,7 +414,7 @@ def _build_stock_plan(
         "amount": t_amount,
         "amount_local": round(t_shares * price, 0),
         "gross": gross,
-        "gross_local": round(t_shares * step, 0),
+        "gross_local": round(t_shares * max(t_sell - t_buy, step), 0),
         "cost": cost,
         "net": net,
         "net_pct_on_t": round(net / t_amount * 100.0, 2) if t_amount else None,
@@ -478,6 +484,8 @@ def _build_stock_plan(
         "planned_cost": round(planned_cost, 0),
         "t": t_plan,
         "t_stats": kstats,
+        "regime": regime_info,
+        "exit_plan": exit_plan,
     }
 
 
@@ -533,7 +541,8 @@ def build_capital_plan(
     max_stop_loss = round(sum(p["est_full_cost"] * abs(p["stop_loss_pct"]) / 100.0 for p in plans), 0)
     stop_loss_pct_of_total = round(max_stop_loss / total_capital * 100.0, 2)
     weighted_div_yield = round(div_total / invested * 100.0, 2) if invested else None
-    target_upside_avg = round(mean([p["target_upside_pct"] for p in plans if p.get("target_upside_pct") is not None]), 1) if plans else None
+    upsides = [p["target_upside_pct"] for p in plans if p.get("target_upside_pct") is not None]
+    target_upside_avg = round(mean(upsides), 1) if upsides else None
     stop_table = [
         {
             "symbol": p["symbol"], "name": p["name"], "price": p["price"],

@@ -1,10 +1,13 @@
 <template>
   <main class="sg-wrap">
-    <template v-if="payload">
+    <header class="tool-hero">
+      <h1>策略信号池</h1>
       <p class="sg-lead">
-        策略信号池汇总价格类策略的历史表现与多因子/基本面策略的当前命中情况。<b>点击任意信号卡片</b>，即可直接查看当前池内符合条件的精选标的并跳转算仓位。
-        <span class="muted">数据截止 {{ payload.data_asof || '—' }}</span>
+        汇总价格类策略的历史表现与多因子/基本面策略的当前真实命中标的。<b>点击任意信号卡片</b>，直接查看后端严格筛出的股票清单并跳转算仓位或组合回测。
+        <span class="muted">数据截止 {{ payload?.data_asof || '—' }}</span>
       </p>
+    </header>
+    <template v-if="payload">
 
       <!-- 顶部 KPI -->
       <div class="sg-kpis">
@@ -191,6 +194,8 @@ const SIGNAL_RULES: Record<string, string> = {
 }
 
 function signalRuleText(id?: string | null) {
+  const sig = signalList.value.find((s) => s.id === id)
+  if (sig?.rule) return sig.rule
   return (id && SIGNAL_RULES[id]) || '按对应量化因子与基本面规则筛选'
 }
 
@@ -198,6 +203,19 @@ const matchedStocks = computed(() => {
   const id = activeSignalId.value
   const list: any[] = Array.isArray(screener.value?.stocks) ? screener.value.stocks : []
   if (!id || !list.length) return []
+
+  // 优先使用后端 library.run_signal_strategies 导出的精确命中 symbols（按后端排序完全对齐，消除卡片与列表口径漂移）
+  const backendSymbols = activeSignal.value?.symbols
+  if (Array.isArray(backendSymbols)) {
+    const bySym = new Map<string, any>()
+    for (const s of list) {
+      if (s?.symbol) bySym.set(String(s.symbol), s)
+    }
+    const exact = backendSymbols
+      .map((sym) => bySym.get(String(sym)))
+      .filter((x): x is any => Boolean(x))
+    return exact.slice(0, 50)
+  }
 
   const peOf = (s: any) => (s.pe_ttm == null ? null : Number(s.pe_ttm))
   const pbOf = (s: any) => (s.pb == null ? null : Number(s.pb))
@@ -207,11 +225,11 @@ const matchedStocks = computed(() => {
 
   let out: any[] = []
   if (id === 'quality_value') {
-    out = list.filter((s) => (roeOf(s) ?? -1) >= 12 && (peOf(s) ?? 0) > 0 && (peOf(s) ?? 999) <= 18 && (pbOf(s) ?? 999) <= 3.5)
+    out = list.filter((s) => (roeOf(s) ?? -1) >= 12 && (peOf(s) ?? 0) > 0 && (peOf(s) ?? 999) <= 20 && (pbOf(s) ?? 999) <= 3)
       .sort((a, b) => scOf(b) - scOf(a))
   } else if (id === 'graham') {
-    out = list.filter((s) => (peOf(s) ?? 0) > 0 && (peOf(s) ?? 999) <= 15 && (pbOf(s) ?? 0) > 0 && (pbOf(s) ?? 999) <= 1.5)
-      .sort((a, b) => (peOf(a) ?? 999) - (peOf(b) ?? 999))
+    out = list.filter((s) => (peOf(s) ?? 0) > 0 && (pbOf(s) ?? 0) > 0 && (peOf(s)! * pbOf(s)!) <= 22.5)
+      .sort((a, b) => ((peOf(a) ?? 999) * (pbOf(a) ?? 999)) - ((peOf(b) ?? 999) * (pbOf(b) ?? 999)))
   } else if (id === 'dividend') {
     out = list.filter((s) => (divOf(s) ?? 0) >= 4)
       .sort((a, b) => (divOf(b) ?? 0) - (divOf(a) ?? 0))
@@ -245,7 +263,7 @@ const chgClass = (v: number | null | undefined) => (v == null || Number.isNaN(Nu
 </script>
 
 <style scoped>
-.sg-wrap { max-width: 1240px; margin: 0 auto; padding: 22px 20px 60px; }
+.sg-wrap { max-width: 1280px; margin: 0 auto; padding: 22px 22px 60px; }
 .sg-lead { font-size: 13.5px; line-height: 1.75; color: var(--muted); max-width: 1000px; }
 .sg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 16px 0 6px; }
 .sg-kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--brand); }

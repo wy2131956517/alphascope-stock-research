@@ -76,7 +76,7 @@ def summarize_sectors(stocks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "grade": _sector_grade(avg_score),
                 "top": members[:3],
                 "members": members,
-                "href": f"sectors/{sid}.html",
+                "href": f"sectors?id={sid}",
             }
         )
     out.sort(key=lambda s: (order.get(s["id"], 999), -s["avg_score"]))

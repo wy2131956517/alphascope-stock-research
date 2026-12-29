@@ -131,8 +131,11 @@ STRATEGIES: List[Dict[str, Any]] = [
         "slots_weak": 3,
         "hold_buffer": 10,
         "industry_cap": 2,
+        "tp1_half_exit": True,
+        "inv_vol_weight": True,
+        "adv_min": 30_000_000.0,
         "bench_ma": "ma60",
-        "rule": "跳过近5日的60日稳健动量 35% + 60日真实交易日低波 30% + 20日趋势强度(剔除BIAS20>12%过热) 20% + 量能配合 15%；同行业最多2只，Top10缓冲持有降换手，每10个交易日调仓。",
+        "rule": "跳过近5日的60日稳健动量 35% + 60日真实交易日低波 30% + 20日趋势强度(剔除BIAS20>12%过热、近5日暴跌与日均成交<3000万) 20% + 量能配合 15%；同行业最多2只，逆波动率配权，TP1半仓锁利+Top10缓冲持有，每10日调仓。",
         "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 3 只（仓位降到约 60%）。",
         "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
     },
@@ -206,8 +209,11 @@ STRATEGIES: List[Dict[str, Any]] = [
         "slots_weak": 3,
         "hold_buffer": 12,
         "industry_cap": 2,
+        "tp1_half_exit": True,
+        "inv_vol_weight": True,
+        "adv_min": 30_000_000.0,
         "bench_ma": "ma120",
-        "rule": "120 日真实低波 45% + 120 日趋势 30% + 均线稳定性 25%（剔除近20日停牌股与单行业集中）；Top12缓冲持有，每 20 个交易日调仓。",
+        "rule": "120 日真实低波 45% + 120 日趋势 30% + 均线稳定性 25%（剔除近20日停牌、近5日闪崩、日均成交<3000万与单行业集中）；逆波动率配权 + TP1半仓锁利 + Top12缓冲持有，每 20 个交易日调仓。",
         "regime_rule": "沪深300ETF 收盘跌破 120 日均线时，最多只持 3 只（仓位降到约 60%）。",
         "stop_rule": "持仓收盘价跌破成本价 12% → 次日开盘卖出。",
     },
@@ -302,10 +308,11 @@ EXTENDED_STRATEGIES: List[Dict[str, Any]] = [
         "id": "lib_combo3", "name": "策略库·三因子组合", "tag": "价格类 · 20日调仓",
         "horizon": "中期", "horizon_label": "中期波段", "group": "策略库·价格类",
         "color": "#9333ea", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.10,
-        "slots_normal": 5, "slots_weak": 5, "bench_ma": "", "weight": 0.20,
-        "rule": "60 日动量、60 日低波、20 日突破三项等权排名合成，买综合得分最高的 5 只，单只 20%，每 20 个交易日调仓。",
-        "regime_rule": "按策略库原版规则，不叠加沪深300均线择时。",
-        "stop_rule": "持仓收盘价跌破成本价 10% → 次日开盘卖出。",
+        "slots_normal": 5, "slots_weak": 3, "bench_ma": "ma60", "weight": 0.20,
+        "hold_buffer": 10, "industry_cap": 2, "tp1_half_exit": True, "inv_vol_weight": True, "adv_min": 30_000_000.0,
+        "rule": "跳过近5日的60日稳健动量、60日真实低波、20日突破三因子等权合成（过滤日均成交<3000万、近5日闪崩、BIAS20>12%过热与单行业集中）；逆波动率配权 + TP1半仓锁利 + Top10缓冲，每 20 个交易日调仓。",
+        "regime_rule": "沪深300ETF 收盘跌破 60 日均线时，最多只持 3 只（仓位降至约 60%）。",
+        "stop_rule": "持仓收盘价跌破成本价 10% 止损；盈利达 +1.2R 先锁利半仓，剩半仓扛波段至 +2.5R。",
     },
     # ---- 策略库：财务与事件类 9 套（仅前向）----
     {
@@ -489,6 +496,7 @@ EXTENDED_STRATEGIES: List[Dict[str, Any]] = [
         "horizon": "长线", "horizon_label": "长期价值", "group": "固定大资金方案",
         "color": "#b45309", "kind": "factor", "rebalance_days": 20, "stop_loss": 0.045,
         "slots_normal": 4, "slots_weak": 4, "bench_ma": "", "weight": 0.20, "history": False,
+        "rebalance_trim": True,
         "rule": "贵州茅台、中国海油、光大银行、邮储银行四只标的，单只上限 20%（合计 80%），保留 20% 现金；每 20 个交易日再平衡，单只收盘跌破成本 4.5% 止损。",
         "regime_rule": "不按指数择时，按固定四股规则执行。",
         "stop_rule": "持仓收盘价跌破成本价 4.5% → 次日开盘卖出。",
@@ -727,8 +735,8 @@ def _hz_action_score(u: Dict[str, Any], px: float) -> Optional[float]:
     return best
 
 
-def _report_extras(root: Path, code: str, report_file: Any) -> Tuple[Optional[float], Optional[float]]:
-    """从最新研报 JSON 读取财务安全度与 Piotroski F 分数；缺失返回 None。"""
+def _report_extras(root: Path, code: str, report_file: Any) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+    """从最新研报 JSON 读取财务安全度、Piotroski F 分数与估值性价比；缺失返回 None。"""
     roots = [Path(root) / "reports", Path(root) / "docs" / "reports"]
     p: Optional[Path] = None
     fname = str(report_file).replace(".html", ".json") if report_file else ""
@@ -745,15 +753,18 @@ def _report_extras(root: Path, code: str, report_file: Any) -> Tuple[Optional[fl
                 p = matches[-1]
                 break
     if p is None:
-        return None, None
+        return None, None, None
     doc = _load_json(p, {}) or {}
     safety = None
+    valuation_score = None
     if isinstance(doc.get("pillar_scores"), dict):
-        safety = _num_or_none((doc.get("pillar_scores") or {}).get("财务安全度"))
+        ps = doc.get("pillar_scores") or {}
+        safety = _num_or_none(ps.get("财务安全度"))
+        valuation_score = _num_or_none(ps.get("估值性价比"))
     f_score = None
     if isinstance(doc.get("fundamental"), dict):
         f_score = _num_or_none((doc.get("fundamental") or {}).get("piotroski_f_score"))
-    return safety, f_score
+    return safety, f_score, valuation_score
 
 
 def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
@@ -787,7 +798,7 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
         if div_y is not None and roe is not None and pe is not None and div_y >= 2.0 and roe >= 8.0 and 0 < pe < 30:
             dividend_score = round(div_y * 0.5 + roe * 0.3 + (100.0 / pe) * 0.2, 2)
         rating = str(s.get("rating") or "")
-        safety_score, f_score = _report_extras(Path(root), code, s.get("report_file"))
+        safety_score, f_score, valuation_score = _report_extras(Path(root), code, s.get("report_file"))
         out[code] = {
             "code": code,
             "name": name,
@@ -834,6 +845,7 @@ def load_universe(root: Path) -> Dict[str, Dict[str, Any]]:
             "lhb_times_15d": _num_or_none(s.get("lhb_times_15d")),
             "lhb_net_buy_yi": _num_or_none(s.get("lhb_net_buy_yi")),
             "safety_score": safety_score,
+            "valuation_score": valuation_score,
             "f_score": f_score,
             "dividend_score": dividend_score,
             "dividend_eligible": bool(dividend_score is not None),
@@ -1116,8 +1128,10 @@ class MarketContext:
         self.vol20 = ret1_raw.rolling(20, min_periods=15).std()
         self.vol60 = ret1_raw.rolling(60, min_periods=45).std()
         self.vol120 = ret1_raw.rolling(120, min_periods=90).std()
-        # 近 20 日实际有成交交易天数，用于剔除刚复牌/长期停牌股进入低波与趋势策略
+        # 近 20 日实际有成交交易天数、20 日均成交额（元）与近 5 日最差单日跌幅，防停牌/小流动性/闪崩飞刀陷阱
         self.active20 = ((self.close_raw.notna()) & (self.volume > 0)).rolling(20, min_periods=1).sum()
+        self.adv20 = (self.close_raw * self.volume).rolling(20, min_periods=5).mean()
+        self.min_ret5 = ret1_raw.rolling(5, min_periods=1).min()
         self.ma20 = self.close.rolling(20, min_periods=20).mean()
         self.ma60 = self.close.rolling(60, min_periods=60).mean()
         self.ma120 = self.close.rolling(120, min_periods=120).mean()
@@ -1312,10 +1326,14 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             + brk.rank(pct=True) * 0.20
             + vr.rank(pct=True) * 0.15
         )
-        # 剔除 BIAS20 > 12% 短线过热股与近 20 日停牌股
+        # 剔除 BIAS20 > 12% 短线过热股、近 20 日停牌股、近 5 日单日暴跌股与低流动性小票
+        adv_min = float(strategy.get("adv_min") or 0.0)
+        adv_ok = (_clean_num(ctx.adv20.iloc[i].reindex(codes)) >= adv_min) if (adv_min > 0 and hasattr(ctx, "adv20")) else True
+        no_crash = (_clean_num(ctx.min_ret5.iloc[i].reindex(codes)) > -0.095) if hasattr(ctx, "min_ret5") else True
         mask = (
             valid & score.notna() & (mom > 0) & ma.notna() & (close_i > ma)
             & bias20.notna() & (bias20 <= 0.12) & (act20 >= 18) & (bc >= 121)
+            & adv_ok & no_crash
         )
     elif sid == "long_lowvol":
         v120 = _clean_num(ctx.vol120.iloc[i].reindex(codes))
@@ -1328,8 +1346,11 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             + mom.rank(pct=True) * 0.30
             + stability.rank(pct=True) * 0.25
         )
-        # 剔除近 20 日停牌超过 2 天的复牌股，防止低波因子误选停牌补跌标的
-        mask = valid & score.notna() & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 130) & (act20 >= 18)
+        # 剔除近 20 日停牌超过 2 天的复牌股、近 5 日暴跌股与低流动性标的
+        adv_min = float(strategy.get("adv_min") or 0.0)
+        adv_ok = (_clean_num(ctx.adv20.iloc[i].reindex(codes)) >= adv_min) if (adv_min > 0 and hasattr(ctx, "adv20")) else True
+        no_crash = (_clean_num(ctx.min_ret5.iloc[i].reindex(codes)) > -0.095) if hasattr(ctx, "min_ret5") else True
+        mask = valid & score.notna() & (mom > 0) & ma.notna() & (close_i > ma) & (bc >= 130) & (act20 >= 18) & adv_ok & no_crash
     elif sid == "rsrs_trend":
         rsrs = _clean_num(ctx.rsrs.iloc[i].reindex(codes))
         mom = _clean_num(ctx.mom20.iloc[i].reindex(codes))
@@ -1403,15 +1424,27 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
         score = brk
         mask = valid & brk.notna()
     elif sid == "lib_ma_dev":
+        # 对齐 library.py 口径：温和站上 MA20 约 +4% 最优，拒绝 >12% 高位追涨
         ma20 = _clean_num(ctx.ma20.iloc[i].reindex(codes))
-        score = close_i / ma20 - 1.0
-        mask = valid & ma20.notna() & score.notna()
+        bias = close_i / ma20 - 1.0
+        score = -(bias - 0.04).abs()
+        mask = valid & ma20.notna() & bias.notna() & (bias > 0.0) & (bias <= 0.12)
     elif sid == "lib_combo3":
-        mom = _clean_num(ctx.mom60.iloc[i].reindex(codes))
+        mom = _clean_num(ctx.mom60_skip5.iloc[i].reindex(codes))
         vol60 = _clean_num(ctx.vol60.iloc[i].reindex(codes))
         brk = _clean_num(ctx.breakout20.iloc[i].reindex(codes))
+        ma20 = _clean_num(ctx.ma20.iloc[i].reindex(codes))
+        act20 = _clean_num(ctx.active20.iloc[i].reindex(codes))
+        bias20 = close_i / ma20 - 1.0
+        adv_min = float(strategy.get("adv_min") or 0.0)
+        adv_ok = (_clean_num(ctx.adv20.iloc[i].reindex(codes)) >= adv_min) if (adv_min > 0 and hasattr(ctx, "adv20")) else True
+        no_crash = (_clean_num(ctx.min_ret5.iloc[i].reindex(codes)) > -0.095) if hasattr(ctx, "min_ret5") else True
         score = mom.rank(pct=True) + (-vol60).rank(pct=True) + brk.rank(pct=True)
-        mask = valid & mom.notna() & vol60.notna() & brk.notna()
+        mask = (
+            valid & mom.notna() & vol60.notna() & brk.notna()
+            & (act20 >= 18) & bias20.notna() & (bias20 <= 0.12)
+            & adv_ok & no_crash
+        )
     elif sid in (
         "lib_quality_value", "lib_graham", "lib_dividend", "lib_piotroski",
         "lib_oversold", "lib_volume_price", "lib_small_cap", "lib_lhb_chase",
@@ -1484,7 +1517,10 @@ def select_candidates(ctx: MarketContext, strategy: Dict[str, Any], i: int) -> T
             score = pd.Series(vals, dtype=float).reindex(codes)
             mask = valid & score.notna() & (score > 0)
         elif sid in ("opt_return_top10", "opt_win_top20", "opt_long_top30"):
-            score = _u("safety_score")
+            # 对齐实证正 IC 主因子（估值性价比 65% + 财务安全度 35%；若缺估值分则回退财务安全度）
+            val_s = _u("valuation_score")
+            saf_s = _u("safety_score")
+            score = (val_s * 0.65 + saf_s * 0.35).where(val_s.notna() & saf_s.notna(), val_s.combine_first(saf_s))
             mask = valid & score.notna()
         else:  # capital_3000w
             score = _u("safety_score")
@@ -1521,7 +1557,9 @@ def _asset_weight(strategy: Dict[str, Any]) -> float:
         w = MAX_WEIGHT
     if w <= 0:
         w = MAX_WEIGHT
-    return min(w, MAX_WEIGHT)
+    # 允许策略显式配置单股上限（如 4 只均分 25%），但总硬上限不超过 30%
+    cap = max(MAX_WEIGHT, min(0.30, float(strategy.get("weight") or MAX_WEIGHT)))
+    return min(w, cap)
 
 
 def _industry_bucket(meta: Dict[str, Any]) -> str:
@@ -1543,14 +1581,22 @@ def make_orders(
     i: int,
     universe: Dict[str, Dict[str, Any]],
     rebalance: bool,
+    *,
+    pending_codes: Optional[Dict[str, set[str]]] = None,
 ) -> List[Dict[str, Any]]:
     """在 T 日收盘后生成 T+1 开盘要执行的模拟委托。"""
     date = ctx.dates[i]
     positions: Dict[str, Dict[str, Any]] = account.get("positions") or {}
+    pending_sells = (pending_codes or {}).get("SELL") or set()
+    pending_buys = (pending_codes or {}).get("BUY") or set()
     equity = _mark_equity(ctx, account, i)
     stop_ratio = float(strategy["stop_loss"])
+    use_tp1_half = bool(strategy.get("tp1_half_exit", False))
     stops: Dict[str, str] = {}
+    partial_sells: Dict[str, Dict[str, Any]] = {}
     for code, pos in positions.items():
+        if code in pending_sells:
+            continue
         px = ctx.close_at(i, code)
         cost = _safe_float(pos.get("cost_price"), 0.0)
         # 追踪最高收盘价，启用移动止盈保护：盈利超 +15% 后若自高点回撤 >= max(stop_ratio, 0.10) 则锁定利润
@@ -1559,6 +1605,27 @@ def make_orders(
         if px > 0 and cost > 0 and stop_ratio > 0:
             if px <= cost * (1.0 - stop_ratio):
                 stops[code] = f"止损：收盘 {px:.2f} 跌破成本 {cost:.2f} 的 -{stop_ratio * 100:.0f}%"
+            elif use_tp1_half:
+                # TP1 半仓锁利模式：到 +1.2R 先卖一半；剩半仓保留原止损扛到 +2.5R（TP2）或调仓退出
+                # 注意：不在下单前修改 pos["tp1_done"]，待真实成交后由 execute_orders 标记，避免跌停/停牌未成交导致永久跳过
+                tp1_px = cost * (1.0 + 1.2 * stop_ratio)
+                tp2_px = cost * (1.0 + 2.5 * stop_ratio)
+                if px >= tp2_px:
+                    stops[code] = f"TP2 止盈：收盘 {px:.2f} 达到成本 {cost:.2f} 的 +{2.5 * stop_ratio * 100:.1f}%"
+                elif (not pos.get("tp1_done")) and px >= tp1_px and int(pos.get("shares") or 0) >= 200:
+                    half_shares = (int(pos.get("shares") or 0) // 200) * 100
+                    if half_shares >= 100:
+                        partial_sells[code] = {
+                            "side": "SELL",
+                            "code": code,
+                            "name": pos.get("name") or universe.get(code, {}).get("name") or code,
+                            "shares": half_shares,
+                            "tp1_partial": True,
+                            "reason": f"TP1 半仓锁利：收盘 {px:.2f} 达到 +{1.2 * stop_ratio * 100:.1f}%",
+                            "signal_date": date,
+                            "price_hint": _r(px, 2),
+                            "est_amount": _r(half_shares * px, 2),
+                        }
             elif peak_px >= cost * 1.15:
                 trail = max(stop_ratio, 0.10)
                 if px <= peak_px * (1.0 - trail):
@@ -1566,6 +1633,9 @@ def make_orders(
 
     orders: List[Dict[str, Any]] = []
     if not rebalance:
+        for code, order in partial_sells.items():
+            if code not in stops:
+                orders.append(order)
         for code, reason in stops.items():
             pos = positions[code]
             orders.append(
@@ -1621,13 +1691,17 @@ def make_orders(
     target_set = {x["code"] for x in target_codes}
     score_map = {x["code"]: x.get("score") for x in target_codes}
 
+    full_sell_codes: set[str] = set()
     for code, pos in positions.items():
+        if code in pending_sells:
+            continue
         if code in stops:
             reason = stops[code]
         elif code not in target_set:
             reason = "定期调仓：不再满足策略条件" if cand is not None else "调出组合"
         else:
             continue
+        full_sell_codes.add(code)
         orders.append(
             {
                 "side": "SELL",
@@ -1641,18 +1715,95 @@ def make_orders(
             }
         )
 
+    # 仅对留存持仓发出 TP1 半仓锁利卖单，杜绝与清仓调出形成双卖
+    for code, order in partial_sells.items():
+        if code not in full_sell_codes:
+            orders.append(order)
+
+    # 定期再平衡超重减仓（如 capital_3000w）：单一持仓市值超过目标权重 1.25 倍时自动修剪回目标权重
+    base_w = _asset_weight(strategy)
+    if strategy.get("rebalance_trim") and equity > 0:
+        for code, pos in positions.items():
+            if code in full_sell_codes or code in partial_sells or code in pending_sells or code not in target_set:
+                continue
+            px = ctx.close_at(i, code)
+            shares = int(pos.get("shares") or 0)
+            if px <= 0 or shares < 200:
+                continue
+            cur_val = shares * px
+            target_val = equity * base_w
+            if cur_val > target_val * 1.25:
+                trim_shares = int((cur_val - target_val) // (px * 100)) * 100
+                if 100 <= trim_shares < shares:
+                    orders.append(
+                        {
+                            "side": "SELL",
+                            "code": code,
+                            "name": pos.get("name") or universe.get(code, {}).get("name") or code,
+                            "shares": trim_shares,
+                            "reason": f"定期再平衡减仓：权重超目标 25% 兑现至 {base_w * 100:.0f}%",
+                            "signal_date": date,
+                            "price_hint": _r(px, 2),
+                            "est_amount": _r(trim_shares * px, 2),
+                        }
+                    )
+
+    # 账户级回撤降仓 + 连亏降仓闸门（仅缩放新开仓 BUY 预算，不影响止损 SELL）
+    peak_eq = max(_safe_float(account.get("peak_equity"), INITIAL_CAPITAL), equity, INITIAL_CAPITAL)
+    account["peak_equity"] = peak_eq
+    dd_ratio = (equity / peak_eq - 1.0) if peak_eq > 0 else 0.0
+    risk_scale = 1.0
+    if dd_ratio <= -0.15:
+        risk_scale = 0.50
+    elif dd_ratio <= -0.10:
+        risk_scale = 0.70
+    recent_sells = [t for t in reversed(account.get("trades") or []) if t.get("side") == "SELL" and t.get("pnl_pct") is not None]
+    loss_streak = 0
+    for tr in recent_sells[:6]:
+        if _safe_float(tr.get("pnl_pct"), 0.0) < 0:
+            loss_streak += 1
+        else:
+            break
+    if loss_streak >= 3:
+        risk_scale = min(risk_scale, 0.50)
+
+    # 逆波动率定仓（对启用 inv_vol_weight 的策略按 60 日波动率反比分配预算，抑制高波标的过度占比）
+    inv_vol_weights: Dict[str, float] = {}
+    if strategy.get("inv_vol_weight") and hasattr(ctx, "vol60") and target_codes:
+        raw_iv: Dict[str, float] = {}
+        for item in target_codes:
+            c = item["code"]
+            v = None
+            try:
+                v = float(ctx.vol60.iloc[i].get(c))
+            except Exception:
+                v = None
+            if v is None or math.isnan(v) or v <= 0.005:
+                v = 0.025
+            raw_iv[c] = 1.0 / max(0.01, min(0.08, v))
+        iv_sum = sum(raw_iv.values())
+        if iv_sum > 0:
+            total_target_w = min(1.0, base_w * len(target_codes))
+            for c, iv in raw_iv.items():
+                inv_vol_weights[c] = min(base_w, max(base_w * 0.5, total_target_w * (iv / iv_sum)))
+
     for item in target_codes:
         code = item["code"]
-        if code in positions:
+        if code in positions or code in pending_buys:
             continue
         meta = universe.get(code) or {}
+        slot_w = inv_vol_weights.get(code, base_w) * risk_scale
         orders.append(
             {
                 "side": "BUY",
                 "code": code,
                 "name": meta.get("name") or code,
-                "amount": _r(equity * _asset_weight(strategy), 2),
-                "reason": f"定期调仓买入（策略排名前 {slots}）",
+                "amount": _r(equity * slot_w, 2),
+                "reason": (
+                    f"定期调仓买入（策略排名前 {slots}"
+                    + (f" · 风控降仓{int(risk_scale * 100)}%" if risk_scale < 1.0 else "")
+                    + "）"
+                ),
                 "signal_date": date,
                 "score": score_map.get(code),
                 "price_hint": _r(ctx.close_at(i, code), 2),
@@ -1674,7 +1825,7 @@ def execute_orders(
     """在 T+1 开盘执行委托；返回本次成交记录（跳过/失败的订单不伪造成交）。cost_mult/extra_cost_bps 用于成本压力测试。"""
     if not orders:
         return []
-    cm = max(0.0, float(cost_mult or 1.0))
+    cm = 1.0 if cost_mult is None else max(0.0, float(cost_mult))
     extra_rate = max(0.0, float(extra_cost_bps or 0.0)) / 10000.0
     date = ctx.dates[i]
     row_open = ctx.open.iloc[i]
@@ -1698,14 +1849,18 @@ def execute_orders(
             continue
         if not (opx > 0) or not (vol > 0) or math.isnan(opx) or math.isnan(vol):
             continue
-        limit = _limit_pct(code) / 100.0
         name = o.get("name") or universe.get(code, {}).get("name") or code
+        limit = _limit_pct(code, name) / 100.0
 
         if side == "SELL":
             pos = positions.get(code)
             if not pos:
                 continue
-            shares = int(pos.get("shares") or 0)
+            total_shares = int(pos.get("shares") or 0)
+            if total_shares <= 0:
+                continue
+            req_shares = int(o.get("shares") or total_shares)
+            shares = min(req_shares, total_shares)
             if shares <= 0:
                 continue
             # 跌停封死卖不出（除非开盘价不在跌停附近）
@@ -1723,6 +1878,7 @@ def execute_orders(
             hold_days = max(0, i - ctx.date_to_i.get(entry_date, i)) if entry_date else None
             trade = {
                 "date": date,
+                "entry_date": entry_date or None,
                 "side": "SELL",
                 "code": code,
                 "name": name,
@@ -1738,7 +1894,12 @@ def execute_orders(
             }
             traded.append(trade)
             trades.append(trade)
-            del positions[code]
+            if shares >= total_shares:
+                del positions[code]
+            else:
+                pos["shares"] = total_shares - shares
+                if o.get("tp1_partial"):
+                    pos["tp1_done"] = True
         else:
             # 涨停封死买不到
             if not math.isnan(pclose) and pclose > 0 and opx >= pclose * (1.0 + limit - 0.002):
@@ -1770,14 +1931,23 @@ def execute_orders(
             fee = (max(gross * COMMISSION, MIN_COMMISSION) + gross * TRANSFER_FEE) * cm + gross * extra_rate
             total = gross + fee
             account["cash"] = _safe_float(account.get("cash"), 0.0) - total
-            positions[code] = {
-                "code": code,
-                "name": name,
-                "shares": int(shares),
-                "cost_price": round(total / shares, 4),
-                "entry_date": date,
-                "signal_date": o.get("signal_date") or "",
-            }
+            old = positions.get(code)
+            if old and int(old.get("shares") or 0) > 0:
+                old_shares = int(old.get("shares") or 0)
+                old_cost = old_shares * _safe_float(old.get("cost_price"), 0.0)
+                new_shares = old_shares + int(shares)
+                old["shares"] = new_shares
+                old["cost_price"] = round((old_cost + total) / new_shares, 4)
+                old["signal_date"] = o.get("signal_date") or old.get("signal_date") or ""
+            else:
+                positions[code] = {
+                    "code": code,
+                    "name": name,
+                    "shares": int(shares),
+                    "cost_price": round(total / shares, 4),
+                    "entry_date": date,
+                    "signal_date": o.get("signal_date") or "",
+                }
             trade = {
                 "date": date,
                 "side": "BUY",
@@ -1949,7 +2119,7 @@ def make_lhb_orders(
 
 def _sell_lhb_due(ctx: MarketContext, account: Dict[str, Any], i: int, cost_mult: float = 1.0, extra_cost_bps: float = 0.0) -> List[Dict[str, Any]]:
     """龙虎榜持仓在买入后的下一个交易日收盘卖出（T+1 开盘买 → T+2 收盘卖）。"""
-    cm = max(0.0, float(cost_mult or 1.0))
+    cm = 1.0 if cost_mult is None else max(0.0, float(cost_mult))
     extra_rate = max(0.0, float(extra_cost_bps or 0.0)) / 10000.0
     positions: Dict[str, Dict[str, Any]] = account.setdefault("positions", {})
     trades: List[Dict[str, Any]] = account.setdefault("trades", [])
@@ -2139,7 +2309,16 @@ def simulate_history(
         if j == len(idxs) - 1:
             break
         rebalance = j % int(strategy["rebalance_days"]) == 0
-        new_orders = make_orders(ctx, account, strategy, i, ctx.universe, rebalance)
+        queued_map: Optional[Dict[str, set[str]]] = None
+        if delay > 0 and delayed_queue:
+            queued_map = {"BUY": set(), "SELL": set()}
+            for _exec_i, batch in delayed_queue:
+                for qo in batch:
+                    s_side = str(qo.get("side") or "").upper()
+                    s_code = str(qo.get("code") or "")
+                    if s_side in queued_map and s_code:
+                        queued_map[s_side].add(s_code)
+        new_orders = make_orders(ctx, account, strategy, i, ctx.universe, rebalance, pending_codes=queued_map)
         if delay > 0:
             if new_orders:
                 delayed_queue.append((i + 1 + delay, new_orders))

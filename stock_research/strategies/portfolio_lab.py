@@ -353,8 +353,10 @@ def load_market_from_parquet(
     import pandas as pd
 
     path = Path(bars_path) if bars_path else Path(__file__).resolve().parents[2] / "backtest" / "market_store" / "bars.parquet"
-    df = pd.read_parquet(path, columns=["symbol", "trade_date", "open", "high", "low", "close"])
+    df = pd.read_parquet(path)
     df["symbol"] = df["symbol"].astype(str)
+    if "adjust_basis" in df.columns:
+        df = df[df["adjust_basis"].astype(str) == "qfq"]
     df = df[df["symbol"].isin(set(symbols))]
     if df.empty:
         raise ValueError("所选标的在本地行情库中无数据")
@@ -626,7 +628,11 @@ def objective_sort_key(metrics: Dict[str, Any], objective: str = "cagr") -> Tupl
 
 
 def pick_best(candidates: Sequence[Dict[str, Any]], objective: str = "cagr") -> Dict[str, Any]:
-    return max(candidates, key=lambda c: objective_sort_key(c["full"], objective))
+    # 存在样本内指标时仅按样本内择优，杜绝用全样本/样本外指标选参造成的前视泄漏
+    return max(
+        candidates,
+        key=lambda c: objective_sort_key(c.get("inSample") or c["full"], objective),
+    )
 
 
 def _downsample_curve(curve: Sequence[Tuple[str, float]], limit: int = 180) -> List[List[Any]]:

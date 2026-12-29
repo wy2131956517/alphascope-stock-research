@@ -58,6 +58,7 @@ const PAGE_MAP = [
   { route: 'tools', target: 'tools.html' },
   { route: 'ai-services', target: 'ai-services.html' },
   { route: 'tradingview', target: 'tradingview.html' },
+  { route: 'evolution', target: 'evolution.html' },
 ]
 
 // Nuxt 静态资源目录整体同步到 docs/_nuxt

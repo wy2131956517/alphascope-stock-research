@@ -135,10 +135,20 @@ def buy_cost(amount: float, model: Optional[CostModel] = None) -> TradeCost:
     """
     model = model or CostModel()
     gross = float(amount or 0.0)
-    if gross < 0:
-        gross = 0.0
+    if gross <= 0:
+        return TradeCost(
+            side="BUY",
+            gross=0.0,
+            commission=0.0,
+            stamp=0.0,
+            transfer=0.0,
+            slippage=0.0,
+            extra=0.0,
+            fee=0.0,
+            total=0.0,
+        )
 
-    mult = max(0.0, float(model.cost_mult or 1.0))
+    mult = 1.0 if model.cost_mult is None else max(0.0, float(model.cost_mult))
     extra_rate = max(0.0, float(model.extra_cost_bps or 0.0)) / 10000.0
 
     commission = max(gross * model.commission_rate, model.min_commission) * mult
@@ -174,10 +184,20 @@ def sell_proceeds(amount: float, model: Optional[CostModel] = None) -> TradeCost
     """
     model = model or CostModel()
     gross = float(amount or 0.0)
-    if gross < 0:
-        gross = 0.0
+    if gross <= 0:
+        return TradeCost(
+            side="SELL",
+            gross=0.0,
+            commission=0.0,
+            stamp=0.0,
+            transfer=0.0,
+            slippage=0.0,
+            extra=0.0,
+            fee=0.0,
+            total=0.0,
+        )
 
-    mult = max(0.0, float(model.cost_mult or 1.0))
+    mult = 1.0 if model.cost_mult is None else max(0.0, float(model.cost_mult))
     extra_rate = max(0.0, float(model.extra_cost_bps or 0.0)) / 10000.0
 
     commission = max(gross * model.commission_rate, model.min_commission) * mult

@@ -76,13 +76,11 @@ def main() -> int:
                 print(f"    {c.get('cutoff')} {d.get('name')}: {d.get('detail')}")
         return 2
 
+    from stock_research.utils.fs import atomic_write_json
+
     if leak:
-        (root / "stock_research" / "data" / "future_leak_audit.json").write_text(
-            json.dumps(leak, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        (root / "docs" / "future_leak_audit.json").write_text(
-            json.dumps(leak, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        atomic_write_json(root / "stock_research" / "data" / "future_leak_audit.json", leak, indent=2)
+        atomic_write_json(root / "docs" / "future_leak_audit.json", leak, indent=2)
 
     docs = root / "docs"
     # 页面已迁移为 Nuxt /validation，不再生成旧版 docs/validation.html
@@ -96,7 +94,7 @@ def main() -> int:
     manifest = _load_json(docs / "manifest.json", {}) or {}
     manifest["validation"] = _manifest_summary(snap)
     if manifest:
-        (docs / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(docs / "manifest.json", manifest, indent=None)
     try:
         from stock_research.reporting.quant_center_site import write_quant_center
 

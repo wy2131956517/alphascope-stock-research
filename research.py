@@ -167,6 +167,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="静默模式：不打印终端大看板，仅输出生成文件路径与核心摘要",
     )
     parser.add_argument(
+        "--no-build",
+        action="store_true",
+        help="仅生成个股研报文件，不自动触发 build_static_site（适合由上层脚本统一构建门户）",
+    )
+    parser.add_argument(
         "--single-only",
         action="store_true",
         help="仅分析用户指定的单一上市市场，不自动联动同公司港股/美股/A股关联标的",
@@ -303,10 +308,11 @@ def main() -> int:
         webbrowser.open(Path(last_html_to_open).resolve().as_uri())
 
     # 自动同步更新静态门户站点 docs/（便于直接推送 GitHub Pages）
-    try:
-        build_static_site(cfg)
-    except Exception:
-        pass
+    if not getattr(args, "no_build", False):
+        try:
+            build_static_site(cfg)
+        except Exception:
+            pass
 
     return 0
 

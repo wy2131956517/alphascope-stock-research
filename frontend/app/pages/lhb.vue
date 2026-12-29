@@ -91,7 +91,7 @@
                   <td class="r num" :class="chgClass(r.chg)">{{ pct(r.chg) }}</td>
                   <td class="r num" :class="chgClass(r.net_yi)">{{ fmt(r.net_yi, 2) }}</td>
                   <td class="r num">{{ fmt(r.net_ratio, 1) }}%</td>
-                  <td><span v-for="t in r.tags || []" :key="t" class="tool-tag" style="margin:1px 3px 1px 0">{{ t }}</span><span v-if="r.is_elite" class="tool-tag bad">Elite</span></td>
+                  <td><span v-for="t in r.tags || []" :key="t" class="tool-tag" style="margin:1px 3px 1px 0">{{ t }}</span><span v-if="r.is_elite" class="tool-tag brand">Elite</span></td>
                   <td class="tool-sub" style="max-width:210px">{{ r.read }}</td>
                   <td><button class="tool-btn sm" type="button" @click="expanded = expanded === r.code ? '' : r.code">{{ expanded === r.code ? '收起' : '买卖席位' }}</button></td>
                 </tr>
@@ -100,12 +100,12 @@
                     <div class="tool-grid2">
                       <div>
                         <h4>买入前五</h4>
-                        <div v-for="(b, i) in r.buyers || []" :key="i" class="lhb-seat-line"><span>{{ b.name }} <span v-if="b.elite" class="tool-tag bad">Elite</span></span><b class="num">{{ fmt(b.amt, 2) }} 亿</b></div>
+                        <div v-for="(b, i) in r.buyers || []" :key="i" class="lhb-seat-line"><span>{{ b.name }} <span v-if="b.elite" class="tool-tag brand">Elite</span></span><b class="num">¥{{ fmt(b.amt, 2) }} 亿</b></div>
                         <div v-if="!(r.buyers || []).length" class="tool-sub">—</div>
                       </div>
                       <div>
                         <h4>卖出前五</h4>
-                        <div v-for="(b, i) in r.sellers || []" :key="i" class="lhb-seat-line"><span>{{ b.name }} <span v-if="b.elite" class="tool-tag bad">Elite</span></span><b class="num">{{ fmt(b.amt, 2) }} 亿</b></div>
+                        <div v-for="(b, i) in r.sellers || []" :key="i" class="lhb-seat-line"><span>{{ b.name }} <span v-if="b.elite" class="tool-tag brand">Elite</span></span><b class="num">¥{{ fmt(b.amt, 2) }} 亿</b></div>
                         <div v-if="!(r.sellers || []).length" class="tool-sub">—</div>
                       </div>
                     </div>

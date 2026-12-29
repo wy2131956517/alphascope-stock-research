@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -122,10 +122,12 @@ class HorizonsPayload(BaseModel):
 
 
 class PortalOverview(BaseModel):
-    """门户首页/健康检查用的轻量概览。"""
+    """门户首页/健康检查用的轻量概览（内嵌大盘广度与涨停情绪，首页无需再拉取 4MB manifest.json）。"""
 
     schema_version: int = 1
     total: int = 0
     generated_at: Optional[str] = None
     data_asof: Optional[str] = None
     markets: Dict[str, int] = Field(default_factory=dict)
+    market_breadth: Optional[Dict[str, Any]] = None
+    limit_up: Optional[Dict[str, Any]] = None

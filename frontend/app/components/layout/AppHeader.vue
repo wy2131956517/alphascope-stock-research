@@ -81,10 +81,12 @@
           <div v-if="matchedRoutes.length" class="cmd-sec">
             <div class="cmd-sec-title">工作台与功能</div>
             <NuxtLink
-              v-for="r in matchedRoutes"
+              v-for="(r, idx) in matchedRoutes"
               :key="r.to"
               :to="r.to"
               class="cmd-row"
+              :class="{ active: activeIdx === idx }"
+              @mouseenter="activeIdx = idx"
               @click="closeSearch"
             >
               <div>
@@ -99,20 +101,25 @@
             <div class="cmd-sec-title">
               研究池标的 <span v-if="poolLoading" class="cmd-sub">加载中…</span>
             </div>
-            <a
-              v-for="s in matchedStocks"
+            <div
+              v-for="(s, idx) in matchedStocks"
               :key="s.symbol"
-              :href="reportHref(s.report_href)"
-              class="cmd-row"
-              @click="closeSearch"
+              class="cmd-row cmd-stock-row"
+              :class="{ active: activeIdx === matchedRoutes.length + idx }"
+              @mouseenter="activeIdx = matchedRoutes.length + idx"
             >
-              <div>
+              <a :href="reportHref(s.report_href)" class="cmd-stock-main" @click="closeSearch">
                 <b>{{ s.name }}</b>
                 <span class="cmd-code num">{{ s.symbol }}</span>
                 <span class="cmd-sub">{{ s.sector_name || s.industry || s.market }} · {{ s.rating || '—' }}</span>
+              </a>
+              <div class="cmd-stock-acts">
+                <span class="cmd-score num">{{ s.overall_score != null ? `${Number(s.overall_score).toFixed(1)}分` : '—' }}</span>
+                <a :href="reportHref(s.report_href)" class="cmd-mini-btn" @click="closeSearch">研报</a>
+                <NuxtLink :to="`/stock-calc?symbol=${encodeURIComponent(s.symbol)}`" class="cmd-mini-btn" @click="closeSearch">算仓</NuxtLink>
+                <NuxtLink :to="`/portfolio-lab?symbols=${encodeURIComponent(s.symbol)}`" class="cmd-mini-btn" @click="closeSearch">回测</NuxtLink>
               </div>
-              <span class="cmd-score num">{{ s.overall_score != null ? `${Number(s.overall_score).toFixed(1)}分` : '研报 →' }}</span>
-            </a>
+            </div>
             <div v-if="!poolLoading && !matchedStocks.length" class="cmd-empty">
               研究池暂无匹配；可前往 <NuxtLink to="/company-data" class="tool-link" @click="closeSearch">公司资料库</NuxtLink> 检索全市场 5,500+ A 股。
             </div>
@@ -124,11 +131,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-
-interface SubTab { to: string; label: string; desc: string }
-interface HubDef { id: string; label: string; icon: string; to: string; tabs: SubTab[]; routes: string[] }
+import { ALL_SEARCH_ROUTES, HUBS, LOCAL_HUB, type HubDef } from '~/config/nav'
 
 const props = withDefaults(defineProps<{ subtitle?: string; activeKey?: string; showBack?: boolean }>(), {
   subtitle: '',
@@ -139,75 +144,7 @@ const props = withDefaults(defineProps<{ subtitle?: string; activeKey?: string; 
 const route = useRoute()
 const runtimeBase = useRuntimeConfig().app.baseURL || '/'
 const base = computed(() => (runtimeBase.endsWith('/') ? runtimeBase : `${runtimeBase}/`))
-const reportHref = (p?: string) => (p ? `${base.value}${p.replace(/^\/+/, '')}` : `${base.value}report-index`)
-
-// 5 大高内聚投资者核心工作台：去除冗余、冲突和本机运维噪音，直击选股→建仓→组合→模拟→档案
-const HUBS: HubDef[] = [
-  {
-    id: 'home',
-    label: '今日决策',
-    icon: '◈',
-    to: '/',
-    routes: ['/', '/index.html'],
-    tabs: [],
-  },
-  {
-    id: 'research',
-    label: '选股研判',
-    icon: '◎',
-    to: '/screener',
-    routes: ['/screener', '/horizons', '/valuation-map', '/sectors', '/report-index', '/ai-plan', '/history'],
-    tabs: [
-      { to: '/screener', label: '统一选股器', desc: '数值筛选（PE/股息/ROE/买区）、建仓点位与研报快查' },
-      { to: '/horizons', label: '三视角评分', desc: '短期博弈 / 中期波段 / 长期价值与分歧榜' },
-      { to: '/valuation-map', label: '估值矩阵', desc: '基本面质量 × 估值性价比四象限散点' },
-      { to: '/sectors', label: '板块景气', desc: '22 大行业板块景气度与成分股对比' },
-    ],
-  },
-  {
-    id: 'planning',
-    label: '建仓与组合',
-    icon: '⌖',
-    to: '/stock-calc',
-    routes: ['/stock-calc', '/portfolio-lab', '/capital', '/portfolio', '/stock-opt', '/build-plan'],
-    tabs: [
-      { to: '/stock-calc', label: '单股建仓与做T', desc: '按个人资金自动计算 ATR 分批梯子、手数与做 T 价位' },
-      { to: '/portfolio-lab', label: '组合回测与寻优', desc: '多股组合约束回测、真实 K 线买卖点与除权策略' },
-    ],
-  },
-  {
-    id: 'trading',
-    label: '模拟与信号',
-    icon: '◬',
-    to: '/realtime-paper',
-    routes: ['/realtime-paper', '/strategies', '/lhb', '/quant-center', '/paper-trading', '/validation', '/optimizer'],
-    tabs: [
-      { to: '/realtime-paper', label: '模拟交易台', desc: '实时行情盯市、独立策略持仓/委托/成交与盘口' },
-      { to: '/strategies', label: '策略信号池', desc: '可点击查看每条策略当前命中的具体股票清单' },
-      { to: '/lhb', label: '龙虎榜席位', desc: '今日游资明细、精英席位画像与跟单回测' },
-    ],
-  },
-  {
-    id: 'intel',
-    label: '公司档案',
-    icon: '▤',
-    to: '/company-data',
-    routes: ['/company-data', '/ths-data', '/tools'],
-    tabs: [
-      { to: '/company-data', label: '全市场 F10 资料库', desc: '5,500+ A 股主营亮点、财务、研报与分红' },
-      { to: '/tools', label: '高级研究工具', desc: '因子 IC、历史复盘、单股回测与大资金示范方案' },
-    ],
-  },
-]
-
-const LOCAL_HUB: HubDef = {
-  id: 'local',
-  label: '高级工具',
-  icon: '⚙',
-  to: '/tools',
-  routes: ['/ai-services', '/tradingview', '/broker', '/cloud-report'],
-  tabs: [],
-}
+const reportHref = (p?: string) => (p ? `${base.value}${p.replace(/^\/+/, '')}` : `${base.value}screener`)
 
 const currentPath = computed(() => {
   const p = route.path || '/'
@@ -266,30 +203,23 @@ async function ensurePool() {
 
 function openSearch() {
   searchOpen.value = true
+  activeIdx.value = 0
   void ensurePool()
   void nextTick(() => searchInput.value?.focus())
 }
 function closeSearch() {
   searchOpen.value = false
   searchQ.value = ''
+  activeIdx.value = 0
 }
 
-const allRoutes = computed(() => {
-  const list: { to: string; label: string; group: string; desc: string }[] = [
-    { to: '/', label: '今日决策工作台', group: '首页', desc: '市场状态、精选候选、风险雷达与策略总览' },
-  ]
-  for (const h of [...HUBS, LOCAL_HUB]) {
-    for (const t of h.tabs) {
-      list.push({ to: t.to, label: t.label, group: h.label, desc: t.desc })
-    }
-  }
-  return list
-})
+const activeIdx = ref(0)
+const allRoutes = ALL_SEARCH_ROUTES
 
 const matchedRoutes = computed(() => {
   const kw = searchQ.value.trim().toLowerCase()
-  if (!kw) return allRoutes.value.slice(0, 8)
-  return allRoutes.value
+  if (!kw) return allRoutes.slice(0, 8)
+  return allRoutes
     .filter((r) => `${r.label} ${r.group} ${r.desc} ${r.to}`.toLowerCase().includes(kw))
     .slice(0, 6)
 })
@@ -302,13 +232,46 @@ const matchedStocks = computed(() => {
     .slice(0, 8)
 })
 
+watch(searchQ, () => {
+  activeIdx.value = 0
+})
+
 function onGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     if (searchOpen.value) closeSearch()
     else openSearch()
-  } else if (e.key === 'Escape' && searchOpen.value) {
+    return
+  }
+  if (!searchOpen.value) return
+  if (e.key === 'Escape') {
     closeSearch()
+    return
+  }
+  const total = matchedRoutes.value.length + matchedStocks.value.length
+  if (!total) return
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    activeIdx.value = (activeIdx.value + 1) % total
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    activeIdx.value = (activeIdx.value - 1 + total) % total
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    const rLen = matchedRoutes.value.length
+    if (activeIdx.value < rLen) {
+      const target = matchedRoutes.value[activeIdx.value]
+      if (target) {
+        closeSearch()
+        navigateTo(target.to)
+      }
+    } else {
+      const st = matchedStocks.value[activeIdx.value - rLen]
+      if (st) {
+        closeSearch()
+        navigateTo(`/stock-calc?symbol=${encodeURIComponent(st.symbol)}`)
+      }
+    }
   }
 }
 
@@ -471,7 +434,16 @@ onBeforeUnmount(() => {
   padding: 8px 10px; border-radius: 10px; color: var(--ink);
   transition: background .12s;
 }
-.cmd-row:hover { background: var(--brand-soft); }
+.cmd-row:hover, .cmd-row.active { background: var(--brand-soft); }
+.cmd-stock-row { gap: 8px; }
+.cmd-stock-main { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 4px; color: inherit; }
+.cmd-stock-acts { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.cmd-mini-btn {
+  padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink-2); font-size: 11px; font-weight: 700;
+  white-space: nowrap; transition: border-color .12s, color .12s;
+}
+.cmd-mini-btn:hover { border-color: var(--brand); color: var(--brand); }
 .cmd-row b { font-size: 13px; margin-right: 6px; }
 .cmd-code { font-size: 11.5px; color: var(--brand); margin-right: 6px; font-weight: 700; }
 .cmd-sub { font-size: 11.5px; color: var(--muted); }

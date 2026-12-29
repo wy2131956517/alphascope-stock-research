@@ -106,11 +106,17 @@ def create_app(
 
     @app.get("/view/{filename}", include_in_schema=False)
     def view_report(filename: str) -> FileResponse:
-        """旧研报查看路径：安全校验后 200 直出磁盘原始 HTML，不做正则改写或注入返回栏/脚本。"""
+        """旧研报查看路径：安全校验后 200 直出磁盘原始 HTML（本地 reports/ 缺失时回退 docs/reports/）。"""
         safe_name = Path(filename).name
-        target = cfg.output_dir / safe_name
-        if not target.is_file() or target.suffix.lower() != ".html":
+        if not safe_name.lower().endswith(".html"):
             raise HTTPException(status_code=404, detail="研报文件不存在")
+        target = cfg.output_dir / safe_name
+        if not target.is_file():
+            fallback = cfg.root_dir / "docs" / "reports" / safe_name
+            if fallback.is_file():
+                target = fallback
+            else:
+                raise HTTPException(status_code=404, detail="研报文件不存在")
         return FileResponse(target, media_type="text/html; charset=utf-8")
 
     # 旧动态兼容路由（路径带完整 /api 前缀，不进 /api/v1 聚合）。

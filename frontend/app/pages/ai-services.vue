@@ -303,7 +303,18 @@ async function toggleLogs(s: LocalService) {
   await loadLogs(s)
 }
 
+function isStaticSiteOnly(): boolean {
+  if (configuredBase) return false
+  if (typeof window === 'undefined') return true
+  const h = window.location.hostname
+  return h !== 'localhost' && h !== '127.0.0.1' && h !== '[::1]'
+}
+
 onMounted(async () => {
+  if (isStaticSiteOnly()) {
+    error.value = '当前为纯静态站点托管模式，本机服务启停仅在本地运行 web_app.py（http://127.0.0.1:8000）时可用。'
+    return
+  }
   await refresh()
   // 仅在检测到本地后端可用时开启 5 秒自动轮询；纯静态 GitHub Pages 下直接停用轮询避免持续 404
   if (services.value.length > 0 && !error.value) {
@@ -335,20 +346,20 @@ onUnmounted(() => {
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 14px;
   padding: 14px; display: flex; flex-direction: column; gap: 7px;
 }
-.svc-card.running { border-color: color-mix(in srgb, #16a34a 32%, var(--line-soft)); }
-.svc-card.error { border-color: color-mix(in srgb, #dc2626 35%, var(--line-soft)); }
+.svc-card.running { border-color: color-mix(in srgb, var(--status-ok) 35%, var(--line-soft)); }
+.svc-card.error { border-color: color-mix(in srgb, var(--status-danger) 35%, var(--line-soft)); }
 .svc-card header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .svc-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .svc-title h3 { margin: 0; font-size: 14px; font-weight: 850; color: var(--ink); }
 .svc-state { font-size: 11.5px; font-weight: 800; color: var(--muted); white-space: nowrap; }
-.svc-state.ok { color: #15803d; }
-.svc-state.wait { color: #b45309; }
-.svc-state.bad { color: #dc2626; }
-.svc-dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; flex: none; }
-.svc-dot.ok { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.13); }
-.svc-dot.wait { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.13); }
-.svc-dot.bad { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.13); }
-.svc-dot.off { background: #94a3b8; }
+.svc-state.ok { color: var(--status-ok); }
+.svc-state.wait { color: var(--status-warn); }
+.svc-state.bad { color: var(--status-danger); }
+.svc-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted-2); flex: none; }
+.svc-dot.ok { background: var(--status-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-ok) 18%, transparent); }
+.svc-dot.wait { background: var(--status-warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warn) 18%, transparent); }
+.svc-dot.bad { background: var(--status-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent); }
+.svc-dot.off { background: var(--muted-2); }
 .svc-desc { margin: 0; font-size: 12px; line-height: 1.6; color: var(--ink-2); }
 .svc-detail { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
 .svc-card-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: auto; padding-top: 5px; }
@@ -365,7 +376,7 @@ onUnmounted(() => {
 .svc-btn.tiny { padding: 3px 8px; font-size: 11px; }
 .svc-link { font-size: 11.5px; font-weight: 800; color: var(--brand); margin-right: auto; }
 .svc-notice {
-  border: 1px solid #f0c36d; background: #fff8e6; color: #7c4a03; border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--status-warn) 38%, transparent); background: var(--status-warn-soft); color: var(--status-warn); border-radius: 13px;
   padding: 13px 14px; font-size: 12.5px; line-height: 1.8; display: flex; flex-direction: column; gap: 3px;
 }
 .svc-notice code, .svc-foot code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 5px; }

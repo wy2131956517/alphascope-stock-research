@@ -151,9 +151,12 @@ const filtered = computed(() => {
   })
   return list
 })
+const route = useRoute()
 const activeId = computed(() => {
   const list = filtered.value
   if (selectedId.value && list.some((s) => s.id === selectedId.value)) return selectedId.value
+  const qId = String(route.query.id || '').trim()
+  if (qId && list.some((s) => s.id === qId)) return qId
   return list[0]?.id || ''
 })
 const selected = computed(() => sectors.value.find((s) => s.id === activeId.value) || null)
@@ -191,7 +194,7 @@ function toneClass(tone?: string) { return tone === 'strong' || tone === 'good' 
 
 <style scoped>
 .sec-layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 14px; align-items: start; }
-.sec-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; max-height: 880px; overflow: auto; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 86px; }
+.sec-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; max-height: calc(100vh - var(--header-offset, 98px) - 16px); overflow: auto; display: flex; flex-direction: column; gap: 4px; position: sticky; top: var(--header-offset, 98px); }
 .sec-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 9px 9px; font-family: inherit; cursor: pointer; color: var(--ink); }
 .sec-item:hover { background: var(--surface-2); }
 .sec-item.on { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 30%, transparent); }

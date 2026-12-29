@@ -534,7 +534,7 @@
                   <tbody>
                     <tr v-for="(o, i) in selectedAccount.ordersAll" :key="o.order_id || i" class="rt-click-row" @click="openStock(o.code, o.name, orderLivePrice(o), orderLivePrice(o), orderLivePct(o) ?? undefined)">
                       <td><b class="num">{{ o.time || '—' }}</b><div class="tool-sub">{{ o.date }} · 信号 {{ o.signal_date || '—' }}</div></td>
-                      <td><span class="tool-tag" :class="o.side === 'BUY' ? 'bad' : 'ok'">{{ o.side === 'BUY' ? '买入' : '卖出' }}</span></td>
+                      <td><span class="tool-tag" :class="o.side === 'BUY' ? 'up' : 'down'">{{ o.side === 'BUY' ? '买入' : '卖出' }}</span></td>
                       <td><b>{{ o.name }}</b><div class="tool-sub num">{{ o.code }}</div></td>
                       <td class="r num">
                         <div>{{ orderFillText(o) }}</div>
@@ -575,7 +575,7 @@
                   <tbody>
                     <tr v-for="(t, i) in selectedAccount.tradesAll" :key="t.trade_id || i" class="rt-click-row" @click="openStock(t.code, t.name, orderLivePrice(t), orderLivePrice(t), tradeVsFill(t) ?? undefined)">
                       <td><b class="num">{{ t.time || '—' }}</b><div class="tool-sub">{{ t.date }} · 信号 {{ t.signal_date || '—' }}</div></td>
-                      <td><span class="tool-tag" :class="t.side === 'BUY' ? 'bad' : 'ok'">{{ t.side === 'BUY' ? '买入' : '卖出' }}</span></td>
+                      <td><span class="tool-tag" :class="t.side === 'BUY' ? 'up' : 'down'">{{ t.side === 'BUY' ? '买入' : '卖出' }}</span></td>
                       <td><b>{{ t.name }}</b><div class="tool-sub num">{{ t.code }}</div></td>
                       <td class="r num">{{ fmtPrice(t.price) }} × {{ fmtInt(t.shares) }}</td>
                       <td class="r num">{{ fmtMoney(t.amount, 0) }}<div class="tool-sub">费 {{ t.fee != null ? fmtMoney(t.fee, 2) : '—' }}</div></td>
@@ -1499,8 +1499,11 @@ onMounted(() => {
   else if (queryTab === 'orders') pendingDetail.value = 'orders'
   else if (queryTab === 'trades') pendingDetail.value = 'trades'
   else if (queryTab === 'holdings' || queryTab === 'accounts') pendingDetail.value = 'positions'
-  const queryAccount = String(route.query.account || '')
-  if (queryAccount) pendingAccount.value = queryAccount
+  const queryAccount = String(route.query.account || route.query.sid || '')
+  if (queryAccount) {
+    pendingAccount.value = queryAccount
+    if (!queryTab) tab.value = 'terminal'
+  }
   ensureSelected()
   if (selectedSid.value) {
     syncDrafts()
@@ -1539,15 +1542,15 @@ onBeforeUnmount(() => {
 .rt-ticker-strip { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); font-size: 12px; }
 .rt-live-pill { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 800; }
 .rt-live-pill i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; display: inline-block; }
-.rt-live-pill.on { color: var(--down); }
-.rt-live-pill.on i { background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, .16); animation: rt-pulse 1.8s infinite; }
-.rt-live-pill.warn { color: #b45309; }
-.rt-live-pill.warn i { background: #d97706; }
+.rt-live-pill.on { color: var(--status-ok); }
+.rt-live-pill.on i { background: var(--status-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-ok) 20%, transparent); animation: rt-pulse 1.8s infinite; }
+.rt-live-pill.warn { color: var(--status-warn); }
+.rt-live-pill.warn i { background: var(--status-warn); }
 .rt-ticker-item { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .rt-ticker-item b { font-weight: 800; color: var(--ink); }
 .rt-ticker-item .muted { font-size: 11px; color: var(--muted); }
 .rt-clock { margin-left: auto; }
-.rt-warn { margin-top: 8px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 11px; font-size: 11.5px; line-height: 1.65; color: #78350f; }
+.rt-warn { margin-top: 8px; background: var(--status-warn-soft); border: 1px solid color-mix(in srgb, var(--status-warn) 35%, transparent); border-radius: 10px; padding: 8px 11px; font-size: 11.5px; line-height: 1.65; color: var(--status-warn); }
 .rt-tabs { display: flex; gap: 7px; flex-wrap: wrap; margin: 13px 0 11px; }
 .rt-tabs button { height: 36px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 10px; padding: 0 14px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .rt-tabs button span { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
@@ -1599,9 +1602,9 @@ onBeforeUnmount(() => {
 .rt-click-row { cursor: pointer; }
 .rt-rank-table { min-width: 1060px; }
 .rt-rank-no { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); color: var(--muted); font-weight: 800; font-size: 12px; }
-.rt-rank-no.top1 { background: #fef3c7; color: #b45309; }
-.rt-rank-no.top2 { background: #e2e8f0; color: #475569; }
-.rt-rank-no.top3 { background: #ffedd5; color: #c2410c; }
+.rt-rank-no.top1 { background: var(--rank-gold-bg); color: var(--rank-gold-fg); }
+.rt-rank-no.top2 { background: var(--rank-silver-bg); color: var(--rank-silver-fg); }
+.rt-rank-no.top3 { background: var(--rank-bronze-bg); color: var(--rank-bronze-fg); }
 .rt-rank-name { display: flex; align-items: center; gap: 7px; }
 .rt-acc-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
 .rt-acc-dot.big { width: 12px; height: 12px; }
@@ -1614,7 +1617,7 @@ onBeforeUnmount(() => {
 
 /* 单策略交易台 */
 .rt-terminal { display: grid; grid-template-columns: 288px minmax(0, 1fr); gap: 12px; align-items: start; }
-.rt-watch { padding: 11px; position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.rt-watch { padding: 11px; position: sticky; top: var(--header-offset, 98px); max-height: calc(100vh - var(--header-offset, 98px) - 16px); display: flex; flex-direction: column; }
 .rt-mobile-rank { display: none; }
 .rt-watch-head h3 { margin: 0 0 7px; font-size: 13px; font-weight: 800; color: var(--ink); display: flex; align-items: baseline; gap: 6px; }
 .rt-watch-head .tool-input { width: 100%; box-sizing: border-box; height: 32px; }
@@ -1696,7 +1699,7 @@ onBeforeUnmount(() => {
 .rt-rule-grid span { display: block; font-size: 10px; color: var(--muted-2); }
 .rt-rule-grid b { display: block; font-size: 12px; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere; }
 .rt-rule-text { margin: 0 0 6px; font-size: 12px; line-height: 1.7; color: var(--ink-2); }
-.rt-bias { margin: 7px 0 0; background: #fffbeb; border: 1px solid #fde68a; border-radius: 9px; padding: 7px 10px; font-size: 11.5px; line-height: 1.65; color: #78350f; }
+.rt-bias { margin: 7px 0 0; background: var(--status-warn-soft); border: 1px solid color-mix(in srgb, var(--status-warn) 35%, transparent); border-radius: 9px; padding: 7px 10px; font-size: 11.5px; line-height: 1.65; color: var(--status-warn); }
 .rt-pref { margin-top: 11px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .rt-pref h4 { margin: 0 0 7px; font-size: 12.5px; font-weight: 800; color: var(--ink-2); }
 .rt-pref-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 7px; }
@@ -1706,7 +1709,7 @@ onBeforeUnmount(() => {
 .rt-pref-foot { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 .tool-foot { margin-top: 22px; font-size: 11.5px; line-height: 1.75; color: var(--muted-2); }
-@keyframes rt-pulse { 0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, .45); } 70% { box-shadow: 0 0 0 6px rgba(22, 163, 74, 0); } 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); } }
+@keyframes rt-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-ok) 45%, transparent); } 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 
 @media (max-width: 1080px) {
   .rt-explain { grid-template-columns: 1fr; }

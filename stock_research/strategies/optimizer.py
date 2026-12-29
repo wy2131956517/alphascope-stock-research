@@ -145,8 +145,22 @@ def factor_ic(records: Sequence[Dict[str, Any]], market: str = "A", min_n: int =
             if len(ics) >= 5:
                 m = mean(ics)
                 sd = pstdev(ics)
-                t = m / (sd / math.sqrt(len(ics))) if sd > 1e-12 else 0.0
-                by_h[str(h)] = {"ic": round(m, 4), "t": round(t, 2), "k": len(ics)}
+                t_naive = m / (sd / math.sqrt(len(ics))) if sd > 1e-12 else 0.0
+                # 多周重叠持有期存在强自相关，使用 Newey-West HAC t 值避免 3~5 倍虚高显著性
+                try:
+                    from ..research.factor_lab import newey_west_tstat
+
+                    lags = max(1, min(len(ics) - 2, int(round(h / 5.0)) - 1))
+                    t_nw = newey_west_tstat(ics, lags=lags)
+                    t_val = float(t_nw) if (t_nw is not None and math.isfinite(float(t_nw))) else t_naive
+                except Exception:
+                    t_val = t_naive
+                by_h[str(h)] = {
+                    "ic": round(m, 4),
+                    "t": round(t_val, 2),
+                    "t_naive": round(t_naive, 2),
+                    "k": len(ics),
+                }
         out.append({"key": field, "name": name, "by_h": by_h})
     return out
 

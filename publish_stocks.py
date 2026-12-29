@@ -86,8 +86,11 @@ def _validate_docs_js(docs_dir: Path) -> int:
 
 
 def _git_push_site(commit_msg: str) -> int:
-    """将更新后的 reports/ 与 docs/ 推送到 GitHub Pages（仅提交公共投研产物）。"""
-    subprocess.run(["git", "add", "-A", "reports/", "docs/"], cwd=ROOT, check=False)
+    """将更新后的 docs/ 推送到 GitHub Pages（仅提交公共投研产物；reports/ 已加入 .gitignore）。"""
+    add = subprocess.run(["git", "add", "-A", "docs/"], cwd=ROOT, check=False)
+    if add.returncode != 0:
+        print(f"[上线] git add docs/ 失败（退出码 {add.returncode}）。")
+        return add.returncode
     diff = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT)
     if diff.returncode == 0:
         print("[上线] 内容无变化，跳过提交。")
@@ -185,7 +188,7 @@ def run_specific_stocks(queries: List[str], no_cache: bool, do_push: bool, skip_
         (cfg.output_dir / f"{stem}.html").write_text(render_html_report(rep, plotly_source=plotly_source), encoding="utf-8")
         (cfg.output_dir / f"{stem}.json").write_text(json.dumps(rep.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
         reports_by_key[(tk.market, tk.symbol.upper())] = rep
-        html_by_key[f"{tk.market}:{tk.symbol}"] = base.with_suffix(".html").name
+        html_by_key[f"{tk.market}:{tk.symbol}"] = f"{stem}.html"
         alerts = " | ".join(rep.sentiment_flow.event_alerts) if rep.sentiment_flow.event_alerts else "无重大事件预警"
         cyc = f" | {rep.valuation.cyclical_status}" if rep.valuation.cyclical_status else ""
         print(f"  ✓ 现价 {rep.quote.price} | 评分 {rep.overall_score:.1f}【{rep.rating}】{cyc} | {alerts}")

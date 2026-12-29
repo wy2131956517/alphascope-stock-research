@@ -22,12 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _write_json(path: Path, payload: Any, pretty: bool = False) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if pretty:
-        text = json.dumps(payload, ensure_ascii=False, indent=2)
-    else:
-        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    path.write_text(text, encoding="utf-8")
+    from ..utils.fs import atomic_write_json
+
+    atomic_write_json(path, payload, indent=2 if pretty else None)
 
 
 def _mirror_to_frontend(rel_path: str) -> None:
@@ -359,6 +356,13 @@ def export_portfolio_lab(docs_dir: Optional[Path] = None) -> Path:
     return out
 
 
+def export_evolution(docs_dir: Optional[Path] = None) -> Path:
+    """进化复盘与经验卡报告（含 CI 空值保护）。"""
+    from .export_tools import export_evolution as _export_evolution
+
+    return _export_evolution(docs_dir)
+
+
 _EXPORTERS: Dict[str, Callable[[Optional[Path]], Path]] = {
     "horizons": export_horizons,
     "quant-center": export_quant_center,
@@ -371,6 +375,7 @@ _EXPORTERS: Dict[str, Callable[[Optional[Path]], Path]] = {
     "ai-plan": export_ai_plan,
     "report-index": export_report_index,
     "portfolio-lab": export_portfolio_lab,
+    "evolution": export_evolution,
 }
 
 

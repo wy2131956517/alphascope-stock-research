@@ -20,6 +20,10 @@ export interface StrategiesSignalItem {
   id?: string | null
   name?: string | null
   total?: number | null
+  rule?: string | null
+  source?: string | null
+  symbols?: string[] | null
+  hits?: Array<Record<string, any>> | null
 }
 
 /** 策略块（strategies）。 */

@@ -183,5 +183,5 @@ function fmt(v?: number | null, d = 1) { return v == null ? '—' : Number(v).to
 function pct(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` }
 function signed(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1)}` }
 function chgClass(v?: number | null) { return v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '' }
-function gradeClass(g: string) { return g === 'A' ? 'bad' : g === 'B' ? 'brand' : g === 'C' ? 'warn' : '' }
+function gradeClass(g: string) { return g === 'A' ? 'ok' : g === 'B' ? 'brand' : g === 'C' ? 'warn' : 'bad' }
 </script>

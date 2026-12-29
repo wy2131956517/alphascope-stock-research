@@ -83,22 +83,22 @@ def main() -> int:
     docs = root / "docs"
     # 页面已迁移为 Nuxt /paper-trading，不再生成旧版 docs/paper.html
     try:
-        from stock_research.web.export_json import export_paper_trading
+        from stock_research.web.export_json import export_evolution, export_paper_trading
 
         export_paper_trading(docs)
+        export_evolution(docs)
     except Exception as exc:
-        print(f"[paper] paper-trading.json 导出失败：{type(exc).__name__}: {exc}")
+        print(f"[paper] paper-trading/evolution JSON 导出失败：{type(exc).__name__}: {exc}")
+    from stock_research.utils.fs import atomic_write_json
+
     if isinstance(rep.get("forward_ledger"), dict):
-        (docs / "forward_ledger.json").write_text(
-            json.dumps(rep.get("forward_ledger"), ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        atomic_write_json(docs / "forward_ledger.json", rep.get("forward_ledger"), indent=2)
 
     manifest_path = docs / "manifest.json"
     manifest = _load_json(manifest_path, {}) or {}
     manifest["paper_trading"] = paper_manifest_summary(rep)
     if manifest:
-        # 保持与 site_builder 相同的 JSON 排版
-        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(manifest_path, manifest, indent=None)
     try:
         from stock_research.reporting.quant_center_site import write_quant_center
 

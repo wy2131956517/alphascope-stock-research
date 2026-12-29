@@ -1046,11 +1046,15 @@ const klineOption = computed(() => {
   }
 
   const titleName = universeMap.value.get(sym)?.name || sym
+  const ct = chartTheme.value
   return {
     animation: false,
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross' },
+      backgroundColor: ct.tooltipBg,
+      borderColor: ct.tooltipBorder,
+      textStyle: { color: ct.tooltipText, fontSize: 12 },
       formatter: (params: any) => {
         const list = Array.isArray(params) ? params : [params]
         const bar = list[0]
@@ -1070,7 +1074,7 @@ const klineOption = computed(() => {
           const tag = t.side === 'buy' ? '买入' : '卖出'
           const pnlTxt = t.pnl !== undefined ? ` · 做T盈亏 ${fmtSignedYuan(t.pnl)}` : ''
           lines.push(
-            `<span style="color:${t.side === 'buy' ? '#dc2626' : '#16a34a'};font-weight:700">${tag}</span> ${fmtPrice(t.price)} × ${t.qty}股 (${t.reason}${pnlTxt})`,
+            `<span style="color:${t.side === 'buy' ? ct.up : ct.down};font-weight:700">${tag}</span> ${fmtPrice(t.price)} × ${t.qty}股 (${t.reason}${pnlTxt})`,
           )
         }
         return lines.join('<br/>')
@@ -1081,14 +1085,14 @@ const klineOption = computed(() => {
       type: 'category',
       data: kline.dates,
       boundaryGap: true,
-      axisLine: { lineStyle: { color: '#cbd5e1' } },
-      axisLabel: { color: '#64748b', fontSize: 11 },
+      axisLine: { lineStyle: { color: ct.axisLine } },
+      axisLabel: { color: ct.muted, fontSize: 11 },
     },
     yAxis: {
       scale: true,
       splitArea: { show: false },
-      splitLine: { lineStyle: { color: 'rgba(148,163,184,0.18)' } },
-      axisLabel: { color: '#64748b', fontSize: 11 },
+      splitLine: { lineStyle: { color: ct.splitLine } },
+      axisLabel: { color: ct.muted, fontSize: 11 },
     },
     dataZoom: [
       { type: 'inside', start: 0, end: 100 },
@@ -1100,10 +1104,10 @@ const klineOption = computed(() => {
         type: 'candlestick',
         data: kline.values,
         itemStyle: {
-          color: '#dc2626',
-          color0: '#16a34a',
-          borderColor: '#dc2626',
-          borderColor0: '#16a34a',
+          color: ct.up,
+          color0: ct.down,
+          borderColor: ct.up,
+          borderColor0: ct.down,
         },
         markPoint: {
           data: markData,
@@ -1393,11 +1397,33 @@ async function selectCandidate(c: CandidateResult) {
   }
 }
 
+const route = useRoute()
+const { palette: chartTheme } = useChartTheme()
+
 onMounted(() => {
   watch(payload, (p) => {
     if (!p || clientReady) return
     clientReady = true
     setDefaults()
+    // 支持从选股器/建仓测算/快捷搜索传入 ?symbols=600519,600938 直达组合回测
+    const rawSyms = String(route.query.symbols || route.query.symbol || '').trim()
+    if (rawSyms && p.universe.length) {
+      const validSet = new Set(p.universe.map((u) => u.symbol))
+      const incoming = rawSyms
+        .split(/[,\s;]+/)
+        .map((s) => s.trim())
+        .filter((s, idx, arr) => s && validSet.has(s) && arr.indexOf(s) === idx)
+        .slice(0, MAX_SYMBOLS)
+      if (incoming.length) {
+        symbols.value = incoming
+        if (incoming.length === 1) form.capPct = 100
+        else if (incoming.length <= 4) form.capPct = Math.min(100, Math.max(25, Math.ceil(100 / incoming.length)))
+        for (const s of incoming) {
+          ensurePriceZone(s)
+          ensureCustomWeight(s)
+        }
+      }
+    }
     if (p.universe.length) void runBacktest()
   }, { immediate: true })
 })
@@ -1603,8 +1629,6 @@ const chart = computed(() => {
 .pl-bar { height: 7px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .pl-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand); opacity: .72; }
 .pl-warn-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ink-2); font-size: 11.5px; line-height: 1.6; }
-.tool-tag.ok { color: var(--down); border-color: color-mix(in srgb, var(--down) 35%, var(--line)); }
-.tool-tag.warn { color: #b45309; border-color: rgba(217, 119, 6, .35); }
 .pl-trade-summary { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 8px 10px; margin: 0 0 9px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--surface-2); font-size: 11.5px; color: var(--muted); }
 .pl-trade-summary b { color: var(--ink); margin-left: 3px; }
 .pl-date-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }

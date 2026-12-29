@@ -208,7 +208,7 @@ def analyze_valuation(
         core_anchors = [a for a in anchors if 0.55 * fair_mid <= a <= 1.55 * fair_mid] or [fair_mid]
         fair_low = round(min(min(core_anchors), fair_mid * 0.90), 2)
         fair_high = round(max(max(core_anchors), fair_mid * 1.12), 2)
-        upside_pct = round((fair_mid - price) / price * 100.0, 1)
+        upside_pct = round((fair_mid - price) / price * 100.0, 1) if price > 0 else None
         mos_pct = round((fair_mid - price) / fair_mid * 100.0, 1) if fair_mid > 0 else None
 
     pe_pct = val_history.pe_percentile if val_history else None

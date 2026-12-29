@@ -16,6 +16,11 @@ export default defineNuxtConfig({
         { name: 'description', content: 'AlphaScope 股票调研工作台：规则化评分、选股、策略跟踪与研报索引。' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: `${baseURL}favicon.svg` }],
+      script: [
+        {
+          innerHTML: "(function(){try{var t=localStorage.getItem('as_theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();",
+        },
+      ],
       title: 'AlphaScope · 股票调研',
     },
   },
@@ -46,7 +51,7 @@ export default defineNuxtConfig({
         '/capital', '/ai-plan', '/report-index',
         '/stock-calc', '/stock-opt', '/valuation-map', '/sectors', '/lhb', '/history', '/optimizer', '/portfolio',
         '/realtime-paper', '/ths-data', '/company-data', '/broker', '/cloud-report', '/tools', '/build-plan',
-        '/ai-services', '/tradingview',
+        '/ai-services', '/tradingview', '/evolution',
       ],
     },
   },

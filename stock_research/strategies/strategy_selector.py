@@ -113,10 +113,12 @@ def _run_selector(dates: List[str], rets: Dict[str, pd.Series], navs: Dict[str, 
         turnover = sum(abs(new_w[sid] - weights[sid]) for sid in ids)
         # turnover 为双边换手之和（卖 100% + 买 100% = 2.0），按单边切换成本折算避免双倍扣费
         cost = 0.5 * turnover * cost_bps / 10000.0
+        # T 日收盘出切换信号 → T+1 开盘完成切换，切换当日承受换手摩擦，自 T+2 起享有新组合完整日收益（消除隔夜前视偏差）
         end = min(t + step, n - 1)
-        for d in range(t + 1, end + 1):
+        if t + 1 <= end:
+            port_r.iloc[t + 1] = sum(weights[sid] * float(rets[sid].iloc[t + 1]) for sid in ids) - cost
+        for d in range(t + 2, end + 1):
             port_r.iloc[d] = sum(new_w[sid] * float(rets[sid].iloc[d]) for sid in ids)
-        port_r.iloc[t + 1] -= cost
         picks = _pick_view(df, k)
         trades.append({
             "date": dates[t],
@@ -160,8 +162,18 @@ def build_selector_report(rep: Dict[str, Any]) -> Dict[str, Any]:
         if len(strategies) < 4:
             return {"ok": False, "reason": "可用策略不足，无法做滚动优选"}
 
-        first_curve = (strategies[0].get("history") or {}).get("equity") or []
-        dates = [str(x.get("date")) for x in first_curve if x.get("date")]
+        # 用全部非空净值策略的共同交集日期作为公共日历，不再盲信 strategies[0]
+        curve_date_sets = []
+        for s in strategies:
+            eq = (s.get("history") or {}).get("equity") or []
+            ds = {str(x.get("date")) for x in eq if x.get("date") and float(x.get("nav") or 0) > 0}
+            if len(ds) >= LOOKBACK + REBALANCE_DAYS and not s.get("bias_note"):
+                curve_date_sets.append(ds)
+        if curve_date_sets:
+            dates = sorted(set.intersection(*curve_date_sets))
+        else:
+            first_curve = (strategies[0].get("history") or {}).get("equity") or []
+            dates = [str(x.get("date")) for x in first_curve if x.get("date")]
         n = len(dates)
         if n < LOOKBACK + REBALANCE_DAYS:
             return {"ok": False, "reason": f"历史交易日仅 {n} 天，不足以做滚动样本外优选"}

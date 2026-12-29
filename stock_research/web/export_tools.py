@@ -25,8 +25,9 @@ CN_TZ = ZoneInfo("Asia/Shanghai")
 
 
 def _write(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    from ..utils.fs import atomic_write_json
+
+    atomic_write_json(path, payload, indent=None)
 
 
 def _write_and_mirror(docs_dir: Path, name: str, payload: Any) -> Path:
@@ -103,7 +104,7 @@ _STOCK_CALC_INDEX_KEYS = (
     "price_nd", "cost_rate", "sector_name", "report_href", "rating", "overall_score",
     "price", "change_pct", "pe_ttm", "pb", "dividend_yield_pct", "trend_status",
     "zone_low", "zone_high", "stop_loss", "stop_loss_pct", "target_price",
-    "target_upside_pct", "ma20", "ma60", "atr14", "atr_pct",
+    "target_upside_pct", "ma20", "ma60", "atr14", "atr_pct", "regime",
 )
 
 
@@ -234,7 +235,7 @@ def slim_stock_calc(sc: Dict[str, Any]) -> Dict[str, Any]:
         "price", "change_pct", "pe_ttm", "pb", "dividend_yield_pct", "trend_status",
         "zone_low", "zone_high", "stop_loss", "stop_loss_pct", "target_price",
         "target_upside_pct", "ma20", "ma60", "atr14", "atr_pct",
-        "batches", "t",
+        "batches", "t", "regime", "exit_plan",
     )
     batch_fields = ("name", "weight_pct", "price", "lots", "distance_pct", "skipped")
     plans: List[Dict[str, Any]] = []
@@ -586,6 +587,14 @@ def export_ths(docs_dir: Optional[Path] = None) -> Path:
     return _write_and_mirror(docs_dir, "ths-data", build_ths_payload({}))
 
 
+def export_evolution(docs_dir: Optional[Path] = None) -> Path:
+    docs_dir = Path(docs_dir or ROOT / "docs")
+    from ..strategies.evolution import build_evolution_report
+
+    report = build_evolution_report(ROOT)
+    return _write_and_mirror(docs_dir, "evolution", report)
+
+
 _EXPORTERS = {
     "stock-calc": export_stock_calc,
     "stock-opt": export_stock_opt,
@@ -597,6 +606,7 @@ _EXPORTERS = {
     "sectors": export_sectors,
     "realtime-paper": export_realtime,
     "ths-data": export_ths,
+    "evolution": export_evolution,
 }
 
 

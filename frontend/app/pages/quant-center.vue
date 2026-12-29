@@ -10,10 +10,10 @@
           </p>
         </div>
         <div class="qc-hero-actions">
-          <a class="qc-cta primary" :href="href('realtime-paper')">进入策略排行 →</a>
-          <a class="qc-cta" :href="href('portfolio-lab')">组合约束回测 · 寻优</a>
-          <a class="qc-cta" :href="href('realtime-paper?tab=terminal')">单策略交易台</a>
-          <a class="qc-cta" :href="href('paper-trading')">纸面交易与回测</a>
+          <NuxtLink class="qc-cta primary" to="/realtime-paper">进入策略排行 →</NuxtLink>
+          <NuxtLink class="qc-cta" to="/portfolio-lab">组合约束回测 · 寻优</NuxtLink>
+          <NuxtLink class="qc-cta" to="/realtime-paper?tab=terminal">单策略交易台</NuxtLink>
+          <NuxtLink class="qc-cta" to="/evolution">进化经验卡</NuxtLink>
         </div>
       </section>
 
@@ -63,8 +63,8 @@
       <!-- 实时交易台摘要：按策略独立展示，不做分组或跨策略合计 -->
       <section class="qc-card">
         <div class="qc-card-head">
-          <h4>策略排行摘要 <span class="tool-sub">每套策略独立核算、不合并收益；按回测夏普排序 · 快照每 30 秒刷新，实时行情进交易台看</span></h4>
-          <a class="qc-link" :href="href('realtime-paper')">查看完整排行与实时行情 →</a>
+          <h4>策略排行摘要 <span class="tool-sub">每套策略独立核算、不合并收益；按回测夏普排序 · 实时盘口与分时净值请进交易台查看</span></h4>
+          <NuxtLink class="qc-link" to="/realtime-paper">查看完整排行与实时行情 →</NuxtLink>
         </div>
         <div class="qc-live-grid">
           <div>
@@ -126,9 +126,9 @@
               </div>
             </template>
             <div class="qc-quick-links">
-              <a :href="href('realtime-paper?tab=holdings')">持仓与盘口</a>
-              <a :href="href('realtime-paper?tab=orders')">今日委托</a>
-              <a :href="href('realtime-paper?tab=trades')">成交明细</a>
+              <NuxtLink to="/realtime-paper?tab=holdings">持仓与盘口</NuxtLink>
+              <NuxtLink to="/realtime-paper?tab=orders">今日委托</NuxtLink>
+              <NuxtLink to="/realtime-paper?tab=trades">成交明细</NuxtLink>
             </div>
           </div>
         </div>
@@ -335,7 +335,7 @@ const bottomDayAccounts = computed(() => daySorted.value.slice(-2).filter((a) =>
 const topDay = computed<StrategySnap | null>(() => daySorted.value[0] || null)
 
 function goAccount(id: string) {
-  window.location.href = href(`realtime-paper?tab=terminal&account=${encodeURIComponent(id)}`)
+  navigateTo(`/realtime-paper?tab=terminal&account=${encodeURIComponent(id)}`)
 }
 
 const summaryRows = computed(() => {
