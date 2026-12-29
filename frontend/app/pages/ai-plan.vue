@@ -107,7 +107,7 @@
                   <div>{{ fmtNum(row.target, 2) }}</div>
                   <div class="ap-sub" :class="upsideClass(row)">{{ fmtPct(upsideOf(row)) }}</div>
                 </td>
-                <td class="r num">{{ fmtNum(row.stats?.cagr5, 1) }}</td>
+                <td class="r num" :class="chgClass(row.stats?.cagr5)">{{ row.stats?.cagr5 != null ? `${Number(row.stats.cagr5) > 0 ? '+' : ''}${fmtNum(row.stats.cagr5, 1)}%` : '—' }}</td>
                 <td>
                   <span v-if="row.div5_ok" class="ap-star">达标</span>
                   <span v-else class="ap-sub">—</span>

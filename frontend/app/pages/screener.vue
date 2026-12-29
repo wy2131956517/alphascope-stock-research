@@ -87,9 +87,9 @@
                 <th class="r" @click="toggleSort('pb')">PB <span class="arrow">{{ arrow('pb') }}</span></th>
                 <th class="r" @click="toggleSort('dividend_yield_pct')">股息率 <span class="arrow">{{ arrow('dividend_yield_pct') }}</span></th>
                 <th class="r" @click="toggleSort('roe_pct')">ROE <span class="arrow">{{ arrow('roe_pct') }}</span></th>
-                <th class="r">短线</th>
-                <th class="r">中线</th>
-                <th class="r">长线</th>
+                <th class="r" @click="toggleSort('h_short')">短线 <span class="arrow">{{ arrow('h_short') }}</span></th>
+                <th class="r" @click="toggleSort('h_mid')">中线 <span class="arrow">{{ arrow('h_mid') }}</span></th>
+                <th class="r" @click="toggleSort('h_long')">长线 <span class="arrow">{{ arrow('h_long') }}</span></th>
                 <th>龙虎榜15日</th>
               </tr>
             </thead>

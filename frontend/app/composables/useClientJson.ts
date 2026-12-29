@@ -74,11 +74,13 @@ export function useClientJson<T = unknown>(file: string, opts: { cache?: boolean
   const error = ref<Error | null>(null)
   const loading = ref(true)
 
-  async function reload(): Promise<void> {
+  async function reload(force = false): Promise<void> {
     loading.value = data.value === null
     error.value = null
     try {
-      data.value = await fetchClientJson<T>(file, opts)
+      const reqOpts = force ? { ...opts, cache: false } : opts
+      if (force) cache.delete(buildUrl(file))
+      data.value = await fetchClientJson<T>(file, reqOpts)
     } catch (e) {
       error.value = e instanceof Error ? e : new Error(String(e))
     } finally {
@@ -86,6 +88,6 @@ export function useClientJson<T = unknown>(file: string, opts: { cache?: boolean
     }
   }
 
-  if (opts.immediate !== false) onMounted(reload)
-  return { data, error, loading, reload }
+  if (opts.immediate !== false) onMounted(() => { void reload(false) })
+  return { data, error, loading, reload: () => reload(true) }
 }

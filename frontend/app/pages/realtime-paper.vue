@@ -1460,7 +1460,8 @@ async function pollTick(force = false) {
   } catch {
     /* 忽略行情错误 */
   }
-  const snapEvery = isTradingPhase(phase.value) ? 30000 : 120000
+  const isLocal = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
+  const snapEvery = isTradingPhase(phase.value) ? (isLocal ? 30000 : 300000) : (isLocal ? 120000 : 600000)
   if (force || Date.now() - lastSnapshotAt > snapEvery) await reloadSnapshot()
   scheduleNext()
 }

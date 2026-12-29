@@ -99,7 +99,7 @@
 
       <section class="tool-card">
         <h3>三、评分变迁 <span class="tool-tag">最新 vs 上一快照</span></h3>
-        <div v-if="!movers?.deltas && !movers?.up?.length" class="tool-empty">需要至少两天快照才能比较评分变化。</div>
+        <div v-if="!movers?.deltas?.length && !movers?.up?.length && !movers?.down?.length" class="tool-empty">需要至少两天快照才能比较评分变化。</div>
         <div v-else class="tool-grid2">
           <div>
             <h4>短期分上升最多（{{ movers.prev }} → {{ movers.date }}）</h4>

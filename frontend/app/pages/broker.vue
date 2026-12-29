@@ -13,7 +13,7 @@
         <div class="v num">{{ qc?.validation_pass ?? '—' }} / {{ qc?.validation_total ?? '—' }}</div>
         <div class="n">来自量化中心验证摘要 · 策略关的一部分</div>
       </div>
-      <div class="tool-kpi"><div class="k">模拟盘策略</div><div class="v num">{{ qc?.strategies_count ?? 34 }} 套</div><div class="n">16 套历史回测 + 18 套前向，先看前向是否存活</div></div>
+      <div class="tool-kpi"><div class="k">模拟盘策略</div><div class="v num">{{ qc?.validation_total ?? qc?.strategies_count ?? 34 }} 套</div><div class="n">以历史验证与前向实盘存活为准</div></div>
       <div class="tool-kpi"><div class="k">券商接口现状</div><div class="v" style="font-size:15px">仅研究用途</div><div class="n">当前站点不保存账户、不发送委托</div></div>
       <div class="tool-kpi"><div class="k">建议顺序</div><div class="v" style="font-size:15px">先模拟 → 再小资金</div><div class="n">连续 3~6 个月模拟与实盘偏差可解释后再放大</div></div>
     </div>
@@ -23,7 +23,7 @@
         <h3>一、四道关</h3>
         <div class="br-gate">
           <b>① 策略关</b>
-          <p>连续前向样本 ≥ 60 个交易日、剔除未来函数、换手与成本按双边实收；验证摘要见 <a class="tool-link" href="validation">历史验证</a> 与 <a class="tool-link" href="paper-trading">纸面交易</a>。</p>
+          <p>连续前向样本 ≥ 60 个交易日、剔除未来函数、换手与成本按双边实收；验证摘要见 <NuxtLink class="tool-link" to="/validation">历史验证</NuxtLink> 与 <NuxtLink class="tool-link" to="/paper-trading">纸面交易</NuxtLink>。</p>
         </div>
         <div class="br-gate">
           <b>② 券商关</b>

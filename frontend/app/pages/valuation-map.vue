@@ -115,7 +115,7 @@ interface Payload { updated_at?: string; count: number; rows: Row[] }
 
 const PAGE_SIZE = 30
 const quadMeta: Record<string, { label: string; cls: string; color: string; desc: string }> = {
-  gold: { label: '高质量 · 合理价', cls: 'ok', color: '#dc2626', desc: '质量≥55 且 估值≥55' },
+  gold: { label: '高质量 · 合理价', cls: 'up', color: '#dc2626', desc: '质量≥55 且 估值≥55' },
   cheap: { label: '低质量 · 便宜', cls: 'brand', color: '#2563eb', desc: '估值≥55、质量<55' },
   expensive: { label: '高质量 · 偏贵', cls: 'warn', color: '#d97706', desc: '质量≥55、估值<55' },
   avoid: { label: '低质量 · 偏贵', cls: '', color: '#64748b', desc: '质量<55 且 估值<55' },
@@ -188,8 +188,8 @@ const chartOption = computed(() => {
         return `<b>${d[3] || ''}</b> (${d[4] || ''})<br/>估值分 ${d[0] ?? '—'} · 质量分 ${d[1] ?? '—'} · 综合 ${d[2] ?? '—'}<br/>评级 ${d[5] || '—'} · 估值空间 ${d[6] == null ? '—' : d[6] + '%'}`
       },
     },
-    xAxis: { name: '估值性价比', min: 0, max: 100, splitLine: { lineStyle: { color: '#e5e9f0' } } },
-    yAxis: { name: '基本面质量', min: 0, max: 100, splitLine: { lineStyle: { color: '#e5e9f0' } } },
+    xAxis: { name: '估值性价比', min: 0, max: 100, axisLabel: { color: '#64748b' }, nameTextStyle: { color: '#64748b' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.22)' } } },
+    yAxis: { name: '基本面质量', min: 0, max: 100, axisLabel: { color: '#64748b' }, nameTextStyle: { color: '#64748b' }, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.22)' } } },
     series: defs.map((g, idx) => ({
       ...g,
       markLine: idx === 0

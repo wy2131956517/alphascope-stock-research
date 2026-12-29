@@ -481,11 +481,13 @@ export async function loadHistories(
   const out: Record<string, RawBars> = {}
   let done = 0
   const total = symbols.length
-  for (const sym of symbols) {
-    out[sym] = await loadHistoryShard(sym, baseUrl)
-    done += 1
-    onProgress?.(done, total)
-  }
+  await Promise.all(
+    symbols.map(async (sym) => {
+      out[sym] = await loadHistoryShard(sym, baseUrl)
+      done += 1
+      onProgress?.(done, total)
+    }),
+  )
   return out
 }
 

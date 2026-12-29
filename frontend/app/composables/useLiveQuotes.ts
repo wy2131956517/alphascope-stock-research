@@ -17,8 +17,9 @@ export function tcOf(code: string): string {
   const c = String(code || '').trim().toLowerCase()
   if (c.startsWith('sh') || c.startsWith('sz') || c.startsWith('bj')) return c
   const digits = c.split('.')[0] || ''
+  // 北交所 920xxx / 8xxxxx / 4xxxxx 必须先于沪市 900xxx 判断
+  if (digits.startsWith('92') || digits.startsWith('8') || digits.startsWith('4')) return `bj${digits}`
   if (digits.startsWith('6') || digits.startsWith('9') || digits.startsWith('5')) return `sh${digits}`
-  if (digits.startsWith('8') || digits.startsWith('4')) return `bj${digits}`
   return `sz${digits}`
 }
 
@@ -106,7 +107,10 @@ export function formatQuoteClock(raw: string): { date: string; time: string } {
     const [date = '', time = ''] = s.split(' ')
     return { date, time }
   }
-  return { date: '', time: s.length >= 8 ? `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4, 6)}` : s }
+  if (s.length === 8 && /^\d{8}$/.test(s)) {
+    return { date: `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`, time: '' }
+  }
+  return { date: '', time: s.length === 6 && /^\d{6}$/.test(s) ? `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4, 6)}` : s }
 }
 
 export function parseTencentQuote(tc: string, raw: unknown): LiveQuote | null {
@@ -161,6 +165,15 @@ export function parseTencentQuote(tc: string, raw: unknown): LiveQuote | null {
 
 function loadBatch(batch: string[], seq: number): Promise<Record<string, LiveQuote>> {
   return new Promise((resolve) => {
+    const win = window as unknown as Record<string, unknown>
+    // 请求前清除旧全局变量，避免网络超时或失败时误把旧缓存当成新行情
+    for (const tc of batch) {
+      try {
+        delete win[`v_${tc}`]
+      } catch {
+        win[`v_${tc}`] = undefined
+      }
+    }
     const sc = document.createElement('script')
     sc.charset = 'gbk'
     sc.async = true
@@ -177,7 +190,7 @@ function loadBatch(batch: string[], seq: number): Promise<Record<string, LiveQuo
       const out: Record<string, LiveQuote> = {}
       for (const tc of batch) {
         try {
-          const q = parseTencentQuote(tc, (window as unknown as Record<string, unknown>)[`v_${tc}`])
+          const q = parseTencentQuote(tc, win[`v_${tc}`])
           if (q) out[tc] = q
         } catch {
           /* 单个行情解析失败不影响整批 */

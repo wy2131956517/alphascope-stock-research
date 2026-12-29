@@ -263,12 +263,12 @@ function actionLabel(action: string): string {
 
 function fmtPct(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—'
-  return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`
+  return `${v > 0 ? '+' : ''}${v.toFixed(2)}%`
 }
 
 function retClass(v: number | null | undefined): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return ''
-  return v >= 0 ? 'up' : 'down'
+  if (v === null || v === undefined || !Number.isFinite(v) || v === 0) return ''
+  return v > 0 ? 'up' : 'down'
 }
 
 async function copyText(text: string, label: string) {

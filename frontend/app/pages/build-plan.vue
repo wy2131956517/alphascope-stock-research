@@ -17,8 +17,11 @@ const runtimeConfig = useRuntimeConfig()
 const appBase = (runtimeConfig.app.baseURL as string) || '/'
 const base = appBase.endsWith('/') ? appBase : `${appBase}/`
 const href = (p: string) => `${base}${p.replace(/^\/+/, '')}`
+let redirectTimer: ReturnType<typeof setTimeout> | null = null
 onMounted(() => {
-  const timer = setTimeout(() => { window.location.replace(href('ai-plan')) }, 900)
-  onBeforeUnmount(() => clearTimeout(timer))
+  redirectTimer = setTimeout(() => { window.location.replace(href('ai-plan')) }, 900)
+})
+onBeforeUnmount(() => {
+  if (redirectTimer) clearTimeout(redirectTimer)
 })
 </script>

@@ -242,8 +242,9 @@ async function startAll() {
   try {
     progress.value = '检查 Docker 引擎…'
     await refresh(true)
-    if (!findService('docker')?.running) {
-      if (!await act(findService('docker')!, 'start')) throw new Error('Docker 启动指令失败')
+    const dockerSvc = findService('docker')
+    if (dockerSvc && !dockerSvc.running) {
+      if (!await act(dockerSvc, 'start')) throw new Error('Docker 启动指令失败')
       await waitFor('docker', (s) => !!s?.running, 120000, 'Docker')
     }
 
@@ -302,9 +303,14 @@ async function toggleLogs(s: LocalService) {
   await loadLogs(s)
 }
 
-onMounted(() => {
-  refresh()
-  timer = setInterval(() => { if (!actionId.value) refresh(true) }, 5000)
+onMounted(async () => {
+  await refresh()
+  // 仅在检测到本地后端可用时开启 5 秒自动轮询；纯静态 GitHub Pages 下直接停用轮询避免持续 404
+  if (services.value.length > 0 && !error.value) {
+    timer = setInterval(() => {
+      if (!actionId.value && !error.value) refresh(true)
+    }, 5000)
+  }
 })
 
 onUnmounted(() => {

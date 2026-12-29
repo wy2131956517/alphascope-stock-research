@@ -132,6 +132,7 @@ const fmtInt = (v: number | null | undefined) => (v == null ? '—' : String(v))
 .sg-scroll { overflow-x: auto; }
 .sg-t { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 760px; }
 .sg-t th { background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left; padding: 10px 11px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.sg-t th.r, .sg-t td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sg-t td { padding: 10px 11px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 .sg-t tr:last-child td { border-bottom: none; }
 .sg-nm { font-weight: 800; color: var(--ink); white-space: nowrap; }

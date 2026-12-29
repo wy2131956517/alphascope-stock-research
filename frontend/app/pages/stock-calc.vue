@@ -65,7 +65,7 @@
             <div class="sc-levels">
               <div><span>建仓区间</span><b class="num">{{ fmt(plan.zone_low, plan.price_nd) }} ~ {{ fmt(plan.zone_high, plan.price_nd) }}</b></div>
               <div><span>止损位</span><b class="num down">{{ fmt(plan.stop_loss, plan.price_nd) }}（{{ fmt(plan.stop_loss_pct) }}%）</b></div>
-              <div><span>目标价</span><b class="num up">{{ fmt(plan.target_price, plan.price_nd) }}（{{ fmt(plan.target_upside_pct) }}%）</b></div>
+              <div><span>目标价</span><b class="num" :class="chgClass(plan.target_upside_pct)">{{ fmt(plan.target_price, plan.price_nd) }}（{{ pct(plan.target_upside_pct) }}）</b></div>
               <div><span>MA20 / MA60</span><b class="num">{{ fmt(plan.ma20, plan.price_nd) }} / {{ fmt(plan.ma60, plan.price_nd) }}</b></div>
               <div><span>ATR14</span><b class="num">{{ fmt(plan.atr14, plan.price_nd) }}（{{ fmt(plan.atr_pct) }}%）</b></div>
               <div><span>PE / PB / 股息</span><b class="num">{{ fmt(plan.pe_ttm) }} / {{ fmt(plan.pb, 2) }} / {{ fmt(plan.dividend_yield_pct) }}%</b></div>
@@ -141,7 +141,7 @@
                 <td><span class="tool-tag brand">{{ p.rating }}</span></td>
                 <td class="r num">{{ fmt(p.zone_low, p.price_nd) }} ~ {{ fmt(p.zone_high, p.price_nd) }}</td>
                 <td class="r num down">{{ fmt(p.stop_loss, p.price_nd) }}</td>
-                <td class="r num up">{{ pct(p.target_upside_pct) }}</td>
+                <td class="r num" :class="chgClass(p.target_upside_pct)">{{ pct(p.target_upside_pct) }}</td>
                 <td class="r num">{{ fmt(p.dividend_yield_pct) }}%</td>
                 <td><button class="tool-btn sm" type="button" @click="selectAndScroll(p.symbol)">查看</button></td>
               </tr>
@@ -355,7 +355,11 @@ function batchLabel(b: Batch) {
 function fmt(v?: number | null, d = 1) { return v == null ? '—' : Number(v).toFixed(d) }
 function pct(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` }
 function chgClass(v?: number | null) { return v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '' }
-function ratingClass(r?: string) { return r === '强烈推荐' ? 'bad' : r === '建议买入' ? 'ok' : 'brand' }
+function ratingClass(r?: string) {
+  if (r === '强烈推荐' || r === '建议买入') return 'ok'
+  if (r === '回避' || r === '谨慎减持') return 'bad'
+  return 'brand'
+}
 </script>
 
 <style scoped>

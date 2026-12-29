@@ -25,7 +25,7 @@
       <section v-if="detail || detailLoading || detailError" class="tool-card cd-detail">
         <div class="cd-detail-head">
           <div>
-            <h3 style="margin-bottom:2px">{{ detail?.name || '正在加载公司详情…' }} <span class="tool-sub num">{{ activeCode }}</span></h3>
+            <h3 style="margin-bottom:2px">{{ detail?.basic?.name || activeName || '正在加载公司详情…' }} <span class="tool-sub num">{{ activeCode }}</span></h3>
             <div class="tool-sub" v-if="detail">{{ detail.basic?.market }} · {{ detail.basic?.board }} · {{ detail.basic?.industry }}</div>
           </div>
           <button type="button" class="tool-btn sm" @click="closeDetail">关闭</button>
@@ -225,6 +225,7 @@ watch(
 )
 
 const activeCode = ref('')
+const activeName = ref('')
 const detailLoading = ref(false)
 const detailError = ref('')
 const detail = ref<Record<string, any> | null>(null)
@@ -243,10 +244,15 @@ async function loadShard(file: string, cache = true): Promise<any[]> {
 }
 const moduleCache = new Map<string, Promise<Record<string, any>>>()
 async function loadModule(modPath: string, shard: number, code: string): Promise<any | null> {
-  const file = `${modPath}/shard_${String(shard).padStart(4, '0')}.json`
+  const clean = modPath.replace(/^\/+/, '')
+  const normalized = clean.startsWith('companies/') ? clean : `companies/${clean}`
+  const file = `${normalized}/shard_${String(shard).padStart(4, '0')}.json`
   let p = moduleCache.get(file)
   if (!p) {
-    p = fetchClientJson<Record<string, any>>(file, { cache: true }).catch(() => ({}))
+    p = fetchClientJson<Record<string, any>>(file, { cache: true }).catch(() => {
+      moduleCache.delete(file)
+      return {}
+    })
     moduleCache.set(file, p)
   }
   const data = await p
@@ -255,6 +261,7 @@ async function loadModule(modPath: string, shard: number, code: string): Promise
 
 async function openDetail(row: CompanyRow) {
   activeCode.value = row.code
+  activeName.value = row.name
   detailLoading.value = true
   detailError.value = ''
   detail.value = null
@@ -287,6 +294,7 @@ async function openDetail(row: CompanyRow) {
 }
 function closeDetail() {
   activeCode.value = ''
+  activeName.value = ''
   detail.value = null
   detailError.value = ''
 }

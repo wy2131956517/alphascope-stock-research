@@ -172,6 +172,7 @@
         <div v-if="form.mode === 'ma_bias'" class="pl-form-grid pl-custom-grid">
           <label class="pl-field">基准均线
             <select v-model.number="form.trendMa" class="tool-select">
+              <option :value="0">默认 MA60</option>
               <option :value="20">MA20（20日生命线）</option>
               <option :value="60">MA60（60日决策线）</option>
               <option :value="120">MA120（半年线）</option>
@@ -892,7 +893,7 @@ const strategyGuide = computed(() => {
     const maN = candidate.trendMa || 60
     const corePct = Math.round(candidate.coreRatio * 100)
     const satPct = 100 - corePct
-    const bPct = Number(form.biasPct || 5).toFixed(1)
+    const bPct = Number((candidate as any).biasPct ?? form.biasPct ?? 5).toFixed(1)
     return {
       title: `均线偏离波段（MA${maN} ±${bPct}%）`,
       steps: [
@@ -1524,7 +1525,7 @@ const chart = computed(() => {
 .pl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-size: 11.5px; color: var(--ink-2); }
 .pl-chip span { color: var(--muted-2); font-size: 10.5px; }
 .pl-chip button { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 1px; }
-.pl-chip button:hover { color: var(--down); }
+.pl-chip button:hover { color: var(--status-danger); }
 .pl-picker { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--surface-2); }
 .pl-picker .tool-input { min-width: 0; flex: 1 1 180px; max-width: none; }
 .pl-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; max-height: 260px; overflow-y: auto; padding-right: 2px; }
@@ -1539,7 +1540,7 @@ const chart = computed(() => {
 .pl-pick-side small { font-size: 9.5px; color: var(--brand); font-weight: 700; }
 .pl-actions { display: flex; align-items: center; gap: 9px 12px; flex-wrap: wrap; margin-top: 10px; }
 .pl-run-btn { min-width: 150px; }
-.pl-error { color: var(--down); font-size: 12px; font-weight: 700; }
+.pl-error { color: var(--status-danger); font-size: 12px; font-weight: 700; }
 .pl-stale { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid #d97706; color: var(--ink-2); font-size: 12px; font-weight: 700; }
 .pl-loading { margin-top: 11px; color: var(--muted); font-size: 12.5px; }
 .pl-kpis { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; gap: 10px; margin-top: 11px; }

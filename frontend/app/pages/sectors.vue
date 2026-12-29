@@ -91,8 +91,8 @@
                   <td class="r num"><b>{{ fmt(r.overall_score) }}</b></td>
                   <td><span class="tool-tag brand">{{ r.rating || '—' }}</span></td>
                   <td class="r num">{{ fmt(r.pe_ttm) }}</td>
-                  <td class="r num">{{ pct(r.dividend_yield_pct) }}</td>
-                  <td class="r num">{{ pct(r.upside_pct) }}</td>
+                  <td class="r num">{{ pctNoSign(r.dividend_yield_pct) }}</td>
+                  <td class="r num" :class="chgClass(r.upside_pct)">{{ pct(r.upside_pct) }}</td>
                 </tr>
                 <tr v-if="!pagedStocks.length"><td colspan="9" class="tool-empty">没有匹配的成分股</td></tr>
               </tbody>
@@ -184,8 +184,9 @@ const pagedStocks = computed(() => filteredStocks.value.slice((page.value - 1) *
 
 function fmt(v?: number | null, d = 1) { return v == null ? '—' : Number(v).toFixed(d) }
 function pct(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` }
+function pctNoSign(v?: number | null) { return v == null ? '—' : `${Number(v).toFixed(2)}%` }
 function chgClass(v?: number | null) { return v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '' }
-function toneClass(tone?: string) { return tone === 'strong' || tone === 'good' ? 'ok' : tone === 'bad' ? 'bad' : 'brand' }
+function toneClass(tone?: string) { return tone === 'strong' || tone === 'good' ? 'ok' : tone === 'weak' || tone === 'bad' ? 'bad' : 'brand' }
 </script>
 
 <style scoped>

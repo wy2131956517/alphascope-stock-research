@@ -75,7 +75,7 @@
         <div class="tool-ctl">
           <select v-model="scope" class="tool-select">
             <option value="main">主池（A 股）</option>
-            <option value="size">大小盘分组</option>
+            <option value="size">持股数分层（TopN）</option>
             <option value="">全部</option>
           </select>
           <select v-model="horizon" class="tool-select">
@@ -102,7 +102,7 @@
             </thead>
             <tbody>
               <tr v-for="(g, i) in gridTop" :key="i">
-                <td class="tool-sub">{{ g.scope === 'main' ? '主池' : '大小盘' }}</td>
+                <td class="tool-sub">{{ g.scope === 'main' ? '主池' : '持股数' }}</td>
                 <td><b>{{ g.signal_name }}</b><div class="tool-sub">{{ g.desc }}</div></td>
                 <td class="r num">{{ g.top_n ?? '全池' }}</td>
                 <td class="r num">{{ g.horizon }} 日</td>

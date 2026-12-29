@@ -97,6 +97,9 @@ export function usePortalData<T = unknown>(
     data: asyncData.data as Ref<T | null>,
     error: asyncData.error as Ref<Error | null>,
     loading: asyncData.pending,
-    refresh: asyncData.refresh,
+    refresh: async () => {
+      staticCache.delete(staticUrl)
+      await asyncData.refresh()
+    },
   }
 }

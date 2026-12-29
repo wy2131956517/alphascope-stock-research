@@ -251,9 +251,15 @@ const baseUrl = runtimeBase.endsWith('/') ? runtimeBase : `${runtimeBase}/`
 const href = (p: string) => `${baseUrl}${p.replace(/^\/+/, '')}`
 
 const { data: payload } = usePortalData<QuantCenterPayload>('quant-center')
-const { data: rt, reload: reloadRt } = useClientJson<RealtimePaperPayload>('realtime-paper.json', { cache: false })
+const { data: rt, reload: reloadRt } = useClientJson<RealtimePaperPayload>('realtime-paper.json', { cache: true })
 let timer: ReturnType<typeof setInterval> | null = null
-onMounted(() => { timer = setInterval(() => { void reloadRt() }, 30000) })
+onMounted(() => {
+  // 仅在本地开发环境定时重拉快照；纯静态 GitHub Pages 不重复下载 475KB 静态文件
+  const isLocal = typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
+  if (isLocal) {
+    timer = setInterval(() => { void reloadRt() }, 60000)
+  }
+})
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
 const qc = computed(() => payload.value?.quant_center || {})

@@ -172,6 +172,7 @@ const fmtMoney = (v: number | null | undefined) =>
 .vc-scroll { overflow-x: auto; }
 .vc-t { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 640px; }
 .vc-t th { background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left; padding: 10px 11px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.vc-t th.r, .vc-t td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vc-t td { padding: 10px 11px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 .vc-t tr:last-child td { border-bottom: none; }
 .vc-nm { font-weight: 800; color: var(--ink); white-space: nowrap; }

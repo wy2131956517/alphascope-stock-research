@@ -1,31 +1,41 @@
-/* AlphaScope 设计变量与基础样式（与旧站配色对齐，支持系统明暗主题） */
+/* AlphaScope 设计变量与基础样式（严格遵循 A 股红涨绿跌；行情涨跌色与系统状态色解耦；支持明暗双主题与手动切换） */
 *, *::before, *::after { box-sizing: border-box; }
 
 :root {
-  --bg: #f6f8fb;
-  --surface: #fff;
+  --bg: #f4f6fb;
+  --surface: #ffffff;
   --surface-2: #f8fafc;
-  --line: #e5e9f0;
-  --line-soft: #f1f4f9;
+  --surface-3: #eef2f7;
+  --line: #e2e8f0;
+  --line-soft: #eef2f7;
   --ink: #0f172a;
   --ink-2: #334155;
   --muted: #64748b;
   --muted-2: #94a3b8;
+  /* A 股行情涨跌色（仅用于涨跌幅、盈亏、买卖、K 线） */
   --up: #dc2626;
   --up-soft: #fef2f2;
   --down: #059669;
   --down-soft: #ecfdf5;
+  /* 品牌与语义状态色（与行情涨跌解耦，避免达标/报错与绿跌/红涨混淆） */
   --brand: #2563eb;
   --brand-soft: #eff6ff;
+  --status-ok: #0284c7;
+  --status-ok-soft: #e0f2fe;
+  --status-warn: #b45309;
+  --status-warn-soft: #fef3c7;
+  --status-danger: #be123c;
+  --status-danger-soft: #ffe4e6;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 6px 20px rgba(15, 23, 42, .045);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0b1220;
     --surface: #111a2b;
     --surface-2: #0e1626;
+    --surface-3: #18243a;
     --line: #1e2a3f;
     --line-soft: #182234;
     --ink: #e8eef8;
@@ -38,8 +48,40 @@
     --down-soft: #0f2f26;
     --brand: #60a5fa;
     --brand-soft: #13233d;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 26px rgba(0, 0, 0, .35);
+    --status-ok: #38bdf8;
+    --status-ok-soft: #0c2a42;
+    --status-warn: #fbbf24;
+    --status-warn-soft: #3a2608;
+    --status-danger: #fb7185;
+    --status-danger-soft: #3d1220;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .32), 0 8px 26px rgba(0, 0, 0, .38);
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b1220;
+  --surface: #111a2b;
+  --surface-2: #0e1626;
+  --surface-3: #18243a;
+  --line: #1e2a3f;
+  --line-soft: #182234;
+  --ink: #e8eef8;
+  --ink-2: #c3cfe2;
+  --muted: #8b9bb4;
+  --muted-2: #6b7b93;
+  --up: #f87171;
+  --up-soft: #3b1618;
+  --down: #34d399;
+  --down-soft: #0f2f26;
+  --brand: #60a5fa;
+  --brand-soft: #13233d;
+  --status-ok: #38bdf8;
+  --status-ok-soft: #0c2a42;
+  --status-warn: #fbbf24;
+  --status-warn-soft: #3a2608;
+  --status-danger: #fb7185;
+  --status-danger-soft: #3d1220;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .32), 0 8px 26px rgba(0, 0, 0, .38);
 }
 
 html { -webkit-text-size-adjust: 100%; }
@@ -57,6 +99,7 @@ body {
 a { color: inherit; text-decoration: none; }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .muted { color: var(--muted); }
+.r { text-align: right; }
 
 @media (max-width: 720px) {
   body { font-size: 13.5px; }

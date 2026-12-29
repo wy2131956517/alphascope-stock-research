@@ -328,7 +328,12 @@ function fmt(v?: number | null, d = 1) { return v == null ? '—' : Number(v).to
 function pct(v?: number | null) { return v == null ? '—' : `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%` }
 function chgClass(v?: number | null) { return v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '' }
 function tierClass(t?: string) { return t === 'A' ? 'ok' : t === 'B' ? 'brand' : 'warn' }
-function actionClass(a?: string) { return a === '买入' || a === '加仓' ? 'up' : a === '卖出' || a === '减仓' ? 'down' : '' }
+function actionClass(a?: string) {
+  const s = String(a || '')
+  if (s.includes('买') || s.includes('加仓')) return 'up'
+  if (s.includes('卖') || s.includes('减仓') || s.includes('止损')) return 'down'
+  return ''
+}
 </script>
 
 <style scoped>

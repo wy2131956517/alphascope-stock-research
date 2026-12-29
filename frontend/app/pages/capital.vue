@@ -257,8 +257,8 @@ const fmtWan = (v: number | null | undefined) =>
 .cp-wrap { max-width: 1240px; margin: 0 auto; padding: 26px 22px 60px; }
 .cp-lead { font-size: 13.5px; line-height: 1.75; color: var(--muted); max-width: 1000px; }
 .cp-warn {
-  background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px;
-  padding: 12px 16px; font-size: 12.5px; line-height: 1.75; color: #78350f; margin: 14px 0 4px;
+  background: var(--status-warn-soft); border: 1px solid color-mix(in srgb, var(--status-warn) 35%, transparent); border-radius: 12px;
+  padding: 12px 16px; font-size: 12.5px; line-height: 1.75; color: var(--status-warn); margin: 14px 0 4px;
 }
 .cp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 18px 0 6px; }
 .cp-kpi {
@@ -281,6 +281,7 @@ const fmtWan = (v: number | null | undefined) =>
   background: var(--surface-2); color: var(--muted); font-weight: 700; text-align: left;
   padding: 10px 11px; white-space: nowrap; border-bottom: 1px solid var(--line);
 }
+.cp-t th.r, .cp-t td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cp-t td { padding: 10px 11px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 .cp-t tr:last-child td { border-bottom: none; }
 .cp-nm { font-weight: 800; color: var(--ink); white-space: nowrap; }

@@ -46,7 +46,7 @@
           <div class="sd-book-col">
             <div class="sd-book-title">卖盘</div>
             <div v-for="(row, i) in askRows" :key="`a${i}`" class="sd-book-row">
-              <span>卖{{ 5 - i }}</span>
+              <span>卖{{ askRows.length - i }}</span>
               <b class="num" :class="clsOf(row.price - (q.prev || 0))">{{ fmtPrice(row.price) }}</b>
               <span class="num">{{ fmtInt(row.volume) }} 手</span>
             </div>
