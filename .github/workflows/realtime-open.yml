@@ -42,5 +42,11 @@ jobs:
             echo "No realtime paper changes; nothing to commit."
           else
             git commit -m "chore(realtime): 盘中模拟实盘自动更新"
-            git push
+            for i in 1 2 3 4; do
+              if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+                exit 0
+              fi
+              sleep 6
+            done
+            exit 1
           fi

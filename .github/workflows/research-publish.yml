@@ -64,10 +64,16 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/ docs/
+          git add docs/
           if git diff --staged --quiet; then
             echo "No changes to commit."
           else
             git commit -m "chore(reports): update research for ${{ inputs.targets }}"
-            git push
+            for i in 1 2 3 4; do
+              if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+                exit 0
+              fi
+              sleep 6
+            done
+            exit 1
           fi

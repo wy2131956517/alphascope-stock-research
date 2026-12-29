@@ -49,5 +49,11 @@ jobs:
             echo "No THS data changes; nothing to commit."
           else
             git commit -m "chore(ths): 同花顺免费数据自动刷新"
-            git push
+            for i in 1 2 3 4; do
+              if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+                exit 0
+              fi
+              sleep 6
+            done
+            exit 1
           fi
