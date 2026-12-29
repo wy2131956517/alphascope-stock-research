@@ -13,6 +13,7 @@ from ..models import (
     TechnicalAnalysisResult,
     ValuationAnalysisResult,
 )
+from ..utils.symbols import is_financial_sector
 
 
 def _to_verdict(
@@ -65,7 +66,8 @@ def evaluate_masters_committee(
         elif fund.roe_pct < 10:
             wb -= 14
             wb_reasons.append(f"ROE 仅 {fund.roe_pct:.1f}%，未体现强劲经济护城河")
-    if fund.gross_margin_pct is not None:
+    is_financial = is_financial_sector(quote.industry, quote.sector)
+    if fund.gross_margin_pct is not None and not is_financial:
         if fund.gross_margin_pct >= 45:
             wb += 10
             wb_reasons.append(f"毛利率 {fund.gross_margin_pct:.1f}%，拥有显著定价权")
@@ -79,10 +81,6 @@ def evaluate_masters_committee(
         elif fund.ocf_to_net_profit < 0.6:
             wb -= 10
             wb_reasons.append(f"净现比仅 {fund.ocf_to_net_profit:.2f}x，盈利质量打折")
-    is_financial = any(
-        k in f"{quote.industry} {quote.sector}".lower()
-        for k in ("银行", "保险", "证券", "多元金融", "金融", "bank", "insurance")
-    )
     if fund.debt_to_asset_pct is not None and not is_financial:
         if fund.debt_to_asset_pct <= 40:
             wb += 6
@@ -133,7 +131,7 @@ def evaluate_masters_committee(
             bg_reasons.append(f"PE×PB={pe_pb:.1f} ≤ 22.5，严守格雷厄姆经典估值铁律")
         elif pe_pb >= 80:
             bg -= 8
-    if fund.current_ratio is not None:
+    if fund.current_ratio is not None and not is_financial:
         if fund.current_ratio >= 2.0:
             bg += 8
             bg_reasons.append(f"流动比率 {fund.current_ratio:.2f} ≥ 2.0，短期偿债缓冲充裕")
@@ -184,11 +182,12 @@ def evaluate_masters_committee(
         pl += 10
         pl_reasons.append(f"低市盈率（{val.pe_ttm:.1f}x）配合稳健盈利增长")
 
-    if fund.debt_to_asset_pct is not None and fund.debt_to_asset_pct <= 50:
-        pl += 5
-        pl_reasons.append("资产负债率可控，成长扩张未依赖激进举债")
-    elif fund.debt_to_asset_pct is not None and fund.debt_to_asset_pct >= 75:
-        pl -= 8
+    if fund.debt_to_asset_pct is not None and not is_financial:
+        if fund.debt_to_asset_pct <= 50:
+            pl += 5
+            pl_reasons.append("资产负债率可控，成长扩张未依赖激进举债")
+        elif fund.debt_to_asset_pct >= 75:
+            pl -= 8
 
     pl_sum = (
         f"归类为{lynch_type}，成长增速与估值性价比协调，具备 GARP 配置价值。"

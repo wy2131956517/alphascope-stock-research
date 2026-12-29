@@ -206,11 +206,13 @@ def _kline_stats(kl: Sequence[Dict[str, Any]], atr: Optional[float]) -> Dict[str
                 hit += 1
         probs[str(pct)] = round(hit / tot * 100.0, 1) if tot else None
 
-    # 近 120 日盘中触及 MA20 的天数占比
+    # 近 120 日盘中触及 MA20 的天数占比（按实际统计天数作分母）
     closes = [float(x["close"]) for x in kl]
     touch_ma20 = 0
+    touch_ma20_days = 0
     for i in range(max(19, n - 120), n):
         ma20 = sum(closes[i - 19 : i + 1]) / 20.0
+        touch_ma20_days += 1
         if float(kl[i]["low"]) <= ma20:
             touch_ma20 += 1
 
@@ -231,7 +233,7 @@ def _kline_stats(kl: Sequence[Dict[str, Any]], atr: Optional[float]) -> Dict[str
         "t_down_pct": round(dn / valid * 100.0, 1) if valid else None,
         "t_both_per_month": round(both / valid * 21.0, 1) if valid else None,
         "pullback_probs_20d": probs,
-        "ma20_touch_pct": round(touch_ma20 / 120.0 * 100.0, 0),
+        "ma20_touch_pct": round(touch_ma20 / max(1, touch_ma20_days) * 100.0, 0),
         "atr_used": _f(atr),
     }
 
@@ -322,10 +324,12 @@ def _build_stock_plan(
     b2 = zone_low
     b2_cond = f"回踩至买入区下沿 {fmt(zone_low)}（约 {((zone_low / price) - 1) * 100:+.1f}%）挂单；不回到此价不买"
 
-    cands: List[float] = [s for s in supports if stop_loss + 1e-9 < s < zone_low - 1e-9]
-    if stop_loss + 1e-9 < boll_lower < zone_low - 1e-9:
+    min_b3_gap = max(0.8 * atr, price * 0.02)
+    b3_ceil = zone_low - min_b3_gap
+    cands: List[float] = [s for s in supports if stop_loss + 1e-9 < s <= b3_ceil]
+    if stop_loss + 1e-9 < boll_lower <= b3_ceil:
         cands.append(boll_lower)
-    if stop_loss + 1e-9 < ma60 < zone_low - 1e-9:
+    if stop_loss + 1e-9 < ma60 <= b3_ceil:
         cands.append(ma60)
     b3 = _round_price(max(cands), market) if cands else None
     b3_cond = (
@@ -386,7 +390,8 @@ def _build_stock_plan(
         t_lots = 0
     t_shares = t_lots * lot
     t_amount = round(t_shares * price * fx, 0)
-    gross = round(t_shares * step * fx, 0)
+    # 与双边触发统计一致：一轮完整做 T（t_buy 买、t_sell 卖）价差为 (t_sell - t_buy) = 2 * step
+    gross = round(t_shares * max(t_sell - t_buy, step) * fx, 0)
     cost = round(t_amount * cr, 0)
     net = max(0.0, gross - cost) if t_shares > 0 else 0.0
     t_plan = {

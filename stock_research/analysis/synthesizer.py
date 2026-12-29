@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -38,22 +39,26 @@ def _analyze_sentiment_flow(
     event_alerts: List[str] = []
     extras: Dict[str, Any] = dict(bundle.sentiment_extras or {})
 
-    # 1. 主力资金流向（A股）
+    # 1. 主力资金流向（实证 60d IC 为负，不再重仓追涨加分；仅作温和观察与持续流出提示）
     flow_5d = flow_20d = None
     if bundle.capital_flows:
         flow_5d = sum(x.main_net for x in bundle.capital_flows[-5:])
         flow_20d = sum(x.main_net for x in bundle.capital_flows[-20:])
+        b20_ref = tech.bias20_pct if tech else None
         if flow_5d > 0 and flow_20d > 0:
-            score += 12
-            highlights.append(f"近5日与近20日主力资金持续净流入（5日 {flow_5d/1e8:+.2f} 亿 / 20日 {flow_20d/1e8:+.2f} 亿）。")
+            if b20_ref is not None and b20_ref >= 12.0:
+                score -= 3
+                highlights.append(f"近5/20日主力净流入但乖离已达 {b20_ref:+.1f}%，警惕短期资金拥挤派发。")
+            else:
+                score += 3
+                highlights.append(f"近5日与近20日主力资金温和净流入（5日 {flow_5d/1e8:+.2f} 亿 / 20日 {flow_20d/1e8:+.2f} 亿）。")
         elif flow_5d > 0:
-            score += 6
+            score += 2
             highlights.append(f"近5日主力资金转向净流入（{flow_5d/1e8:+.2f} 亿元），短期资金承接增强。")
         elif flow_5d < 0 and flow_20d < 0:
-            score -= 9
+            score -= 4
             highlights.append(f"近5日及20日主力资金呈净流出（5日 {flow_5d/1e8:+.2f} 亿 / 20日 {flow_20d/1e8:+.2f} 亿），筹码有派发迹象。")
         else:
-            score -= 2
             highlights.append(f"近5日主力资金净流出 {flow_5d/1e8:+.2f} 亿元，但20日维度仍维持净流入。")
 
     # 2. 两融杠杆资金流向（A股 RPTA_WEB_RZRQ_GGMX）
@@ -143,16 +148,16 @@ def _analyze_sentiment_flow(
             score += 4
             highlights.append(f"放量上攻信号：当日量比 {tech.volume_ratio_5d:.1f}x 伴随涨幅 {chg:+.2f}%，买盘介入积极。")
 
-    # 6. 卖方机构评级
+    # 6. 卖方机构评级（A 股卖方评级整体偏乐观，降低盲目加分，仅记录机构覆盖度与明确偏空警示）
     broker_total = len(bundle.broker_reports)
     broker_buy = sum(1 for r in bundle.broker_reports if any(k in r.rating for k in ("买入", "增持", "推荐", "强烈")))
     if broker_total > 0:
         ratio = broker_buy / broker_total
         if ratio >= 0.75:
-            score += 9
-            highlights.append(f"近半年 {broker_total} 篇券商研报中 {broker_buy} 篇给予买入/增持评级，机构覆盖积极。")
+            score += 2
+            highlights.append(f"近半年 {broker_total} 篇券商研报中 {broker_buy} 篇给予买入/增持评级，机构关注度高。")
         elif ratio >= 0.5:
-            score += 4
+            score += 1
 
     rec_key = (bundle.quote.analyst_recommendation or "").lower()
     if rec_key in ("strong_buy", "buy"):
@@ -366,11 +371,11 @@ class ResearchSynthesizer:
             "财务安全度": fund.health_score,
             "资金与催化": sent.score,
         }
-        w_f = float(self.cfg.get("scoring.pillar_weights.fundamental", 0.30))
-        w_v = float(self.cfg.get("scoring.pillar_weights.valuation", 0.25))
-        w_t = float(self.cfg.get("scoring.pillar_weights.technical", 0.20))
-        w_h = float(self.cfg.get("scoring.pillar_weights.financial_health", 0.15))
-        w_s = float(self.cfg.get("scoring.pillar_weights.sentiment_flow", 0.10))
+        w_f = float(self.cfg.get("scoring.pillar_weights.fundamental", 0.25))
+        w_v = float(self.cfg.get("scoring.pillar_weights.valuation", 0.30))
+        w_t = float(self.cfg.get("scoring.pillar_weights.technical", 0.12))
+        w_h = float(self.cfg.get("scoring.pillar_weights.financial_health", 0.25))
+        w_s = float(self.cfg.get("scoring.pillar_weights.sentiment_flow", 0.08))
         pillar_weighted = (
             fund.score * w_f
             + val.score * w_v
@@ -389,10 +394,18 @@ class ResearchSynthesizer:
             m_den += w
         master_weighted = m_num / m_den if m_den > 0 else pillar_weighted
 
-        # 融合综合得分（70% 五维定量 + 30% 大师共识）
-        overall = round(float(np.clip(0.70 * pillar_weighted + 0.30 * master_weighted, 5.0, 96.0)), 1)
+        # 融合综合得分（85% 五维定量 + 15% 大师共识，减少重复计权）
+        raw_overall = 0.85 * pillar_weighted + 0.15 * master_weighted
 
-        # 若触发严重乖离率或多重重大财务雷区，施加风控保守封顶（借鉴 daily_stock_analysis）
+        # 过热折价：BIAS20 >= 12% 或 RSI14 >= 75 施加递进扣分，避免短期追高标的霸榜
+        overheat_pen = 0.0
+        if tech.bias20_pct is not None and tech.bias20_pct >= 12.0:
+            overheat_pen += min(10.0, (tech.bias20_pct - 12.0) * 0.8 + 2.0)
+        if tech.rsi14 is not None and tech.rsi14 >= 75.0:
+            overheat_pen += min(6.0, (tech.rsi14 - 75.0) * 0.4 + 1.5)
+        overall = round(float(np.clip(raw_overall - overheat_pen, 5.0, 96.0)), 1)
+
+        # 若触发多重重大财务雷区，施加风控保守封顶（借鉴 daily_stock_analysis）
         if len(fund.red_flags) >= 3:
             overall = min(overall, 52.0)
 
@@ -590,10 +603,8 @@ class ResearchSynthesizer:
             "下期季报/年报：重点核验营收增速、扣非净利润增速与毛利率变化趋势。",
             "现金流与资本开支：跟踪自由现金流（FCF）覆盖分红/回购的能力与资产减值项。",
             "机构一致预期修正：观察卖方对未来 1-2 年 EPS 预测是否出现连续上修或下调。",
-            f"关键技术位与资金：关注下方支撑带（{', '.join(f'{x:.2f}' for x in bundle.quote and [] ) or 'MA20/前期低点'}）承接与量价配合。",
+            "量价节奏与估值锚：关注 MA20 生命线得失、主力资金流向及估值分位变化。",
         ]
-        # 清理第4项描述
-        items[3] = "量价节奏与估值锚：关注 MA20 生命线得失、主力资金流向及估值分位变化。"
         if bundle.ticker.market in ("A", "HK"):
             items.append("若为 A+H / 港美两地上市标的，同步跟踪跨市场溢价率与汇率波动。")
         return items[:5]
@@ -800,15 +811,45 @@ class ResearchSynthesizer:
         if val.fair_value_mid and price > val.fair_value_mid * 1.12:
             val_caution = f"（注：当前股价高于估值中枢 {val.fair_value_mid:.2f} {cur}，左侧长期配置建议更耐心等待估值回归）"
 
-        # 盈亏比 = (保守目标价 - 现价) / (现价 - 止损价)
+        # 盈亏比：分别计算「现价盈亏比」与「理想买区中点盈亏比」，避免追高误判
         risk_dist = max(price - stop_loss, price * 0.02)
         reward_dist = max(target_cons - price, 0.0)
         rr_ratio = round(reward_dist / risk_dist, 2) if risk_dist > 0 else None
 
-        max_pos = risk.recommended_max_position_pct
+        # ATR 驱动的严格单调三批建仓梯子（B1 30% / B2 40% / B3 30%），保证批次间距 >= max(0.8*ATR, 2%) 且高于止损线
+        atr_use = tech.atr14 if (tech.atr14 and tech.atr14 > 0) else round(price * 0.025, 2)
+        min_gap = max(0.8 * atr_use, price * 0.02)
+        b1_px = round(max(buy_high, stop_loss + 1.5 * min_gap), 2)
+        b1_px = min(b1_px, round(price, 2))
+        b2_px = round(max(buy_low, b1_px - max(atr_use, min_gap)), 2)
+        if b1_px - b2_px < min_gap:
+            b2_px = round(max(stop_loss * 1.03, b1_px - min_gap), 2)
+        b3_cand = round(b2_px - max(1.2 * atr_use, min_gap), 2)
+        tranche_ladder = [
+            {"batch": "B1 试仓", "weight_pct": 30, "price": round(b1_px, 2), "trigger": "回踩企稳首笔试探"},
+            {"batch": "B2 主仓", "weight_pct": 40, "price": round(b2_px, 2), "trigger": "核心支撑区逢低加仓"},
+        ]
+        if b3_cand > stop_loss + 0.5 * atr_use and b2_px - b3_cand >= min_gap * 0.85:
+            tranche_ladder.append(
+                {"batch": "B3 深回踩", "weight_pct": 30, "price": round(b3_cand, 2), "trigger": "情绪错杀补齐仓位"}
+            )
+        else:
+            tranche_ladder[1]["weight_pct"] = 70
+
+        # 风险预算定仓（单笔最大净值回撤控制在 1.5% 内，叠加波动率与硬上限）
+        stop_dist_pct = max(2.0, abs((b1_px - stop_loss) / max(b1_px, 0.01) * 100.0))
+        risk_budget_cap = round(min(risk.recommended_max_position_pct, 1.5 / (stop_dist_pct / 100.0)), 1)
+        max_pos = max(3.0, min(risk.recommended_max_position_pct, risk_budget_cap))
+
+        # 纪律硬联动：追高过热 / 多重财务雷区 / 周期顶点 / 盈亏比极差时，自动降级操作建议
+        overheat_block = (tech.bias20_pct is not None and tech.bias20_pct >= 15.0) or (tech.rsi14 is not None and tech.rsi14 >= 75.0)
+        fundamental_block = bool(fund and len(fund.red_flags) >= 2)
+        cyclical_block = getattr(val, "cyclical_status", "") == "高点警惕"
+        rr_block = rr_ratio is not None and rr_ratio < 1.0
+
         if rating == "强烈推荐":
             action_label = "分批建仓"
-            pos_str = f"{max(5.0, round(max_pos * 0.65, 1))}% ~ {max_pos:.1f}%"
+            pos_str = f"{max(4.0, round(max_pos * 0.60, 1))}% ~ {max_pos:.1f}%"
             horizon = "中长期 (6-18个月)"
         elif rating == "建议买入":
             action_label = "回调低吸 / 分批配置"
@@ -831,11 +872,34 @@ class ResearchSynthesizer:
             pos_str = "0%"
             horizon = "回避等待基本面反转"
 
+        discipline_overrides: List[str] = []
+        if rating in ("强烈推荐", "建议买入", "逢低关注"):
+            if overheat_block:
+                action_label = "严禁追高 · 等待回踩买区"
+                pos_str = f"现价 0%（回踩 {buy_low:.2f}~{buy_high:.2f} 后 ≤{round(max_pos * 0.6, 1)}%）"
+                discipline_overrides.append("触发短线过热红线(BIAS20≥15%或RSI≥75)")
+            elif fundamental_block or cyclical_block:
+                action_label = "降档观察 · 严控风险敞口"
+                pos_str = f"0% ~ {round(max_pos * 0.40, 1)}%"
+                discipline_overrides.append("触发财务排雷或周期高点警示")
+            elif rr_block:
+                action_label = "赔率不足 · 等待更低买点"
+                pos_str = f"0% ~ {round(max_pos * 0.45, 1)}%"
+                discipline_overrides.append("现价盈亏比 < 1.0")
+
+        tp_note = (
+            f"止盈与追踪纪律：盈利达 +1.5R（约 {round(b1_px + 1.5 * (b1_px - stop_loss), 2):.2f} {cur}）将止损上移至成本价保本；"
+            f"接近保守目标位 {target_cons:.2f} {cur} 分批兑现 1/3~1/2 仓位，余仓采用 2.5×ATR 吊灯移动止损。"
+            if target_cons > price * 1.03
+            else f"估值警戒：现价（{price:.2f} {cur}）已高于保守估值中枢（{target_cons:.2f} {cur}），不宜按现价追入，已有持仓建议逢高分批兑现并用 2×ATR 移动止盈保护利润。"
+        )
         notes = [
-            f"分批建仓纪律：优先在 {buy_low:.2f} ~ {buy_high:.2f} {cur} 支撑/回踩带分 2~3 笔介入，避免单日情绪化满仓追高{val_caution}。",
+            f"分批建仓纪律：优先在 {buy_low:.2f} ~ {buy_high:.2f} {cur} 支撑/回踩带按梯子分批介入，避免单日情绪化满仓追高{val_caution}。",
             f"风控止损纪律：若收盘有效跌破 {stop_loss:.2f} {cur}（较现价 {risk.stop_loss_pct:+.1f}%）或核心业绩逻辑证伪，果断执行减仓止损。",
-            f"止盈与动态跟踪：接近保守目标位 {target_cons:.2f} {cur} 可分批兑现部分利润，结合下期财报增速与估值分位动态上移止盈线。",
+            tp_note,
         ]
+        if discipline_overrides:
+            notes.insert(0, "纪律联锁提示：" + "；".join(discipline_overrides) + "，已自动下调即时操作档位。")
 
         # 1) 中长期投资建议（价值/基本面/周期/估值安全边际视角）
         roe_txt = f"ROE {fund.roe_pct:.1f}%" if (fund and fund.roe_pct is not None) else "基本面平稳"
@@ -852,6 +916,7 @@ class ResearchSynthesizer:
             "target_optimistic": round(target_opt, 2),
             "stop_loss_price": round(stop_loss, 2),
             "position_pct": pos_str,
+            "tranche_ladder": tranche_ladder,
             "core_thesis": f"基本面质量 {q_grade} 级（{roe_txt}），当前估值「{val.status}」（{up_txt}）{cyc_txt}{alert_txt}。",
             "execution_steps": notes,
         }
@@ -944,7 +1009,8 @@ class ResearchSynthesizer:
             st_stop = round(price * 0.955, 2)
         st_tp = round(max(res1, price * 1.05), 2)
 
-        if b20 >= 14.0 or rsi_val >= 74.0 or "高" in td_lbl and ("9" in td_lbl or "10" in td_lbl or "11" in td_lbl or "12" in td_lbl or "13" in td_lbl):
+        td_is_high9 = bool(re.search(r"高\s*(?:[9]|\d{2,})|上涨九转计数\s*9\s*/\s*9", td_lbl))
+        if b20 >= 14.0 or rsi_val >= 74.0 or td_is_high9:
             st_signal = "短线防追高 / 逢高减仓止盈"
             st_pos = "0% ~ 5%（只卖不追）"
             st_trigger = f"乖离率已达 {b20:+.1f}%（RSI {rsi_val:.1f} / {td_lbl or '短线偏热'}），严禁追涨；若已有盈利，靠近 {st_tp:.2f} {cur} 分批兑现，回踩 MA10({(tech.ma10 or sup1):.2f}) 缩量企稳后再考虑。"

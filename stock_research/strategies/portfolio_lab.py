@@ -135,11 +135,15 @@ class PortfolioConfig:
 
 
 def buy_fee(amount: float) -> float:
-    return max(MIN_FEE, amount * (COMMISSION_RATE + TRANSFER_RATE))
+    if amount <= 0:
+        return 0.0
+    return max(MIN_FEE, amount * COMMISSION_RATE) + amount * TRANSFER_RATE
 
 
 def sell_fee(amount: float) -> float:
-    return max(MIN_FEE, amount * (COMMISSION_RATE + TRANSFER_RATE + STAMP_RATE))
+    if amount <= 0:
+        return 0.0
+    return max(MIN_FEE, amount * COMMISSION_RATE) + amount * (TRANSFER_RATE + STAMP_RATE)
 
 
 def _round_price(x: float) -> float:
@@ -443,12 +447,12 @@ def simulate(
             row["pnl"] = round(pnl, 2)
         trades.append(row)
 
-    def buy_lots(sym: str, pos: int, lots: int, reason: str) -> Tuple[int, float]:
+    def buy_lots(sym: str, pos: int, lots: int, reason: str, limit_price: Optional[float] = None) -> Tuple[int, float]:
         nonlocal cash
         if lots <= 0:
             return 0, 0.0
         day = market.calendar[pos]
-        raw_px = market.series[sym].open[pos]
+        raw_px = float(limit_price) if (limit_price is not None and limit_price > 0) else market.series[sym].open[pos]
         px = _round_price(raw_px * (1.0 + SLIPPAGE))
         qty = lots * LOT_SIZE
         amount = px * qty
@@ -471,15 +475,16 @@ def simulate(
         log_trade(day, sym, "buy", px, qty, amount, fee, reason)
         return lots, total
 
-    def sell_lots(sym: str, pos: int, price: float, lots: int, reason: str) -> float:
+    def sell_lots(sym: str, pos: int, price: float, lots: int, reason: str) -> Tuple[float, float]:
         nonlocal cash
         qty = lots * LOT_SIZE
-        amount = price * qty
+        px = _round_price(price * (1.0 - SLIPPAGE))
+        amount = px * qty
         fee = sell_fee(amount)
         cash += amount - fee
         shares[sym] -= qty
-        log_trade(market.calendar[pos], sym, "sell", price, qty, amount, fee, reason)
-        return fee
+        log_trade(market.calendar[pos], sym, "sell", px, qty, amount, fee, reason)
+        return px, fee
 
     for pos in range(start, end):
         day = market.calendar[pos]
@@ -532,9 +537,9 @@ def simulate(
                     if ser.high[pos] >= sell_trigger:
                         fill = _round_price(max(ser.open[pos], sell_trigger))
                         lots_to_sell = sat_held[sym]
-                        sell_lots(sym, pos, fill, lots_to_sell, "做T卖出（卫星仓）")
+                        exec_sell_px, _ = sell_lots(sym, pos, fill, lots_to_sell, "做T卖出（卫星仓）")
                         sat_held[sym] = 0
-                        last_sell[sym] = fill
+                        last_sell[sym] = exec_sell_px
                 elif last_sell[sym] is not None and sat_held[sym] == 0:
                     limit_buy = pc * (1.0 - spacing)
                     gap = max(spec.min_gap_pct / 100.0, spacing * 0.5)
@@ -543,14 +548,15 @@ def simulate(
                         fill = _round_price(min(ser.open[pos], target_buy))
                         lots_to_buy = sat_lots[sym]
                         qty = lots_to_buy * LOT_SIZE
-                        amount = fill * qty
+                        exec_buy_px = _round_price(fill * (1.0 + SLIPPAGE))
+                        amount = exec_buy_px * qty
                         fee = buy_fee(amount)
                         if amount + fee <= cash + 1e-6:
                             before_cash = cash
-                            got, _ = buy_lots(sym, pos, lots_to_buy, "做T买回（卫星仓）")
+                            got, _ = buy_lots(sym, pos, lots_to_buy, "做T买回（卫星仓）", limit_price=fill)
                             if got > 0:
                                 # 用实际成交金额和双边费用计算本轮做T已实现盈亏
-                                sell_amount = last_sell[sym] * qty
+                                sell_amount = last_sell[sym] * (got * LOT_SIZE)
                                 pnl = sell_amount - sell_fee(sell_amount) - (before_cash - cash)
                                 sat_held[sym] += got
                                 round_trips += 1
@@ -803,7 +809,14 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
         except Exception:
             meta_rows = {}
 
-    df = pd.read_parquet(bars_path, columns=["symbol", "trade_date", "open", "high", "low", "close"])
+    try:
+        df = pd.read_parquet(bars_path, columns=["symbol", "trade_date", "open", "high", "low", "close", "adjust_basis"])
+        if "adjust_basis" in df.columns:
+            qfq_df = df[df["adjust_basis"].astype(str) == "qfq"]
+            if not qfq_df.empty:
+                df = qfq_df
+    except Exception:
+        df = pd.read_parquet(bars_path, columns=["symbol", "trade_date", "open", "high", "low", "close"])
     df["symbol"] = df["symbol"].astype(str)
     df["date"] = pd.to_datetime(df["trade_date"]).dt.strftime("%Y-%m-%d")
     df = df[df["date"] >= "2015-01-01"].copy()
@@ -870,6 +883,9 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
                 sym = u["symbol"]
                 rows: List[List[Any]] = []
                 for it in (div_stocks.get(sym) or {}).get("items", []):
+                    prog = str(it.get("prog") or "")
+                    if prog and "实施" not in prog:
+                        continue
                     ex = str(it.get("ex") or "").strip()
                     if len(ex) == 10 and ex[4] == "-" and ex[7] == "-" and ex >= "2015-01-01":
                         try:

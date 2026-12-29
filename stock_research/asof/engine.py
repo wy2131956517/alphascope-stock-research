@@ -152,7 +152,28 @@ def _asof_quote(
 
     ttm_eps = _ttm_value(fins, "eps")
     ttm_np = _ttm_value(fins, "net_profit")
+    ttm_rev = _ttm_value(fins, "revenue")
+    ttm_ocf = _ttm_value(fins, "operating_cashflow")
+    ttm_fcf = _ttm_value(fins, "free_cashflow")
     bps = fins[0].bps if fins else None
+
+    # 季报/中报 ROE/ROA 不能直接按年化阈值打分：优先用 TTM 净利润 ÷ 净资产/总资产，否则按报告期年化
+    f0 = fins[0] if fins else None
+    ttm_roe = f0.roe_pct if f0 else None
+    ttm_roa = f0.roa_pct if f0 else None
+    if f0 and f0.report_type != "annual":
+        if ttm_np is not None and f0.total_equity and f0.total_equity > 0:
+            ttm_roe = round(ttm_np / f0.total_equity * 100.0, 2)
+        elif f0.roe_pct is not None:
+            md = f0.report_date[5:] if len(f0.report_date) >= 10 else ""
+            mult = {"03-31": 4.0, "06-30": 2.0, "09-30": 4.0 / 3.0}.get(md, 1.0)
+            ttm_roe = round(f0.roe_pct * mult, 2)
+        if ttm_np is not None and f0.total_assets and f0.total_assets > 0:
+            ttm_roa = round(ttm_np / f0.total_assets * 100.0, 2)
+        elif f0.roa_pct is not None:
+            md = f0.report_date[5:] if len(f0.report_date) >= 10 else ""
+            mult = {"03-31": 4.0, "06-30": 2.0, "09-30": 4.0 / 3.0}.get(md, 1.0)
+            ttm_roa = round(f0.roa_pct * mult, 2)
 
     shares = q.total_shares
     market_cap = price * shares if (shares and price) else None
@@ -216,9 +237,9 @@ def _asof_quote(
         target_low_price=None,
         analyst_count=None,
         analyst_recommendation="",
-        # 财务比率改由当时可见财报驱动
-        roe_pct=f0.roe_pct if f0 else None,
-        roa_pct=f0.roa_pct if f0 else None,
+        # 财务比率改由当时可见财报的 TTM/年化口径驱动（避免一季报/中报直接按年化线误打低分）
+        roe_pct=ttm_roe,
+        roa_pct=ttm_roa,
         gross_margin_pct=f0.gross_margin_pct if f0 else None,
         net_margin_pct=f0.net_margin_pct if f0 else None,
         debt_to_asset_pct=f0.debt_to_asset_pct if f0 else None,
@@ -226,10 +247,10 @@ def _asof_quote(
         quick_ratio=f0.quick_ratio if f0 else None,
         revenue_yoy_pct=f0.revenue_yoy_pct if f0 else None,
         profit_yoy_pct=f0.net_profit_yoy_pct if f0 else None,
-        operating_cashflow=f0.operating_cashflow if f0 else None,
-        free_cashflow=f0.free_cashflow if f0 else None,
-        total_revenue=f0.revenue if f0 else None,
-        net_income=f0.net_profit if f0 else None,
+        operating_cashflow=ttm_ocf if ttm_ocf is not None else (f0.operating_cashflow if f0 else None),
+        free_cashflow=ttm_fcf if ttm_fcf is not None else (f0.free_cashflow if f0 else None),
+        total_revenue=ttm_rev if ttm_rev is not None else (f0.revenue if f0 else None),
+        net_income=ttm_np if ttm_np is not None else (f0.net_profit if f0 else None),
         quote_time=str(last.get("date") or ""),
     )
     audit = {

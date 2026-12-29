@@ -106,12 +106,13 @@ def _run_selector(dates: List[str], rets: Dict[str, pd.Series], navs: Dict[str, 
     weights = {sid: 0.0 for sid in ids}
     port_r = pd.Series(0.0, index=range(n), dtype=float)
     trades: List[Dict[str, Any]] = []
-    for t in range(lookback, n, step):
+    for t in range(lookback, n - 1, step):
         df = _score_candidates(navs, rets, names, ids, t, lookback)
         chosen = [str(x) for x in df.head(k)["id"].tolist()]
         new_w = {sid: (1.0 / len(chosen) if sid in chosen else 0.0) for sid in ids}
         turnover = sum(abs(new_w[sid] - weights[sid]) for sid in ids)
-        cost = turnover * cost_bps / 10000.0
+        # turnover 为双边换手之和（卖 100% + 买 100% = 2.0），按单边切换成本折算避免双倍扣费
+        cost = 0.5 * turnover * cost_bps / 10000.0
         end = min(t + step, n - 1)
         for d in range(t + 1, end + 1):
             port_r.iloc[d] = sum(new_w[sid] * float(rets[sid].iloc[d]) for sid in ids)

@@ -24,11 +24,20 @@ def _compute_dcf_per_share(
     fundamental: FundamentalAnalysisResult,
     ticker: ResolvedTicker,
     cfg: AppConfig,
+    financials: Optional[List[FinancialPeriod]] = None,
 ) -> Optional[float]:
     """两阶段保守 DCF 自由现金流折现模型（借鉴 FinRobot / ai-hedge-fund）。"""
     fcf = quote.free_cashflow
+    if fcf is None and financials:
+        annual_f = next((fp for fp in financials if fp.report_type == "annual" and fp.free_cashflow is not None), None)
+        if annual_f and annual_f.free_cashflow is not None:
+            fcf = annual_f.free_cashflow
     if fcf is None and quote.operating_cashflow is not None and quote.operating_cashflow > 0:
         fcf = quote.operating_cashflow * 0.75  # 保守扣除约25%维持性资本开支
+    if fcf is None and financials:
+        annual_ocf = next((fp for fp in financials if fp.report_type == "annual" and fp.operating_cashflow and fp.operating_cashflow > 0), None)
+        if annual_ocf and annual_ocf.operating_cashflow:
+            fcf = annual_ocf.operating_cashflow * 0.75
     if fcf is None or fcf <= 0:
         return None
 
@@ -83,9 +92,10 @@ def _compute_dcf_per_share(
     pv_terminal = terminal_val / ((1.0 + wacc) ** years)
     intrinsic = pv_cashflows + pv_terminal
 
-    # 合理性防呆过滤（避免极端财报异常或跨币种口径错配导致离谱估值）
-    if intrinsic < quote.price * 0.35 or intrinsic > quote.price * 3.5:
+    # 合理性防呆：过滤明显跨币种错配（>5x 或 <0.2x），轻度极端值做软限幅保留低估/高估信号
+    if intrinsic < quote.price * 0.18 or intrinsic > quote.price * 5.0:
         return None
+    intrinsic = float(np.clip(intrinsic, quote.price * 0.30, quote.price * 3.2))
     return round(intrinsic, 2)
 
 
@@ -155,21 +165,28 @@ def analyze_valuation(
         graham_num = round(math.sqrt(22.5 * eps_use * bps_use), 2)
 
     # 2. DCF 自由现金流折现
-    dcf_val = _compute_dcf_per_share(quote, fundamental, ticker, cfg)
+    dcf_val = _compute_dcf_per_share(quote, fundamental, ticker, cfg, financials=financials)
 
     # 3. 相对 PE 锚定估值
     pe_val = _compute_pe_multiple_value(quote, fundamental, val_history)
 
-    # 4. 机构一致目标价（优先 Yahoo 卖方一致预期，否则结合 A股券商预测 EPS × 合理 PE）
+    # 4. 机构一致目标价（优先 Yahoo 卖方一致目标价；A 股研报不再用 predict_eps * predict_pe 同义反复反算现价，
+    #    改用卖方次年一致预测 EPS × 历史中位/质量合理 PE 估算隐含前瞻估值）
     analyst_mean = quote.target_mean_price
     analyst_low = quote.target_low_price
     analyst_high = quote.target_high_price
 
     if analyst_mean is None and broker_reports:
         next_eps = [r.predict_eps_next_year for r in broker_reports if r.predict_eps_next_year and r.predict_eps_next_year > 0]
-        next_pe = [r.predict_pe_next_year for r in broker_reports if r.predict_pe_next_year and 5 <= r.predict_pe_next_year <= 60]
-        if next_eps and next_pe:
-            analyst_mean = round(float(np.median(next_eps) * np.median(next_pe)), 2)
+        if next_eps:
+            med_next_eps = float(np.median(next_eps))
+            if val_history and val_history.pe_median and 6.0 <= val_history.pe_median <= 45.0:
+                ref_pe = float(val_history.pe_median)
+            else:
+                ref_pe = 16.0 if (fundamental.roe_pct or 0) >= 15.0 else 13.0
+            cand_target = round(med_next_eps * ref_pe, 2)
+            if price * 0.35 <= cand_target <= price * 3.0:
+                analyst_mean = cand_target
 
     # 合成综合合理估值区间（排除高ROE轻资产股格雷厄姆数系统性偏低造成的扭曲）
     anchors: List[float] = []

@@ -251,8 +251,13 @@ def _row(signal: Dict[str, Any], top_n: int, horizon: int, metrics: Dict[str, An
     }
 
 
-def build_grid(records: Sequence[Dict[str, Any]], market: str = "A", step_days: int = 5) -> Dict[str, Any]:
-    """主网格（11 条信号 × 20/60/120 日，Top10 等权）+ 持股数扫描（财务安全度 N=3/5/10/20/30）。"""
+def build_grid(
+    records: Sequence[Dict[str, Any]],
+    market: str = "A",
+    step_days: int = 5,
+    size_signal_ids: Sequence[str] = ("value", "safety"),
+) -> Dict[str, Any]:
+    """主网格（11 条信号 × 20/60/120 日，Top10 等权）+ 持股数扫描（N=3/5/10/20/30）。"""
     main_rows: List[Dict[str, Any]] = []
     for sig in SIGNALS:
         for h in GRID_HORIZONS:
@@ -261,16 +266,22 @@ def build_grid(records: Sequence[Dict[str, Any]], market: str = "A", step_days: 
             if m.get("k"):
                 main_rows.append(_row(sig, DEFAULT_TOP_N, h, m, scope="main"))
 
-    safety = next(s for s in SIGNALS if s["id"] == "safety")
     size_rows: List[Dict[str, Any]] = []
-    for n in (3, 5, 10, 20, 30):
-        for h in (60, 120):
-            series = simulate_rule(records, market, safety["field"], False, n, h)
-            m = period_metrics(series, h, step_days)
-            if m.get("k"):
-                size_rows.append(_row(safety, n, h, m, scope="size"))
+    seen_ids: set[str] = set()
+    for sid in size_signal_ids:
+        if sid in seen_ids:
+            continue
+        sig = next((s for s in SIGNALS if s["id"] == sid), None)
+        if not sig or not sig.get("field"):
+            continue
+        seen_ids.add(sid)
+        for n in (3, 5, 10, 20, 30):
+            for h in (60, 120):
+                series = simulate_rule(records, market, sig["field"], bool(sig["rev"]), n, h)
+                m = period_metrics(series, h, step_days)
+                if m.get("k"):
+                    size_rows.append(_row(sig, n, h, m, scope="size"))
 
-    # 持仓数效应：全池等权 vs 财务安全度 TopN，按 20/60/120 日
     return {"main": main_rows, "size": size_rows}
 
 
@@ -361,7 +372,8 @@ def _order_picks(stocks: Sequence[Dict[str, Any]], pillars: Dict[Tuple[str, str]
                 "overall_score": s.get("overall_score"),
                 "rating": s.get("rating") or info.get("rating") or "",
                 "h_long": h_long,
-                "safety": round(pv, 1),
+                "factor_score": round(pv, 1),
+                "safety": round(float((info.get("pillars") or {}).get("财务安全度") or pv), 1),
                 "quality": round(float((info.get("pillars") or {}).get("基本面质量") or 0), 1) if (info.get("pillars") or {}).get("基本面质量") is not None else None,
                 "weight_pct": round(100.0 / n, 1),
                 "href": str(s.get("report_href") or ""),
@@ -371,6 +383,12 @@ def _order_picks(stocks: Sequence[Dict[str, Any]], pillars: Dict[Tuple[str, str]
 
 
 # ------------------------------------------------------------------ 组装报告
+
+
+def _fmt_pct(val: Optional[float], signed: bool = True, digits: int = 1) -> str:
+    if val is None:
+        return "—"
+    return f"{val:+.{digits}f}%" if signed else f"{val:.{digits}f}%"
 
 
 def build_optimizer_report(
@@ -387,7 +405,7 @@ def build_optimizer_report(
     step_days = int(meta.get("step_days") or 5)
 
     ic = factor_ic(records, market)
-    grid = build_grid(records, market, step_days)
+    grid = build_grid(records, market, step_days, size_signal_ids=("value", "safety"))
     base_curve = baseline_curve(records, market, step_days)
     stock_curve = stock_level_curve(records, market)
 
@@ -399,18 +417,41 @@ def build_optimizer_report(
         s10 = {str(h): period_metrics(simulate_rule(records, mk, safety_sig["field"], False, 10, h), h, step_days) for h in GRID_HORIZONS}
         market_compare[mk] = {"pool": pool_b, "safety10": s10}
 
-    # 三套目标方案：都落在「财务安全度」这一个通过前后半段检验的因子上，只是集中度与期限不同
     def find_row(rows: Iterable[Dict[str, Any]], **kw: Any) -> Optional[Dict[str, Any]]:
         for r in rows:
             if all(r.get(k) == v for k, v in kw.items()):
                 return r
         return None
 
-    all_rows = grid["main"] + grid["size"]
-    safety_rows = [r for r in all_rows if r.get("signal") == "safety" and r.get("scope") in ("main", "size")]
-    row_return = find_row(grid["main"], signal="safety", horizon=60, top_n=10)
-    row_win = find_row(grid["size"], signal="safety", horizon=60, top_n=20)
-    row_long = find_row(grid["size"], signal="safety", horizon=120, top_n=30)
+    # 动态选择主推荐因子：优先 60 日前后半段均为正（robust=True）的五维因子，其次按 60 日均值择优
+    pillar_60 = [
+        r for r in grid["main"]
+        if r.get("horizon") == 60
+        and isinstance(r.get("field"), str)
+        and str(r.get("field")).startswith("pillar:")
+        and not r.get("rev")
+    ]
+    robust_pillar_60 = [r for r in pillar_60 if r.get("robust")]
+    if robust_pillar_60:
+        primary_row_60 = max(robust_pillar_60, key=lambda r: float(r.get("mean_pct") or -1e9))
+    elif pillar_60:
+        primary_row_60 = max(pillar_60, key=lambda r: float(r.get("mean_pct") or -1e9))
+    else:
+        primary_row_60 = find_row(grid["main"], signal="safety", horizon=60, top_n=10)
+
+    primary_sig_id = str(primary_row_60.get("signal") or "safety") if primary_row_60 else "safety"
+    primary_sig_name = str(primary_row_60.get("signal_name") or "财务安全度") if primary_row_60 else "财务安全度"
+    primary_pillar_name = (
+        str(primary_row_60.get("field")).split(":", 1)[1]
+        if primary_row_60 and str(primary_row_60.get("field") or "").startswith("pillar:")
+        else "财务安全度"
+    )
+    if primary_sig_id not in ("value", "safety"):
+        grid = build_grid(records, market, step_days, size_signal_ids=(primary_sig_id, "value", "safety"))
+
+    row_return = find_row(grid["main"], signal=primary_sig_id, horizon=60, top_n=10)
+    row_win = find_row(grid["size"], signal=primary_sig_id, horizon=60, top_n=20)
+    row_long = find_row(grid["size"], signal=primary_sig_id, horizon=120, top_n=30)
     pool60 = find_row(grid["main"], signal="pool", horizon=60)
     pool120 = find_row(grid["main"], signal="pool", horizon=120)
     pool20 = find_row(grid["main"], signal="pool", horizon=20)
@@ -419,6 +460,8 @@ def build_optimizer_report(
     pillars = load_current_pillars(reports_dir)
 
     def with_picks(rule: Dict[str, Any], top_n: int, ops: List[str], why: List[str], alt: Optional[Dict[str, Any]] = None, note: str = "") -> Dict[str, Any]:
+        fld = str(rule.get("field") or "")
+        pillar_key = fld.split(":", 1)[1] if fld.startswith("pillar:") else ""
         return {
             "rule": rule,
             "top_n": top_n,
@@ -426,27 +469,47 @@ def build_optimizer_report(
             "why": why,
             "note": note,
             "alt": alt,
-            "picks": _order_picks(stocks, pillars, market, "财务安全度", top_n) if rule.get("signal") == "safety" else [],
+            "picks": _order_picks(stocks, pillars, market, pillar_key, top_n) if pillar_key else [],
             "picks_other": {
-                mk: _order_picks(stocks, pillars, mk, "财务安全度", min(top_n, 10)) for mk in ("HK", "US")
+                mk: _order_picks(stocks, pillars, mk, pillar_key, min(top_n, 10)) if pillar_key else []
+                for mk in ("HK", "US")
             },
         }
 
     objectives: List[Dict[str, Any]] = []
     if row_return and row_win and row_long:
         p = pool60 or {}
+        pl = pool120 or {}
+        s60_stock = next((s for s in stock_curve if s["horizon"] == 60), {})
+        h_long_120 = find_row(grid["main"], signal="h_long", horizon=120, top_n=10) or {}
+        b5_w = next((b["win_rate_pct"] for b in base_curve if b["horizon"] == 5), None)
+        b20_w = next((b["win_rate_pct"] for b in base_curve if b["horizon"] == 20), None)
+        b60_w = next((b["win_rate_pct"] for b in base_curve if b["horizon"] == 60), None)
+        b120_w = next((b["win_rate_pct"] for b in base_curve if b["horizon"] == 120), None)
+
+        ret_diff = round((row_return.get("mean_pct") or 0) - (p.get("mean_pct") or 0), 2)
+        win_diff = round((row_win.get("mean_pct") or 0) - (p.get("mean_pct") or 0), 2)
+        long_diff = round((row_long.get("mean_pct") or 0) - (pl.get("mean_pct") or 0), 2)
+
+        robust_60_names = [r["signal_name"] for r in grid["main"] if r.get("horizon") == 60 and r.get("robust") and r.get("signal") != "pool"]
+        robust_60_desc = (
+            f"是 60 日主池中通过「前后半段均值均为正」稳健性检验的因子（{'、'.join(robust_60_names)}）"
+            if row_return.get("robust")
+            else "后半段在震荡回撤期承压，需严格控制单次建仓节奏"
+        )
+
         objectives.append(
             {
                 "id": "return_max",
                 "title": "收益最大",
                 "sub": "进攻 · 60 个交易日周期",
-                "rule_name": "财务安全度 Top10 等权 · 每 60 个交易日调仓",
-                "factor": "财务安全度",
+                "rule_name": f"{primary_sig_name} Top10 等权 · 每 60 个交易日调仓",
+                "factor": primary_sig_name,
                 "horizon": 60,
                 "top_n": 10,
                 "stats": row_return,
                 "vs_pool": {
-                    "mean_diff": round((row_return.get("mean_pct") or 0) - (p.get("mean_pct") or 0), 2),
+                    "mean_diff": ret_diff,
                     "win_diff": round((row_return.get("win_rate_pct") or 0) - (p.get("win_rate_pct") or 0), 1),
                     "pool_mean_pct": p.get("mean_pct"),
                     "pool_win_pct": p.get("win_rate_pct"),
@@ -455,31 +518,31 @@ def build_optimizer_report(
                     row_return,
                     10,
                     [
-                        "池内 A 股按「财务安全度」从高到低取前 10 只，等权买入（每只 10% 仓位）。",
+                        f"池内 A 股按「{primary_sig_name}」从高到低取前 10 只，等权买入（每只 10% 仓位）。",
                         "持有 60 个交易日（约 3 个月）后在调仓日重新排序，掉出前 10 的换掉。",
-                        "不在调仓日之外追涨杀跌；单期最差样本 -17.7%，要预留承受回撤的现金/心态。",
+                        f"不在调仓日之外追涨杀跌；样本内单期最差 {_fmt_pct(row_return.get('worst_pct'))}，需预留承受回撤的现金与心态。",
                     ],
                     [
-                        "样本内 60 日期均 +8.0%，全池等权 +6.5%，超额 +1.5 个百分点；胜率 69% vs 67%。",
-                        "前后半段均值都为正（+15.8% / +0.4%），是 60 日周期里唯一通过「前半段、后半段都为正」检验的选股方向（持股 5/10/20/30 只全部通过）。",
-                        "它不是「更抗跌」：Top10 的 p10 分位 -11.6%、最差 -17.7%，左尾反而比全池（-10.0% / -15.5%）更深；优势在均值与胜率——同样回撤后更容易涨回来。财务安全度衡量的是低负债、现金流好、商誉风险低。",
+                        f"样本内 60 日期均 {_fmt_pct(row_return.get('mean_pct'))}，全池等权 {_fmt_pct(p.get('mean_pct'))}，超额 {_fmt_pct(ret_diff)}；胜率 {_fmt_pct(row_return.get('win_rate_pct'), False)} vs {_fmt_pct(p.get('win_rate_pct'), False)}。",
+                        f"前半段 {_fmt_pct(row_return.get('half1_mean_pct'))} / 后半段 {_fmt_pct(row_return.get('half2_mean_pct'))}，{robust_60_desc}。",
+                        f"Top10 的 p10 分位 {_fmt_pct(row_return.get('p10_pct'))}、最差 {_fmt_pct(row_return.get('worst_pct'))}（全池 {_fmt_pct(p.get('p10_pct'))} / {_fmt_pct(p.get('worst_pct'))}），集中持股波动更大，靠赔率与超额均值拉开差距。",
                     ],
-                    note="后半段仅 +0.4%，超额明显衰减；宏观或风格转向时优先降到「胜率最大」或「长期投资」方案。",
+                    note=f"后半段期均 {_fmt_pct(row_return.get('half2_mean_pct'))}，行情转弱时超额会明显收窄；风格切换期优先降仓或切向 Top20 分散方案。",
                 ),
             }
         )
         objectives.append(
             {
                 "id": "win_rate_max",
-                "title": "胜率最大",
+                "title": "胜率与均衡",
                 "sub": "稳健 · 60 个交易日周期",
-                "rule_name": "财务安全度 Top20 等权 · 每 60 个交易日调仓",
-                "factor": "财务安全度",
+                "rule_name": f"{primary_sig_name} Top20 等权 · 每 60 个交易日调仓",
+                "factor": primary_sig_name,
                 "horizon": 60,
                 "top_n": 20,
                 "stats": row_win,
                 "vs_pool": {
-                    "mean_diff": round((row_win.get("mean_pct") or 0) - (p.get("mean_pct") or 0), 2),
+                    "mean_diff": win_diff,
                     "win_diff": round((row_win.get("win_rate_pct") or 0) - (p.get("win_rate_pct") or 0), 1),
                     "pool_mean_pct": p.get("mean_pct"),
                     "pool_win_pct": p.get("win_rate_pct"),
@@ -488,32 +551,31 @@ def build_optimizer_report(
                     row_win,
                     20,
                     [
-                        "按「财务安全度」取前 20 只等权（每只 5%），把单票踩雷的影响摊薄。",
-                        "每 60 个交易日调一次；若嫌麻烦，拉长到 120 日进入「长期投资」方案（胜率 77%）。",
-                        "样本内 60 日期胜率 73%（20 个检查点里约 15 次为正），H2 仍 +1.7%。",
+                        f"按「{primary_sig_name}」取前 20 只等权（每只 5%），把单票波动与踩雷影响摊薄。",
+                        f"每 60 个交易日调一次；样本内最差期回撤 {_fmt_pct(row_win.get('worst_pct'))}，较 Top10（{_fmt_pct(row_return.get('worst_pct'))}）更平滑。",
+                        f"样本内 60 日期均 {_fmt_pct(row_win.get('mean_pct'))}、胜率 {_fmt_pct(row_win.get('win_rate_pct'), False)}（共 {row_win.get('k')} 个检查点），后半段 {_fmt_pct(row_win.get('half2_mean_pct'))}。",
                     ],
                     [
-                        "持股数从 10 加到 20，收益略降（期均 +6.3% vs +8.0%）但胜率从 69% 升到 73%，H2 均值 +1.7%（比全池 +1.6% 略高）。",
-                        "单票 60 日胜率只有 45.6%——靠分散到 20 只，组合胜率才被抬到 73%（波动被摊薄，不是个股变准了）。",
-                        "20 日短线最高也只到 64%（资金与催化反向），且后半段转负；60 日是「胜率与资金效率」的平衡点。",
+                        f"持股数从 10 扩到 20，期均 {_fmt_pct(row_win.get('mean_pct'))}（vs Top10 {_fmt_pct(row_return.get('mean_pct'))}），胜率 {_fmt_pct(row_win.get('win_rate_pct'), False)}，左尾 p10 {_fmt_pct(row_win.get('p10_pct'))}。",
+                        f"单票 60 日上涨胜率仅 {_fmt_pct(s60_stock.get('win_rate_pct'), False)}——靠分散到 20 只，组合胜率才抬升至 {_fmt_pct(row_win.get('win_rate_pct'), False)}。",
+                        f"较 20 日短线（全池胜率 {_fmt_pct(pool20.get('win_rate_pct') if pool20 else None, False)}），60 日在流动性与胜率之间更均衡。",
                     ],
-                    note="若把期限放到 120 日且持股 30 只，胜率上限是 77%（见「长期投资」方案）；60 日的 73% 是保留半年内流动性的最优。",
+                    note=f"如果偏好更低换手，可将持有期拉长至 120 日（见「长期投资」方案，胜率 {_fmt_pct(row_long.get('win_rate_pct'), False)}）。",
                 ),
             }
         )
-        pl = pool120 or {}
         objectives.append(
             {
                 "id": "long_term",
                 "title": "长期投资",
                 "sub": "低换手 · 120 个交易日（约半年）周期",
-                "rule_name": "财务安全度 Top30 等权 · 每 120 个交易日（约半年）调仓",
-                "factor": "财务安全度",
+                "rule_name": f"{primary_sig_name} Top30 等权 · 每 120 个交易日（约半年）调仓",
+                "factor": primary_sig_name,
                 "horizon": 120,
                 "top_n": 30,
                 "stats": row_long,
                 "vs_pool": {
-                    "mean_diff": round((row_long.get("mean_pct") or 0) - (pl.get("mean_pct") or 0), 2),
+                    "mean_diff": long_diff,
                     "win_diff": round((row_long.get("win_rate_pct") or 0) - (pl.get("win_rate_pct") or 0), 1),
                     "pool_mean_pct": pl.get("mean_pct"),
                     "pool_win_pct": pl.get("win_rate_pct"),
@@ -522,63 +584,71 @@ def build_optimizer_report(
                     row_long,
                     30,
                     [
-                        "按「财务安全度」取 A 股池前 30 只等权（每只约 3.3%），分散是长期胜率的第一来源。",
+                        f"按「{primary_sig_name}」取 A 股池前 30 只等权（每只约 3.3%），分散是降低单票风险的第一来源。",
                         "持有 120 个交易日（约 6 个月）再调仓，每年只动两次，交易成本最低。",
-                        "长期分 h_long 只当「估值/质地锚」参考：样本内它选出的 Top10 120 日仅 +2.9%，跑输全池 +17.5%，不要单靠它选股。",
+                        f"长期分 h_long 适合作为质地/估值参考：样本内 h_long Top10 120 日期均 {_fmt_pct(h_long_120.get('mean_pct'))}（全池 {_fmt_pct(pl.get('mean_pct'))}），不宜单靠它做集中押注。",
                     ],
                     [
-                        "120 日期均 +20.5%、胜率 77%（全样本最高档）；前半段 +34.2%、后半段 +7.6%，后半段仍明显为正。",
-                        "全池等权 120 日也有 +17.5% / 77%——长期的正收益大头来自「拿得住 + 分散」，选股只是把均值再抬 3 个点。",
-                        "持有期越长，组合胜率越高：全池等权 5 日 55% → 20 日 58% → 60 日 67% → 120 日 77%。",
+                        f"120 日期均 {_fmt_pct(row_long.get('mean_pct'))}、胜率 {_fmt_pct(row_long.get('win_rate_pct'), False)}；前半段 {_fmt_pct(row_long.get('half1_mean_pct'))}、后半段 {_fmt_pct(row_long.get('half2_mean_pct'))}。",
+                        f"全池等权 120 日期均 {_fmt_pct(pl.get('mean_pct'))}、胜率 {_fmt_pct(pl.get('win_rate_pct'), False)}，本方案超额 {_fmt_pct(long_diff)}，且换手成本远低于短周期。",
+                        f"全池等权胜率随持有期演变：5 日 {_fmt_pct(b5_w, False)} → 20 日 {_fmt_pct(b20_w, False)} → 60 日 {_fmt_pct(b60_w, False)} → 120 日 {_fmt_pct(b120_w, False)}。",
                     ],
                     alt={"stats": alt_long, "h60": find_row(grid["main"], signal="quality", horizon=60, top_n=10)} if alt_long else None,
-                    note="样本期内独立（非重叠）的 120 日窗口只有 2 段，长期结论的统计力最弱；务必按「分批建仓 + 定期复核」执行。",
+                    note=f"样本期内非重叠 120 日独立窗口仅 {row_long.get('nonoverlap_k') or 2} 段，统计检验力有限；务必按「分批建仓 + 定期复核」执行。",
                 ),
             }
         )
 
-    # 关键发现（全部由上面数字自动生成，避免手填漂移）
+    # 关键发现（全部由当前样本数字动态生成，杜绝硬编码漂移）
     findings: List[Dict[str, str]] = []
     if base_curve and stock_curve:
-        b5 = next((b for b in base_curve if b["horizon"] == 5), None)
-        s20 = next((s for s in stock_curve if s["horizon"] == 60), None)
-        if s20 and b5:
+        s60 = next((s for s in stock_curve if s["horizon"] == 60), None)
+        b60 = next((b for b in base_curve if b["horizon"] == 60), None)
+        b120 = next((b for b in base_curve if b["horizon"] == 120), None)
+        if s60 and b60:
             findings.append(
                 {
-                    "title": "单票胜率只有 46%，靠分散把组合胜率抬到 70%+",
-                    "text": f"A 股池单票 60 日上涨概率只有 {s20['win_rate_pct']}%（均值 +{s20['mean_pct']}% 但中位数 {s20['median_pct']}%，右偏分布）；"
-                    f"等权持有一整池后，60 日组合胜率 {next((b['win_rate_pct'] for b in base_curve if b['horizon'] == 60), '—')}%，"
-                    f"120 日 {next((b['win_rate_pct'] for b in base_curve if b['horizon'] == 120), '—')}%。"
-                    "结论：提高胜率的第一杠杆是持股数量与持有期，不是押注单只「必涨股」。",
+                    "title": f"单票 60 日胜率仅 {s60['win_rate_pct']}%，分散持股是提升胜率的第一杠杆",
+                    "text": f"A 股池单票 60 日上涨概率为 {s60['win_rate_pct']}%（均值 {_fmt_pct(s60['mean_pct'])}、中位数 {_fmt_pct(s60['median_pct'])}，呈右偏分布）；"
+                    f"等权持有一整池后，60 日组合胜率升至 {b60['win_rate_pct']}%，"
+                    f"120 日为 {b120['win_rate_pct'] if b120 else '—'}%。"
+                    "结论：提高胜率的核心杠杆是分散持股与合理持有期，而不是押注单只个股。",
                 }
             )
     safety_ic = next((f for f in ic if f["key"] == "pillar:财务安全度"), None)
     flow_ic = next((f for f in ic if f["key"] == "pillar:资金与催化"), None)
     value_ic = next((f for f in ic if f["key"] == "pillar:估值性价比"), None)
-    if safety_ic and flow_ic:
+    if safety_ic and flow_ic and value_ic:
         s60 = safety_ic["by_h"].get("60") or {}
         fl60 = flow_ic["by_h"].get("60") or {}
-        v60 = (value_ic or {}).get("by_h", {}).get("60") or {}
+        v60 = value_ic["by_h"].get("60") or {}
+        val_row60 = find_row(grid["main"], signal="value", horizon=60, top_n=10) or {}
+        saf_row60 = find_row(grid["main"], signal="safety", horizon=60, top_n=10) or {}
+        robust_60 = [r["signal_name"] for r in grid["main"] if r.get("horizon") == 60 and r.get("robust") and r.get("signal") != "pool"]
+        robust_title = f"60 日主池通过前后半段稳健检验的是「{'、'.join(robust_60)}」，资金与催化呈反向特征" if robust_60 else "60 日主池中估值与财务安全度表现居前，资金与催化呈反向特征"
         findings.append(
             {
-                "title": "60 日周期里唯一通过前后半段检验的选股方向是「财务安全度」，资金与催化是反向指标",
-                "text": f"财务安全度 60 日 IC {s60.get('ic'):+.3f}（t={s60.get('t'):+.2f}，弱正），Top10 组合 60 日期均 "
-                f"{next((r['mean_pct'] for r in grid['main'] if r.get('signal') == 'safety' and r.get('horizon') == 60), '—')}%、"
-                f"前后半段 +15.8% / +0.4%，且 Top5/10/20/30 四种持股数全部通过前后半段检验；但它的左尾并不比全池浅（p10 -11.6% vs -10.0%）。"
-                f"资金与催化 60 日 IC {fl60.get('ic'):+.3f}（t={fl60.get('t'):+.2f}，仅 {fl60.get('k')} 个有效检查点——样本前段该项无区分度、全池固定 52 分），分越高后续越差；"
-                f"估值性价比 60 日 IC {v60.get('ic'):+.3f}（t={v60.get('t'):+.2f}）接近显著，但其 Top10 组合后半段为负，组合口径不达标。",
+                "title": robust_title,
+                "text": f"估值性价比 60 日 IC {v60.get('ic', 0):+.3f}（原始 t={v60.get('t', 0):+.2f}），Top10 组合 60 日期均 {_fmt_pct(val_row60.get('mean_pct'))}、"
+                f"前后半段 {_fmt_pct(val_row60.get('half1_mean_pct'))} / {_fmt_pct(val_row60.get('half2_mean_pct'))}（{'通过' if val_row60.get('robust') else '未通过'}稳健门槛）；"
+                f"财务安全度 60 日 IC {s60.get('ic', 0):+.3f}（t={s60.get('t', 0):+.2f}），Top10 期均 {_fmt_pct(saf_row60.get('mean_pct'))}（前后半段 {_fmt_pct(saf_row60.get('half1_mean_pct'))} / {_fmt_pct(saf_row60.get('half2_mean_pct'))}）；"
+                f"资金与催化 60 日 IC {fl60.get('ic', 0):+.3f}（t={fl60.get('t', 0):+.2f}，{fl60.get('k', '—')} 个检查点），呈现明显的过热/拥挤反向特征。",
             }
         )
     rows60 = [r for r in grid["main"] if r.get("horizon") == 60 and r.get("signal") != "pool"]
-    lag60 = sorted([r for r in rows60 if r.get("signal") in ("score", "h_short", "h_mid", "h_long")], key=lambda r: r.get("mean_pct") or 0)
+    lag60 = [r for r in rows60 if r.get("signal") in ("score", "h_short", "h_mid", "h_long")]
     if lag60 and pool60:
+        h_long_120_r = find_row(grid["main"], signal="h_long", horizon=120, top_n=10) or {}
+        score_ic60 = (next((f for f in ic if f["key"] == "score"), {}) or {}).get("by_h", {}).get("60") or {}
+        hmid_ic60 = (next((f for f in ic if f["key"] == "h_mid"), {}) or {}).get("by_h", {}).get("60") or {}
         findings.append(
             {
-                "title": "现有综合分/三视角分在样本内「描述性大于预测性」",
-                "text": "60 日周期里，" + "、".join(f"{r['signal_name']} Top10 {r['mean_pct']:+.1f}%" for r in sorted(lag60, key=lambda r: r["signal"] == "h_mid", reverse=True))
-                + f"，都低于全池等权 {pool60.get('mean_pct'):+.1f}%。长期价值分 h_long 的 Top10 在 120 日只有 "
-                + f"{next((r['mean_pct'] for r in grid['main'] if r.get('signal') == 'h_long' and r.get('horizon') == 120), '—')}%（全池 +17.5%）。"
-                "这不代表这些分数没用——它们衡量的质量/估值/趋势仍适用于筛选与排雷，但不应被当作短期择时信号。",
+                "title": "综合分与中长期视角横截面 IC 为正，但 Top10 极端集中选股仍弱于估值单因子",
+                "text": f"60 日全池横截面 IC：综合分 {score_ic60.get('ic', 0):+.3f}（t={score_ic60.get('t', 0):+.2f}）、中期波段分 {hmid_ic60.get('ic', 0):+.3f}（t={hmid_ic60.get('t', 0):+.2f}），说明大样本排序方向有效；"
+                + "但只取最头部 10 只时，60 日期均分别为："
+                + "、".join(f"{r['signal_name']} Top10 {_fmt_pct(r.get('mean_pct'))}" for r in lag60)
+                + f"（全池等权 {_fmt_pct(pool60.get('mean_pct'))}），长期分 h_long Top10 在 120 日为 {_fmt_pct(h_long_120_r.get('mean_pct'))}（全池 {_fmt_pct((pool120 or {}).get('mean_pct'))}）。"
+                "建议用综合分/三视角做初筛与排雷，再用估值性价比与分散仓位做组合构建。",
             }
         )
     if market_compare.get("HK") and market_compare.get("US"):
@@ -588,20 +658,21 @@ def build_optimizer_report(
         us = market_compare["US"]["safety10"].get("120") or {}
         findings.append(
             {
-                "title": "市场风格差异远大于因子差异：A 股看财务安全度，港股用它防守，美股这段是贝塔行情",
-                "text": f"120 日财务安全度 Top10：A 股 {a.get('mean_pct')}%（胜率 {a.get('win_rate_pct')}%）、"
-                f"港股 {hk.get('mean_pct')}%（胜率 {hk.get('win_rate_pct')}%，全池 {hk_p.get('mean_pct')}% / {hk_p.get('win_rate_pct')}%）、"
-                f"美股 {us.get('mean_pct')}%（胜率 {us.get('win_rate_pct')}%）。港股里它显著少亏；美股几乎买什么涨什么，选股差异被贝塔淹没。",
+                "title": "市场风格差异大于因子差异：A 股看估值与安全度，港股偏防守，美股由贝塔主导",
+                "text": f"120 日财务安全度 Top10：A 股 {_fmt_pct(a.get('mean_pct'))}（胜率 {_fmt_pct(a.get('win_rate_pct'), False)}）、"
+                f"港股 {_fmt_pct(hk.get('mean_pct'))}（胜率 {_fmt_pct(hk.get('win_rate_pct'), False)}，全池 {_fmt_pct(hk_p.get('mean_pct'))} / {_fmt_pct(hk_p.get('win_rate_pct'), False)}）、"
+                f"美股 {_fmt_pct(us.get('mean_pct'))}（胜率 {_fmt_pct(us.get('win_rate_pct'), False)}）。不同市场贝塔与风格差异显著，跨市场切忌照搬同一参数。",
             }
         )
 
+    a_universe_n = sum(1 for s in stocks if s.get("market") == "A") or (meta.get("n_stocks") or 0)
     caveats = [
-        f"样本只有 {meta.get('start')} → {meta.get('end')}（约 15 个月、{meta.get('checkpoints')} 个检查点、{meta.get('records')} 条有效记录），且检查点每 {step_days} 个交易日一个，20/60/120 日窗口互相重叠，独立窗口仅约 15 / 5 / 2 段；所有胜率与均值都是样本内统计。",
+        f"样本期为 {meta.get('start')} → {meta.get('end')}（约 15 个月、{meta.get('checkpoints')} 个检查点、{meta.get('records')} 条有效记录、覆盖 {meta.get('n_stocks')} 只标的），检查点每 {step_days} 个交易日一个，20/60/120 日窗口互相重叠，独立窗口仅约 15 / 5 / 2 段；所有胜率与均值均为样本内统计。",
         "没有计入交易成本、冲击成本、涨跌停/停牌约束；60 日方案每次调仓换手，实际净收益会低于纸面数字（长期 120 日方案换手最低，成本侵蚀最小）。",
-        "池子是自选池（约 82 只 A 股），不是全市场，存在主观选股与存续偏差；「全池等权」本身不是可复制指数。",
-        "样本前半段（至 2026 年中）是明显上涨行情，后半段转弱：很多规则的胜率主要来自前半段，所以本页用「前后半段均值都为正」做稳健性门槛，而不是只看总均值。",
-        "「最优规则」是对 11 条信号 × 3 个期限 × 5 种持股数做样本内比较后选出来的，天然存在多重比较/过拟合风险；它的正确用途是排除明显无效的规则、理解收益来源，而不是当作下一期的保证。",
-        "「财务安全度」是研报五维分项之一（负债率、流动比率、经营现金流/净利润、自由现金流、Altman Z、应计质量等加权），分子项仍会随财季变化；持仓名单是当下快照，不是历史回测里的持仓。",
+        f"样本池为当前研究池（约 {a_universe_n} 只 A 股），并非全市场等权，仍存在一定选股范围与存续偏差；「全池等权」本身不是可直接申购的指数。",
+        "样本前半段与后半段市场风格分化明显：本页用「前后半段均值都为正」做稳健性门槛，避免被单边行情的高均值误导。",
+        "「推荐规则」是对多条信号 × 多个期限 × 多种持股数做样本内比较后的统计结果，存在多重比较与过拟合风险；适合用于排除明显失效规则、理解超额来源，而非收益保证。",
+        f"当前推荐主因子「{primary_sig_name}」来自五维评分体系，分项得分随财报季与行情动态更新；下方持仓名单为最新快照，不是历史回测期间的固定持仓。",
     ]
 
     return {

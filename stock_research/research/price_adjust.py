@@ -336,10 +336,20 @@ def detect_adjustment_status(
     }
 
 
-def _extreme_counts(close: pd.Series, dates: pd.Series) -> dict[str, int]:
-    """按日收益统计 |ret|≥20% 与 ≥50% 的行数。"""
-    prev = close.shift(1)
-    ret = close / prev - 1.0
+def _extreme_counts(
+    close: pd.Series,
+    dates: pd.Series,
+    symbols: Optional[pd.Series] = None,
+) -> dict[str, int]:
+    """按日收益统计 |ret|≥20% 与 ≥50% 的行数（多标的面板按 symbol 分组避免跨股错位）。"""
+    if symbols is not None:
+        df = pd.DataFrame({"symbol": symbols.values, "trade_date": dates.values, "close": close.values})
+        df = df.sort_values(["symbol", "trade_date"])
+        prev = df.groupby("symbol")["close"].shift(1)
+        ret = df["close"] / prev - 1.0
+    else:
+        prev = close.shift(1)
+        ret = close / prev - 1.0
     valid = ret.notna() & prev.notna() & (prev > 0)
     abs_ret = ret[valid].abs()
     return {
@@ -382,9 +392,9 @@ def build_adjustment_report(
     covered_symbols = sorted(none_symbols & set(dividends.keys()))
     uncovered_symbols = sorted(none_symbols - set(dividends.keys()))
 
-    before = _extreme_counts(none_bars["close"], none_bars["trade_date"])
+    before = _extreme_counts(none_bars["close"], none_bars["trade_date"], none_bars["symbol"])
     adjusted_none = adjust_prices(none_bars, dividends, mode="qfq")
-    after = _extreme_counts(adjusted_none["close"], adjusted_none["trade_date"])
+    after = _extreme_counts(adjusted_none["close"], adjusted_none["trade_date"], adjusted_none["symbol"])
 
     # 复权事件明细示例（有 prev_close、落在切片区间内的前 10 条）
     sample_events: list[dict[str, object]] = []

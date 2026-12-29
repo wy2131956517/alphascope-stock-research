@@ -111,9 +111,12 @@ def _vol(window: pd.DataFrame, lookback: int) -> pd.Series:
 
 
 def _ma_dev(window: pd.DataFrame, lookback: int) -> pd.Series:
+    """站上均线且偏离适中（甜蜜区 0%~8%）得分最高，超过 10% 递减惩罚防追高。"""
     if len(window) < lookback:
         return pd.Series(dtype=float)
-    return window.iloc[-1] / window.iloc[-lookback:].mean() - 1
+    dev = window.iloc[-1] / window.iloc[-lookback:].mean() - 1.0
+    # 中心 4%，偏离越远得分越低；跌破均线给负分
+    return 0.08 - (dev - 0.04).abs() - (dev < 0).astype(float) * 0.10
 
 
 def _breakout(window: pd.DataFrame, lookback: int) -> pd.Series:
@@ -201,7 +204,11 @@ def _combo(window: pd.DataFrame) -> pd.Series:
 
 def _fund_ready(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    for col in ("pe_ttm", "pb", "roe_pct", "dividend_yield_pct", "f_score", "market_cap_yi", "score"):
+    for col in (
+        "pe_ttm", "pb", "roe_pct", "dividend_yield_pct", "f_score",
+        "market_cap_yi", "score", "rsi14", "bias20_pct",
+        "volume_ratio_5d", "ret_20d_pct", "ret_60d_pct", "annual_vol_pct",
+    ):
         if col in out.columns:
             out[col] = _num(out[col])
     return out
@@ -276,7 +283,7 @@ SIGNAL_STRATEGIES: List[Dict[str, Any]] = [
         "name": "小市值（带质量过滤）",
         "source": "小市值因子；加 ROE>0 过滤是常见改进，避免纯壳股",
         "rule": "市值最小的一批里，只保留 ROE > 0 且 PE > 0 的，按市值升序取 10 只。",
-        "fn": lambda d: d[(d["roe_pct"] > 0) & (d["pe_ttm"] > 0)].sort_values("market_cap_yi").head(10),
+        "fn": lambda d: d[(d["roe_pct"] > 0) & (d["pe_ttm"] > 0) & (d["market_cap_yi"] > 0)].sort_values("market_cap_yi").head(10),
     },
     {
         "show": [("lhb_times_15d", "15日上榜"), ("lhb_net_buy_yi", "净买亿")],

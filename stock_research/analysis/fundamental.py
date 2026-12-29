@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from ..models import FinancialPeriod, FundamentalAnalysisResult, QuoteData
+from ..utils.symbols import is_financial_sector
 
 
 def _pick_comparable_pair(periods: List[FinancialPeriod]) -> Tuple[Optional[FinancialPeriod], Optional[FinancialPeriod]]:
@@ -119,7 +120,7 @@ def analyze_fundamental(
         roe = cur_cmp.roe_pct
 
     roa = quote.roa_pct if quote.roa_pct is not None else (cur_cmp.roa_pct if cur_cmp else None)
-    roic = (latest.roic_pct if latest and latest.roic_pct is not None else None) or (cur_cmp.roic_pct if cur_cmp else None)
+    roic = latest.roic_pct if (latest and latest.roic_pct is not None) else (cur_cmp.roic_pct if cur_cmp else None)
     gross_m = quote.gross_margin_pct if quote.gross_margin_pct is not None else (latest.gross_margin_pct if latest else None)
     net_m = quote.net_margin_pct if quote.net_margin_pct is not None else (latest.net_margin_pct if latest else None)
     rev_yoy = quote.revenue_yoy_pct if quote.revenue_yoy_pct is not None else (latest.revenue_yoy_pct if latest else None)
@@ -182,10 +183,7 @@ def analyze_fundamental(
             score -= 14
             red_flags.append(f"ROE 偏低（{roe:.1f}%），资本创造回报能力薄弱。")
 
-    is_financial = any(
-        k in f"{quote.industry} {quote.sector}".lower()
-        for k in ("银行", "保险", "证券", "多元金融", "金融", "bank", "insurance")
-    )
+    is_financial = is_financial_sector(quote.industry, quote.sector)
 
     if gross_m is not None and not is_financial:
         if gross_m >= 50:
@@ -241,11 +239,6 @@ def analyze_fundamental(
             strengths.append(f"Piotroski 财务审计高分通过（{f_score}/{f_avail} 项达标），财务质地扎实。")
         elif f_ratio <= 0.40:
             red_flags.append(f"Piotroski 财务质量偏弱（仅 {f_score}/{f_avail} 项达标）。")
-
-    is_financial = any(
-        k in f"{quote.industry} {quote.sector}".lower()
-        for k in ("银行", "保险", "证券", "多元金融", "金融", "bank", "insurance")
-    )
 
     if debt_asset is not None:
         if is_financial:
@@ -347,23 +340,18 @@ def _compute_altman_z(
     roa: Optional[float],
 ) -> Tuple[Optional[float], str]:
     """计算广义 Altman Z''-Score（排除银行/保险/证券等高杠杆金融业）。"""
-    ind = f"{quote.industry} {quote.sector}".lower()
-    if any(k in ind for k in ("银行", "保险", "证券", "金融", "bank", "insurance", "financial")):
+    if is_financial_sector(quote.industry, quote.sector):
         return None, "金融业不适用"
     if debt_asset is None or roa is None:
         return None, "数据不足"
 
-    # X1: 营运资本/总资产代理; X2: 留存收益/总资产代理; X3: 息税前利润/总资产; X4: 市值或净资产/总负债
+    # 简化 Altman Z''-Score 代理估算（使用账面净资产/总负债，符合非制造业 Z'' 模型口径）
     x1 = float(np.clip(((curr_ratio or 1.2) - 1.0) * 0.16, -0.25, 0.45))
     eq_ratio = max(0.02, 1.0 - debt_asset / 100.0)
     x2 = eq_ratio * 0.55
     x3 = (roa / 100.0) * 1.25
     liab_ratio = max(0.05, debt_asset / 100.0)
-    if cur and cur.total_assets and quote.market_cap and cur.total_assets > 0:
-        tot_liab = cur.total_assets * liab_ratio
-        x4 = float(np.clip(quote.market_cap / max(tot_liab, 1.0), 0.1, 8.0))
-    else:
-        x4 = float(np.clip(eq_ratio / liab_ratio, 0.1, 8.0))
+    x4 = float(np.clip(eq_ratio / liab_ratio, 0.1, 8.0))
 
     z_val = round(6.56 * x1 + 3.26 * x2 + 6.72 * x3 + 1.05 * x4, 2)
     if z_val >= 2.60:

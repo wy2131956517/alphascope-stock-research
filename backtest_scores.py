@@ -85,16 +85,52 @@ def _ticker_dicts(root: Path, stocks_arg: str, limit: int) -> List[Dict[str, Any
     return out
 
 
-def _worker(payload: Tuple[Dict[str, Any], List[str], List[int], bool]) -> List[Dict[str, Any]]:
+def _load_offline_tickers(root: Path, stocks_arg: str, limit: int) -> List[Dict[str, Any]]:
+    """从 .cache/<MARKET>_<SYMBOL>.json 直接读取已缓存标的元信息（零网络，毫秒级）。"""
+    cache_dir = root / ".cache"
+    want_set = {s.strip().upper() for s in stocks_arg.replace(",", " ").split() if s.strip()} if stocks_arg else set()
+    manifest_rows = _load_watchlist(root)
+    out: List[Dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for row in manifest_rows:
+        sym, mkt = str(row["symbol"]), str(row["market"])
+        if want_set and sym.upper() not in want_set:
+            continue
+        safe = f"{mkt}_{sym}".replace("/", "_").replace(".", "_")
+        fp = cache_dir / f"{safe}.json"
+        if not fp.exists():
+            continue
+        try:
+            tk = json.loads(fp.read_text(encoding="utf-8")).get("ticker")
+            if isinstance(tk, dict) and tk.get("symbol"):
+                k = (str(tk.get("market")), str(tk.get("symbol")))
+                if k not in seen:
+                    seen.add(k)
+                    out.append(tk)
+        except Exception:
+            continue
+    if limit:
+        out = out[:limit]
+    return out
+
+
+def _worker(payload: Tuple[Dict[str, Any], List[str], List[int], bool, bool]) -> List[Dict[str, Any]]:
     """子进程：拉一次全量数据包，然后在多个锚点上切片重算分数。"""
-    tk_dict, checkpoints, horizons, no_cache = payload
+    tk_dict, checkpoints, horizons, no_cache, offline_cache = payload
     cfg = AppConfig.load()
     agg = DataAggregator(cfg)
     synth = ResearchSynthesizer(cfg)
     tk = ResolvedTicker(**tk_dict)
 
     try:
-        bundle = agg.fetch_bundle_for_ticker(tk, use_cache=not no_cache)
+        if offline_cache:
+            cpath = agg._cache_path(tk)
+            if not cpath.exists():
+                raise FileNotFoundError(f"缺少本地缓存 {cpath.name}")
+            bundle = agg._bundle_from_dict(json.loads(cpath.read_text(encoding="utf-8")))
+            agg._backfill_quote_from_financials(bundle.quote, bundle.financials, bundle.ticker.market)
+        else:
+            bundle = agg.fetch_bundle_for_ticker(tk, use_cache=not no_cache)
     except Exception as exc:  # noqa: BLE001
         return [
             {
@@ -271,29 +307,35 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 只（调试用）")
     ap.add_argument("--workers", type=int, default=4, help="并行进程数")
     ap.add_argument("--no-cache", action="store_true", help="忽略缓存重新抓取")
+    ap.add_argument("--offline-cache", action="store_true", help="强制离线复算：直接读取 .cache 下已有数据包，忽略 30 分钟 TTL 零网络重跑")
     args = ap.parse_args()
 
     root = Path(__file__).resolve().parent
     horizons = [int(x) for x in args.horizons.split(",") if x.strip()]
-    tickers = _ticker_dicts(root, args.stocks, args.limit)
+    tickers = _load_offline_tickers(root, args.stocks, args.limit) if args.offline_cache else _ticker_dicts(root, args.stocks, args.limit)
     if not tickers:
         print("没有可用标的，退出")
         return 2
-    print(f"标的数：{len(tickers)}，准备取锚点…")
+    print(f"标的数：{len(tickers)}，准备取锚点…", flush=True)
 
-    # 用第一只标的的交易日历生成锚点（A股交易日历对全部A股一致）
+    # 用第一只标的的交易日历生成锚点（优先选 A 股标的）
     cfg = AppConfig.load()
-    ref = DataAggregator(cfg).fetch_bundle_for_ticker(ResolvedTicker(**tickers[0]), use_cache=True)
+    agg = DataAggregator(cfg)
+    ref_tk = next((t for t in tickers if t.get("market") == "A"), tickers[0])
+    if args.offline_cache:
+        ref = agg._bundle_from_dict(json.loads(agg._cache_path(ResolvedTicker(**ref_tk)).read_text(encoding="utf-8")))
+    else:
+        ref = agg.fetch_bundle_for_ticker(ResolvedTicker(**ref_tk), use_cache=True)
     cal = [str(b.get("date")) for b in ref.kline_records]
     cps = checkpoint_dates(cal, args.start, args.end, args.step)
     if not cps:
         print(f"区间 {args.start}~{args.end} 内无交易日锚点")
         return 2
-    print(f"锚点 {len(cps)} 个：{', '.join(cps)}")
-    print(f"前瞻窗口：{horizons} 个交易日\n开始计算（{args.workers} 个进程）…")
+    print(f"锚点 {len(cps)} 个：{', '.join(cps)}", flush=True)
+    print(f"前瞻窗口：{horizons} 个交易日\n开始计算（{args.workers} 个进程）…", flush=True)
 
     all_records: List[Dict[str, Any]] = []
-    payloads = [(t, cps, horizons, args.no_cache) for t in tickers]
+    payloads = [(t, cps, horizons, args.no_cache, args.offline_cache) for t in tickers]
     t0 = datetime.now()
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         futures = {pool.submit(_worker, p): p[0]["symbol"] for p in payloads}

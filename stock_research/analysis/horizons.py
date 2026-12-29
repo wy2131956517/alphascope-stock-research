@@ -29,6 +29,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..utils.symbols import is_financial_sector
+
 # ---------------------------------------------------------------- 元信息
 
 
@@ -188,15 +190,17 @@ def _short_momentum(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float
     elif "绿柱缩短" in ht:
         s += 4
     adx = _num(item.get("adx14"))
+    adx_st = _s(item.get("adx_status"))
+    is_bear_trend = ("空头" in trend) or ("空头" in adx_st)
     if adx is not None:
         if adx >= 30:
-            s += 12
+            s += (-12 if is_bear_trend else 12)
         elif adx >= 25:
-            s += 8
+            s += (-8 if is_bear_trend else 8)
         elif adx >= 20:
-            s += 2
+            s += (-2 if is_bear_trend else 2)
         else:
-            s -= 6
+            s -= 4
     obv = _s(item.get("obv_status"))
     if "多头向上" in obv:
         s += 6
@@ -244,11 +248,11 @@ def _short_heat(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
         elif b20 >= 5:
             s -= 8
         elif b20 <= -8:
-            s += 10
-        elif b20 <= -5:
-            s += 4
+            s += 12
+        elif b20 <= -4:
+            s += 8
         else:
-            s += 5
+            s += 4
     bp = _num(item.get("boll_pos_pct"))
     if bp is not None:
         if bp >= 95:
@@ -260,19 +264,25 @@ def _short_heat(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
         elif bp <= 60:
             s += 4
     td = _s(item.get("td_label"))
-    m = re.search(r"上涨九转计数\s*(\d+)\s*/\s*9", td)
-    if m:
-        n = int(m.group(1))
-        if n >= 8:
+    m_hi = re.search(r"(?:上涨九转计数\s*(\d+)\s*/\s*9|高\s*(\d+))", td)
+    if m_hi:
+        n = int(m_hi.group(1) or m_hi.group(2))
+        if n >= 9:
+            s -= 18
+        elif n >= 8:
             s -= 14
         elif n >= 7:
             s -= 8
-    m2 = re.search(r"下跌九转计数\s*(\d+)\s*/\s*9", td)
-    if m2 and int(m2.group(1)) >= 7:
-        s += 10
-    if "滞涨" in td:
+    m_lo = re.search(r"(?:下跌九转计数\s*(\d+)\s*/\s*9|低\s*(\d+))", td)
+    if m_lo:
+        n2 = int(m_lo.group(1) or m_lo.group(2))
+        if n2 >= 9:
+            s += 14
+        elif n2 >= 7:
+            s += 10
+    if "滞涨" in td and not m_hi:
         s -= 6
-    if "超跌" in td:
+    if "超跌" in td and not m_lo:
         s += 6
     win = _num(item.get("cyq_winner_pct"))
     if win is not None:
@@ -283,8 +293,8 @@ def _short_heat(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
         elif win <= 20:
             s += 5
     vr = _num(item.get("volume_ratio_5d"))
-    if vr is not None and vr >= 2.5:
-        s -= 8
+    if vr is not None and vr >= 2.5 and (b20 is not None and b20 >= 8.0):
+        s -= 10
     return _clip(s)
 
 
@@ -327,8 +337,14 @@ def _short_edge(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
         return None
     sup = _num(item.get("support_1"))
     res = _num(item.get("resistance_1"))
-    rr = _num(item.get("risk_reward_ratio"))
     stp = (rep.get("action_plan") or {}).get("short_term_plan") or {}
+    # 优先使用短线专属盈亏比 (st_tp - price) / (price - st_stop)，避免误用长线估值盈亏比
+    st_tp = _num(stp.get("take_profit_price")) or _num(item.get("st_tp"))
+    st_stop = _num(stp.get("stop_loss_price")) or _num(item.get("st_stop"))
+    if st_tp and st_stop and st_stop < price:
+        rr = round(max(st_tp - price, 0.0) / max(price - st_stop, price * 0.015), 2)
+    else:
+        rr = _num(item.get("risk_reward_ratio"))
     rank = _num(stp.get("matched_rank"))
     total = _num(stp.get("matched_total"))
     s = 50.0
@@ -571,6 +587,10 @@ def _mid_trend(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
             s += 4
         elif r60 <= -15:
             s -= 5
+    # 中期防追高惩罚：BIAS20 >= 12% 线性折价，防止高位过热股占领中期榜单前列
+    b20 = _num(item.get("bias20_pct"))
+    if b20 is not None and b20 >= 12.0:
+        s -= min(14.0, (b20 - 12.0) * 1.1 + 4.0)
     return _clip(s)
 
 
@@ -965,8 +985,14 @@ def _long_health(item: Dict[str, Any], rep: Dict[str, Any]) -> Optional[float]:
     if hs is None:
         return None
     s = hs
+    tk = rep.get("ticker") or {}
+    q = rep.get("quote") or {}
+    fin = is_financial_sector(
+        tk.get("industry") or item.get("industry") or q.get("industry"),
+        q.get("sector") or item.get("sector_name"),
+    )
     debt = _num(fd.get("debt_to_asset_pct"))
-    if debt is not None:
+    if debt is not None and not fin:
         if debt >= 70:
             s -= 10
         elif debt >= 55:

@@ -51,13 +51,15 @@ def analyze_risk(
             rf = float(cfg.get("valuation.dcf.risk_free_rate", 0.035))
             total_ret = float(closes.iloc[-1] / closes.iloc[0] - 1.0)
             stock_ret_1y = round(total_ret * 100.0, 1)
-            ann_ret = float((closes.iloc[-1] / closes.iloc[0]) ** (252.0 / max(len(recent), 1)) - 1.0)
+            n_periods = max(len(recent) - 1, 1)
+            ann_ret = float((closes.iloc[-1] / closes.iloc[0]) ** (252.0 / n_periods) - 1.0)
             if ann_vol > 0:
                 sharpe = round((ann_ret - rf) / (ann_vol / 100.0), 2)
-            # 借鉴 QuantStats：Sortino（仅惩罚下行波动）、Calmar、日度胜率
-            down_rets = rets[rets < 0]
-            if len(down_rets) >= 5 and down_rets.std() > 0:
-                down_vol = float(down_rets.std() * np.sqrt(252))
+            # 借鉴 QuantStats：标准 Sortino（使用全样本下行半方差 sqrt(mean(min(r - rf_d, 0)^2))）
+            rf_daily = rf / 252.0
+            downside_diff = np.minimum(rets.to_numpy(dtype=float) - rf_daily, 0.0)
+            down_vol = float(np.sqrt(np.mean(downside_diff ** 2)) * np.sqrt(252.0))
+            if down_vol > 1e-8 and int((downside_diff < 0).sum()) >= 5:
                 sortino = round((ann_ret - rf) / down_vol, 2)
             if max_dd and abs(max_dd) > 0.5:
                 calmar = round(ann_ret / (abs(max_dd) / 100.0), 2)
@@ -89,9 +91,11 @@ def analyze_risk(
                     alpha_1y = round(s_aligned_ret - bench_ret_1y, 1)
                     sr = merged["close"].pct_change().dropna()
                     br = merged["b_close"].pct_change().dropna()
-                    if len(sr) >= 20 and br.std() > 0:
+                    if len(sr) >= 20 and br.std(ddof=1) > 0:
                         corr_1y = round(float(sr.corr(br)), 2)
-                        calc_beta = round(float(np.cov(sr, br)[0, 1] / np.var(br)), 2)
+                        br_var = float(np.var(br, ddof=1))
+                        if br_var > 1e-12:
+                            calc_beta = round(float(np.cov(sr, br, ddof=1)[0, 1] / br_var), 2)
                     # 下采样控制在 ~120 点保持页面轻量
                     step = max(1, len(merged) // 120)
                     eq_dates = merged["date"].tolist()[::step]

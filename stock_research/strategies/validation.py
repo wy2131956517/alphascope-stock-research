@@ -19,11 +19,12 @@ import pandas as pd
 
 from . import paper_trading as pt
 
-CACHE_VERSION = "v5-long"
+CACHE_VERSION = "v6-long"
 VALIDATION_START = "2016-01-01"
 LONG_START = "2015-01-01"
 BENCH = pt.BENCHMARK_CODE
-N_TRIALS = len(pt.STRATEGIES)  # 多重检验校正按当前模拟盘全部策略数动态计算，避免新增策略后口径失真
+# 多重检验校正只按真正进入历史回测检验的策略数计算，避免把不可测/有偏策略也算进 Bonferroni 惩罚
+N_TRIALS = max(1, sum(1 for s in pt.STRATEGIES if s.get("history", True) and not s.get("bias_note")))
 COST_STRESS_MULT = 2.0
 CAPITAL_TOTAL = 30_000_000.0
 SINGLE_STRATEGY_AUM = 30_000_000.0
@@ -149,10 +150,13 @@ def run_sim_cached(
     include_trades: bool = False,
     label: str = "base",
     extra_cost_bps: float = 0.0,
+    delay_days: int = 0,
 ) -> Dict[str, Any]:
     key = f"{CACHE_VERSION}|{meta.get('updated_at')}|{_sim_signature(st)}|cost={cost_mult:.2f}|trades={int(include_trades)}|{label}"
     if extra_cost_bps:
         key += f"|bps={extra_cost_bps:.2f}"
+    if delay_days:
+        key += f"|delay={int(delay_days)}"
     if key in cache:
         return cache[key]
     t0 = time.time()
@@ -163,6 +167,7 @@ def run_sim_cached(
         cost_mult=cost_mult,
         include_trades=include_trades,
         extra_cost_bps=extra_cost_bps,
+        delay_days=delay_days,
     )
     payload = {
         "metrics": _native(res.get("metrics") or {}),
@@ -939,9 +944,16 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
             continue
         result_by_id[sid] = base
         daily_by_id[sid] = (dates, daily)
-        bench_d = bench_daily_full[: len(daily)] if bench_daily_full is not None else np.zeros(len(daily))
-        if len(bench_d) < len(daily):
-            bench_d = np.resize(bench_d, len(daily)) if len(bench_d) else np.zeros(len(daily))
+        # 按真实交易日期严格对齐基准日收益（绝不按位置 [:len(daily)] 切片）
+        b_ser_full = None
+        if BENCH in ctx.close.columns:
+            all_dates_for_bench = [str(p["date"]) for p in (base.get("equity_history") or [])]
+            b_ser_full = pd.to_numeric(ctx.close[BENCH].reindex(all_dates_for_bench).ffill(), errors="coerce")
+        if b_ser_full is not None and len(b_ser_full) >= len(daily) + 1:
+            b_arr = b_ser_full.to_numpy(dtype=float)
+            bench_d = np.nan_to_num(np.diff(b_arr) / np.where(b_arr[:-1] > 0, b_arr[:-1], np.nan), nan=0.0)[: len(daily)]
+        else:
+            bench_d = np.zeros(len(daily))
         base_stats = _curve_stats(eq)
         bench_total = ((1.0 + (bench_ann or 0.0) / 100.0) ** (len(dates) / pt.TRADING_DAYS) - 1.0) * 100.0
         # 用同一日期区间重新计算基准 stats，避免起点偏差
@@ -1011,10 +1023,12 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
         worst_trade_pct = _r(worst_trade.get("pnl_pct")) if worst_trade else None
         half = _half_period_excess(daily, bench_d)
 
-        # 信号延迟 1 日近似：把策略日收益序列错位 1 日，现金日收益 0
-        initial = float(eq[0]) if len(eq) else pt.INITIAL_CAPITAL
-        lag_daily = np.concatenate([[0.0], daily[:-1]])
-        lag_eq = np.cumprod(1.0 + lag_daily) * initial
+        # 真实信号延迟 1 个交易日（T 日信号延至 T+2 开盘执行），不再用收益数组平移伪造
+        lag_res = run_sim_cached(
+            root, ctx, st, meta, cache, cost_mult=1.0, include_trades=False,
+            label="delay1d", delay_days=1,
+        )
+        _, lag_eq, _ = _daily_series(lag_res)
         lag_stats = _curve_stats(lag_eq)
         lag_ann = _r(lag_stats.get("ann_ret")) or 0.0
         excess_lag = lag_ann - bench_ann_local
@@ -1076,7 +1090,7 @@ def build_validation_snapshot(root: Optional[Path] = None, force: bool = False) 
                 "top_share_pct": _r(top_share_pct),
                 "removed_trades": top_n,
             },
-            "delay": {"ok": bool(excess_lag > 0), "label": "信号延迟1日近似后仍正超额", "excess_ann": _r(excess_lag)},
+            "delay": {"ok": bool(excess_lag > 0), "label": "信号真实延迟1日(T+2开盘)后仍正超额", "excess_ann": _r(excess_lag)},
             "param": {
                 "ok": bool(param_worst_excess is not None and param_worst_excess > 0),
                 "label": "参数扰动全部正超额",

@@ -209,42 +209,13 @@ def _panel_from_series(s, value_col: str) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # 预处理
 # --------------------------------------------------------------------------- #
-def winsorize(
+def _winsorize_1d(
     s: pd.Series,
-    method: str = "mad",
-    mad_k: float = 5.0,
-    quantile_low: float = 0.01,
-    quantile_high: float = 0.99,
+    method: str,
+    mad_k: float,
+    quantile_low: float,
+    quantile_high: float,
 ) -> pd.Series:
-    """缩尾（截尾）处理，将极端值压到上下界内，NaN 原样保留。
-
-    Parameters
-    ----------
-    s:
-        输入因子 Series（单期或面板均可，逐元素处理）。
-    method:
-        - ``"mad"``（默认）：以中位数绝对偏差（MAD）为尺度。
-          中位数 ``med``，``mad = median(|x - med|)``，稳健尺度
-          ``scale = 1.4826 * mad``；上下界为 ``med ± mad_k * scale``。
-          若 MAD 为 0（一半以上样本相同），回退为样本标准差；标准差仍为 0
-          （常数列）时不做截断。
-        - ``"quantile"``：按分位数截断，下界 ``quantile_low``、上界
-          ``quantile_high``（取值范围 [0, 1]）。
-    mad_k:
-        MAD 倍数，默认 5.0。
-    quantile_low, quantile_high:
-        分位数边界，默认 1% / 99%。
-
-    Returns
-    -------
-    pd.Series
-        与输入同索引、同 dtype 的缩尾结果；NaN 位置保持 NaN。
-    """
-    if not isinstance(s, pd.Series):
-        raise TypeError("s 必须是 pandas Series")
-    if method not in ("mad", "quantile"):
-        raise ValueError('method 只能是 "mad" 或 "quantile"')
-
     out = s.copy()
     valid = out.dropna()
     if valid.empty:
@@ -261,8 +232,6 @@ def winsorize(
             upper = med + mad_k * scale
             out = out.clip(lower=lower, upper=upper)
     else:
-        if not 0 <= quantile_low <= 1 or not 0 <= quantile_high <= 1:
-            raise ValueError("分位数边界必须落在 [0, 1]")
         lower = float(valid.quantile(quantile_low))
         upper = float(valid.quantile(quantile_high))
         if lower > upper:
@@ -272,18 +241,33 @@ def winsorize(
     return out
 
 
-def standardize(s: pd.Series) -> pd.Series:
-    """Z-score 标准化：``(x - mean) / std``，样本标准差 ddof=1；NaN 原样保留。
+def winsorize(
+    s: pd.Series,
+    method: str = "mad",
+    mad_k: float = 5.0,
+    quantile_low: float = 0.01,
+    quantile_high: float = 0.99,
+) -> pd.Series:
+    """缩尾（截尾）处理，将极端值压到上下界内，NaN 原样保留。
 
-    常数列（标准差为 0）时，有效位置统一置 0.0，避免除零。
-
-    Returns
-    -------
-    pd.Series
-        与输入同索引的标准化结果；NaN 位置保持 NaN。
+    若输入为二维 MultiIndex ``(date, symbol)`` 面板，则严格按 ``date`` 分组做截面缩尾，
+    避免跨日期前视泄露。
     """
     if not isinstance(s, pd.Series):
         raise TypeError("s 必须是 pandas Series")
+    if method not in ("mad", "quantile"):
+        raise ValueError('method 只能是 "mad" 或 "quantile"')
+    if method == "quantile" and (not 0 <= quantile_low <= 1 or not 0 <= quantile_high <= 1):
+        raise ValueError("分位数边界必须落在 [0, 1]")
+
+    if isinstance(s.index, pd.MultiIndex) and s.index.nlevels == 2:
+        return s.groupby(level=0, group_keys=False).apply(
+            lambda g: _winsorize_1d(g, method, mad_k, quantile_low, quantile_high)
+        )
+    return _winsorize_1d(s, method, mad_k, quantile_low, quantile_high)
+
+
+def _standardize_1d(s: pd.Series) -> pd.Series:
     out = s.copy()
     valid = out.dropna()
     if valid.empty:
@@ -294,6 +278,19 @@ def standardize(s: pd.Series) -> pd.Series:
         out.loc[out.notna()] = 0.0
         return out
     return (out - mu) / sd
+
+
+def standardize(s: pd.Series) -> pd.Series:
+    """Z-score 标准化：``(x - mean) / std``，样本标准差 ddof=1；NaN 原样保留。
+
+    若输入为二维 MultiIndex ``(date, symbol)`` 面板，则严格按 ``date`` 分组做截面标准化，
+    避免跨日期前视泄露；常数列（标准差为 0）有效位置置 0.0。
+    """
+    if not isinstance(s, pd.Series):
+        raise TypeError("s 必须是 pandas Series")
+    if isinstance(s.index, pd.MultiIndex) and s.index.nlevels == 2:
+        return s.groupby(level=0, group_keys=False).apply(_standardize_1d)
+    return _standardize_1d(s)
 
 
 def neutralize(

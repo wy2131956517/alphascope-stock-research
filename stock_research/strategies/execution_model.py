@@ -217,19 +217,21 @@ def round_lot(shares: int, model: Optional[CostModel] = None) -> int:
     return (n // lot) * lot
 
 
-def limit_pct_of(code: str) -> float:
-    """根据证券代码推断涨跌停幅度（返回小数比例，如 0.10 / 0.20 / 0.30）。
+def limit_pct_of(code: str, name: Optional[str] = None) -> float:
+    """根据证券代码与名称推断涨跌停幅度（返回小数比例，如 0.05 / 0.10 / 0.20 / 0.30）。
 
-    规则与 paper_trading.py 的 ``_limit_pct`` 一致：
-    - ``8`` / ``4`` / ``92`` 开头 → 30%；
-    - ``300`` / ``301`` / ``302`` / ``688`` 开头 → 20%；
+    - ``92`` / ``8`` / ``4`` 开头 → 30%（北交所）；
+    - ``300`` / ``301`` / ``302`` / ``688`` / ``689`` 开头 → 20%（创业板/科创板）；
+    - 主板 ST / *ST → 5%；
     - 其余 → 10%。
     """
-    c = str(code or "")
-    if c.startswith(("8", "4", "92")):
+    c = str(code or "").strip().zfill(6)
+    if c.startswith(("92", "8", "4")):
         return 0.30
-    if c.startswith(("300", "301", "302", "688")):
+    if c.startswith(("300", "301", "302", "688", "689")):
         return 0.20
+    if name and "ST" in str(name).upper():
+        return 0.05
     return 0.10
 
 

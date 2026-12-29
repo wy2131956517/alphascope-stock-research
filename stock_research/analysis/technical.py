@@ -325,10 +325,10 @@ def analyze_technical(
     else:
         boll_status = "布林中轨平衡区"
 
-    # 8. ATR(14) + ADX(14) + OBV + 量比 + 单根K线解构
+    # 8. ATR(14) + ADX(14) + OBV + 量比 + 单根K线解构（统一采用 Wilder EWM 口径）
     prev_close_s = close.shift(1)
     tr = pd.concat([(high - low), (high - prev_close_s).abs(), (low - prev_close_s).abs()], axis=1).max(axis=1)
-    df["atr14"] = tr.rolling(14).mean()
+    df["atr14"] = tr.ewm(alpha=1.0 / 14.0, adjust=False, min_periods=14).mean()
     atr14 = _last_valid(df["atr14"])
     atr_pct = round(atr14 / price * 100.0, 2) if (atr14 and price > 0) else None
 
@@ -714,7 +714,8 @@ def _detect_patterns_and_divergence(
         curr_win = sub.iloc[25:]
         p_low_prev, p_low_curr = float(prev_win["low"].min()), float(curr_win["low"].min())
         d_low_prev, d_low_curr = float(prev_win["macd_dif"].min()), float(curr_win["macd_dif"].min())
-        if p_low_curr < p_low_prev * 0.99 and d_low_curr > d_low_prev * 1.05 and d_low_curr < 0:
+        # d_low_prev < 0 时，更浅的负值应满足 d_low_curr > d_low_prev * 0.95（绝对值缩小 ≥5%）
+        if p_low_curr < p_low_prev * 0.99 and d_low_prev < 0 and d_low_curr < 0 and d_low_curr > d_low_prev * 0.95:
             signals.append(
                 {
                     "name": "MACD底背离",
@@ -1116,6 +1117,7 @@ def _run_signal_backtest(df: pd.DataFrame) -> Dict[str, Any]:
         )
 
     oh_5 = _eval_mask(c_overheat, horizon=5, cooldown=5)
+    oh_10 = _eval_mask(c_overheat, horizon=10, cooldown=5)
     oh_drop_prob = round(100.0 - oh_5["win_rate_pct"], 1) if oh_5["win_rate_pct"] is not None else None
     rows.append(
         {
@@ -1123,8 +1125,9 @@ def _run_signal_backtest(df: pd.DataFrame) -> Dict[str, Any]:
             "count": oh_5["count"],
             "win_5d_pct": oh_5["win_rate_pct"],
             "avg_5d_pct": oh_5["avg_ret_pct"],
-            "win_10d_pct": oh_drop_prob,  # 标注5日回撤风险参考
-            "avg_10d_pct": oh_5["avg_ret_pct"],
+            "win_10d_pct": oh_10["win_rate_pct"],
+            "avg_10d_pct": oh_10["avg_ret_pct"],
+            "drop_5d_prob_pct": oh_drop_prob,
             "is_warning": True,
         }
     )

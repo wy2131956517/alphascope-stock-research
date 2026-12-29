@@ -78,15 +78,15 @@ def _now_str(dt: Optional[datetime] = None) -> str:
 
 
 def tencent_code(code: str) -> str:
-    """把 6 位代码转为腾讯行情代码（sh/sz/bj 前缀）。"""
+    """把 6 位代码转为腾讯行情代码（sh/sz/bj 前缀，92/8/4 优先归北交所）。"""
     c = str(code or "").strip().lower()
     if c.startswith(("sh", "sz", "bj")):
         return c
     c = c.split(".")[0]
+    if c.startswith(("92", "8", "4")):
+        return "bj" + c
     if c.startswith(("6", "9", "5")):
         return "sh" + c
-    if c.startswith(("8", "4")):
-        return "bj" + c
     return "sz" + c
 
 
@@ -160,8 +160,12 @@ def _parse_quote_line(line: str) -> Optional[Dict[str, Any]]:
     limit_up = _f(p[47]) if len(p) > 47 else 0.0
     limit_down = _f(p[48]) if len(p) > 48 else 0.0
     if limit_up <= 0 or limit_down <= 0:
-        if code.startswith(("300", "301", "688", "689")):
+        if code.startswith(("92", "8", "4")):
+            ratio = 0.30
+        elif code.startswith(("300", "301", "302", "688", "689")):
             ratio = 0.20
+        elif "ST" in str(p[1] or "").upper():
+            ratio = 0.05
         else:
             ratio = 0.10
         if prev_close > 0:
@@ -693,8 +697,10 @@ def execute_open_orders(
                 any_processed = True
                 continue
             if q.get("quote_date") != today:
-                rec["skip_reason"] = "行情日期不是今日"
+                # 若整批行情已有今日交易数据而单只仍非今日（如停牌），记录跳过并标记已处理，防每 5s 重复刷单
+                rec["skip_reason"] = "停牌或今日无行情"
                 orders_store.append(rec)
+                any_processed = True
                 continue
             open_px = _f(q.get("open"))
             prev_close = _f(q.get("prev_close"))
@@ -906,6 +912,119 @@ def execute_open_orders(
         # 仅当今天确实处理过至少一个账户的委托时记录
         if executed or state.get("session_date") == today:
             state.setdefault("day", {})["executed_at"] = now.isoformat(timespec="seconds")
+    return executed
+
+
+def execute_lhb_close_sells(
+    state: Dict[str, Any],
+    quotes: Dict[str, Dict[str, Any]],
+    today: str,
+    now: datetime,
+) -> List[Dict[str, Any]]:
+    """龙虎榜精英跟单 T+2 尾盘/收盘自动卖出（与 paper_trading._sell_lhb_due 对齐）。
+
+    规则：凡 entry_date < today 且有可用股数的 lhb_elite 持仓，在 14:55 及之后按实时价扣除滑点与费税卖出；
+    停牌或跌停封死时顺延至下一交易日。
+    """
+    if now.hour * 100 + now.minute < 1455:
+        return []
+    acc = (state.get("accounts") or {}).get("lhb_elite")
+    if not acc:
+        return []
+    positions = acc.get("positions") or {}
+    if not positions:
+        return []
+    executed: List[Dict[str, Any]] = []
+    now_s = now.strftime("%H:%M:%S")
+    orders_store = state.setdefault("orders", [])
+    trades_store = state.setdefault("trades", [])
+    done_keys = {str(o.get("order_id") or "") for o in orders_store if o.get("date") == today and o.get("strategy_id") == "lhb_elite"}
+
+    for code in list(positions.keys()):
+        pos = positions.get(code) or {}
+        entry_date = str(pos.get("entry_date") or "")
+        if not entry_date or entry_date >= today:
+            continue
+        shares = int(pos.get("shares") or 0)
+        avail = int(pos.get("available_shares") if pos.get("available_shares") is not None else shares)
+        if shares <= 0 or avail <= 0:
+            continue
+        oid = f"{today}|lhb_elite|T2CLOSE|SELL|{code}"
+        if oid in done_keys:
+            continue
+        tc = tencent_code(code)
+        q = quotes.get(tc)
+        if not q or q.get("quote_date") != today:
+            continue
+        last_px = _f(q.get("price"))
+        vol = _f(q.get("volume"))
+        limit_down = _f(q.get("limit_down"))
+        if last_px <= 0 or vol <= 0:
+            continue
+        if limit_down > 0 and last_px <= limit_down * 1.002:
+            continue  # 跌停封死顺延
+        sell_shares = min(shares, avail)
+        px = last_px * (1.0 - SLIPPAGE)
+        gross = sell_shares * px
+        fee = _order_fee_sell(gross)
+        net = gross - fee
+        cost_basis = sell_shares * _f(pos.get("cost_price"))
+        pnl = net - cost_basis
+        pnl_pct = (pnl / cost_basis * 100.0) if cost_basis > 0 else 0.0
+        acc["cash"] = _f(acc.get("cash")) + net
+        if sell_shares >= shares:
+            positions.pop(code, None)
+        else:
+            pos["shares"] = shares - sell_shares
+            pos["available_shares"] = avail - sell_shares
+        rec = {
+            "order_id": oid,
+            "date": today,
+            "time": now_s,
+            "strategy_id": "lhb_elite",
+            "strategy_name": acc.get("name") or "龙虎榜精英跟单",
+            "horizon_label": acc.get("horizon_label") or "短期博弈",
+            "signal_date": str(pos.get("signal_date") or entry_date),
+            "side": "SELL",
+            "code": code,
+            "name": pos.get("name") or q.get("name") or code,
+            "order_amount": None,
+            "order_shares": int(sell_shares),
+            "reason": "龙虎榜规则：T+2 收盘卖出",
+            "score": None,
+            "price_hint": _r(last_px, 2),
+            "status": "FILLED",
+            "skip_reason": "",
+            "fill_price": _r(px, 3),
+            "fill_shares": int(sell_shares),
+            "amount": _r(gross, 2),
+            "fee": _r(fee, 2),
+            "pnl": _r(pnl, 2),
+            "pnl_pct": _r(pnl_pct, 2),
+            "price_basis": "T+2 尾盘/收盘价",
+        }
+        orders_store.append(rec)
+        trades_store.append(
+            {
+                "trade_id": oid,
+                "date": today,
+                "time": now_s,
+                "strategy_id": "lhb_elite",
+                "strategy_name": rec["strategy_name"],
+                "side": "SELL",
+                "code": code,
+                "name": rec["name"],
+                "price": _r(px, 3),
+                "shares": int(sell_shares),
+                "amount": _r(gross, 2),
+                "fee": _r(fee, 2),
+                "pnl": _r(pnl, 2),
+                "pnl_pct": _r(pnl_pct, 2),
+                "reason": rec["reason"],
+                "signal_date": rec["signal_date"],
+            }
+        )
+        executed.append(rec)
     return executed
 
 
@@ -1173,16 +1292,19 @@ def run_cycle(
 
     quotes_today = _quotes_have_today(quotes, today)
 
-    # 3) 开盘建立新交易日并执行昨日信号
-    if quotes_today and hm >= 925 and state.get("session_date") != today:
+    # 3) 开盘建立新交易日并执行昨日信号（延后至 09:31 确保开盘价与首分钟成交量已出齐）
+    if quotes_today and hm >= 930 and state.get("session_date") != today:
         start_new_day(state, today, quotes, now)
 
     executed: List[Dict[str, Any]] = []
     if state.get("session_date") == today and quotes_today:
-        if not signal_orders and now.hour * 100 + now.minute >= 925:
-            # 可能是本地状态已切到今日但信号尚未处理，或盘后重跑；轻量读取本地信号
-            signal_orders, signal_source = load_signal_orders(root, today, sync_remote=False)
-        executed = execute_open_orders(state, signal_orders, quotes, today, now)
+        if hm >= 931:
+            if not signal_orders:
+                # 可能是本地状态已切到今日但信号尚未处理，或盘后重跑；轻量读取本地信号
+                signal_orders, signal_source = load_signal_orders(root, today, sync_remote=False)
+            executed.extend(execute_open_orders(state, signal_orders, quotes, today, now))
+        if hm >= 1455:
+            executed.extend(execute_lhb_close_sells(state, quotes, today, now))
         if executed:
             state["signal_source"] = signal_source or state.get("signal_source") or "paper_state.json"
 
