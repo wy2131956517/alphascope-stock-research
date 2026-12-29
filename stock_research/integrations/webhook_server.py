@@ -47,6 +47,10 @@ def create_webhook_app() -> FastAPI:
                     return JSONResponse(status_code=413, content={"detail": "payload too large"})
             except ValueError:
                 return JSONResponse(status_code=400, content={"detail": "invalid content-length"})
+        elif request.method in ("POST", "PUT", "PATCH"):
+            body = await request.body()
+            if len(body) > MAX_BODY_BYTES:
+                return JSONResponse(status_code=413, content={"detail": "payload too large"})
         return await call_next(request)
 
     @app.get("/healthz", include_in_schema=False)
@@ -63,7 +67,7 @@ app = create_webhook_app()
 def main() -> None:
     parser = argparse.ArgumentParser(description="AlphaScope TradingView 公网 Webhook 接收服务")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8010)
+    parser.add_argument("--port", type=int, default=8011)
     args = parser.parse_args()
 
     token = ensure_token()

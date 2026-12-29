@@ -34,6 +34,7 @@ class TencentProvider:
             resp = requests.get(
                 f"https://qt.gtimg.cn/q={code}", headers=self.headers, timeout=self.timeout
             )
+            resp.encoding = "gbk"
             if resp.status_code != 200 or "~" not in resp.text:
                 return None
             raw = resp.text.split('="', 1)[1].rsplit('"', 1)[0]

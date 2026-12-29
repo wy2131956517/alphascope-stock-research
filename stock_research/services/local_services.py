@@ -161,12 +161,18 @@ def _pid_alive(pid: int) -> bool:
     import ctypes
 
     process_query_limited_information = 0x1000
+    still_active = 259
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
     if not handle:
         return False
-    kernel32.CloseHandle(handle)
-    return True
+    try:
+        exit_code = ctypes.c_ulong(0)
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return False
+        return exit_code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _process_command_line(pid: int) -> str:

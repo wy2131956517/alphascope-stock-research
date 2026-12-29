@@ -99,19 +99,36 @@ def market_from_symbol(symbol: str) -> Tuple[str, str]:
     if not raw:
         return "", "UNKNOWN"
 
-    code = raw
-    for sep in (":", ".", "_"):
-        if sep in code:
-            code = code.split(sep)[-1]
+    # 1) 显式交易所前缀（如 SSE:600519 / SZSE:000001 / HKEX:00700 / NASDAQ:AAPL）
+    exchange = ""
+    body = raw
+    if ":" in body:
+        exchange, body = body.split(":", 1)
+        exchange, body = exchange.strip(), body.strip()
 
-    code = code.strip()
+    # 2) 显式市场后缀（如 600519.SS / 000001.SZ / 920001.BJ / 00700.HK）
+    #    注意保留美股类股点号（如 BRK.B / BF.B）不被截断！
+    suffix = ""
+    if "." in body:
+        head, tail = body.rsplit(".", 1)
+        if tail in ("SS", "SH", "SZ", "BJ", "HK"):
+            body, suffix = head.strip(), tail
+    elif "_" in body:
+        parts = body.split("_")
+        if parts[-1].isdigit():
+            body = parts[-1]
+        elif parts[0].isdigit():
+            body = parts[0]
+
+    code = body.strip()
+    if suffix == "HK" or exchange in ("HKEX", "HKG", "HK"):
+        if re.fullmatch(r"\d{1,5}", code):
+            return code.zfill(5), "HK"
+    if suffix in ("SS", "SH", "SZ", "BJ") or exchange in ("SSE", "SZSE", "BSE", "SHSE", "SH", "SZ", "BJ"):
+        if re.fullmatch(r"\d{6}", code):
+            return code, "A"
+
     if re.fullmatch(r"\d{6}", code):
-        if code.startswith(("60", "68", "90", "11", "50", "51", "52", "56", "58")):
-            return code, "A"
-        if code.startswith(("00", "30", "20", "12", "15", "16", "18")):
-            return code, "A"
-        if code.startswith(("4", "8", "92")):
-            return code, "A"
         return code, "A"
 
     if re.fullmatch(r"\d{4,5}", code):
@@ -306,9 +323,11 @@ def list_signals(limit: int = 100, action: str = "", code: str = "") -> List[Dic
         return []
 
     action = str(action or "").strip().lower()
-    code = str(code or "").strip()
-    if code and code.isdigit():
-        code = code.zfill(6)
+    raw_code = str(code or "").strip().upper()
+    norm_code = ""
+    if raw_code:
+        parsed_code, parsed_mkt = market_from_symbol(raw_code)
+        norm_code = parsed_code if parsed_mkt != "UNKNOWN" else raw_code
     rows: List[Dict[str, Any]] = []
     with SIGNALS_PATH.open("r", encoding="utf-8") as f:
         for line in f:
@@ -318,7 +337,7 @@ def list_signals(limit: int = 100, action: str = "", code: str = "") -> List[Dic
                 continue
             if action and str(row.get("action") or "").lower() != action:
                 continue
-            if code and str(row.get("code") or "") != code:
+            if norm_code and str(row.get("code") or "").upper() != norm_code:
                 continue
             rows.append(row)
 

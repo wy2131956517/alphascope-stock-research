@@ -179,10 +179,11 @@ def run_specific_stocks(queries: List[str], no_cache: bool, do_push: bool, skip_
         print(f"\n[{i}/{len(queue)}] 正在深度调研 {tk.name} ({tk.symbol}·{tk.market}) ...")
         bundle = aggregator.fetch_bundle_for_ticker(tk, use_cache=not no_cache)
         rep = synthesizer.analyze(bundle)
-        base = cfg.output_dir / f"{tk.symbol}_{tk.market}_{date_tag}"
-        base.with_suffix(".md").write_text(render_markdown_report(rep), encoding="utf-8")
-        base.with_suffix(".html").write_text(render_html_report(rep, plotly_source=plotly_source), encoding="utf-8")
-        base.with_suffix(".json").write_text(json.dumps(rep.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        safe_sym = re.sub(r"[^A-Za-z0-9_-]", "_", str(tk.symbol))
+        stem = f"{safe_sym}_{tk.market}_{date_tag}"
+        (cfg.output_dir / f"{stem}.md").write_text(render_markdown_report(rep), encoding="utf-8")
+        (cfg.output_dir / f"{stem}.html").write_text(render_html_report(rep, plotly_source=plotly_source), encoding="utf-8")
+        (cfg.output_dir / f"{stem}.json").write_text(json.dumps(rep.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
         reports_by_key[(tk.market, tk.symbol.upper())] = rep
         html_by_key[f"{tk.market}:{tk.symbol}"] = base.with_suffix(".html").name
         alerts = " | ".join(rep.sentiment_flow.event_alerts) if rep.sentiment_flow.event_alerts else "无重大事件预警"

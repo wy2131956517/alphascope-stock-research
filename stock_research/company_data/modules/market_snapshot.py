@@ -59,10 +59,14 @@ class MarketSnapshotModule(BatchModule):
         return issues
 
 
+import math
+
+
 def _num(value: Any) -> float | None:
     try:
         if value is None or value == "":
             return None
-        return float(value)
+        num = float(value)
+        return num if math.isfinite(num) else None
     except (TypeError, ValueError):
         return None

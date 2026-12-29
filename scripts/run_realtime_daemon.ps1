@@ -19,7 +19,7 @@ if ((Test-Path -LiteralPath $outLog) -and ((Get-Item -LiteralPath $outLog).Lengt
 }
 
 Start-Process -FilePath $py `
-    -ArgumentList "-u", "realtime_paper.py", "--loop", "--interval", "5", "--record-quotes" `
+    -ArgumentList "-u", "realtime_paper.py", "--loop", "--interval", "5", "--record-quotes", "--sync-remote" `
     -WorkingDirectory $root `
     -WindowStyle Hidden `
     -RedirectStandardOutput $outLog `

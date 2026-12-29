@@ -1003,7 +1003,7 @@ class EastmoneyProvider:
 
         # 6. 东财实时全市场人气榜（交易情绪拥挤度）
         try:
-            prefix = "SH" if sym.startswith(("6", "9")) else ("BJ" if sym.startswith(("8", "4", "92")) else "SZ")
+            prefix = "BJ" if sym.startswith(("92", "8", "4")) else ("SH" if sym.startswith(("6", "9")) else "SZ")
             resp = requests.post(
                 "https://emappdata.eastmoney.com/stockrank/getCurrentLatest",
                 json={

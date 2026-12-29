@@ -29,15 +29,15 @@ _TENCENT_HEADERS = {
 
 
 def tencent_code(code: str) -> str:
-    """把 6 位代码或带市场前缀的代码统一成腾讯代码。"""
+    """把 6 位代码或带市场前缀的代码统一成腾讯代码（92/8/4 优先归北交所）。"""
     c = str(code or "").strip().lower()
     if c.startswith(("sh", "sz", "bj")):
         return c
     c = c.split(".")[0]
+    if c.startswith(("92", "8", "4")):
+        return "bj" + c
     if c.startswith(("6", "9", "5")):
         return "sh" + c
-    if c.startswith(("8", "4")):
-        return "bj" + c
     return "sz" + c
 
 

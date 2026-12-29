@@ -43,10 +43,10 @@ def _sess() -> requests.Session:
 def _tx_symbol(code: str) -> str:
     if code.startswith(("sh", "sz", "bj")):
         return code
+    if code.startswith(("92", "4", "8")):
+        return "bj" + code
     if code.startswith(("5", "6", "9")):
         return "sh" + code
-    if code.startswith(("4", "8")):
-        return "bj" + code
     return "sz" + code
 
 

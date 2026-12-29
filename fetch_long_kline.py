@@ -21,15 +21,15 @@ import baostock as bs
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / ".cache" / "long_kline"
 START = "2015-01-01"
-END = "2026-12-16"
+END = datetime.now().strftime("%Y-%m-%d")
 FIELDS = "date,code,open,high,low,close,preclose,volume,amount,turn,pctChg,tradestatus,isST"
 
 
 def _code(symbol: str) -> str:
+    if symbol.startswith(("92", "4", "8")):
+        return "bj." + symbol
     if symbol.startswith(("6", "9")):
         return "sh." + symbol
-    if symbol.startswith(("4", "8")):
-        return "bj." + symbol
     return "sz." + symbol
 
 

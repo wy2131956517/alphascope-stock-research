@@ -78,7 +78,7 @@ _LIVE_JS = r"""/* AlphaScope 个股研报实时行情浮窗：腾讯实时快照
   var filename = '';
   try { filename = decodeURIComponent((location.pathname.split('/').pop() || '')); }
   catch (e) { filename = (location.pathname.split('/').pop() || ''); }
-  if (!/^[A-Za-z0-9]+_(A|HK|US)_\d{8}\.html$/i.test(filename)) return;
+  if (!/^[A-Za-z0-9._-]+_(A|HK|US)_\d{8}\.html$/i.test(filename)) return;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {

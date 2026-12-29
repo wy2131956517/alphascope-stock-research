@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
-from stock_research.reporting.broker_site import ROOT
+from stock_research.utils.fs import atomic_write_json
 
+ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / "docs"
 
 
@@ -21,7 +23,7 @@ def main() -> int:
             "live_orders_enabled": False,
             "page": "broker",
         }
-        mp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(mp, manifest, indent=2)
     except Exception:
         pass
     print("[broker] 已更新 manifest 摘要（页面由 Nuxt /broker 提供）")

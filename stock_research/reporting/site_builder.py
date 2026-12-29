@@ -15,10 +15,8 @@ from ..config import AppConfig
 from ..sectors.dual_listing import enrich_items
 from ..sectors.engine import summarize_sectors
 from ..sectors.taxonomy import classify_sector, sector_meta
-from .cloud_report_site import render_cloud_report_page
 from .live_stock import inject_live_stock_script, write_live_assets
 from .readability import inject_readability_scripts
-from .sector_site import build_sector_pages
 from .search_overlay import apply_search_overlay
 
 
@@ -421,7 +419,7 @@ def _rewrite_report_hrefs(html_text: str, report_file_by_key: Dict[str, str]) ->
         latest = report_file_by_key.get(key)
         return f'href="{_esc(latest)}"' if latest else m.group(0)
 
-    return re.sub(r'href="([A-Za-z0-9]+)_(A|HK|US)_\d{8}\.html"', _repl, html_text)
+    return re.sub(r'href="([A-Za-z0-9._-]+)_(A|HK|US)_\d{8}\.html"', _repl, html_text)
 
 
 def _dedupe_latest_stock_jsons(
@@ -492,7 +490,7 @@ def _dedupe_latest_stock_jsons(
         if not cpath.exists():
             continue
         ctxt = cpath.read_text(encoding="utf-8")
-        linked = re.findall(r'href="([A-Za-z0-9]+)_(A|HK|US)_\d{8}\.html"', ctxt)
+        linked = re.findall(r'href="([A-Za-z0-9._-]+)_(A|HK|US)_\d{8}\.html"', ctxt)
         keys = []
         for s_code, s_mkt in linked:
             k = f"{s_mkt}:{s_code}"
@@ -553,7 +551,8 @@ def _dedupe_latest_stock_jsons(
         tc = tk.get("tencent_code") or ""
         if not tc:
             if tk["market"] == "A":
-                tc = ("sh" if str(tk["symbol"]).startswith(("6", "9")) else ("bj" if str(tk["symbol"]).startswith(("8", "4", "92")) else "sz")) + str(tk["symbol"])
+                sym_s = str(tk["symbol"])
+                tc = ("bj" if sym_s.startswith(("92", "8", "4")) else ("sh" if sym_s.startswith(("6", "9")) else "sz")) + sym_s
             elif tk["market"] == "HK":
                 tc = "hk" + str(tk["symbol"]).zfill(5)
             elif tk["market"] == "US":
@@ -1398,20 +1397,20 @@ def build_static_site(cfg: AppConfig, site_dir: Optional[Path] = None) -> Path:
         "stocks": stocks,
         "comparisons": [],
     }
-    # 保留由其它流程单独维护的 manifest 块（refresh_validation.py 写 validation，
-    # quant_center_site.py 写 quant_center）；整站重建只刷新本函数负责的字段，不能把它们冲掉。
+    # 保留由其它流程单独维护的 manifest 块（validation / quant_center / realtime_paper / broker_entry）；
+    # 整站重建只刷新本函数负责的字段，不能把它们冲掉。
     manifest_path = out_root / "manifest.json"
     if manifest_path.exists():
         try:
             old_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            for _preserved_key in ("validation", "quant_center"):
+            for _preserved_key in ("validation", "quant_center", "realtime_paper", "broker_entry"):
                 if _preserved_key not in manifest and _preserved_key in old_manifest:
                     manifest[_preserved_key] = old_manifest[_preserved_key]
         except Exception:
             pass
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    from ..utils.fs import atomic_write_json
+
+    atomic_write_json(manifest_path, manifest, indent=2)
 
     # 前端数据契约（Nuxt 页面消费）：把已生成的门户数据导出为 docs/data/<page>.json
     try:

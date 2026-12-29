@@ -290,16 +290,26 @@ def write_readability_asset(out_root: Path) -> Path:
 
 
 def inject_readability_scripts(out_root: Path) -> int:
-    """给 docs 下所有 HTML 幂等注入共享可读性脚本（含研报子目录）。"""
+    """只给遗留静态研报页（docs/reports/*.html 与 docs/ai_plan.html）幂等注入可读性脚本，
+    绝不修改 Nuxt SSG 预渲染页面，避免 Vue hydration 冲突。
+    """
     out_root = Path(out_root)
     write_readability_asset(out_root)
+    targets: list[Path] = []
+    reports_dir = out_root / "reports"
+    if reports_dir.exists():
+        targets.extend(sorted(reports_dir.glob("*.html")))
+    ai_plan_legacy = out_root / "ai_plan.html"
+    if ai_plan_legacy.exists():
+        targets.append(ai_plan_legacy)
+
     count = 0
-    for path in sorted(out_root.rglob("*.html")):
+    for path in targets:
         try:
             txt = path.read_text(encoding="utf-8")
         except Exception:
             continue
-        if "assets/readability.js" in txt:
+        if "assets/readability.js" in txt or "/_nuxt/" in txt:
             continue
         rel = path.relative_to(out_root)
         prefix = "../" * (len(rel.parts) - 1)

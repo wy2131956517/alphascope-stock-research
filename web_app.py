@@ -37,6 +37,7 @@ from stock_research.config import AppConfig
 from stock_research.providers import DataAggregator
 from stock_research.reporting.site_builder import build_static_site
 from stock_research.services.research import ResearchService
+from stock_research.web.auth import PrivateAccessMiddleware, is_auth_configured
 
 
 class CleanRouteStaticFiles(StaticFiles):
@@ -76,6 +77,8 @@ def create_app(
     app = FastAPI(title="AlphaScope 股票深度调研工作台", version="1.2.0")
     # 本地门户资源（_nuxt JS/CSS、data JSON）体积明显大于 1KB，启用 gzip 显著降低本地预览延迟。
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+    if is_auth_configured():
+        app.add_middleware(PrivateAccessMiddleware)
 
     # 新版分层 API（/api/v1/*）：与静态 JSON 契约同源，旧路由保留兼容。
     app.include_router(api_router, prefix="/api/v1")

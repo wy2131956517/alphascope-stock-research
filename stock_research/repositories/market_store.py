@@ -238,46 +238,49 @@ def merge_sources(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
     main = pd.concat(main_parts, ignore_index=True)
     main = main.drop_duplicates(subset=["symbol", "trade_date"], keep="first")
 
-    # 2) 兜底补全表：按 FILL_ORDER 取第一个可用的 volume / amount
-    fill_parts = [
-        frames[s][["symbol", "trade_date", "volume", "amount"]]
-        for s in FILL_ORDER
-        if s in frames and not frames[s].empty
-    ]
-    if fill_parts:
-        fill = pd.concat(fill_parts, ignore_index=True)
-        fill = fill.drop_duplicates(subset=["symbol", "trade_date"], keep="first")
-        # 补全表每个键的来源（按 FILL_ORDER 取第一个可用源）
-        fill_source_map: dict[tuple[str, str], str] = {}
-        for s in FILL_ORDER:
-            if s not in frames or frames[s].empty:
-                continue
-            for _, r in frames[s][["symbol", "trade_date"]].iterrows():
-                fill_source_map.setdefault((r["symbol"], r["trade_date"]), s)
-        merged = main.merge(
-            fill, on=["symbol", "trade_date"], how="left", suffixes=("", "_fill")
+    # 2) 兜底补全表：分别按 FILL_ORDER 对非空 volume / amount 独立去重，避免高优先级源的 NaN 覆盖低优先级源的有效值
+    vol_parts = []
+    amt_parts = []
+    for s in FILL_ORDER:
+        df_s = frames.get(s)
+        if df_s is None or df_s.empty:
+            continue
+        v_valid = df_s.loc[df_s["volume"].notna(), ["symbol", "trade_date", "volume"]]
+        if not v_valid.empty:
+            vol_parts.append(v_valid)
+        a_valid = df_s.loc[df_s["amount"].notna(), ["symbol", "trade_date", "amount"]].copy()
+        if not a_valid.empty:
+            a_valid["_fill_amount_source"] = s
+            amt_parts.append(a_valid)
+
+    merged = main.copy()
+    if vol_parts:
+        vol_fill = pd.concat(vol_parts, ignore_index=True).drop_duplicates(
+            subset=["symbol", "trade_date"], keep="first"
+        )
+        merged = merged.merge(
+            vol_fill, on=["symbol", "trade_date"], how="left", suffixes=("", "_fill")
         )
         merged["volume"] = merged["volume"].where(
             merged["volume"].notna(), merged["volume_fill"]
         )
-        main_had_amount = merged["amount"].notna()
-        merged["amount"] = merged["amount"].where(
-            merged["amount"].notna(), merged["amount_fill"]
+        merged = merged.drop(columns=["volume_fill"])
+
+    main_had_amount = merged["amount"].notna()
+    merged["amount_source"] = pd.NA
+    merged.loc[main_had_amount, "amount_source"] = merged.loc[main_had_amount, "source"]
+
+    if amt_parts:
+        amt_fill = pd.concat(amt_parts, ignore_index=True).drop_duplicates(
+            subset=["symbol", "trade_date"], keep="first"
         )
-        filled_amount = ~main_had_amount & merged["amount"].notna()
-        merged["amount_source"] = pd.NA
-        merged.loc[main_had_amount, "amount_source"] = merged.loc[
-            main_had_amount, "source"
-        ]
-        for idx in merged[filled_amount].index:
-            key = (merged.loc[idx, "symbol"], merged.loc[idx, "trade_date"])
-            merged.loc[idx, "amount_source"] = fill_source_map.get(key)
-        merged = merged.drop(columns=["volume_fill", "amount_fill"])
-    else:
-        merged = main.copy()
-        mask = merged["amount"].notna()
-        merged["amount_source"] = pd.NA
-        merged.loc[mask, "amount_source"] = merged.loc[mask, "source"]
+        merged = merged.merge(
+            amt_fill, on=["symbol", "trade_date"], how="left", suffixes=("", "_fill")
+        )
+        fill_mask = ~main_had_amount & merged["amount_fill"].notna()
+        merged["amount"] = merged["amount"].where(main_had_amount, merged["amount_fill"])
+        merged.loc[fill_mask, "amount_source"] = merged.loc[fill_mask, "_fill_amount_source"]
+        merged = merged.drop(columns=["amount_fill", "_fill_amount_source"])
 
     merged = merged[BARS_COLUMNS]
     # amount_source 空值统一写 None（object  dtype），便于 Parquet 落 NULL

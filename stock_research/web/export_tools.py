@@ -468,7 +468,7 @@ def export_portfolio(docs_dir: Optional[Path] = None) -> Path:
     from ..config import AppConfig
     from ..portfolio import build_portfolio
 
-    cfg = AppConfig(manifest, ROOT)
+    cfg = AppConfig.load()
     href_map = {str(s.get("symbol")): s.get("report_href") or "" for s in manifest.get("stocks") or []}
     report = build_portfolio(cfg, market="A", href_map=href_map)
     return _write_and_mirror(
@@ -487,7 +487,8 @@ def export_optimizer(docs_dir: Optional[Path] = None) -> Path:
     manifest = json.loads((docs_dir / "manifest.json").read_text(encoding="utf-8"))
     from ..strategies.optimizer import build_optimizer_report
 
-    report = build_optimizer_report(manifest.get("stocks") or [], docs_dir / "reports")
+    reports_dir = ROOT / "reports" if (ROOT / "reports").exists() else docs_dir / "reports"
+    report = build_optimizer_report(manifest.get("stocks") or [], reports_dir)
     return _write_and_mirror(
         docs_dir,
         "optimizer",

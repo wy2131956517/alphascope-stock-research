@@ -107,30 +107,56 @@ def cmd_loop(args: argparse.Namespace, root: Path) -> int:
     if not first.get("ok"):
         print(f"[realtime] 首轮刷新失败：{first.get('reason')}")
     last_render = time.time()
+    last_sync = time.time()
+    last_sync_day = now_cn().strftime("%Y-%m-%d")
     last_phase = ""
+    consecutive_errors = 0
     while True:
-        now = now_cn()
-        phase = market_phase(now)
-        if phase != last_phase:
-            print(f"[realtime] {now.strftime('%Y-%m-%d %H:%M:%S')} 进入 {phase}")
-            last_phase = phase
-        if not _in_active_window(now):
-            time.sleep(20)
-            continue
-        res = run_cycle(
-            root=root,
-            sync_remote=False,
-            render=False,
-            update_manifest=False,
-            record_quotes=args.record_quotes,
-            quiet=args.quiet,
-        )
-        now_ts = time.time()
-        if now_ts - last_render >= render_interval or (res.get("executed") or 0) > 0:
-            state = res.get("state") or load_state(root)
-            render_and_write(state, root, update_manifest=False)
-            last_render = now_ts
-        time.sleep(interval)
+        try:
+            now = now_cn()
+            phase = market_phase(now)
+            if phase != last_phase:
+                print(f"[realtime] {now.strftime('%Y-%m-%d %H:%M:%S')} 进入 {phase}")
+                last_phase = phase
+            if not _in_active_window(now):
+                time.sleep(20)
+                continue
+            now_ts = time.time()
+            today_s = now.strftime("%Y-%m-%d")
+            day_changed = today_s != last_sync_day
+            do_sync = bool(args.sync_remote) and (
+                day_changed or now_ts - last_sync >= 300
+            )
+            res = run_cycle(
+                root=root,
+                sync_remote=do_sync,
+                render=False,
+                update_manifest=False,
+                record_quotes=args.record_quotes,
+                quiet=args.quiet,
+            )
+            if do_sync:
+                last_sync = now_ts
+                last_sync_day = today_s
+            executed = int(res.get("executed") or 0)
+            if now_ts - last_render >= render_interval or executed > 0 or day_changed:
+                state = res.get("state") or load_state(root)
+                render_and_write(
+                    state,
+                    root,
+                    update_manifest=bool(executed > 0 or day_changed),
+                )
+                last_render = now_ts
+            consecutive_errors = 0
+            time.sleep(interval)
+        except KeyboardInterrupt:
+            print("[realtime] 收到中断信号，退出盘中循环。")
+            return 0
+        except Exception as exc:
+            consecutive_errors += 1
+            wait_sec = min(60, interval * (2 ** min(consecutive_errors, 4)))
+            print(f"[realtime] 循环异常（第 {consecutive_errors} 次，{wait_sec}s 后重试）：{type(exc).__name__}: {exc}")
+            time.sleep(wait_sec)
 
 
 def main() -> int:

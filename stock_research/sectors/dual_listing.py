@@ -100,8 +100,9 @@ def fetch_fx(cfg: Any, ttl: int = 3600) -> Dict[str, float]:
 
 def _em_code(market: str, symbol: str) -> str:
     if market == "A":
-        prefix = "SH" if str(symbol).startswith(("6", "9")) else "SZ"
-        return f"{prefix}{symbol}"
+        s = str(symbol)
+        prefix = "BJ" if s.startswith(("92", "8", "4")) else ("SH" if s.startswith(("6", "9")) else "SZ")
+        return f"{prefix}{s}"
     return ""
 
 

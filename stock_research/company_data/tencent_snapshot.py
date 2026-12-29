@@ -140,17 +140,20 @@ def fetch_tencent_market_snapshots(
         symbols = [symbol for code in batch if (symbol := tencent_symbol(code))]
         if not symbols:
             continue
-        response = requests.get(
-            "https://qt.gtimg.cn/q=" + ",".join(symbols),
-            headers=headers,
-            timeout=timeout,
-        )
-        response.raise_for_status()
-        response.encoding = "gbk"
-        for match in SNAPSHOT_RE.finditer(response.text):
-            row = parse_tencent_quote(match.group(2))
-            if row and row.get("code"):
-                result[row["code"]] = row
+        try:
+            response = requests.get(
+                "https://qt.gtimg.cn/q=" + ",".join(symbols),
+                headers=headers,
+                timeout=timeout,
+            )
+            response.raise_for_status()
+            response.encoding = "gbk"
+            for match in SNAPSHOT_RE.finditer(response.text):
+                row = parse_tencent_quote(match.group(2))
+                if row and row.get("code"):
+                    result[row["code"]] = row
+        except Exception:
+            pass
         if sleep_seconds > 0 and start + batch_size < len(normalized):
             time.sleep(sleep_seconds)
 

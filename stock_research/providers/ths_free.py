@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SESSION_DIR = ROOT / ".cache" / "thsdk"
 CN_TZ = ZoneInfo("Asia/Shanghai")
 
+_AUTH_LOCK = threading.Lock()
 _AUTH_DONE = False
 _AUTH_FAILED_AT = 0.0
 _AUTH_RETRY_SEC = 30.0
@@ -44,12 +46,12 @@ def to_ths_code(code: str) -> str:
     digits = low.replace("sh", "").replace("sz", "").replace("bj", "").split(".")[0]
     if len(digits) != 6 or not digits.isdigit():
         return ""
-    if low.startswith("sh") or digits.startswith(("6", "9", "5")):
-        return "USHA" + digits
     if digits.startswith("92"):
         return "USTM" + digits
     if digits.startswith(("4", "8")):
         return "USTA" + digits
+    if low.startswith("sh") or digits.startswith(("6", "9", "5")):
+        return "USHA" + digits
     return "USZA" + digits
 
 
@@ -74,24 +76,25 @@ def ensure_auth(force: bool = False) -> bool:
         _AUTH_FAILED_AT = time.time()
         return False
     SESSION_DIR.mkdir(parents=True, exist_ok=True)
-    old_cwd = os.getcwd()
-    try:
-        os.chdir(SESSION_DIR)
-        username = (os.getenv("THS_USERNAME") or "").strip()
-        password = os.getenv("THS_PASSWORD") or ""
-        ok = bool(thsdk.auth(username, password) if username and password else thsdk.auth())
-        _AUTH_DONE = ok
-        if not ok:
-            _AUTH_FAILED_AT = time.time()
-        return ok
-    except Exception:
-        _AUTH_FAILED_AT = time.time()
-        return False
-    finally:
+    with _AUTH_LOCK:
+        old_cwd = os.getcwd()
         try:
-            os.chdir(old_cwd)
+            os.chdir(SESSION_DIR)
+            username = (os.getenv("THS_USERNAME") or "").strip()
+            password = os.getenv("THS_PASSWORD") or ""
+            ok = bool(thsdk.auth(username, password) if username and password else thsdk.auth())
+            _AUTH_DONE = ok
+            if not ok:
+                _AUTH_FAILED_AT = time.time()
+            return ok
         except Exception:
-            pass
+            _AUTH_FAILED_AT = time.time()
+            return False
+        finally:
+            try:
+                os.chdir(old_cwd)
+            except Exception:
+                pass
 
 
 def _retry(fn, attempts: int = 3, delay: float = 0.45):
