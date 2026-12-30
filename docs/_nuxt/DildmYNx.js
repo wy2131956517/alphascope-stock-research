@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+import{A as e,E as t,N as n,P as r,U as i,d as a,q as o}from"#entry";import{i as s,t as c}from"./waAtBCDy.js";var l={class:`app-shell`},u=r({name:`DefaultLayout`,setup(r){let u=a(),d=t(()=>{let e=u.path||`/`,t=e.length>1&&e.endsWith(`/`)?e.slice(0,-1):e;return s[t]||``});return(t,r)=>(i(),e(`div`,l,[n(c,{subtitle:d.value},null,8,[`subtitle`]),o(t.$slots,`default`)]))}});export{u as default};
