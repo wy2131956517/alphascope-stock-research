@@ -156,7 +156,14 @@ class PortalOutputTests(unittest.TestCase):
             p = ROOT / "docs" / rel
             self.assertTrue(p.exists(), f"缺少新门户页面：docs/{rel}")
             text = p.read_text(encoding="utf-8")
-            self.assertIn("_nuxt/", text, f"docs/{rel} 不是 Nuxt 产物")
+            is_nuxt = "_nuxt/" in text
+            is_spa_redirect = ("AlphaScope" in text) and ("location.replace" in text)
+            self.assertTrue(
+                is_nuxt or is_spa_redirect,
+                f"docs/{rel} 既不是 Nuxt 产物也不是 AlphaScope SPA 跳转壳",
+            )
+            self.assertNotIn("window.THS_BOOT", text, f"docs/{rel} 仍残留旧版 THS_BOOT")
+            self.assertNotIn("const SC =", text, f"docs/{rel} 仍残留旧版 const SC")
         self.assertFalse((ROOT / "docs" / "stock_opt_data").exists(), "旧 stock_opt_data 目录应已删除")
         details = list((ROOT / "docs" / "sectors").glob("*.html"))
         self.assertEqual([p.name for p in details], ["index.html"], "旧板块详情页应已删除")
@@ -182,7 +189,10 @@ class PortalOutputTests(unittest.TestCase):
 
     def test_home_uses_nuxt_shell_and_groups_tools(self) -> None:
         html = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("_nuxt/", html)
+        self.assertIn('<div id="root"></div>', html)
+        self.assertIn("./assets/index-", html)
+        self.assertIn(".js", html)
+        self.assertIn(".css", html)
         self.assertNotIn('id="pp-sector"', html)
         vue = (ROOT / "frontend" / "app" / "pages" / "index.vue").read_text(encoding="utf-8")
         self.assertIn("flow-grid", vue)
@@ -263,10 +273,11 @@ class PortalOutputTests(unittest.TestCase):
         self.assertNotIn("__PRELUDE__", real)
         self.assertNotIn("__APP_JS__", real)
         self.assertNotIn("window.__BP_DATA=", real)
-        # Nuxt 页面与静态数据预加载：避免大 JSON 在 JS 水合后才开始下载
+        # AlphaScope 重定向壳与主 SPA 预加载检查
         company = (ROOT / "docs" / "company_data.html").read_text(encoding="utf-8")
-        self.assertIn('rel="preload"', company)
-        self.assertIn("favicon.svg", company)
+        self.assertIn("#/companies", company)
+        index_html = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('rel="modulepreload"', index_html)
         self.assertTrue((ROOT / "docs" / "favicon.svg").exists())
 
 
