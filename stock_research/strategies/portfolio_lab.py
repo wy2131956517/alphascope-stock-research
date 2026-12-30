@@ -795,16 +795,550 @@ def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _load_corporate_actions_bundle(
+    root: Path,
+    uni_set: set[str],
+) -> tuple[Dict[str, List[Dict[str, Any]]], Dict[str, List[List[Any]]], str, str, str]:
+    """加载完整分红送转（含登记日/派息日/送股/转增）并同时生成兼容 dividends.items。"""
+    docs_data = root / "docs" / "data"
+    full_path = root / "stock_research" / "data" / "corporate_actions_full.json"
+    ca_items: Dict[str, List[Dict[str, Any]]] = {}
+    div_items_map: Dict[str, Dict[str, float]] = {}
+    updated_at = ""
+    coverage_end = ""
+    source_desc = "东方财富分红送配 + F10 corporate_actions 实施事件合并"
+
+    if full_path.exists():
+        try:
+            obj = _read_json(full_path)
+            updated_at = str(obj.get("updated_at") or "")
+            coverage_end = str(obj.get("coverage_end") or "")
+            source_desc = str(obj.get("source") or source_desc)
+            raw_items = obj.get("items") or {}
+            for sym in sorted(uni_set):
+                evs = raw_items.get(sym) or []
+                clean_evs: List[Dict[str, Any]] = []
+                by_ex: Dict[str, float] = {}
+                for ev in evs:
+                    if not isinstance(ev, dict):
+                        continue
+                    ex = str(ev.get("exDate") or "").strip()[:10]
+                    if len(ex) != 10 or ex < "2015-01-01":
+                        continue
+                    dps = round(max(0.0, float(ev.get("dps") or 0.0)), 6)
+                    bonus = round(max(0.0, float(ev.get("bonusPer10") or 0.0)), 6)
+                    transfer = round(max(0.0, float(ev.get("transferPer10") or 0.0)), 6)
+                    rights = round(max(0.0, float(ev.get("rightsPer10") or 0.0)), 6)
+                    rights_px = round(max(0.0, float(ev.get("rightsPrice") or 0.0)), 4)
+                    if dps <= 0 and bonus <= 0 and transfer <= 0 and rights <= 0:
+                        continue
+                    rec: Dict[str, Any] = {"exDate": ex, "dps": dps}
+                    if ev.get("recordDate"):
+                        rec["recordDate"] = str(ev["recordDate"])[:10]
+                    if ev.get("payDate"):
+                        rec["payDate"] = str(ev["payDate"])[:10]
+                    if bonus > 0:
+                        rec["bonusPer10"] = bonus
+                    if transfer > 0:
+                        rec["transferPer10"] = transfer
+                    if rights > 0:
+                        rec["rightsPer10"] = rights
+                        rec["rightsPrice"] = rights_px
+                    if ev.get("reportDate"):
+                        rec["reportDate"] = str(ev["reportDate"])[:10]
+                    if ev.get("summary"):
+                        rec["summary"] = str(ev["summary"])
+                    clean_evs.append(rec)
+                    if dps > 0:
+                        by_ex[ex] = round(dps, 4)
+                    if ex > coverage_end:
+                        coverage_end = ex
+                if clean_evs:
+                    ca_items[sym] = clean_evs
+                if by_ex:
+                    div_items_map[sym] = by_ex
+        except Exception:
+            ca_items = {}
+            div_items_map = {}
+
+    if not ca_items:
+        div_path = root / "stock_research" / "data" / "dividend_history.json"
+        if div_path.exists():
+            try:
+                dh = _read_json(div_path)
+                updated_at = str(dh.get("updated_at") or "")
+                div_stocks = dh.get("stocks") or {}
+                for sym in sorted(uni_set):
+                    by_ex = {}
+                    for it in (div_stocks.get(sym) or {}).get("items", []):
+                        prog = str(it.get("prog") or "")
+                        if prog and "实施" not in prog:
+                            continue
+                        ex = str(it.get("ex") or "").strip()
+                        if len(ex) == 10 and ex[4] == "-" and ex[7] == "-" and ex >= "2015-01-01":
+                            try:
+                                dps = round(float(it.get("dps") or 0), 4)
+                            except (TypeError, ValueError):
+                                continue
+                            if dps > 0:
+                                by_ex[ex] = dps
+                                if ex > coverage_end:
+                                    coverage_end = ex
+                    if by_ex:
+                        div_items_map[sym] = by_ex
+            except Exception:
+                div_items_map = {}
+
+        ca_dir = docs_data / "companies" / "modules" / "corporate_actions"
+        if ca_dir.exists():
+            for shard_file in sorted(ca_dir.glob("shard_*.json")):
+                try:
+                    shard_obj = _read_json(shard_file)
+                except Exception:
+                    continue
+                if not isinstance(shard_obj, dict):
+                    continue
+                for sym, entry in shard_obj.items():
+                    sym6 = str(sym).zfill(6)
+                    if sym6 not in uni_set or not isinstance(entry, dict):
+                        continue
+                    for ev in entry.get("data") or []:
+                        if not isinstance(ev, dict):
+                            continue
+                        prog = str(ev.get("progress") or "")
+                        if "实施" not in prog:
+                            continue
+                        ex = str(ev.get("date") or "").strip()[:10]
+                        if len(ex) != 10 or ex < "2015-01-01":
+                            continue
+                        try:
+                            div_per10 = float(ev.get("dividend_per10") or 0)
+                        except (TypeError, ValueError):
+                            continue
+                        if div_per10 <= 0:
+                            continue
+                        dps = round(div_per10 / 10.0, 4)
+                        by_ex = div_items_map.setdefault(sym6, {})
+                        if ex not in by_ex:
+                            by_ex[ex] = dps
+                        if ex > coverage_end:
+                            coverage_end = ex
+
+    dividend_items: Dict[str, List[List[Any]]] = {
+        sym: [[ex, dps] for ex, dps in sorted(by_ex.items())]
+        for sym, by_ex in div_items_map.items()
+        if by_ex
+    }
+    return ca_items, dividend_items, updated_at, (coverage_end or updated_at), source_desc
+
+
+def _derive_qfq_from_raw(
+    rows: List[Dict[str, Any]],
+    actions: List[Dict[str, Any]],
+) -> List[tuple[float, float, float, float]]:
+    """按上交所/深交所除权除息参考价公式，由不复权 OHLC + 完整公司行动推导严格为正的乘法前复权信号价。"""
+    n = len(rows)
+    if n == 0:
+        return []
+    dates = [r["date"] for r in rows]
+    by_ex: Dict[str, List[Dict[str, Any]]] = {}
+    for ev in actions:
+        ex = str(ev.get("exDate") or "")[:10]
+        if ex:
+            by_ex.setdefault(ex, []).append(ev)
+
+    # 每个交易日的复权乘数 f_t（仅作用于 t 之前的所有历史日期）
+    step_factor = [1.0] * n
+    for i in range(1, n):
+        d = dates[i]
+        evs = by_ex.get(d)
+        if not evs:
+            continue
+        prev_c = float(rows[i - 1]["close"])
+        if prev_c <= 0:
+            continue
+        dps = sum(float(e.get("dps") or 0.0) for e in evs)
+        share_ratio = sum(
+            (float(e.get("bonusPer10") or 0.0) + float(e.get("transferPer10") or 0.0)) / 10.0
+            for e in evs
+        )
+        rights_ratio = sum(float(e.get("rightsPer10") or 0.0) / 10.0 for e in evs)
+        rights_amt = sum(
+            (float(e.get("rightsPer10") or 0.0) / 10.0) * float(e.get("rightsPrice") or 0.0)
+            for e in evs
+        )
+        denom = (1.0 + share_ratio + rights_ratio) * prev_c
+        if denom <= 0:
+            continue
+        ex_ref_num = prev_c - dps + rights_amt
+        if ex_ref_num <= 0:
+            continue
+        f_t = ex_ref_num / denom
+        if 0.05 < f_t < 2.0:
+            step_factor[i] = f_t
+
+    # 从最新日向前累乘得到每个交易日的累计前复权因子
+    cum = [1.0] * n
+    acc = 1.0
+    for i in range(n - 1, -1, -1):
+        cum[i] = acc
+        acc *= step_factor[i]
+
+    out: List[tuple[float, float, float, float]] = []
+    for i, r in enumerate(rows):
+        f = cum[i]
+        fo = max(0.0001, round(float(r["open"]) * f, 4))
+        fh = max(0.0001, round(float(r["high"]) * f, 4))
+        fl = max(0.0001, round(float(r["low"]) * f, 4))
+        fc = max(0.0001, round(float(r["close"]) * f, 4))
+        fh = max(fh, fo, fc)
+        fl = min(fl, fo, fc)
+        out.append((fo, fh, fl, fc))
+    return out
+
+
+def _build_portfolio_lab_dual_export(
+    root: Path,
+    meta_rows: Dict[str, Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """导出 gz-json-v3 双价分片（qfq信号 + raw交割 + volume + suspended/isSt flags）与完整 corporateActions。"""
+    from collections import Counter
+
+    raw_dir = root / ".cache" / "raw_kline_v2"
+    if not raw_dir.exists():
+        return None
+    raw_files = sorted(raw_dir.glob("A_*.json"))
+    raw_files = [p for p in raw_files if "_qfq_bs" not in p.name]
+    if len(raw_files) < 10:
+        return None
+
+    docs_data = root / "docs" / "data"
+    lk_dir = root / ".cache" / "long_kline"
+    raw_data_map: Dict[str, Dict[str, Any]] = {}
+    date_counter: Counter[str] = Counter()
+
+    pool = set(meta_rows.keys()) if meta_rows else None
+    for fp in raw_files:
+        try:
+            d = _read_json(fp)
+        except Exception:
+            continue
+        sym = str(d.get("symbol") or fp.stem.split("_")[-1]).zfill(6)
+        if pool is not None and sym not in pool:
+            continue
+        rows = d.get("rows") or []
+        if len(rows) < MIN_BARS:
+            continue
+        raw_data_map[sym] = d
+        for r in rows:
+            dt = str(r.get("date") or "")[:10]
+            if dt:
+                date_counter[dt] += 1
+
+    if not raw_data_map:
+        return None
+
+    # 统一 A 股标准交易日历（至少被 200 只或 50% 标的共同出现）
+    min_cal_freq = min(200, max(2, len(raw_data_map) // 2))
+    market_calendar = sorted(dt for dt, cnt in date_counter.items() if cnt >= min_cal_freq)
+    cal_set = set(market_calendar)
+
+    uni_set = set(raw_data_map.keys())
+    ca_items, dividend_items, div_updated, div_coverage_end, div_source = _load_corporate_actions_bundle(
+        root, uni_set
+    )
+
+    hist_dir = docs_data / "portfolio-lab-history"
+    hist_dir.mkdir(parents=True, exist_ok=True)
+    for old in hist_dir.glob("*.json.gz"):
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+    universe: List[Dict[str, Any]] = []
+    names: Dict[str, str] = {}
+    latest_date = ""
+    total_gz = 0
+    bs_qfq_fallback: List[str] = []
+    cross_year_issues: List[str] = []
+
+    for sym in sorted(raw_data_map.keys()):
+        d = raw_data_map[sym]
+        raw_src = str(d.get("source") or "unknown")
+        st_covered = bool(d.get("stCovered", False))
+        by_date = {str(r["date"])[:10]: r for r in (d.get("rows") or []) if r.get("date")}
+        if not by_date:
+            continue
+        stock_dates = sorted(by_date.keys())
+        first_d, last_d = stock_dates[0], stock_dates[-1]
+
+        # 按标准 A 股交易日历对齐，补齐腾讯 bfq 跳过的停牌日占位行
+        aligned: List[Dict[str, Any]] = []
+        target_dates = sorted(cal_set | set(stock_dates))
+        prev_close = None
+        prev_st = "0"
+        for dt in target_dates:
+            if dt < first_d or dt > last_d:
+                continue
+            r = by_date.get(dt)
+            if r is not None:
+                o = float(r["open"])
+                h = max(float(r["high"]), o, float(r["close"]))
+                l = min(float(r["low"]), o, float(r["close"]))
+                c = float(r["close"])
+                vol = max(0, int(round(float(r.get("volume") or 0))))
+                ts_flag = str(r.get("tradestatus") or ("1" if vol > 0 else "0"))
+                st_flag = str(r.get("is_st") or "0")
+                suspended = (ts_flag == "0") or (vol == 0)
+                is_st = st_flag not in ("0", "", "None", "False")
+                aligned.append(
+                    {
+                        "date": dt,
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "volume": 0 if suspended else vol,
+                        "suspended": suspended,
+                        "is_st": is_st,
+                    }
+                )
+                prev_close = c
+                prev_st = st_flag
+            elif dt in cal_set and prev_close is not None and prev_close > 0:
+                aligned.append(
+                    {
+                        "date": dt,
+                        "open": prev_close,
+                        "high": prev_close,
+                        "low": prev_close,
+                        "close": prev_close,
+                        "volume": 0,
+                        "suspended": True,
+                        "is_st": prev_st not in ("0", "", "None", "False"),
+                    }
+                )
+
+        if len(aligned) < MIN_BARS:
+            continue
+
+        actions = ca_items.get(sym) or []
+        qfq_tuples = _derive_qfq_from_raw(aligned, actions)
+        signal_source = f"{raw_src}+derived_qfq"
+
+        # 交叉核验：对比 .cache/long_kline 跨年收益率及全段累计收益比
+        lk_file = lk_dir / f"A_{sym}.json"
+        if lk_file.exists():
+            try:
+                lk_data = _read_json(lk_file)
+                lk_map = {
+                    str(r["date"])[:10]: float(r["close"])
+                    for r in (lk_data.get("rows") or [])
+                    if r.get("date") and float(r.get("close") or 0) > 0
+                }
+                qfq_map = {aligned[i]["date"]: qfq_tuples[i][3] for i in range(len(aligned))}
+                raw_map = {aligned[i]["date"]: aligned[i]["close"] for i in range(len(aligned))}
+
+                if "2024-12-31" in lk_map and "2025-01-02" in lk_map and "2024-12-31" in raw_map and "2025-01-02" in raw_map:
+                    r_lk = (lk_map["2025-01-02"] / lk_map["2024-12-31"] - 1.0) * 100.0
+                    r_q = (qfq_map["2025-01-02"] / qfq_map["2024-12-31"] - 1.0) * 100.0
+                    if abs(r_q - r_lk) > 0.8:
+                        cross_year_issues.append(f"{sym}: 跨年偏差qfq={r_q:.2f}% lk={r_lk:.2f}%")
+
+                common = sorted(set(lk_map) & set(qfq_map))
+                if len(common) >= 60:
+                    d0, d1 = common[0], common[-1]
+                    lk_ret = lk_map[d1] / lk_map[d0]
+                    q_ret = qfq_map[d1] / qfq_map[d0]
+                    if lk_ret > 0 and abs(q_ret / lk_ret - 1.0) > 0.03:
+                        # 自动优先尝试本地 baostock qfq 缓存
+                        bs_qfq_file = raw_dir / f"A_{sym}_qfq_bs.json"
+                        bs_map: Dict[str, tuple[float, float, float, float]] = {}
+                        if bs_qfq_file.exists():
+                            bq = _read_json(bs_qfq_file)
+                            for r in bq.get("rows") or []:
+                                bs_map[str(r["date"])[:10]] = (
+                                    float(r["open"]),
+                                    float(r["high"]),
+                                    float(r["low"]),
+                                    float(r["close"]),
+                                )
+                        elif lk_data.get("source") == "baostock":
+                            for r in lk_data.get("rows") or []:
+                                if float(r.get("close") or 0) > 0:
+                                    bs_map[str(r["date"])[:10]] = (
+                                        float(r["open"]),
+                                        float(r["high"]),
+                                        float(r["low"]),
+                                        float(r["close"]),
+                                    )
+                        if bs_map:
+                            new_qfq: List[tuple[float, float, float, float]] = []
+                            last_valid = qfq_tuples[0]
+                            for i, r in enumerate(aligned):
+                                dt = r["date"]
+                                if dt in bs_map:
+                                    bo, bh, bl, bc = bs_map[dt]
+                                    bh = max(bh, bo, bc)
+                                    bl = min(bl, bo, bc)
+                                    last_valid = (round(bo, 4), round(bh, 4), round(bl, 4), round(bc, 4))
+                                elif r["suspended"]:
+                                    last_valid = (last_valid[3], last_valid[3], last_valid[3], last_valid[3])
+                                else:
+                                    last_valid = qfq_tuples[i]
+                                new_qfq.append(last_valid)
+                            qfq_tuples = new_qfq
+                            signal_source = f"{raw_src}+baostock_qfq"
+                            bs_qfq_fallback.append(sym)
+                        else:
+                            lk_ohlc = {
+                                str(r["date"])[:10]: (
+                                    float(r["open"]),
+                                    float(r["high"]),
+                                    float(r["low"]),
+                                    float(r["close"]),
+                                )
+                                for r in (lk_data.get("rows") or [])
+                                if float(r.get("close") or 0) > 0
+                            }
+                            if all(aligned[i]["date"] in lk_ohlc or aligned[i]["suspended"] for i in range(len(aligned) - 10)):
+                                last_valid = qfq_tuples[0]
+                                new_qfq = []
+                                for i, r in enumerate(aligned):
+                                    dt = r["date"]
+                                    if dt in lk_ohlc:
+                                        lo, lh, ll, lc = lk_ohlc[dt]
+                                        last_valid = (
+                                            round(lo, 4),
+                                            round(max(lh, lo, lc), 4),
+                                            round(min(ll, lo, lc), 4),
+                                            round(lc, 4),
+                                        )
+                                    elif r["suspended"]:
+                                        last_valid = (last_valid[3], last_valid[3], last_valid[3], last_valid[3])
+                                    else:
+                                        last_valid = qfq_tuples[i]
+                                    new_qfq.append(last_valid)
+                                qfq_tuples = new_qfq
+                                signal_source = f"{raw_src}+{lk_data.get('source','lk')}_qfq"
+                                bs_qfq_fallback.append(sym)
+            except Exception:
+                pass
+
+        meta = meta_rows.get(sym, {})
+        name = str(meta.get("name") or sym)
+        names[sym] = name
+
+        rows_out: List[List[Any]] = []
+        for i, r in enumerate(aligned):
+            qo, qh, ql, qc = qfq_tuples[i]
+            ro, rh, rl, rc = round(r["open"], 2), round(r["high"], 2), round(r["low"], 2), round(r["close"], 2)
+            rh = max(rh, ro, rc)
+            rl = min(rl, ro, rc)
+            flags = (1 if r["suspended"] else 0) | (2 if r["is_st"] else 0)
+            rows_out.append([
+                int(r["date"].replace("-", "")),
+                qo, qh, ql, qc,
+                int(r["volume"]),
+                ro, rh, rl, rc,
+                flags,
+            ])
+
+        first_date = aligned[0]["date"]
+        last_date = aligned[-1]["date"]
+        payload_sym = {
+            "s": sym,
+            "fmt": "gz-json-v3",
+            "source": signal_source,
+            "rawSource": raw_src,
+            "adjustBasis": "dual",
+            "adjustRefDate": last_date,
+            "hasRaw": True,
+            "stCovered": st_covered,
+            "start": first_date,
+            "end": last_date,
+            "rows": rows_out,
+        }
+        raw_bytes = json.dumps(payload_sym, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        blob = gzip.compress(raw_bytes, compresslevel=9, mtime=0)
+        (hist_dir / f"{sym}.json.gz").write_bytes(blob)
+        total_gz += len(blob)
+        last_raw_close = float(aligned[-1]["close"])
+        latest_date = max(latest_date, last_date)
+        universe.append(
+            {
+                "symbol": sym,
+                "name": name,
+                "market": str(meta.get("market") or "A"),
+                "sector": str(meta.get("sector_name") or meta.get("sector") or ""),
+                "industry": str(meta.get("industry") or ""),
+                "price": round(last_raw_close, 2),
+                "rows": int(len(rows_out)),
+                "start": first_date,
+                "end": last_date,
+                "source": signal_source,
+                "rawSource": raw_src,
+                "adjustBasis": "dual",
+                "adjustRefDate": last_date,
+                "hasRaw": True,
+                "stCovered": st_covered,
+            }
+        )
+
+    if cross_year_issues:
+        raise ValueError(f"双价行情一致性门禁失败（{len(cross_year_issues)} 项）: {cross_year_issues[:10]}")
+
+    defaults = {
+        "symbols": [s for s in DEFAULT_SYMBOLS if s in names],
+        "totalCapital": DEFAULT_TOTAL_CAPITAL,
+        "capPct": DEFAULT_CAP_PCT,
+        "targetCagrPct": DEFAULT_TARGET_CAGR_PCT,
+        "objective": "cagr",
+    }
+
+    return {
+        "schemaVersion": 3,
+        "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "dataStart": min((u["start"] for u in universe), default=""),
+        "dataEnd": latest_date,
+        "adjustBasis": "dual",
+        "historyFormat": "gz-json-v3",
+        "historyDir": "portfolio-lab-history",
+        "hasRaw": True,
+        "universeCount": len(universe),
+        "historyBytes": int(total_gz),
+        "qfqFallbackCount": len(bs_qfq_fallback),
+        "defaults": defaults,
+        "universe": universe,
+        "dividends": {
+            "updatedAt": div_updated,
+            "coverageEnd": div_coverage_end,
+            "source": div_source,
+            "items": dividend_items,
+        },
+        "corporateActions": {
+            "updatedAt": div_updated,
+            "coverageEnd": div_coverage_end,
+            "source": div_source,
+            "items": ca_items,
+        },
+        "notes": [
+            "双价分离精确仿真（raw_exact）：技术指标使用连续乘法前复权日线，真实撮合、整手股数、佣金印花税、应收现金分红、送转股及 FIFO 法定红利税全部使用真实不复权价格与股权登记日结算。",
+            "已包含全市场标准交易日历停牌占位（flags bit0）、历史 ST/*ST 涨跌停幅度标记（flags bit1）及精确成交量（股）。",
+            "已按日期区分 A 股印花税（2023-08-28 由 0.1% 降为 0.05%）、过户费（2022-04-29 由 0.02‰ 降为 0.01‰）及自然年月差别化红利税。",
+            "组合权重采用严格因果 Walk-Forward（样本外起算）与按分注水式上限分配，绝不突破单股上限。",
+        ],
+        "disclaimer": "历史回测基于公开日线与分红送转数据仿真（缺乏盘口排队与分钟路径），仅用于策略与参数对比研究，不构成投资建议。",
+    }
+
+
 def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dict[str, Any]]:
-    """生成静态门户数据契约。行情库缺失（如 CI 无本地缓存）时返回 None 表示保留现状。"""
+    """生成静态门户数据契约。优先导出 gz-json-v3 双价精确分片，若无 raw_kline_v2 则兼容回退至 bars.parquet qfq。"""
     import pandas as pd
 
     root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[2]
     docs_data = root / "docs" / "data"
-    bars_path = root / "backtest" / "market_store" / "bars.parquet"
-    if not bars_path.exists():
-        return None
-
     screener_path = docs_data / "screener.json"
     meta_rows: Dict[str, Dict[str, Any]] = {}
     if screener_path.exists():
@@ -815,23 +1349,52 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
         except Exception:
             meta_rows = {}
 
+    dual = _build_portfolio_lab_dual_export(root, meta_rows)
+    if dual is not None:
+        return dual
+
+    bars_path = root / "backtest" / "market_store" / "bars.parquet"
+    if not bars_path.exists():
+        return None
+
+    req_cols = ["symbol", "trade_date", "open", "high", "low", "close", "source", "adjust_basis"]
     try:
-        df = pd.read_parquet(bars_path, columns=["symbol", "trade_date", "open", "high", "low", "close", "adjust_basis"])
-        if "adjust_basis" in df.columns:
-            qfq_df = df[df["adjust_basis"].astype(str) == "qfq"]
-            if not qfq_df.empty:
-                df = qfq_df
-    except Exception:
-        df = pd.read_parquet(bars_path, columns=["symbol", "trade_date", "open", "high", "low", "close"])
-    df["symbol"] = df["symbol"].astype(str)
+        df = pd.read_parquet(bars_path, columns=req_cols)
+    except Exception as exc:
+        raise ValueError(
+            f"bars.parquet 缺少必需口径列 (source/adjust_basis)，已拒绝导出不可信行情: {exc}"
+        ) from exc
+
+    # 强制口径过滤（审计 P0-01）：绝不静默回退到未标记复权口径的原始表
+    df = df[
+        (df["adjust_basis"].astype(str) == "qfq")
+        & df["source"].notna()
+        & (df["source"].astype(str).str.strip() != "")
+    ].copy()
+    if df.empty:
+        raise ValueError("bars.parquet 中无符合 adjust_basis='qfq' 且 source 非空的有效行情，已中止导出。")
+
+    df["symbol"] = df["symbol"].astype(str).str.zfill(6)
+    df["source"] = df["source"].astype(str).str.strip()
     df["date"] = pd.to_datetime(df["trade_date"]).dt.strftime("%Y-%m-%d")
     df = df[df["date"] >= "2015-01-01"].copy()
-    df = df.dropna(subset=["open", "high", "low", "close"]).sort_values(["symbol", "date"])
+    df = df.dropna(subset=["open", "high", "low", "close"])
+    df = df[(df["open"] > 0) & (df["high"] > 0) & (df["low"] > 0) & (df["close"] > 0)]
+    # 过滤明显非法的 OHLC 包络（容忍 0.01 元四舍五入误差）
+    df = df[
+        (df["low"] <= df[["open", "close"]].min(axis=1) + 0.01)
+        & (df["high"] >= df[["open", "close"]].max(axis=1) - 0.01)
+    ]
+    df = df.sort_values(["symbol", "date"]).drop_duplicates(subset=["symbol", "date"], keep="last")
 
-    # 只导出研究池（screener 644 只）中本地有行情且满足预热条件的标的，控制总数据体积
+    # 只导出研究池（screener）中本地有行情且满足预热条件的标的，控制总数据体积
     pool = set(meta_rows.keys()) if meta_rows else set(df["symbol"].unique())
     counts = df[df["symbol"].isin(pool)].groupby("symbol").size()
     valid_symbols = sorted([s for s, c in counts.items() if int(c) >= MIN_BARS])
+
+    # 独立缓存交叉一致性门禁：对比 .cache/long_kline 跨年（2024-12-31 -> 2025-01-02）收益率
+    lk_dir = root / ".cache" / "long_kline"
+    cross_year_issues: List[str] = []
 
     hist_dir = docs_data / "portfolio-lab-history"
     hist_dir.mkdir(parents=True, exist_ok=True)
@@ -847,20 +1410,55 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
     latest_date = ""
     total_gz = 0
     for sym, g in df[df["symbol"].isin(valid_symbols)].groupby("symbol", sort=True):
-        g = g.sort_values("date").reset_index(drop=True)
+        g = g.sort_values("date").drop_duplicates(subset=["date"], keep="last").reset_index(drop=True)
+        unique_sources = sorted(set(g["source"].astype(str)))
+        if len(unique_sources) != 1:
+            cross_year_issues.append(f"{sym}: 混源({unique_sources})")
+            continue
+        sym_source = unique_sources[0]
+
+        # 跨年收益率一致性核验
+        lk_file = lk_dir / f"A_{sym}.json"
+        if lk_file.exists():
+            try:
+                lk_data = _read_json(lk_file)
+                lk_map = {str(r["date"]): float(r["close"]) for r in (lk_data.get("rows") or []) if r.get("date")}
+                g_map = {str(d): float(c) for d, c in zip(g["date"], g["close"])}
+                if "2024-12-31" in lk_map and "2025-01-02" in lk_map and "2024-12-31" in g_map and "2025-01-02" in g_map:
+                    r_lk = (lk_map["2025-01-02"] / lk_map["2024-12-31"] - 1.0) * 100.0
+                    r_g = (g_map["2025-01-02"] / g_map["2024-12-31"] - 1.0) * 100.0
+                    if abs(r_g - r_lk) > 1.0:
+                        cross_year_issues.append(f"{sym}: 跨年偏差导出={r_g:.2f}% 独立缓存={r_lk:.2f}%")
+            except Exception:
+                pass
+
         meta = meta_rows.get(sym, {})
         name = str(meta.get("name") or sym)
         names[sym] = name
         rows = []
         for d, o, h, l, c in zip(g["date"], g["open"], g["high"], g["low"], g["close"]):
-            rows.append([int(str(d).replace("-", "")), round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)])
-        payload = {"s": sym, "fmt": "gz-json-v1", "rows": rows}
+            fo, fh, fl, fc = round(float(o), 4), round(float(h), 4), round(float(l), 4), round(float(c), 4)
+            # 防止四舍五入后出现极微小的 low > close 或 high < open
+            fh = max(fh, fo, fc)
+            fl = min(fl, fo, fc)
+            rows.append([int(str(d).replace("-", "")), fo, fh, fl, fc])
+        first_date = str(g["date"].iloc[0])
+        last_date = str(g["date"].iloc[-1])
+        payload = {
+            "s": sym,
+            "fmt": "gz-json-v2",
+            "source": sym_source,
+            "adjustBasis": "qfq",
+            "adjustRefDate": last_date,
+            "start": first_date,
+            "end": last_date,
+            "rows": rows,
+        }
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         blob = gzip.compress(raw, compresslevel=9, mtime=0)
         (hist_dir / f"{sym}.json.gz").write_bytes(blob)
         total_gz += len(blob)
         last_close = float(g["close"].iloc[-1])
-        last_date = str(g["date"].iloc[-1])
         latest_date = max(latest_date, last_date)
         universe.append(
             {
@@ -871,14 +1469,21 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
                 "industry": str(meta.get("industry") or ""),
                 "price": round(last_close, 2),
                 "rows": int(len(rows)),
-                "start": str(g["date"].iloc[0]),
+                "start": first_date,
                 "end": last_date,
+                "source": sym_source,
+                "adjustBasis": "qfq",
+                "adjustRefDate": last_date,
             }
         )
 
-    # 分红除权日历：供前端「除权日尾盘买入」策略使用（按符号注入 2015 年以来的除权除息日与每股派现）
-    dividend_items: Dict[str, List[List[Any]]] = {}
+    if cross_year_issues:
+        raise ValueError(f"行情一致性门禁失败（{len(cross_year_issues)} 项）: {cross_year_issues[:10]}")
+
+    # 分红除权日历：合并 dividend_history.json 与更新的 F10 corporate_actions 分片（修复 P0-09）
+    dividend_items_map: Dict[str, Dict[str, float]] = {}
     dividend_updated = ""
+    div_coverage_end = ""
     div_path = root / "stock_research" / "data" / "dividend_history.json"
     if div_path.exists():
         try:
@@ -887,7 +1492,7 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
             div_stocks = dh.get("stocks") or {}
             for u in universe:
                 sym = u["symbol"]
-                rows: List[List[Any]] = []
+                by_ex: Dict[str, float] = {}
                 for it in (div_stocks.get(sym) or {}).get("items", []):
                     prog = str(it.get("prog") or "")
                     if prog and "实施" not in prog:
@@ -898,12 +1503,57 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
                             dps = round(float(it.get("dps") or 0), 4)
                         except (TypeError, ValueError):
                             continue
-                        rows.append([ex, dps])
-                if rows:
-                    rows.sort(key=lambda r: r[0])
-                    dividend_items[sym] = rows
+                        if dps > 0:
+                            by_ex[ex] = dps
+                            if ex > div_coverage_end:
+                                div_coverage_end = ex
+                if by_ex:
+                    dividend_items_map[sym] = by_ex
         except Exception:
-            dividend_items = {}
+            dividend_items_map = {}
+
+    # 补充扫描 F10 公司行动分片，吸收比 dividend_history.json 更新的已实施派现事件（如 000596 2026-12-28）
+    ca_dir = docs_data / "companies" / "modules" / "corporate_actions"
+    uni_set = {u["symbol"] for u in universe}
+    if ca_dir.exists():
+        for shard_file in sorted(ca_dir.glob("shard_*.json")):
+            try:
+                shard_obj = _read_json(shard_file)
+            except Exception:
+                continue
+            if not isinstance(shard_obj, dict):
+                continue
+            for sym, entry in shard_obj.items():
+                sym6 = str(sym).zfill(6)
+                if sym6 not in uni_set or not isinstance(entry, dict):
+                    continue
+                for ev in entry.get("data") or []:
+                    if not isinstance(ev, dict):
+                        continue
+                    prog = str(ev.get("progress") or "")
+                    if "实施" not in prog:
+                        continue
+                    ex = str(ev.get("date") or "").strip()[:10]
+                    if len(ex) != 10 or ex < "2015-01-01":
+                        continue
+                    try:
+                        div_per10 = float(ev.get("dividend_per10") or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    if div_per10 <= 0:
+                        continue
+                    dps = round(div_per10 / 10.0, 4)
+                    by_ex = dividend_items_map.setdefault(sym6, {})
+                    if ex not in by_ex:
+                        by_ex[ex] = dps
+                    if ex > div_coverage_end:
+                        div_coverage_end = ex
+
+    dividend_items: Dict[str, List[List[Any]]] = {
+        sym: [[ex, dps] for ex, dps in sorted(by_ex.items())]
+        for sym, by_ex in dividend_items_map.items()
+        if by_ex
+    }
 
     defaults = {
         "symbols": [s for s in DEFAULT_SYMBOLS if s in names],
@@ -913,14 +1563,13 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
         "objective": "cagr",
     }
 
-    # 说明：页面交互结果统一由前端 TS 引擎在浏览器内按需计算（与后端模拟口径一致），
-    # 静态 JSON 只携带标的清单与默认参数，避免导出重复的 50 组预设结果撑大首屏体积。
     payload = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "dataStart": min((u["start"] for u in universe), default=""),
         "dataEnd": latest_date,
-        "historyFormat": "gz-json-v1",
+        "adjustBasis": "qfq",
+        "historyFormat": "gz-json-v2",
         "historyDir": "portfolio-lab-history",
         "universeCount": len(universe),
         "historyBytes": int(total_gz),
@@ -928,17 +1577,17 @@ def build_portfolio_lab_export(repo_root: Optional[Path] = None) -> Optional[Dic
         "universe": universe,
         "dividends": {
             "updatedAt": dividend_updated,
-            "source": "东方财富分红送配（stock_research/data/dividend_history.json）",
+            "coverageEnd": div_coverage_end or dividend_updated,
+            "source": "东方财富分红送配 + F10 corporate_actions 实施事件合并",
             "items": dividend_items,
         },
         "notes": [
-            "前复权日线，等价于现金分红自动再投资；未使用资金按现金处理、不计利息。",
-            "已计入佣金（万 2.5，最低 5 元）、过户费、卖出印花税（0.05%）与 0.05% 滑点。",
-            "单票权重 = min(单票上限, 1/标的数)，按整手成交；做T只使用卫星仓，不假设同日先高后低。",
-            "样本内/样本外按交易日 65% / 35% 切分，切分点重新以初始资金起算。",
-            "除权日尾盘策略按东方财富「除权除息日」触发，用当日收盘价±0.05%滑点近似尾盘竞价；除权日买入不享有本次分红。可选买入后不卖（长期持有）或持有 N 个交易日后卖出（填权波段）；前复权价格已把后续现金分红视为再投资。",
+            "复权收益近似回测：行情使用单源连续前复权日线（adjustBasis=qfq），不代表精确真实现金/送转交割账户。",
+            "已按日期区分 A 股印花税（2023-08-28 由 0.1% 降为 0.05%）、过户费（2022-04-29 由 0.02‰ 降为 0.01‰）及自然年月差别化红利税。",
+            "组合权重采用带上限注水式分配（绝不回抬超过上限，剩余保留现金），并按真实分配资金重新逐股撮合。",
+            "参数寻优按时间顺序切分样本内(65%)与样本外(35%)，验证期结果独立计算。",
         ],
-        "disclaimer": "历史回测只用于比较算法与参数，不构成投资建议，也不承诺未来收益或保本。",
+        "disclaimer": "历史回测为前复权近似模拟，只用于策略与参数对比，不构成投资建议，也不承诺未来收益或保本。",
     }
     return payload
 

@@ -193,24 +193,52 @@ def _read_pickle(cache_path: Union[str, Path]) -> object:
         return pickle.load(f)
 
 
-def _load_sina_json_dir(dir_path: Union[str, Path]) -> pd.DataFrame:
-    """读取新浪前复权 JSON 目录（``A_*.json``），仅取 volume/amount 与行情列。
+def _load_sina_json_dir(
+    dir_path: Union[str, Path],
+    preserve_file_source: bool = False,
+) -> pd.DataFrame:
+    """读取 ``.cache/long_kline`` 的连续前复权 JSON 目录（``A_*.json``）。
 
-    注意：该源价格基准与腾讯前复权不同，价格不参与主行价格补全。
+    Parameters
+    ----------
+    preserve_file_source:
+        ``True`` 时保留每个文件自身的真实 ``source``（如 ``sina_qfq`` / ``baostock``）
+        与严格校验 ``adjust == 'qfq'``；``False`` 时保持历史口径 ``sina_long_kline``。
     """
     import json
 
     rows: list[dict] = []
     for path in sorted(Path(dir_path).glob("A_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        records = data.get("rows", []) if isinstance(data, dict) else data
-        symbol = path.stem.split("_")[-1]
+        if not isinstance(data, dict):
+            continue
+        if preserve_file_source:
+            adj = str(data.get("adjust") or "").lower()
+            src = str(data.get("source") or "").strip()
+            if adj != "qfq" or not src:
+                continue
+        else:
+            src = "sina_long_kline"
+        records = data.get("rows", [])
+        symbol = str(data.get("symbol") or path.stem.split("_")[-1]).zfill(6)
         for rec in records:
             row = dict(rec)
             row["symbol"] = symbol
+            if preserve_file_source:
+                row["source"] = src
+                row["adjust_basis"] = "qfq"
             rows.append(row)
     if not rows:
         return pd.DataFrame(columns=BARS_COLUMNS)
+    if preserve_file_source:
+        df = normalize_bars(rows, source=None, adjust_basis=None)
+        has_amount = df["amount"].notna()
+        df["amount_source"] = pd.Series(
+            [s if flag else None for s, flag in zip(df["source"], has_amount)],
+            dtype=object,
+            index=df.index,
+        )
+        return df
     return normalize_bars(rows, source="sina_long_kline", adjust_basis="qfq")
 
 
@@ -223,16 +251,22 @@ def _load_source(source: str, path: Path) -> pd.DataFrame:
     return normalize_bars(obj, source=source, adjust_basis=basis)
 
 
-def merge_sources(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def merge_sources(
+    frames: dict[str, pd.DataFrame],
+    main_priority: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
     """按优先级合并多源帧，完成主行去重与 volume/amount 兜底补全。
 
     Parameters
     ----------
     frames:
         ``{source_id: 归一化后的 DataFrame}``，缺失源可不提供。
+    main_priority:
+        可选自定义主行优先级；省略时沿用 :data:`MAIN_PRIORITY`。
     """
+    priority = list(main_priority) if main_priority is not None else MAIN_PRIORITY
     # 1) 主行：按优先级拼接，同键保留最高优先级主行
-    main_parts = [frames[s] for s in MAIN_PRIORITY if s in frames and not frames[s].empty]
+    main_parts = [frames[s] for s in priority if s in frames and not frames[s].empty]
     if not main_parts:
         return pd.DataFrame(columns=BARS_COLUMNS)
     main = pd.concat(main_parts, ignore_index=True)
@@ -371,6 +405,36 @@ class MarketStore:
             for sid, meta in SOURCE_DEFAULTS.items()
         ]
         return cls.bootstrap_from_caches(sources, parquet_dir, duckdb_path)
+
+    @classmethod
+    def bootstrap_clean_qfq(
+        cls,
+        root: Union[str, Path],
+        parquet_dir: Union[str, Path],
+        duckdb_path: Optional[Union[str, Path]] = None,
+    ) -> "MarketStore":
+        """重建无跨年断点的单源连续前复权行情库（审计 P0-01 专用）。
+
+        - 研究池主行严格取自 ``.cache/long_kline/A_*.json``，保留文件真实 ``source``
+          （如 ``sina_qfq`` / ``baostock``）与 ``adjust_basis='qfq'``；
+        - 绝不用旧 ``kline_long.pkl`` 或 ``paper_kline`` 的跨复权拼接序列覆盖主行；
+        - ``lhb_kline`` 独有标的仍以 ``adjust_basis='none'`` 保留在仓库中以便隔离筛选。
+        """
+        root = Path(root)
+        frames: dict[str, pd.DataFrame] = {}
+        lk_dir = root / SOURCE_DEFAULTS["sina_long_kline"]["rel"]
+        if lk_dir.exists():
+            frames["sina_long_kline"] = _load_sina_json_dir(lk_dir, preserve_file_source=True)
+        lhb_path = root / SOURCE_DEFAULTS["lhb_kline"]["rel"]
+        if lhb_path.exists():
+            frames["lhb_kline"] = _load_source("lhb_kline", lhb_path)
+        merged = merge_sources(frames, main_priority=["sina_long_kline", "lhb_kline"])
+        if not merged.empty:
+            merged = merged.drop_duplicates(subset=["symbol", "trade_date"], keep="first")
+            merged = merged.sort_values(["symbol", "trade_date"]).reset_index(drop=True)
+        store = cls(parquet_dir=parquet_dir, duckdb_path=duckdb_path)
+        store._write(merged)
+        return store
 
     @classmethod
     def bootstrap_from_dataframe(

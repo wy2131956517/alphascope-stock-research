@@ -202,6 +202,60 @@ class PortfolioLabEngineTests(unittest.TestCase):
             self.assertEqual(payload["universeCount"], 0)
             self.assertEqual(payload["defaults"]["totalCapital"], 30_000_000.0)
 
+    def test_export_rejects_missing_adjust_basis_and_source(self) -> None:
+        import pandas as pd
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ms_dir = root / "backtest" / "market_store"
+            ms_dir.mkdir(parents=True)
+            df = pd.DataFrame(
+                [
+                    {
+                        "symbol": "600104",
+                        "trade_date": "2024-12-31",
+                        "open": 14.0,
+                        "high": 14.2,
+                        "low": 13.9,
+                        "close": 14.14,
+                    }
+                ]
+            )
+            df.to_parquet(ms_dir / "bars.parquet", index=False)
+            with self.assertRaises(ValueError):
+                write_portfolio_lab_export(root)
+
+            df_null = df.copy()
+            df_null["source"] = None
+            df_null["adjust_basis"] = None
+            df_null.to_parquet(ms_dir / "bars.parquet", index=False)
+            with self.assertRaises(ValueError):
+                write_portfolio_lab_export(root)
+
+    def test_exported_600104_cross_year_continuity(self) -> None:
+        import gzip
+
+        repo_root = Path(__file__).resolve().parents[1]
+        shard = repo_root / "docs" / "data" / "portfolio-lab-history" / "600104.json.gz"
+        if not shard.exists():
+            self.skipTest("600104 shard not present")
+        data = json.loads(gzip.decompress(shard.read_bytes()).decode("utf-8"))
+        self.assertIn(data.get("adjustBasis"), ("qfq", "dual"))
+        self.assertTrue(data.get("source"))
+        self.assertTrue(data.get("adjustRefDate"))
+        rows = data["rows"]
+        dates = [r[0] for r in rows]
+        self.assertEqual(dates, sorted(set(dates)))
+        by_d = {r[0]: r for r in rows}
+        ret_pct = (by_d[20250102][4] / by_d[20241231][4] - 1.0) * 100.0
+        self.assertAlmostEqual(ret_pct, -8.33, delta=0.15)
+        if data.get("fmt") == "gz-json-v3":
+            self.assertTrue(data.get("hasRaw"))
+            self.assertEqual(len(rows[0]), 11)
+            self.assertAlmostEqual(by_d[20241231][9], 20.76, delta=0.02)
+            self.assertAlmostEqual(by_d[20250102][9], 19.03, delta=0.02)
+            self.assertGreater(by_d[20250102][5], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

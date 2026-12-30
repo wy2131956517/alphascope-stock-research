@@ -1,13 +1,14 @@
-#!/usr/bin/env python3
-"""抓取 2015–至今 A 股池长历史日线并生成 .cache/paper/kline_long.pkl。
+"""重建 2015–至今 A 股池连续单源前复权日线并生成 .cache/paper/kline_long.pkl。
 
-做法：腾讯证券 hfq 后复权日线每窗口 640 条向前分段抓取，再与现有前复权缓存
-重叠日期取中位比例缩放成前复权序列，保留现有 2025 起前复权数据不覆盖。
+安全原则（修复审计 P0-01）：
+- 严禁混用 hfqday / qfqday / day 回退，严禁用末端 20 日中位比值跨复权基准缩放历史。
+- 优先直接使用 .cache/long_kline/A_*.json 中的纯净单源前复权序列（sina_qfq / baostock / tencent_qfq）。
+- 若需向后追加最新交易日，仅在重叠区间日收益率偏差 < 0.5% 且接合点无异常跳变时允许拼接。
+- 写入前自动将旧 kline_long.pkl 备份为 kline_long.pkl.bak。
 
 用法：
     .\\.venv\\Scripts\\python.exe refresh_long_history.py
-    .\\.venv\\Scripts\\python.exe refresh_long_history.py --start 2015-01-01 --workers 16
-完成后运行：python refresh_validation.py --full
+    .\\.venv\\Scripts\\python.exe refresh_long_history.py --source-only-cache
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import argparse
 import json
 import math
 import pickle
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -25,8 +27,11 @@ import requests
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache" / "paper"
+LONG_JSON_DIR = ROOT / ".cache" / "long_kline"
 LONG = CACHE / "kline_long.pkl"
+LONG_BAK = CACHE / "kline_long.pkl.bak"
 META = CACHE / "meta_long.json"
+ALLOWED_QFQ_SOURCES = {"sina_qfq", "baostock", "tencent_qfq"}
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"
 TL = threading.local()
 
@@ -50,11 +55,12 @@ def _tx_symbol(code: str) -> str:
     return "sz" + code
 
 
-def _fetch_hfq_window(code: str, start: str, end: str):
+def _fetch_qfq_window(code: str, start: str, end: str) -> list[dict]:
+    """严格仅读取腾讯 qfqday 前复权字段，禁止回退 hfqday 或不复权 day。"""
     sym = _tx_symbol(code)
     params = {
-        "_var": f"kline_dayhfq_{code}_{end.replace('-', '')}",
-        "param": f"{sym},day,{start},{end},640,hfq",
+        "_var": f"kline_dayqfq_{code}_{end.replace('-', '')}",
+        "param": f"{sym},day,{start},{end},640,qfq",
         "r": "0.8205512681390605",
     }
     for att in range(3):
@@ -70,7 +76,9 @@ def _fetch_hfq_window(code: str, start: str, end: str):
                 raise ValueError("bad response")
             payload = json.loads(t[p + 1 :])
             d = ((payload or {}).get("data") or {}).get(sym) or {}
-            arr = d.get("hfqday") or d.get("qfqday") or d.get("day") or []
+            arr = d.get("qfqday")
+            if not isinstance(arr, list):
+                return []
             rows = []
             for row in arr:
                 if not isinstance(row, (list, tuple)) or len(row) < 6:
@@ -80,7 +88,7 @@ def _fetch_hfq_window(code: str, start: str, end: str):
                     vol = float(row[5]) * 100.0
                 except Exception:
                     continue
-                if min(op, cl, hi, lo) <= 0 or vol <= 0:
+                if min(op, cl, hi, lo) <= 0 or vol < 0:
                     continue
                 rows.append({"date": str(row[0]), "open": op, "close": cl, "high": hi, "low": lo, "volume": vol})
             rows.sort(key=lambda x: x["date"])
@@ -90,11 +98,11 @@ def _fetch_hfq_window(code: str, start: str, end: str):
     return []
 
 
-def _fetch_history(code: str, start: str, end: str):
-    all_rows = {}
+def _fetch_history(code: str, start: str, end: str) -> list[dict]:
+    all_rows: dict[str, dict] = {}
     cur_end = end
     for _ in range(10):
-        rows = _fetch_hfq_window(code, start, cur_end)
+        rows = _fetch_qfq_window(code, start, cur_end)
         if not rows:
             break
         for row in rows:
@@ -105,94 +113,146 @@ def _fetch_history(code: str, start: str, end: str):
         if earliest <= start:
             break
         cur_end = (datetime.strptime(earliest, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-    return list(all_rows.values())
+    return [all_rows[d] for d in sorted(all_rows)]
 
 
-def _normalize(old_rows, new_rows):
-    if not new_rows:
-        return old_rows or []
-    old_by = {r["date"]: r for r in (old_rows or []) if r.get("date")}
-    new_by = {r["date"]: r for r in new_rows}
-    overlap = [d for d in sorted(set(old_by) & set(new_by)) if old_by[d]["close"] > 0 and new_by[d]["close"] > 0]
-    if not overlap:
-        return old_rows or new_rows
-    ratios = sorted(old_by[d]["close"] / new_by[d]["close"] for d in overlap[-20:])
-    ratio = ratios[len(ratios) // 2]
-    if not (math.isfinite(ratio) and ratio > 0):
-        return old_rows or new_rows
-    merged = {}
-    for d, r in new_by.items():
-        if d not in old_by:
-            merged[d] = {
-                "date": d,
-                "open": round(r["open"] * ratio, 4),
-                "close": round(r["close"] * ratio, 4),
-                "high": round(r["high"] * ratio, 4),
-                "low": round(r["low"] * ratio, 4),
-                "volume": r["volume"],
-            }
-    for d, r in old_by.items():
-        merged[d] = r
-    return [merged[d] for d in sorted(merged)]
+def _sanitize_rows(rows: list[dict]) -> list[dict]:
+    by_date: dict[str, dict] = {}
+    for r in rows:
+        d = str(r.get("date") or "")[:10]
+        if len(d) != 10:
+            continue
+        try:
+            op = float(r["open"])
+            hi = float(r["high"])
+            lo = float(r["low"])
+            cl = float(r["close"])
+        except Exception:
+            continue
+        if min(op, hi, lo, cl) <= 0 or not all(math.isfinite(x) for x in (op, hi, lo, cl)):
+            continue
+        rec = dict(r)
+        rec["date"] = d
+        rec["open"] = op
+        rec["high"] = hi
+        rec["low"] = lo
+        rec["close"] = cl
+        by_date[d] = rec
+    return [by_date[d] for d in sorted(by_date)]
+
+
+def _safe_append_tail(base_rows: list[dict], tail_rows: list[dict]) -> list[dict]:
+    """仅当重叠区间日收益率偏差 < 0.5% 且接合点无异常跳变时，才向后追加新交易日。"""
+    if not base_rows:
+        return tail_rows
+    if not tail_rows:
+        return base_rows
+    base_by = {r["date"]: r for r in base_rows}
+    tail_by = {r["date"]: r for r in tail_rows}
+    overlap = sorted(set(base_by) & set(tail_by))
+    if len(overlap) < 3:
+        return base_rows
+    for i in range(1, min(len(overlap), 20)):
+        d0, d1 = overlap[-i - 1], overlap[-i]
+        b0, b1 = base_by[d0]["close"], base_by[d1]["close"]
+        t0, t1 = tail_by[d0]["close"], tail_by[d1]["close"]
+        if b0 <= 0 or t0 <= 0:
+            return base_rows
+        if abs((b1 / b0 - 1.0) - (t1 / t0 - 1.0)) >= 0.005:
+            return base_rows
+    last_base_date = base_rows[-1]["date"]
+    last_base_close = base_rows[-1]["close"]
+    anchor_tail = tail_by.get(last_base_date)
+    if anchor_tail is None or anchor_tail["close"] <= 0:
+        return base_rows
+    # 同为前复权基准，仅允许尾部与基准高度一致（差值 < 1%）时直接追加
+    if abs(anchor_tail["close"] / last_base_close - 1.0) >= 0.01:
+        return base_rows
+    merged = list(base_rows)
+    prev_close = last_base_close
+    for d in sorted(tail_by):
+        if d <= last_base_date:
+            continue
+        r = tail_by[d]
+        if prev_close > 0 and abs(r["close"] / prev_close - 1.0) > 0.22:
+            break
+        merged.append(r)
+        prev_close = r["close"]
+    return merged
+
+
+def rebuild_from_long_kline_cache(start: str = "2015-01-01") -> tuple[dict[str, list[dict]], dict]:
+    """从 .cache/long_kline/A_*.json 重建严格单源前复权 kline_long.pkl。"""
+    result: dict[str, list[dict]] = {}
+    sources: dict[str, int] = {}
+    skipped: list[str] = []
+    for path in sorted(LONG_JSON_DIR.glob("A_*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            skipped.append(path.name)
+            continue
+        adjust = str(payload.get("adjust") or "").lower()
+        source = str(payload.get("source") or "").lower()
+        if adjust != "qfq" or source not in ALLOWED_QFQ_SOURCES:
+            skipped.append(f"{path.name}(adjust={adjust},source={source})")
+            continue
+        sym = str(payload.get("symbol") or path.stem.split("_")[-1]).zfill(6)
+        rows = [r for r in _sanitize_rows(payload.get("rows") or []) if r["date"] >= start]
+        if not rows:
+            skipped.append(path.name)
+            continue
+        result[sym] = rows
+        sources[source] = sources.get(source, 0) + 1
+    meta = {
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "start": start,
+        "end": max((r[-1]["date"] for r in result.values()), default=""),
+        "codes": len(result),
+        "sources": sources,
+        "skipped": skipped,
+        "adjust_basis": "qfq",
+        "source": "long_kline_single_source_qfq",
+    }
+    return result, meta
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="补抓 2015 起长历史日线")
+    ap = argparse.ArgumentParser(description="重建单源连续前复权 2015 起长历史日线")
     ap.add_argument("--start", default="2015-01-01")
     ap.add_argument("--end", default=datetime.now().strftime("%Y-%m-%d"))
-    ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--append-tail", action="store_true", help="尝试用严格一致的腾讯 qfqday 向后追加最新日")
     args = ap.parse_args()
     end = min(args.end, datetime.now().strftime("%Y-%m-%d"))
 
-    old = pickle.loads((CACHE / "kline.pkl").read_bytes())
-    manifest = json.loads((ROOT / "docs" / "manifest.json").read_text(encoding="utf-8"))
-    codes = sorted(
-        {
-            str(s.get("symbol") or "").zfill(6)
-            for s in (manifest.get("stocks") or [])
-            if s.get("market") == "A"
-            and str(s.get("symbol") or "").isdigit()
-            and len(str(s.get("symbol") or "")) == 6
-        }
-    )
-    codes = [c for c in codes if c in old]
-    if "510300" in old:
-        codes.append("510300")
-    if args.limit:
-        codes = codes[: args.limit]
-    print(f"[long] 抓取 {len(codes)} 只：{args.start} ~ {end}，workers={args.workers}", flush=True)
+    result, meta = rebuild_from_long_kline_cache(start=args.start)
+    if args.append_tail:
+        codes = sorted(result.keys())
+        if args.limit:
+            codes = codes[: args.limit]
+        appended = 0
+        t0 = time.time()
+        with ThreadPoolExecutor(max_workers=args.workers) as ex:
+            futs = {ex.submit(_fetch_history, c, "2026-11-01", end): c for c in codes}
+            for fut in as_completed(futs):
+                c = futs[fut]
+                try:
+                    tail = fut.result()
+                except Exception:
+                    tail = []
+                if tail:
+                    merged = _safe_append_tail(result[c], tail)
+                    if len(merged) > len(result[c]):
+                        result[c] = merged
+                        appended += 1
+        meta["tail_appended_codes"] = appended
+        meta["end"] = max((r[-1]["date"] for r in result.values()), default=meta["end"])
+        meta["tail_elapsed_s"] = round(time.time() - t0, 1)
 
-    result = dict(old)
-    failed = []
-    t0 = time.time()
-    with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(_fetch_history, c, args.start, end): c for c in codes}
-        done = 0
-        for fut in as_completed(futs):
-            c = futs[fut]
-            done += 1
-            try:
-                rows = fut.result()
-            except Exception:
-                rows = []
-            if rows:
-                result[c] = _normalize(old.get(c), rows)
-            else:
-                failed.append(c)
-            if done % 100 == 0 or done == len(codes):
-                print(f"[long] {done}/{len(codes)} 成功={len(codes) - len(failed)} 失败={len(failed)} 耗时={time.time() - t0:.1f}s", flush=True)
-
-    meta = {
-        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "start": args.start,
-        "end": end,
-        "codes": len(result),
-        "requested": len(codes),
-        "failed": len(failed),
-        "source": "腾讯证券后复权日线缩放至前复权",
-    }
     CACHE.mkdir(parents=True, exist_ok=True)
+    if LONG.exists() and not LONG_BAK.exists():
+        shutil.copy2(LONG, LONG_BAK)
     tmp = LONG.with_suffix(".pkl.tmp")
     tmp.write_bytes(pickle.dumps(result, protocol=4))
     tmp.replace(LONG)
