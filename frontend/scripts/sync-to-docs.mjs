@@ -14,7 +14,7 @@
 //   - 门户页：历史兼容文件名（quant_center.html / paper.html / report_index.html 等）、
 //     干净路由文件（quant-center.html）和路由目录索引（<route>/index.html + _payload.json）；
 //   - docs/_nuxt：整目录替换，清掉旧 hash 文件，避免旧构建残留越积越多。
-import { cp, mkdir, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -77,6 +77,17 @@ function resolveSource(route) {
   return candidates.find((p) => existsSync(p)) ?? null
 }
 
+async function isReactSpaDocsRoot() {
+  const indexPath = resolve(docsRoot, 'index.html')
+  if (!existsSync(indexPath)) return false
+  try {
+    const html = await readFile(indexPath, 'utf8')
+    return html.includes('id="root"') && html.includes('./assets/index-')
+  } catch {
+    return false
+  }
+}
+
 async function main() {
   const apply = process.argv.includes('--apply')
   if (!existsSync(outRoot)) {
@@ -85,9 +96,18 @@ async function main() {
     return
   }
 
+  // 保护 AlphaScope React SPA 入口：每日 CI 刷新只更新数据与兼容子页，绝不回写覆盖 docs/index.html。
+  const preserveSpaRoot = await isReactSpaDocsRoot() && !process.argv.includes('--overwrite-spa')
+  if (preserveSpaRoot) {
+    console.log('[sync-docs] 检测到 docs/index.html 为 AlphaScope React SPA，自动跳过覆盖 index.html / 404.html / _payload.json。')
+  }
+
   const tasks = []
   let missing = 0
   for (const { route, target } of PAGE_MAP) {
+    if (preserveSpaRoot && route === 'index') {
+      continue
+    }
     const src = resolveSource(route)
     if (!src) {
       missing += 1
@@ -126,11 +146,12 @@ async function main() {
   }
   // 根 _payload.json（首页预加载引用）
   const rootPayload = resolve(outRoot, '_payload.json')
-  if (existsSync(rootPayload)) {
+  if (!preserveSpaRoot && existsSync(rootPayload)) {
     tasks.push({ src: rootPayload, dst: resolve(docsRoot, '_payload.json'), route: 'index', target: '_payload.json' })
   }
   // 站点根文件：图标、robots、站点地图与 404 页
   for (const name of ['favicon.svg', 'robots.txt', 'sitemap.xml', '404.html']) {
+    if (preserveSpaRoot && name === '404.html') continue
     const src = resolve(outRoot, name)
     if (existsSync(src)) {
       tasks.push({ src, dst: resolve(docsRoot, name), route: 'index', target: name })
